@@ -1,10 +1,11 @@
 # lowbridge
 
-An open navigation engine, plus an iPhone/CarPlay app, whose routes depend on the vehicle
-and the time of day: height, weight, width and length limits, truck bans and hour-based
-restrictions. It is for people driving rental moving trucks, RVs and vans with trailers.
-The engine itself is not machine learning; a small local language model (later stages)
-turns a plain-language request into the vehicle and route rules. Routes are best effort.
+An open turn-by-turn navigation system for general drivers: a route engine plus an
+iPhone/CarPlay app. The hero feature is lane-aware maneuver guidance, built from
+OpenStreetMap lane tags, with early warnings before lane traps. Vehicle limits (height,
+weight, width, length, time-based bans) are a routing filter. Road costs will use learned
+travel times and live traffic, while the search itself stays deterministic and repeatable.
+Language models are kept out of the core engine. Routes are best effort.
 
 ## Zero-cost, no-accounts rule
 
@@ -32,3 +33,10 @@ and the $99/year Apple developer fee in the final stage.
 ## Stage 0 results
 
 See [results/stage0.md](results/stage0.md) (written when Stage 0 finishes).
+
+## Data attribution
+
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available
+under the Open Database License (ODbL). Files in `results/` that list roads or ways are
+derived from it. Travel-time results in `results/stage0/LB-004.md` use the Porto taxi
+trajectory dataset (CC BY 4.0).
