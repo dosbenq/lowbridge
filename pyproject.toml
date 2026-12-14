@@ -1,0 +1,10 @@
+[project]
+name = "lowbridge"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.5.5",
+    "osmium>=4.4.0",
+    "pandas>=3.1.2",
+    "pyarrow>=26.0.1",
+]
