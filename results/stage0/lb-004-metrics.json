@@ -1,0 +1,597 @@
+{
+  "split": {
+    "rule": "temporal: train ts < 2014-06-01T00:00Z, test ts >= it",
+    "seed": 0,
+    "sampled_per_split": 6000,
+    "train_pool_valid": 1309681,
+    "test_pool_valid": 129212,
+    "test_ts_range_utc": [
+      "2014-06-01 00:02:42+00:00",
+      "2014-06-30 23:52:49+00:00"
+    ]
+  },
+  "filter_counts_all_trips": {
+    "all": 1710670,
+    "not MISSING_DATA": 1710660,
+    ">= 2 GPS points": 1674152,
+    "duration 120 s .. 3 h": 1644530,
+    "no GPS jump > 160 km/h": 1502344,
+    "all points in Porto bbox": 1493776,
+    "straight-line O-D >= 500 m": 1438893
+  },
+  "dropped_snap_or_unroutable": {
+    "train": 0,
+    "test": 0
+  },
+  "results": {
+    "exact_gps": {
+      "train_trips_used": 6000,
+      "test_trips_used": 6000,
+      "k_fitted_on_train": 1.974,
+      "test_all_valid": {
+        "speed_limit_only": {
+          "n": 6000,
+          "mae_s": 390.0,
+          "mape_pct": 51.5,
+          "median_ape_pct": 53.0,
+          "bias_s_pred_minus_actual": -389.0,
+          "median_actual_s": 622.5,
+          "median_pred_s": 283.4
+        },
+        "global_factor": {
+          "n": 6000,
+          "mae_s": 230.2,
+          "mape_pct": 29.7,
+          "median_ape_pct": 25.1,
+          "bias_s_pred_minus_actual": -76.8,
+          "median_actual_s": 622.5,
+          "median_pred_s": 559.5
+        },
+        "by_route_length": {
+          "0-2 km": {
+            "speed_limit_only": {
+              "n": 924,
+              "mae_s": 281.0,
+              "mape_pct": 63.1,
+              "median_ape_pct": 64.8,
+              "bias_s_pred_minus_actual": -280.9,
+              "median_actual_s": 315.0,
+              "median_pred_s": 119.7
+            },
+            "global_factor": {
+              "n": 924,
+              "mae_s": 182.9,
+              "mape_pct": 35.1,
+              "median_ape_pct": 32.9,
+              "bias_s_pred_minus_actual": -168.6,
+              "median_actual_s": 315.0,
+              "median_pred_s": 236.2
+            }
+          },
+          "2-5 km": {
+            "speed_limit_only": {
+              "n": 3020,
+              "mae_s": 385.5,
+              "mape_pct": 54.9,
+              "median_ape_pct": 55.9,
+              "bias_s_pred_minus_actual": -385.0,
+              "median_actual_s": 555.0,
+              "median_pred_s": 244.5
+            },
+            "global_factor": {
+              "n": 3020,
+              "mae_s": 202.7,
+              "mape_pct": 26.9,
+              "median_ape_pct": 22.8,
+              "bias_s_pred_minus_actual": -142.8,
+              "median_actual_s": 555.0,
+              "median_pred_s": 482.5
+            }
+          },
+          "5-10 km": {
+            "speed_limit_only": {
+              "n": 1510,
+              "mae_s": 454.1,
+              "mape_pct": 44.5,
+              "median_ape_pct": 44.9,
+              "bias_s_pred_minus_actual": -452.8,
+              "median_actual_s": 825.0,
+              "median_pred_s": 437.8
+            },
+            "global_factor": {
+              "n": 1510,
+              "mae_s": 250.5,
+              "mape_pct": 27.8,
+              "median_ape_pct": 22.6,
+              "bias_s_pred_minus_actual": -11.2,
+              "median_actual_s": 825.0,
+              "median_pred_s": 864.2
+            }
+          },
+          ">=10 km": {
+            "speed_limit_only": {
+              "n": 546,
+              "mae_s": 421.6,
+              "mape_pct": 32.5,
+              "median_ape_pct": 31.3,
+              "bias_s_pred_minus_actual": -417.7,
+              "median_actual_s": 1005.0,
+              "median_pred_s": 680.4
+            },
+            "global_factor": {
+              "n": 546,
+              "mae_s": 406.3,
+              "mape_pct": 41.5,
+              "median_ape_pct": 37.3,
+              "bias_s_pred_minus_actual": 262.2,
+              "median_actual_s": 1005.0,
+              "median_pred_s": 1343.0
+            }
+          }
+        }
+      },
+      "test_direct_trips": {
+        "rule": "trace_len / straight-line O-D <= 2.5",
+        "train_trips_used": 5628,
+        "k_fitted_on_direct_train": 1.941,
+        "speed_limit_only": {
+          "n": 5624,
+          "mae_s": 352.1,
+          "mape_pct": 50.2,
+          "median_ape_pct": 52.1,
+          "bias_s_pred_minus_actual": -351.1,
+          "median_actual_s": 615.0,
+          "median_pred_s": 286.2
+        },
+        "global_factor": {
+          "n": 5624,
+          "mae_s": 195.5,
+          "mape_pct": 28.0,
+          "median_ape_pct": 24.0,
+          "bias_s_pred_minus_actual": -46.0,
+          "median_actual_s": 615.0,
+          "median_pred_s": 555.6
+        },
+        "by_route_length": {
+          "0-2 km": {
+            "speed_limit_only": {
+              "n": 824,
+              "mae_s": 222.5,
+              "mape_pct": 61.0,
+              "median_ape_pct": 62.6,
+              "bias_s_pred_minus_actual": -222.4,
+              "median_actual_s": 300.0,
+              "median_pred_s": 119.7
+            },
+            "global_factor": {
+              "n": 824,
+              "mae_s": 127.7,
+              "mape_pct": 32.3,
+              "median_ape_pct": 31.6,
+              "bias_s_pred_minus_actual": -113.5,
+              "median_actual_s": 300.0,
+              "median_pred_s": 232.5
+            }
+          },
+          "2-5 km": {
+            "speed_limit_only": {
+              "n": 2844,
+              "mae_s": 342.7,
+              "mape_pct": 53.7,
+              "median_ape_pct": 54.9,
+              "bias_s_pred_minus_actual": -342.1,
+              "median_actual_s": 540.0,
+              "median_pred_s": 244.9
+            },
+            "global_factor": {
+              "n": 2844,
+              "mae_s": 165.0,
+              "mape_pct": 25.4,
+              "median_ape_pct": 22.5,
+              "bias_s_pred_minus_actual": -107.8,
+              "median_actual_s": 540.0,
+              "median_pred_s": 475.4
+            }
+          },
+          "5-10 km": {
+            "speed_limit_only": {
+              "n": 1420,
+              "mae_s": 426.2,
+              "mape_pct": 43.7,
+              "median_ape_pct": 44.1,
+              "bias_s_pred_minus_actual": -424.9,
+              "median_actual_s": 810.0,
+              "median_pred_s": 438.2
+            },
+            "global_factor": {
+              "n": 1420,
+              "mae_s": 224.2,
+              "mape_pct": 26.4,
+              "median_ape_pct": 21.4,
+              "bias_s_pred_minus_actual": 2.8,
+              "median_actual_s": 810.0,
+              "median_pred_s": 850.7
+            }
+          },
+          ">=10 km": {
+            "speed_limit_only": {
+              "n": 536,
+              "mae_s": 405.0,
+              "mape_pct": 32.0,
+              "median_ape_pct": 31.1,
+              "bias_s_pred_minus_actual": -401.1,
+              "median_actual_s": 997.5,
+              "median_pred_s": 680.4
+            },
+            "global_factor": {
+              "n": 536,
+              "mae_s": 384.9,
+              "mape_pct": 39.9,
+              "median_ape_pct": 35.6,
+              "bias_s_pred_minus_actual": 257.0,
+              "median_actual_s": 997.5,
+              "median_pred_s": 1320.9
+            }
+          }
+        }
+      },
+      "diagnostics_test": {
+        "snap_m_p50_p90_p99": [
+          8.8,
+          26.9,
+          64.7
+        ],
+        "gps_trace_len_over_route_len_p10_p50_p90": [
+          0.887,
+          1.01,
+          1.386
+        ],
+        "implied_speed_route_len_over_actual_kmh_p50": 23.5,
+        "speed_limit_route_avg_kmh_p50": 50.0
+      }
+    },
+    "coarse_1km": {
+      "train_trips_used": 5907,
+      "test_trips_used": 5926,
+      "k_fitted_on_train": 1.83,
+      "test_all_valid": {
+        "speed_limit_only": {
+          "n": 5926,
+          "mae_s": 372.7,
+          "mape_pct": 47.3,
+          "median_ape_pct": 48.7,
+          "bias_s_pred_minus_actual": -369.1,
+          "median_actual_s": 630.0,
+          "median_pred_s": 309.4
+        },
+        "global_factor": {
+          "n": 5926,
+          "mae_s": 238.0,
+          "mape_pct": 31.8,
+          "median_ape_pct": 26.6,
+          "bias_s_pred_minus_actual": -83.3,
+          "median_actual_s": 630.0,
+          "median_pred_s": 566.0
+        },
+        "by_route_length": {
+          "0-2 km": {
+            "speed_limit_only": {
+              "n": 579,
+              "mae_s": 317.5,
+              "mape_pct": 60.2,
+              "median_ape_pct": 63.1,
+              "bias_s_pred_minus_actual": -317.1,
+              "median_actual_s": 345.0,
+              "median_pred_s": 133.3
+            },
+            "global_factor": {
+              "n": 579,
+              "mae_s": 225.0,
+              "mape_pct": 37.4,
+              "median_ape_pct": 36.9,
+              "bias_s_pred_minus_actual": -206.1,
+              "median_actual_s": 345.0,
+              "median_pred_s": 243.8
+            }
+          },
+          "2-5 km": {
+            "speed_limit_only": {
+              "n": 3062,
+              "mae_s": 344.1,
+              "mape_pct": 50.7,
+              "median_ape_pct": 52.6,
+              "bias_s_pred_minus_actual": -342.4,
+              "median_actual_s": 525.0,
+              "median_pred_s": 249.4
+            },
+            "global_factor": {
+              "n": 3062,
+              "mae_s": 201.7,
+              "mape_pct": 30.1,
+              "median_ape_pct": 25.8,
+              "bias_s_pred_minus_actual": -132.1,
+              "median_actual_s": 525.0,
+              "median_pred_s": 456.2
+            }
+          },
+          "5-10 km": {
+            "speed_limit_only": {
+              "n": 1656,
+              "mae_s": 427.6,
+              "mape_pct": 42.1,
+              "median_ape_pct": 42.7,
+              "bias_s_pred_minus_actual": -421.0,
+              "median_actual_s": 795.0,
+              "median_pred_s": 438.4
+            },
+            "global_factor": {
+              "n": 1656,
+              "mae_s": 268.6,
+              "mape_pct": 31.6,
+              "median_ape_pct": 24.4,
+              "bias_s_pred_minus_actual": -43.6,
+              "median_actual_s": 795.0,
+              "median_pred_s": 802.1
+            }
+          },
+          ">=10 km": {
+            "speed_limit_only": {
+              "n": 629,
+              "mae_s": 418.0,
+              "mape_pct": 32.7,
+              "median_ape_pct": 31.3,
+              "bias_s_pred_minus_actual": -410.3,
+              "median_actual_s": 990.0,
+              "median_pred_s": 681.0
+            },
+            "global_factor": {
+              "n": 629,
+              "mae_s": 345.9,
+              "mape_pct": 35.1,
+              "median_ape_pct": 30.6,
+              "bias_s_pred_minus_actual": 162.5,
+              "median_actual_s": 990.0,
+              "median_pred_s": 1245.8
+            }
+          }
+        }
+      },
+      "test_direct_trips": {
+        "rule": "trace_len / straight-line O-D <= 2.5",
+        "train_trips_used": 5559,
+        "k_fitted_on_direct_train": 1.802,
+        "speed_limit_only": {
+          "n": 5567,
+          "mae_s": 335.2,
+          "mape_pct": 46.0,
+          "median_ape_pct": 47.5,
+          "bias_s_pred_minus_actual": -331.4,
+          "median_actual_s": 615.0,
+          "median_pred_s": 310.9
+        },
+        "global_factor": {
+          "n": 5567,
+          "mae_s": 204.8,
+          "mape_pct": 30.3,
+          "median_ape_pct": 25.6,
+          "bias_s_pred_minus_actual": -52.5,
+          "median_actual_s": 615.0,
+          "median_pred_s": 560.4
+        },
+        "by_route_length": {
+          "0-2 km": {
+            "speed_limit_only": {
+              "n": 517,
+              "mae_s": 237.3,
+              "mape_pct": 57.8,
+              "median_ape_pct": 60.7,
+              "bias_s_pred_minus_actual": -236.9,
+              "median_actual_s": 330.0,
+              "median_pred_s": 132.7
+            },
+            "global_factor": {
+              "n": 517,
+              "mae_s": 149.6,
+              "mape_pct": 34.5,
+              "median_ape_pct": 35.1,
+              "bias_s_pred_minus_actual": -130.1,
+              "median_actual_s": 330.0,
+              "median_pred_s": 239.2
+            }
+          },
+          "2-5 km": {
+            "speed_limit_only": {
+              "n": 2883,
+              "mae_s": 310.2,
+              "mape_pct": 49.5,
+              "median_ape_pct": 51.7,
+              "bias_s_pred_minus_actual": -308.3,
+              "median_actual_s": 510.0,
+              "median_pred_s": 251.5
+            },
+            "global_factor": {
+              "n": 2883,
+              "mae_s": 172.5,
+              "mape_pct": 28.8,
+              "median_ape_pct": 24.5,
+              "bias_s_pred_minus_actual": -104.6,
+              "median_actual_s": 510.0,
+              "median_pred_s": 453.2
+            }
+          },
+          "5-10 km": {
+            "speed_limit_only": {
+              "n": 1554,
+              "mae_s": 389.6,
+              "mape_pct": 41.0,
+              "median_ape_pct": 42.1,
+              "bias_s_pred_minus_actual": -382.9,
+              "median_actual_s": 780.0,
+              "median_pred_s": 439.8
+            },
+            "global_factor": {
+              "n": 1554,
+              "mae_s": 236.1,
+              "mape_pct": 30.4,
+              "median_ape_pct": 23.4,
+              "bias_s_pred_minus_actual": -16.4,
+              "median_actual_s": 780.0,
+              "median_pred_s": 792.7
+            }
+          },
+          ">=10 km": {
+            "speed_limit_only": {
+              "n": 613,
+              "mae_s": 397.0,
+              "mape_pct": 32.0,
+              "median_ape_pct": 31.0,
+              "bias_s_pred_minus_actual": -389.1,
+              "median_actual_s": 990.0,
+              "median_pred_s": 685.5
+            },
+            "global_factor": {
+              "n": 613,
+              "mae_s": 323.8,
+              "mape_pct": 33.7,
+              "median_ape_pct": 28.7,
+              "bias_s_pred_minus_actual": 166.7,
+              "median_actual_s": 990.0,
+              "median_pred_s": 1235.5
+            }
+          }
+        }
+      },
+      "diagnostics_test": {
+        "snap_m_p50_p90_p99": [
+          26.1,
+          61.1,
+          159.6
+        ],
+        "gps_trace_len_over_route_len_p10_p50_p90": [
+          0.66,
+          0.976,
+          1.406
+        ],
+        "implied_speed_route_len_over_actual_kmh_p50": 25.9,
+        "speed_limit_route_avg_kmh_p50": 49.9
+      },
+      "exact_gps_on_same_trips": {
+        "k_fitted_on_train": 1.97,
+        "speed_limit_only": {
+          "n": 5926,
+          "mae_s": 391.4,
+          "mape_pct": 51.3,
+          "median_ape_pct": 52.9,
+          "bias_s_pred_minus_actual": -390.4,
+          "median_actual_s": 630.0,
+          "median_pred_s": 285.9
+        },
+        "global_factor": {
+          "n": 5926,
+          "mae_s": 230.5,
+          "mape_pct": 29.5,
+          "median_ape_pct": 24.9,
+          "bias_s_pred_minus_actual": -77.1,
+          "median_actual_s": 630.0,
+          "median_pred_s": 563.0
+        },
+        "by_route_length": {
+          "0-2 km": {
+            "speed_limit_only": {
+              "n": 856,
+              "mae_s": 281.3,
+              "mape_pct": 62.8,
+              "median_ape_pct": 64.7,
+              "bias_s_pred_minus_actual": -281.3,
+              "median_actual_s": 330.0,
+              "median_pred_s": 120.9
+            },
+            "global_factor": {
+              "n": 856,
+              "mae_s": 182.2,
+              "mape_pct": 34.7,
+              "median_ape_pct": 32.4,
+              "bias_s_pred_minus_actual": -167.9,
+              "median_actual_s": 330.0,
+              "median_pred_s": 238.1
+            }
+          },
+          "2-5 km": {
+            "speed_limit_only": {
+              "n": 3015,
+              "mae_s": 385.6,
+              "mape_pct": 54.9,
+              "median_ape_pct": 55.9,
+              "bias_s_pred_minus_actual": -385.1,
+              "median_actual_s": 555.0,
+              "median_pred_s": 244.7
+            },
+            "global_factor": {
+              "n": 3015,
+              "mae_s": 203.0,
+              "mape_pct": 26.9,
+              "median_ape_pct": 22.9,
+              "bias_s_pred_minus_actual": -143.9,
+              "median_actual_s": 555.0,
+              "median_pred_s": 481.9
+            }
+          },
+          "5-10 km": {
+            "speed_limit_only": {
+              "n": 1509,
+              "mae_s": 454.4,
+              "mape_pct": 44.5,
+              "median_ape_pct": 44.9,
+              "bias_s_pred_minus_actual": -453.1,
+              "median_actual_s": 825.0,
+              "median_pred_s": 437.8
+            },
+            "global_factor": {
+              "n": 1509,
+              "mae_s": 249.9,
+              "mape_pct": 27.6,
+              "median_ape_pct": 22.5,
+              "bias_s_pred_minus_actual": -13.5,
+              "median_actual_s": 825.0,
+              "median_pred_s": 862.3
+            }
+          },
+          ">=10 km": {
+            "speed_limit_only": {
+              "n": 546,
+              "mae_s": 421.6,
+              "mape_pct": 32.5,
+              "median_ape_pct": 31.3,
+              "bias_s_pred_minus_actual": -417.7,
+              "median_actual_s": 1005.0,
+              "median_pred_s": 680.4
+            },
+            "global_factor": {
+              "n": 546,
+              "mae_s": 404.3,
+              "mape_pct": 41.3,
+              "median_ape_pct": 37.0,
+              "bias_s_pred_minus_actual": 259.1,
+              "median_actual_s": 1005.0,
+              "median_pred_s": 1340.1
+            }
+          }
+        }
+      }
+    }
+  },
+  "routing_wall_seconds": {
+    "train/exact_gps": 42.9,
+    "test/exact_gps": 50.4,
+    "train/coarse_1km": 3.6,
+    "test/coarse_1km": 3.9
+  },
+  "inputs": {
+    "trips_parquet_bytes": 85276798,
+    "graph_npz_bytes": 9120290,
+    "all_trips_ts_range_utc": [
+      "2013-07-01 00:00:53+00:00",
+      "2014-06-30 23:59:56+00:00"
+    ]
+  }
+}
