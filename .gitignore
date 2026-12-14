@@ -1,0 +1,17 @@
+# Data stays out of git (see PLAN.md)
+data/
+*.osm.pbf
+*.osm
+*.zip
+*.csv.gz
+# Python
+.venv/
+__pycache__/
+*.pyc
+# Models and checkpoints
+*.safetensors
+*.pt
+*.gguf
+checkpoints/
+# macOS
+.DS_Store
