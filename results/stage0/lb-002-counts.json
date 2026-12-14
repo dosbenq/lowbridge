@@ -1,0 +1,175 @@
+{
+  "script": "scripts/stage0/lb-002/count_tags.py",
+  "generated_utc": "2026-12-14T23:09:52.513318+00:00",
+  "notes": {
+    "share_pct": "ways with tag / total highway ways in same region * 100",
+    "hgv_keys": "hgv:conditional is also counted under conditional; maxweight:hgv and maxaxleload reported separately",
+    "conditional": "ways having at least one key ending in ':conditional'",
+    "metric_number": "digits with optional decimal and optional m/meters",
+    "imperial_number": "feet/inches forms such as 12'4\", 13 ft, 13 ft 6 in",
+    "other_with_digit": "contains a digit but matches neither form, e.g. 3,5",
+    "keyword": "no digit, e.g. default, none, below_default"
+  },
+  "regions": [
+    {
+      "region": "North Carolina",
+      "file": "data/osm/north-carolina-latest.osm.pbf",
+      "file_bytes": 432317623,
+      "total_highway_ways": 2020339,
+      "tags": {
+        "maxheight": {
+          "ways": 760,
+          "share_pct": 0.0376
+        },
+        "maxweight": {
+          "ways": 241,
+          "share_pct": 0.0119
+        },
+        "maxwidth": {
+          "ways": 7,
+          "share_pct": 0.0003
+        },
+        "maxlength": {
+          "ways": 4,
+          "share_pct": 0.0002
+        },
+        "hgv": {
+          "ways": 32689,
+          "share_pct": 1.618
+        },
+        "hgv:conditional": {
+          "ways": 248,
+          "share_pct": 0.0123
+        },
+        "maxweight:hgv": {
+          "ways": 422,
+          "share_pct": 0.0209
+        },
+        "maxaxleload": {
+          "ways": 446,
+          "share_pct": 0.0221
+        }
+      },
+      "conditional": {
+        "ways_with_any_conditional_key": 1444,
+        "share_pct": 0.0715,
+        "distinct_conditional_keys": 15,
+        "top5_keys": [
+          {
+            "key": "hgv_articulated:conditional",
+            "ways": 848,
+            "share_pct": 0.042
+          },
+          {
+            "key": "hgv:conditional",
+            "ways": 248,
+            "share_pct": 0.0123
+          },
+          {
+            "key": "maxweightrating:hgv:conditional",
+            "ways": 180,
+            "share_pct": 0.0089
+          },
+          {
+            "key": "maxspeed:conditional",
+            "ways": 83,
+            "share_pct": 0.0041
+          },
+          {
+            "key": "maxweight:hgv:conditional",
+            "ways": 30,
+            "share_pct": 0.0015
+          }
+        ]
+      },
+      "maxheight_classification": {
+        "ways_by_class": {
+          "metric_number": 2,
+          "imperial_number": 247,
+          "other_with_digit": 1,
+          "keyword": 510
+        },
+        "distinct_values_by_class": {
+          "metric_number": 2,
+          "imperial_number": 67,
+          "other_with_digit": 1,
+          "keyword": 3
+        }
+      },
+      "maxheight_non_numeric_distinct_values": 71,
+      "maxheight_non_numeric_values": {
+        "default": 453,
+        "none": 47,
+        "13'6\"": 20,
+        "13'9\"": 14,
+        "14'0\"": 12,
+        "13'10\"": 11,
+        "14'5\"": 11,
+        "12'0\"": 10,
+        "below_default": 10,
+        "13'8\"": 8,
+        "9'0\"": 8,
+        "10'0\"": 7,
+        "14'1\"": 7,
+        "14'2\"": 7,
+        "14'9\"": 6,
+        "12'6\"": 5,
+        "13'0\"": 5,
+        "13'2\"": 5,
+        "13'3\"": 5,
+        "7'0\"": 5,
+        "11'0\"": 4,
+        "12'4\"": 4,
+        "13'11\"": 4,
+        "13'4\"": 4,
+        "15'0\"": 4,
+        "7'2\"": 4,
+        "8'0\"": 4,
+        "11'9\"": 3,
+        "13'5\"": 3,
+        "14'4\"": 3,
+        "14'8\"": 3,
+        "8'2\"": 3,
+        "8'6\"": 3,
+        "9'11\"": 3,
+        "10 ft": 2,
+        "10'": 2,
+        "10'6\"": 2,
+        "11'10\"": 2,
+        "11'6\"": 2,
+        "12'9\"": 2,
+        "13'1\"": 2,
+        "13'7\"": 2,
+        "14'3\"": 2,
+        "14'7\"": 2,
+        "15'6\"": 2,
+        "9 ft": 2,
+        "9'": 2,
+        "9'4\"": 2,
+        "9'6\"": 2,
+        "9'7\"": 2,
+        "10'4\"": 1,
+        "10'9\"": 1,
+        "11'11\"": 1,
+        "11'4\"": 1,
+        "11'8\"": 1,
+        "12'11\"": 1,
+        "12'2\"": 1,
+        "12'3\"": 1,
+        "14'7''": 1,
+        "15'2\"": 1,
+        "15'8\"": 1,
+        "16'3\"": 1,
+        "18'0\"": 1,
+        "7 ft": 1,
+        "7'": 1,
+        "7'6\"": 1,
+        "7'8\"": 1,
+        "8'10\"": 1,
+        "8'3\"": 1,
+        "8'7\"": 1,
+        "9'3\"": 1
+      }
+    }
+  ]
+}
