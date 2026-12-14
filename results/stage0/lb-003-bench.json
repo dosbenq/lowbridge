@@ -1,0 +1,457 @@
+{
+ "graph": {
+  "pbf": "north-carolina-latest.osm.pbf",
+  "highway_ways_seen": 2020339,
+  "ways_kept": 506766,
+  "way_node_refs": 7741441,
+  "ways_by_class": {
+   "residential": 355607,
+   "unclassified": 18235,
+   "tertiary": 37258,
+   "trunk": 12042,
+   "secondary": 31561,
+   "primary": 25166,
+   "motorway_link": 9175,
+   "primary_link": 2054,
+   "secondary_link": 1224,
+   "living_street": 266,
+   "motorway": 10113,
+   "tertiary_link": 628,
+   "trunk_link": 3437
+  },
+  "maxspeed_tag_kinds": {
+   "missing": 389092,
+   "mph": 117470,
+   "bare": 194,
+   "out_of_range": 5,
+   "unparsed": 5
+  },
+  "osm_nodes_on_kept_ways": 7074833,
+  "graph_nodes_before_scc": 764570,
+  "edges_before_scc": 1708406,
+  "parallel_edges_dropped": 17343,
+  "scc_count": 2601,
+  "nodes": 758090,
+  "edges": 1699300,
+  "lcc_node_share": 0.9915246478412703,
+  "out_degree_mean": 2.2415544328509807,
+  "out_degree_max": 6,
+  "weight_ms_median": 11070,
+  "weight_ms_max": 1778765,
+  "total_weight_ms": 32799340321,
+  "file": "data/lb003/graph.bin",
+  "file_bytes": 39318264,
+  "parse_s": 10.450610166415572,
+  "build_s_incl_parse": 12.79530412517488,
+  "total_s_incl_write": 12.804389417171478
+ },
+ "graph_md5": "5c5173a1e6c91e99b4f0e54e2daf9172",
+ "build_time_l": {
+  "wall_s": 12.98,
+  "max_rss_bytes": 3564584960,
+  "peak_footprint_bytes": 13844936
+ },
+ "load": {
+  "before": "Mon Dec 14 18:21:02 EST 2026\n18:21  up 105 days, 15:36, 1 user, load averages: 2.16 3.29 3.74\n %CPU    RSS COMM\n 19.7   7616 /usr/libexec/sysmond\n 14.5 157072 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer\n 10.2 306384 /Applications/Comet.app/Contents/Frameworks/Comet Framework.framework/Versions/158.0.8127.331/Helpers/Comet Helper (Aperitif Renderer).app/Contents/MacOS/Comet Helper (Aperitif Renderer)\n  9.1 162608 /Applications/Comet.app/Contents/Frameworks/Comet Framework.framework/Versions/158.0.8127.331/Helpers/Comet Helper (Aperitif).app/Contents/MacOS/Comet Helper (Aperitif)\n  8.1 169872 /Applications/Comet.app/Contents/Frameworks/Comet Framework.framework/Versions/158.0.8127.331/Helpers/Comet Helper (Aperitif Renderer).app/Contents/MacOS/Comet Helper (Aperitif Renderer)\n",
+  "mid": "Mon Dec 14 18:22:07 EST 2026\n18:22  up 105 days, 15:37, 1 user, load averages: 2.20 3.10 3.63\n",
+  "after": "Mon Dec 14 18:25:01 EST 2026\n18:25  up 105 days, 15:40, 2 users, load averages: 1.83 2.61 3.33\n %CPU    RSS COMM\n 30.9 180192 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer\n 12.5 166864 /Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper.app/Contents/MacOS/Antigravity Helper\n 12.3 301664 /Applications/Comet.app/Contents/Frameworks/Comet Framework.framework/Versions/158.0.8127.331/Helpers/Comet Helper (Aperitif Renderer).app/Contents/MacOS/Comet Helper (Aperitif Renderer)\n  9.7 1146176 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)\n  9.4  29200 /usr/sbin/coreaudiod\n"
+ },
+ "wait_log": [
+  "Mon Dec 14 18:19:02 EST 2026",
+  "18:19  up 105 days, 15:34, 1 user, load averages: 3.26 3.79 3.96",
+  "busy: 108.3 82002 Comet",
+  "Mon Dec 14 18:21:02 EST 2026",
+  "18:21  up 105 days, 15:36, 1 user, load averages: 2.16 3.29 3.74",
+  "busy: none",
+  "DONE"
+ ],
+ "graph_md5_rebuild_check": "rebuild md5 5c5173a1e6c91e99b4f0e54e2daf9172 vs benchmark 5c5173a1e6c91e99b4f0e54e2daf9172",
+ "swift": {
+  "compile": "swiftc -O (Swift 6.4.2)",
+  "baseline_time_l": {
+   "wall_s": 0.22,
+   "max_rss_bytes": 5816320,
+   "peak_footprint_bytes": 1491280
+  },
+  "load_only_time_l": {
+   "wall_s": 0.0,
+   "max_rss_bytes": 51511296,
+   "peak_footprint_bytes": 47153560
+  },
+  "load_s": 0.0036,
+  "runs": {
+   "run1": {
+    "n_trips": 1000,
+    "median_ms": 14.132,
+    "p90_ms": 33.7507411,
+    "mean_ms": 16.838603507,
+    "max_ms": 76.384958,
+    "settled_median": 267996.0,
+    "settled_mean": 307682.042,
+    "settled_p90": 614841.8,
+    "ns_per_settled_node": 54.72728729159955,
+    "time_l": {
+     "wall_s": 16.85,
+     "max_rss_bytes": 59342848,
+     "peak_footprint_bytes": 54788552
+    }
+   },
+   "run2": {
+    "n_trips": 1000,
+    "median_ms": 14.1471875,
+    "p90_ms": 33.8604994,
+    "mean_ms": 16.747474525999998,
+    "max_ms": 59.042625,
+    "settled_median": 267996.0,
+    "settled_mean": 307682.042,
+    "settled_p90": 614841.8,
+    "ns_per_settled_node": 54.43110822177915,
+    "time_l": {
+     "wall_s": 16.75,
+     "max_rss_bytes": 59342848,
+     "peak_footprint_bytes": 54788552
+    }
+   },
+   "run3": {
+    "n_trips": 1000,
+    "median_ms": 14.349021,
+    "p90_ms": 33.8970705,
+    "mean_ms": 16.747456336,
+    "max_ms": 71.881958,
+    "settled_median": 267996.0,
+    "settled_mean": 307682.042,
+    "settled_p90": 614841.8,
+    "ns_per_settled_node": 54.43104910230672,
+    "time_l": {
+     "wall_s": 16.75,
+     "max_rss_bytes": 59342848,
+     "peak_footprint_bytes": 54788552
+    }
+   }
+  },
+  "median_ms_across_runs": [
+   14.132,
+   14.1471875,
+   14.349021
+  ]
+ },
+ "python": {
+  "impl": "pure Python + heapq (numpy only to read file, then .tolist())",
+  "baseline_time_l": {
+   "wall_s": 0.06,
+   "max_rss_bytes": 31375360,
+   "peak_footprint_bytes": 18284976
+  },
+  "load_only_time_l": {
+   "wall_s": 0.14,
+   "max_rss_bytes": 410845184,
+   "peak_footprint_bytes": 397935312
+  },
+  "load_s": 0.06,
+  "run1": {
+   "n_trips": 1000,
+   "median_ms": 147.50239599999998,
+   "p90_ms": 352.5511077,
+   "mean_ms": 174.558230457,
+   "max_ms": 760.181708,
+   "settled_median": 267996.0,
+   "settled_mean": 307682.042,
+   "settled_p90": 614841.8,
+   "ns_per_settled_node": 567.3331772057077,
+   "time_l": {
+    "wall_s": 174.74,
+    "max_rss_bytes": 657653760,
+    "peak_footprint_bytes": 642614280
+   }
+  }
+ },
+ "check": {
+  "pairs_swift": 1000,
+  "pairs_python": 1000,
+  "pairs_compared": 1000,
+  "swift_python_mismatches": 0,
+  "mismatch_idx": [],
+  "distances_identical": true,
+  "settled_count_differences": 0,
+  "scipy_spot_checks": 20,
+  "scipy_spot_mismatches": 0,
+  "scipy_full_sssp_s_median": 0.05700383381918073,
+  "spot": [
+   {
+    "idx": 0,
+    "s": 696218,
+    "t": 580067,
+    "scipy_ms": 2824765,
+    "swift_ms": 2824765,
+    "python_ms": 2824765,
+    "match": true,
+    "scipy_full_sssp_s": 0.058621667325496674
+   },
+   {
+    "idx": 1,
+    "s": 443525,
+    "t": 525729,
+    "scipy_ms": 8458135,
+    "swift_ms": 8458135,
+    "python_ms": 8458135,
+    "match": true,
+    "scipy_full_sssp_s": 0.05730204191058874
+   },
+   {
+    "idx": 2,
+    "s": 403636,
+    "t": 340339,
+    "scipy_ms": 2446409,
+    "swift_ms": 2446409,
+    "python_ms": 2446409,
+    "match": true,
+    "scipy_full_sssp_s": 0.05722104199230671
+   },
+   {
+    "idx": 3,
+    "s": 686082,
+    "t": 202147,
+    "scipy_ms": 6691686,
+    "swift_ms": 6691686,
+    "python_ms": 6691686,
+    "match": true,
+    "scipy_full_sssp_s": 0.058313666842877865
+   },
+   {
+    "idx": 4,
+    "s": 358841,
+    "t": 307185,
+    "scipy_ms": 2933620,
+    "swift_ms": 2933620,
+    "python_ms": 2933620,
+    "match": true,
+    "scipy_full_sssp_s": 0.05674145743250847
+   },
+   {
+    "idx": 5,
+    "s": 345789,
+    "t": 435336,
+    "scipy_ms": 6356411,
+    "swift_ms": 6356411,
+    "python_ms": 6356411,
+    "match": true,
+    "scipy_full_sssp_s": 0.05733179207891226
+   },
+   {
+    "idx": 6,
+    "s": 113917,
+    "t": 487201,
+    "scipy_ms": 16973768,
+    "swift_ms": 16973768,
+    "python_ms": 16973768,
+    "match": true,
+    "scipy_full_sssp_s": 0.05522558279335499
+   },
+   {
+    "idx": 7,
+    "s": 145754,
+    "t": 494728,
+    "scipy_ms": 14301394,
+    "swift_ms": 14301394,
+    "python_ms": 14301394,
+    "match": true,
+    "scipy_full_sssp_s": 0.054987041279673576
+   },
+   {
+    "idx": 8,
+    "s": 393923,
+    "t": 586795,
+    "scipy_ms": 9495390,
+    "swift_ms": 9495390,
+    "python_ms": 9495390,
+    "match": true,
+    "scipy_full_sssp_s": 0.05633249972015619
+   },
+   {
+    "idx": 9,
+    "s": 429657,
+    "t": 355013,
+    "scipy_ms": 7857019,
+    "swift_ms": 7857019,
+    "python_ms": 7857019,
+    "match": true,
+    "scipy_full_sssp_s": 0.05573791731148958
+   },
+   {
+    "idx": 10,
+    "s": 151319,
+    "t": 111577,
+    "scipy_ms": 6346244,
+    "swift_ms": 6346244,
+    "python_ms": 6346244,
+    "match": true,
+    "scipy_full_sssp_s": 0.05705029144883156
+   },
+   {
+    "idx": 11,
+    "s": 329463,
+    "t": 656357,
+    "scipy_ms": 12906840,
+    "swift_ms": 12906840,
+    "python_ms": 12906840,
+    "match": true,
+    "scipy_full_sssp_s": 0.05665729194879532
+   },
+   {
+    "idx": 12,
+    "s": 137024,
+    "t": 629044,
+    "scipy_ms": 7457292,
+    "swift_ms": 7457292,
+    "python_ms": 7457292,
+    "match": true,
+    "scipy_full_sssp_s": 0.05540108401328325
+   },
+   {
+    "idx": 13,
+    "s": 553336,
+    "t": 334471,
+    "scipy_ms": 8803631,
+    "swift_ms": 8803631,
+    "python_ms": 8803631,
+    "match": true,
+    "scipy_full_sssp_s": 0.05704162549227476
+   },
+   {
+    "idx": 14,
+    "s": 10099,
+    "t": 224172,
+    "scipy_ms": 26301922,
+    "swift_ms": 26301922,
+    "python_ms": 26301922,
+    "match": true,
+    "scipy_full_sssp_s": 0.053876458667218685
+   },
+   {
+    "idx": 15,
+    "s": 205845,
+    "t": 468237,
+    "scipy_ms": 7340082,
+    "swift_ms": 7340082,
+    "python_ms": 7340082,
+    "match": true,
+    "scipy_full_sssp_s": 0.05696604214608669
+   },
+   {
+    "idx": 16,
+    "s": 404215,
+    "t": 367775,
+    "scipy_ms": 5486761,
+    "swift_ms": 5486761,
+    "python_ms": 5486761,
+    "match": true,
+    "scipy_full_sssp_s": 0.0572458328679204
+   },
+   {
+    "idx": 17,
+    "s": 42381,
+    "t": 573074,
+    "scipy_ms": 9424278,
+    "swift_ms": 9424278,
+    "python_ms": 9424278,
+    "match": true,
+    "scipy_full_sssp_s": 0.055513459257781506
+   },
+   {
+    "idx": 18,
+    "s": 418807,
+    "t": 31112,
+    "scipy_ms": 5468685,
+    "swift_ms": 5468685,
+    "python_ms": 5468685,
+    "match": true,
+    "scipy_full_sssp_s": 0.057259999215602875
+   },
+   {
+    "idx": 19,
+    "s": 494956,
+    "t": 269783,
+    "scipy_ms": 12101102,
+    "swift_ms": 12101102,
+    "python_ms": 12101102,
+    "match": true,
+    "scipy_full_sssp_s": 0.05809583328664303
+   }
+  ]
+ },
+ "speedup_swift_over_python_median": 10.437474950467024,
+ "speedup_swift_over_python_mean": 10.366550313060948,
+ "rss_ratio_python_over_swift": 11.082274986195472,
+ "extrapolation": {
+  "US_dimacs": {
+   "src": "DIMACS 9th Challenge full USA graph (TIGER/Line), 23,947,347 nodes; confirmed by architecture-performance.fr benchmark-road-networks post (23,947,347 vertices, 57,708,624 edges). Different graph definition from ours.",
+   "nodes": 23947347,
+   "edges_assumed": 53679281,
+   "scale_vs_nc": 31.58905538920181,
+   "core_bytes_model": 1433604837.1659303,
+   "swift": {
+    "rss_gb": 1.6966687777836615,
+    "median_query_ms": 446.4165307602,
+    "mean_query_ms": 531.9155788594308
+   },
+   "python": {
+    "rss_gb": 19.81491842666069,
+    "median_query_ms": 4659.461357283979,
+    "mean_query_ms": 5514.1296105472275
+   }
+  },
+  "US_pbf_ratio": {
+   "src": "Geofabrik us-latest.osm.pbf 11.5 GB vs NC 0.432 GB, node count scaled by file size",
+   "nodes": 20165809,
+   "edges_assumed": 45202758,
+   "scale_vs_nc": 26.600811249323957,
+   "core_bytes_model": 1207223552.8956194,
+   "swift": {
+    "rss_gb": 1.4296653881596542,
+    "median_query_ms": 375.92266457544616,
+    "mean_query_ms": 447.9205135919114
+   },
+   "python": {
+    "rss_gb": 16.690888867928614,
+    "median_query_ms": 3923.6833948190365,
+    "mean_query_ms": 4643.39054040265
+   }
+  },
+  "Europe_ptv": {
+   "src": "PTV Europe (17 countries), ~19M nodes, per a web-search summary of the DIMACS 9th Challenge download page; direct fetch failed 2026-12-14; order-of-magnitude only. Different graph definition from ours.",
+   "nodes": 19000000,
+   "edges_assumed": 42589534,
+   "scale_vs_nc": 25.062987244258597,
+   "core_bytes_model": 1137432547.586698,
+   "swift": {
+    "rss_gb": 1.3473510084934506,
+    "median_query_ms": 354.1901357358625,
+    "mean_query_ms": 422.02570490706904
+   },
+   "python": {
+    "rss_gb": 15.727782910554682,
+    "median_query_ms": 3696.8506694455796,
+    "mean_query_ms": 4374.950703324143
+   }
+  },
+  "Europe_pbf_ratio": {
+   "src": "Geofabrik europe-latest.osm.pbf 33.3 GB vs NC 0.432 GB, node count scaled by file size (upper bound: Europe OSM is more detailed)",
+   "nodes": 58393171,
+   "edges_assumed": 130891471,
+   "scale_vs_nc": 77.02669999604268,
+   "core_bytes_model": 3495699644.8524055,
+   "swift": {
+    "rss_gb": 4.128788134085779,
+    "median_query_ms": 1088.541324344075,
+    "mean_query_ms": 1297.022060686001
+   },
+   "python": {
+    "rss_gb": 48.27153379080162,
+    "median_query_ms": 11361.622805389485,
+    "mean_query_ms": 13445.64444925142
+   }
+  }
+ },
+ "extrapolation_notes": "Linear in node count; NC m/n ratio; ignores cache effects (larger graphs likely slower per settled node) and heap log factor; uniform random pairs = long trips.",
+ "nc_core_bytes_model": 45382960.0
+}

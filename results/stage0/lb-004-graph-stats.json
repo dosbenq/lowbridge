@@ -1,0 +1,109 @@
+{
+  "bbox": [
+    -8.75,
+    41.05,
+    -8.45,
+    41.3
+  ],
+  "ways_used": 51572,
+  "nodes_total": 257437,
+  "nodes_scc": 252600,
+  "directed_edges_scc": 445018,
+  "directed_km_scc": 9851.8,
+  "explicit_maxspeed_share_by_length": 0.136,
+  "by_class": {
+    "living_street": {
+      "km": 180.3,
+      "explicit_maxspeed_share_by_length": 0.146,
+      "mean_kmh_length_weighted": 20.6
+    },
+    "motorway": {
+      "km": 280.5,
+      "explicit_maxspeed_share_by_length": 0.824,
+      "mean_kmh_length_weighted": 105.4
+    },
+    "motorway_link": {
+      "km": 146.0,
+      "explicit_maxspeed_share_by_length": 0.456,
+      "mean_kmh_length_weighted": 59.0
+    },
+    "primary": {
+      "km": 481.4,
+      "explicit_maxspeed_share_by_length": 0.281,
+      "mean_kmh_length_weighted": 51.3
+    },
+    "primary_link": {
+      "km": 15.2,
+      "explicit_maxspeed_share_by_length": 0.232,
+      "mean_kmh_length_weighted": 49.1
+    },
+    "residential": {
+      "km": 4989.1,
+      "explicit_maxspeed_share_by_length": 0.071,
+      "mean_kmh_length_weighted": 49.8
+    },
+    "road": {
+      "km": 0.1,
+      "explicit_maxspeed_share_by_length": 0.0,
+      "mean_kmh_length_weighted": 50.0
+    },
+    "secondary": {
+      "km": 763.6,
+      "explicit_maxspeed_share_by_length": 0.274,
+      "mean_kmh_length_weighted": 49.9
+    },
+    "secondary_link": {
+      "km": 8.3,
+      "explicit_maxspeed_share_by_length": 0.039,
+      "mean_kmh_length_weighted": 49.9
+    },
+    "service": {
+      "km": 1622.2,
+      "explicit_maxspeed_share_by_length": 0.036,
+      "mean_kmh_length_weighted": 20.4
+    },
+    "tertiary": {
+      "km": 1059.5,
+      "explicit_maxspeed_share_by_length": 0.205,
+      "mean_kmh_length_weighted": 49.7
+    },
+    "tertiary_link": {
+      "km": 4.0,
+      "explicit_maxspeed_share_by_length": 0.246,
+      "mean_kmh_length_weighted": 49.7
+    },
+    "trunk": {
+      "km": 19.6,
+      "explicit_maxspeed_share_by_length": 0.957,
+      "mean_kmh_length_weighted": 70.6
+    },
+    "trunk_link": {
+      "km": 11.9,
+      "explicit_maxspeed_share_by_length": 0.388,
+      "mean_kmh_length_weighted": 50.4
+    },
+    "unclassified": {
+      "km": 270.3,
+      "explicit_maxspeed_share_by_length": 0.059,
+      "mean_kmh_length_weighted": 50.1
+    }
+  },
+  "default_kmh": {
+    "motorway": 120,
+    "motorway_link": 60,
+    "trunk": 100,
+    "trunk_link": 50,
+    "primary": 50,
+    "primary_link": 50,
+    "secondary": 50,
+    "secondary_link": 50,
+    "tertiary": 50,
+    "tertiary_link": 50,
+    "unclassified": 50,
+    "residential": 50,
+    "road": 50,
+    "living_street": 20,
+    "service": 20
+  },
+  "unparsed_maxspeed_values_top": []
+}

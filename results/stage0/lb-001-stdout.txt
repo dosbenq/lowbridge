@@ -1,0 +1,24 @@
+highway ways in file: 2020339 | inside bbox: 291965
+
+class | ways | km | a_lanes km (share %) | b_turn_lanes km (share %) | c_turn_lanes_directional km (share %) | d_b_or_c km (share %)
+motorway | 1316 | 590.596 | 588.219 (99.6) | 144.061 (24.39) | 0.11 (0.02) | 144.171 (24.41)
+trunk | 1513 | 373.638 | 371.143 (99.33) | 45.459 (12.17) | 5.881 (1.57) | 51.34 (13.74)
+primary | 4194 | 785.147 | 575.669 (73.32) | 53.224 (6.78) | 39.68 (5.05) | 92.903 (11.83)
+secondary | 5709 | 1005.825 | 567.18 (56.39) | 41.535 (4.13) | 77.789 (7.73) | 119.324 (11.86)
+motorway_link | 1463 | 291.258 | 239.484 (82.22) | 48.421 (16.62) | 0.0 (0.0) | 48.421 (16.62)
+trunk_link | 310 | 35.078 | 23.077 (65.79) | 5.956 (16.98) | 0.0 (0.0) | 5.956 (16.98)
+primary_link | 371 | 30.53 | 20.597 (67.46) | 4.121 (13.5) | 0.283 (0.93) | 4.404 (14.42)
+secondary_link | 138 | 8.122 | 3.519 (43.32) | 1.36 (16.75) | 0.017 (0.21) | 1.377 (16.95)
+
+candidates total: 1533 tagged: 264 inferable: 1269
+by corridor: {'ref:NC 54': 82, 'name:Capital Boulevard': 80, 'name:Durham Freeway': 9, 'ref:US 15': 92, 'name:Glenwood': 54, 'ref:US 501': 10, 'ref:NC 147': 27, 'name:Wade Ave': 5}
+1. tagged drop=2 name=None ref=NC 54 prev=719081362 here=16706074 node=172713852 (35.918215,-79.095497)
+2. tagged drop=2 name=Capital Boulevard ref=US 1 prev=1396578579 here=115975432 node=6490219949 (35.914580,-78.550064)
+3. tagged drop=2 name=Durham Freeway ref=I 885 prev=138147809 here=591248233 node=170506654 (35.906611,-78.869985)
+4. tagged drop=2 name=None ref=I 85;US 15;US 70 prev=591441523 here=591441524 node=5646581735 (36.013671,-78.881007)
+5. tagged drop=2 name=Capital Boulevard ref=US 1;US 401 prev=694162784 here=694162781 node=1289165033 (35.816789,-78.600796)
+6. tagged drop=2 name=Glenwood Avenue ref=None prev=1541000614 here=1387507577 node=195412779 (35.789334,-78.647194)
+7. tagged drop=2 name=Capital Boulevard ref=US 1 prev=1392364008 here=1392364009 node=12888915971 (35.944512,-78.539343)
+8. tagged drop=2 name=None ref=NC 54 prev=29306055 here=1495488833 node=13701341050 (35.914864,-78.978554)
+9. tagged drop=1 name=None ref=US 15;US 501 prev=674564673 here=16522126 node=302036249 (35.972405,-78.961254)
+10. tagged drop=1 name=North Gregson Street ref=US 501 prev=35998907 here=16526769 node=170503224 (36.021873,-78.905459)

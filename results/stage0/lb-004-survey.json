@@ -1,0 +1,228 @@
+{
+  "probed_at_utc": "2026-12-14T22:50:44.351370+00:00",
+  "nyc_tlc": {
+    "yellow_tripdata_2015-01": {
+      "bytes": 175325767,
+      "rows": 12741035,
+      "location_columns": [
+        "PULocationID",
+        "DOLocationID"
+      ],
+      "time_columns": [
+        "tpep_pickup_datetime",
+        "tpep_dropoff_datetime"
+      ]
+    },
+    "yellow_tripdata_2025-01": {
+      "bytes": 59158238,
+      "rows": 3475226,
+      "location_columns": [
+        "PULocationID",
+        "DOLocationID"
+      ],
+      "time_columns": [
+        "tpep_pickup_datetime",
+        "tpep_dropoff_datetime"
+      ]
+    },
+    "green_tripdata_2025-01": {
+      "bytes": 1178451,
+      "rows": 48326,
+      "location_columns": [
+        "PULocationID",
+        "DOLocationID"
+      ],
+      "time_columns": [
+        "lpep_pickup_datetime",
+        "lpep_dropoff_datetime"
+      ]
+    },
+    "fhv_tripdata_2025-01": {
+      "bytes": 20585814,
+      "rows": 1898108,
+      "location_columns": [
+        "PUlocationID",
+        "DOlocationID"
+      ],
+      "time_columns": [
+        "pickup_datetime",
+        "dropOff_datetime"
+      ]
+    },
+    "fhvhv_tripdata_2025-01": {
+      "bytes": 491076642,
+      "rows": 20405666,
+      "location_columns": [
+        "PULocationID",
+        "DOLocationID"
+      ],
+      "time_columns": [
+        "request_datetime",
+        "on_scene_datetime",
+        "pickup_datetime",
+        "dropoff_datetime",
+        "trip_time"
+      ]
+    }
+  },
+  "chicago": {
+    "ajtu-isnz": {
+      "name": "Taxi Trips (2024-)",
+      "license": {
+        "name": "See Terms of Use"
+      },
+      "rows": 19788081,
+      "columns": [
+        "trip_id",
+        "taxi_id",
+        "trip_start_timestamp",
+        "trip_end_timestamp",
+        "trip_seconds",
+        "trip_miles",
+        "pickup_census_tract",
+        "dropoff_census_tract",
+        "pickup_community_area",
+        "dropoff_community_area",
+        "fare",
+        "tips",
+        "tolls",
+        "extras",
+        "trip_total",
+        "payment_type",
+        "company",
+        "pickup_centroid_latitude",
+        "pickup_centroid_longitude",
+        "pickup_centroid_location",
+        "dropoff_centroid_latitude",
+        "dropoff_centroid_longitude",
+        "dropoff_centroid_location"
+      ],
+      "description_head": "Taxi trips, starting January 2024, reported to the City of Chicago in its role as a regulatory agency.  To protect privacy but allow for aggregate analyses, the Taxi ID is consistent for any given taxi medallion number but does not show the number, Census Tracts are suppressed in some cases, and times are rounded to the nearest 15 minutes. <b> For earlier trips, see the link in the Featured Conten",
+      "sample_pickup_centroid": {
+        "pickup_centroid_latitude": "41.980264315",
+        "pickup_centroid_longitude": "-87.913624596",
+        "pickup_centroid_location": {
+          "type": "Point",
+          "coordinates": [
+            -87.913624596,
+            41.9802643146
+          ]
+        },
+        "dropoff_centroid_latitude": "41.808916283",
+        "dropoff_centroid_longitude": "-87.596183344",
+        "dropoff_centroid_location": {
+          "type": "Point",
+          "coordinates": [
+            -87.5961833442,
+            41.8089162826
+          ]
+        }
+      }
+    },
+    "wrvz-psew": {
+      "error": "TimeoutError('The read operation timed out')"
+    },
+    "6dvr-xwnh": {
+      "name": "Transportation Network Providers - Trips (2025-)",
+      "license": {
+        "name": "See Terms of Use"
+      },
+      "rows": 169550246,
+      "columns": [
+        "trip_id",
+        "trip_start_timestamp",
+        "trip_end_timestamp",
+        "trip_seconds",
+        "trip_miles",
+        "percent_time_chicago",
+        "percent_distance_chicago",
+        "pickup_census_tract",
+        "dropoff_census_tract",
+        "pickup_community_area",
+        "dropoff_community_area",
+        "fare",
+        "tip",
+        "additional_charges",
+        "trip_total",
+        "shared_trip_authorized",
+        "shared_trip_match",
+        "trips_pooled",
+        "pickup_centroid_latitude",
+        "pickup_centroid_longitude",
+        "pickup_centroid_location",
+        "dropoff_centroid_latitude",
+        "dropoff_centroid_longitude",
+        "dropoff_centroid_location"
+      ],
+      "description_head": "All trips, starting January 2025, reported by Transportation Network Providers (sometimes called rideshare companies) to the City of Chicago as part of routine reporting required by ordinance. <b>For earlier trips, see the link in the Featured Content section below.</b>\n\nCensus Tracts are suppressed in some cases, and times are rounded to the nearest 15 minutes. Fares are rounded to the nearest $2",
+      "sample_pickup_centroid": {
+        "pickup_centroid_latitude": "41.9218774613",
+        "pickup_centroid_longitude": "-87.6640782395",
+        "pickup_centroid_location": {
+          "type": "Point",
+          "coordinates": [
+            -87.6640782395,
+            41.9218774613
+          ]
+        },
+        "dropoff_centroid_latitude": "41.942859303",
+        "dropoff_centroid_longitude": "-87.717503858",
+        "dropoff_centroid_location": {
+          "type": "Point",
+          "coordinates": [
+            -87.717503858,
+            41.942859303
+          ]
+        }
+      }
+    }
+  },
+  "porto_uci_zip": [
+    {
+      "url": "https://archive.ics.uci.edu/static/public/339/taxi+service+trajectory+prediction+challenge+ecml+pkdd+2015.zip",
+      "status": 200,
+      "content_length": null
+    }
+  ],
+  "uber_movement": [
+    {
+      "url": "https://movement.uber.com/",
+      "status": 301,
+      "location": "https://uber.com/business/movement-decommissioning"
+    },
+    {
+      "url": "https://uber.com/business/movement-decommissioning",
+      "status": 301,
+      "location": "https://www.uber.com/business/movement-decommissioning"
+    },
+    {
+      "url": "https://www.uber.com/business/movement-decommissioning",
+      "status": 406,
+      "location": null
+    }
+  ],
+  "geofabrik_portugal": [
+    {
+      "url": "https://download.geofabrik.de/europe/portugal-latest.osm.pbf",
+      "status": 301,
+      "location": "https://download.geofabrik.de/europe/portugal/portugal-latest.osm.pbf"
+    },
+    {
+      "url": "https://download.geofabrik.de/europe/portugal/portugal-latest.osm.pbf",
+      "status": 307,
+      "location": "https://download.geofabrik.de/europe/portugal/portugal-261213.osm.pbf"
+    },
+    {
+      "url": "https://download.geofabrik.de/europe/portugal/portugal-261213.osm.pbf",
+      "status": 200,
+      "content_length": "430928995"
+    }
+  ],
+  "tdrive_sample_page": [
+    {
+      "url": "https://www.microsoft.com/en-us/research/publication/t-drive-trajectory-data-sample/",
+      "status": 200,
+      "content_length": "0"
+    }
+  ]
+}

@@ -1,0 +1,744 @@
+{
+  "script": "scripts/stage0/lb-002/gregson.py",
+  "file": "data/osm/north-carolina-latest.osm.pbf",
+  "generated_utc": "2026-12-14T23:16:32.877122+00:00",
+  "target": {
+    "lat": 35.9975,
+    "lon": -78.9065
+  },
+  "search_box_deg": 0.015,
+  "gregson_ways_in_box": [
+    {
+      "way_id": 16534636,
+      "tags": {
+        "covered": "no",
+        "highway": "secondary",
+        "lanes": "2",
+        "maxspeed": "25 mph",
+        "name": "South Gregson Street",
+        "oneway": "yes",
+        "trolley_wire": "no",
+        "unsigned_ref": "SR 1327"
+      },
+      "node_count": 7,
+      "coords": [
+        {
+          "lat": 36.0000264,
+          "lon": -78.9092505
+        },
+        {
+          "lat": 35.9999599,
+          "lon": -78.909313
+        },
+        {
+          "lat": 35.9998832,
+          "lon": -78.9093841
+        },
+        {
+          "lat": 35.9996375,
+          "lon": -78.909612
+        },
+        {
+          "lat": 35.999625,
+          "lon": -78.9096236
+        },
+        {
+          "lat": 35.9992529,
+          "lon": -78.9099688
+        },
+        {
+          "lat": 35.9992087,
+          "lon": -78.9100098
+        }
+      ]
+    },
+    {
+      "way_id": 54896452,
+      "tags": {
+        "hgv": "no",
+        "highway": "secondary",
+        "lanes": "2",
+        "maxspeed": "25 mph",
+        "name": "North Gregson Street",
+        "oneway": "yes",
+        "surface": "asphalt",
+        "unsigned_ref": "SR 1327"
+      },
+      "node_count": 21,
+      "coords": [
+        {
+          "lat": 36.0055278,
+          "lon": -78.9082706
+        },
+        {
+          "lat": 36.0054218,
+          "lon": -78.9082699
+        },
+        {
+          "lat": 36.0049766,
+          "lon": -78.9082707
+        },
+        {
+          "lat": 36.0045316,
+          "lon": -78.9082665
+        },
+        {
+          "lat": 36.0044636,
+          "lon": -78.9082659
+        },
+        {
+          "lat": 36.0044084,
+          "lon": -78.9082668
+        },
+        {
+          "lat": 36.0039478,
+          "lon": -78.9082772
+        },
+        {
+          "lat": 36.0034367,
+          "lon": -78.9082778
+        },
+        {
+          "lat": 36.0028462,
+          "lon": -78.9082866
+        },
+        {
+          "lat": 36.0025313,
+          "lon": -78.908285
+        },
+        {
+          "lat": 36.0023374,
+          "lon": -78.9082839
+        },
+        {
+          "lat": 36.0022702,
+          "lon": -78.9082818
+        },
+        {
+          "lat": 36.0017819,
+          "lon": -78.9082825
+        },
+        {
+          "lat": 36.001494,
+          "lon": -78.9082838
+        },
+        {
+          "lat": 36.0013747,
+          "lon": -78.9082897
+        },
+        {
+          "lat": 36.0012922,
+          "lon": -78.9083002
+        },
+        {
+          "lat": 36.001189,
+          "lon": -78.9083254
+        },
+        {
+          "lat": 36.0010708,
+          "lon": -78.9083677
+        },
+        {
+          "lat": 36.0009753,
+          "lon": -78.9084105
+        },
+        {
+          "lat": 36.000865,
+          "lon": -78.9084835
+        },
+        {
+          "lat": 36.0008033,
+          "lon": -78.9085311
+        }
+      ]
+    },
+    {
+      "way_id": 165260268,
+      "tags": {
+        "covered": "no",
+        "highway": "secondary",
+        "lanes": "2",
+        "maxspeed": "25 mph",
+        "name": "South Gregson Street",
+        "oneway": "yes",
+        "sidewalk": "no",
+        "surface": "asphalt",
+        "trolley_wire": "no",
+        "unsigned_ref": "SR 1327"
+      },
+      "node_count": 8,
+      "coords": [
+        {
+          "lat": 35.998944,
+          "lon": -78.9102506
+        },
+        {
+          "lat": 35.998902,
+          "lon": -78.9102731
+        },
+        {
+          "lat": 35.9988621,
+          "lon": -78.9102867
+        },
+        {
+          "lat": 35.998822,
+          "lon": -78.910294
+        },
+        {
+          "lat": 35.9983726,
+          "lon": -78.9103037
+        },
+        {
+          "lat": 35.9982773,
+          "lon": -78.9103037
+        },
+        {
+          "lat": 35.9981681,
+          "lon": -78.9103037
+        },
+        {
+          "lat": 35.9977907,
+          "lon": -78.9102972
+        }
+      ]
+    },
+    {
+      "way_id": 165260269,
+      "tags": {
+        "highway": "secondary",
+        "lanes": "2",
+        "maxheight": "12'4\"",
+        "maxheight:physical": "12'8\"",
+        "maxspeed": "25 mph",
+        "name": "South Gregson Street",
+        "oneway": "yes",
+        "source:maxheight:physical": "https://www.youtube.com/watch?v=CiiEPSKrCMk",
+        "surface": "asphalt",
+        "trolley_wire": "no",
+        "turn:lanes": "through|through;right",
+        "unsigned_ref": "SR 1327"
+      },
+      "node_count": 5,
+      "coords": [
+        {
+          "lat": 35.9992087,
+          "lon": -78.9100098
+        },
+        {
+          "lat": 35.9991607,
+          "lon": -78.910058
+        },
+        {
+          "lat": 35.9991189,
+          "lon": -78.9100989
+        },
+        {
+          "lat": 35.9990044,
+          "lon": -78.9101981
+        },
+        {
+          "lat": 35.998944,
+          "lon": -78.9102506
+        }
+      ]
+    },
+    {
+      "way_id": 596586581,
+      "tags": {
+        "hgv": "no",
+        "highway": "secondary",
+        "lanes": "2",
+        "maxspeed": "35 mph",
+        "name": "North Gregson Street",
+        "oneway": "yes",
+        "surface": "paved",
+        "tiger:reviewed": "yes",
+        "tiger:zip_left": "27701",
+        "tiger:zip_right": "27701",
+        "unsigned_ref": "SR 1327"
+      },
+      "node_count": 26,
+      "coords": [
+        {
+          "lat": 36.01688,
+          "lon": -78.9082871
+        },
+        {
+          "lat": 36.0167901,
+          "lon": -78.9082924
+        },
+        {
+          "lat": 36.0162212,
+          "lon": -78.9083071
+        },
+        {
+          "lat": 36.0158013,
+          "lon": -78.908301
+        },
+        {
+          "lat": 36.0149214,
+          "lon": -78.9082883
+        },
+        {
+          "lat": 36.0131109,
+          "lon": -78.9082665
+        },
+        {
+          "lat": 36.0122274,
+          "lon": -78.9082622
+        },
+        {
+          "lat": 36.0110672,
+          "lon": -78.908261
+        },
+        {
+          "lat": 36.0110128,
+          "lon": -78.9082614
+        },
+        {
+          "lat": 36.0099583,
+          "lon": -78.9082568
+        },
+        {
+          "lat": 36.0099102,
+          "lon": -78.9082568
+        },
+        {
+          "lat": 36.0098569,
+          "lon": -78.908257
+        },
+        {
+          "lat": 36.0096451,
+          "lon": -78.9082579
+        },
+        {
+          "lat": 36.0088075,
+          "lon": -78.9082613
+        },
+        {
+          "lat": 36.0087809,
+          "lon": -78.9082613
+        },
+        {
+          "lat": 36.0087208,
+          "lon": -78.9082616
+        },
+        {
+          "lat": 36.0086134,
+          "lon": -78.908259
+        },
+        {
+          "lat": 36.0081793,
+          "lon": -78.9082652
+        },
+        {
+          "lat": 36.0077388,
+          "lon": -78.9082608
+        },
+        {
+          "lat": 36.0076683,
+          "lon": -78.9082604
+        },
+        {
+          "lat": 36.007588,
+          "lon": -78.9082635
+        },
+        {
+          "lat": 36.0071542,
+          "lon": -78.9082706
+        },
+        {
+          "lat": 36.0066897,
+          "lon": -78.9082685
+        },
+        {
+          "lat": 36.0066425,
+          "lon": -78.9082692
+        },
+        {
+          "lat": 36.0065647,
+          "lon": -78.9082691
+        },
+        {
+          "lat": 36.0060944,
+          "lon": -78.9082792
+        }
+      ]
+    },
+    {
+      "way_id": 641247523,
+      "tags": {
+        "highway": "secondary",
+        "lanes": "3",
+        "maxspeed": "25 mph",
+        "name": "South Gregson Street",
+        "oneway": "yes",
+        "placement": "right_of:1",
+        "sidewalk": "no",
+        "surface": "asphalt",
+        "turn:lanes": "left;through|through|right",
+        "unsigned_ref": "SR 1327"
+      },
+      "node_count": 7,
+      "coords": [
+        {
+          "lat": 35.9977907,
+          "lon": -78.9102972
+        },
+        {
+          "lat": 35.997701,
+          "lon": -78.9102996
+        },
+        {
+          "lat": 35.9976229,
+          "lon": -78.9103009
+        },
+        {
+          "lat": 35.9974566,
+          "lon": -78.9102979
+        },
+        {
+          "lat": 35.9970999,
+          "lon": -78.9102895
+        },
+        {
+          "lat": 35.9970636,
+          "lon": -78.9102887
+        },
+        {
+          "lat": 35.996976,
+          "lon": -78.9102731
+        }
+      ]
+    },
+    {
+      "way_id": 641247527,
+      "tags": {
+        "highway": "secondary",
+        "lanes": "2",
+        "maxspeed": "35 mph",
+        "name": "South Gregson Street",
+        "oneway": "yes",
+        "sidewalk": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "left;through|through;right",
+        "unsigned_ref": "SR 1361"
+      },
+      "node_count": 10,
+      "coords": [
+        {
+          "lat": 35.996976,
+          "lon": -78.9102731
+        },
+        {
+          "lat": 35.9968804,
+          "lon": -78.910262
+        },
+        {
+          "lat": 35.9968628,
+          "lon": -78.9102593
+        },
+        {
+          "lat": 35.9967272,
+          "lon": -78.9102513
+        },
+        {
+          "lat": 35.996501,
+          "lon": -78.910256
+        },
+        {
+          "lat": 35.9960898,
+          "lon": -78.9102792
+        },
+        {
+          "lat": 35.9959938,
+          "lon": -78.9102846
+        },
+        {
+          "lat": 35.995579,
+          "lon": -78.91031
+        },
+        {
+          "lat": 35.9955414,
+          "lon": -78.9103123
+        },
+        {
+          "lat": 35.9954765,
+          "lon": -78.9103202
+        }
+      ]
+    },
+    {
+      "way_id": 705210954,
+      "tags": {
+        "hgv": "no",
+        "highway": "secondary",
+        "lanes": "2",
+        "maxspeed": "35 mph",
+        "name": "North Gregson Street",
+        "oneway": "yes",
+        "surface": "asphalt",
+        "turn:lanes": "left;through|through;right",
+        "unsigned_ref": "SR 1327"
+      },
+      "node_count": 3,
+      "coords": [
+        {
+          "lat": 36.0060944,
+          "lon": -78.9082792
+        },
+        {
+          "lat": 36.0056266,
+          "lon": -78.9082718
+        },
+        {
+          "lat": 36.0055278,
+          "lon": -78.9082706
+        }
+      ]
+    },
+    {
+      "way_id": 1502434230,
+      "tags": {
+        "highway": "secondary",
+        "lanes": "2",
+        "maxspeed": "25 mph",
+        "name": "North Gregson Street",
+        "oneway": "yes",
+        "surface": "asphalt",
+        "unsigned_ref": "SR 1327"
+      },
+      "node_count": 5,
+      "coords": [
+        {
+          "lat": 36.0008033,
+          "lon": -78.9085311
+        },
+        {
+          "lat": 36.0007524,
+          "lon": -78.9085728
+        },
+        {
+          "lat": 36.0003643,
+          "lon": -78.9089334
+        },
+        {
+          "lat": 36.0000856,
+          "lon": -78.9091954
+        },
+        {
+          "lat": 36.0000264,
+          "lon": -78.9092505
+        }
+      ]
+    }
+  ],
+  "railway_bridge_ways_in_box": [
+    {
+      "way_id": 16521704,
+      "tags": {
+        "bridge": "yes",
+        "electrified": "no",
+        "gauge": "1435",
+        "layer": "1",
+        "maxspeed": "55 mph",
+        "name": "NS Danville District H Line",
+        "old_railway_operator": "Southern",
+        "operator": "Norfolk Southern Railway",
+        "operator:wikidata": "Q1321054",
+        "owner": "North Carolina Railroad",
+        "railway": "rail",
+        "railway:ctc": "yes",
+        "railway:etms": "yes",
+        "railway:preferred_direction": "both",
+        "railway:ptc": "yes",
+        "railway:rail": "continuous",
+        "railway:track_class": "4",
+        "railway_milepost": "H",
+        "ref": "03 H",
+        "usage": "main"
+      }
+    },
+    {
+      "way_id": 27466142,
+      "tags": {
+        "bridge": "yes",
+        "electrified": "no",
+        "gauge": "1435",
+        "layer": "1",
+        "maxspeed": "60 mph",
+        "name": "NS Danville District H Line",
+        "old_railway_operator": "Southern",
+        "operator": "Norfolk Southern Railway",
+        "operator:wikidata": "Q1321054",
+        "owner": "North Carolina Railroad",
+        "railway": "rail",
+        "railway:ctc": "yes",
+        "railway:etms": "yes",
+        "railway:preferred_direction": "both",
+        "railway:ptc": "yes",
+        "railway:rail": "continuous",
+        "railway:track_class": "4",
+        "railway_milepost": "H",
+        "ref": "03 H",
+        "usage": "main"
+      }
+    },
+    {
+      "way_id": 28993039,
+      "tags": {
+        "bicycle": "designated",
+        "bridge": "yes",
+        "foot": "designated",
+        "highway": "cycleway",
+        "layer": "1",
+        "name": "American Tobacco Trail",
+        "note:old_railway_operator": "Durham and South Carolina",
+        "old_railway_operator": "NS",
+        "railway": "abandoned",
+        "segregated": "no",
+        "surface": "wood"
+      }
+    },
+    {
+      "way_id": 64972028,
+      "tags": {
+        "bridge": "yes",
+        "electrified": "no",
+        "gauge": "1435",
+        "layer": "1",
+        "maxspeed": "55 mph",
+        "name": "NS Danville District H Line",
+        "old_railway_operator": "Southern",
+        "operator": "Norfolk Southern Railway",
+        "operator:wikidata": "Q1321054",
+        "owner": "North Carolina Railroad",
+        "railway": "rail",
+        "railway:ctc": "yes",
+        "railway:etms": "yes",
+        "railway:preferred_direction": "both",
+        "railway:ptc": "yes",
+        "railway:rail": "continuous",
+        "railway:track_class": "4",
+        "railway_milepost": "H",
+        "ref": "03 H",
+        "usage": "main"
+      }
+    },
+    {
+      "way_id": 65155397,
+      "tags": {
+        "bridge": "yes",
+        "bridge:alt_name": "11foot8",
+        "bridge:name": "11 foot 8 Bridge",
+        "electrified": "no",
+        "gauge": "1435",
+        "layer": "1",
+        "maxspeed": "55 mph",
+        "name": "NS Danville District H Line",
+        "old_railway_operator": "Southern",
+        "operator": "Norfolk Southern Railway",
+        "operator:wikidata": "Q1321054",
+        "owner": "North Carolina Railroad",
+        "railway": "rail",
+        "railway:ctc": "yes",
+        "railway:etms": "yes",
+        "railway:preferred_direction": "both",
+        "railway:ptc": "yes",
+        "railway:rail": "continuous",
+        "railway:track_class": "4",
+        "railway_milepost": "H",
+        "ref": "03 H",
+        "usage": "main"
+      }
+    },
+    {
+      "way_id": 65334689,
+      "tags": {
+        "abandoned:railway": "rail",
+        "bridge": "yes",
+        "layer": "1",
+        "name": "Durham Beltline",
+        "operator": "Norfolk Southern Railway",
+        "operator:wikidata": "Q1321054",
+        "proposed": "highway",
+        "proposed:highway": "cycleway",
+        "railway": "abandoned",
+        "service": "spur",
+        "usage": "industrial"
+      }
+    },
+    {
+      "way_id": 660798015,
+      "tags": {
+        "bridge": "yes",
+        "layer": "1",
+        "railway": "abandoned"
+      }
+    },
+    {
+      "way_id": 961126334,
+      "tags": {
+        "bridge": "yes",
+        "layer": "1",
+        "railway": "disused"
+      }
+    },
+    {
+      "way_id": 961141654,
+      "tags": {
+        "bridge": "yes",
+        "layer": "1",
+        "railway": "abandoned"
+      }
+    },
+    {
+      "way_id": 961141656,
+      "tags": {
+        "bridge": "yes",
+        "layer": "1",
+        "railway": "abandoned"
+      }
+    }
+  ],
+  "gregson_rail_bridge_crossings": [
+    {
+      "gregson_way_id": 165260269,
+      "rail_bridge_way_id": 65155397,
+      "crossing_lat": 35.9990773,
+      "crossing_lon": -78.9101349,
+      "distance_to_target_m": 371.1
+    }
+  ],
+  "fallback_highway_rail_bridge_crossings": [],
+  "anchor": {
+    "label": "gregson_rail_crossing",
+    "lat": 35.9990773,
+    "lon": -78.9101349
+  },
+  "maxheight_nodes_in_box_by_distance": [
+    {
+      "node_id": 6405163710,
+      "lat": 35.9991189,
+      "lon": -78.9100989,
+      "tags": {
+        "barrier": "height_restrictor",
+        "maxheight": "12'4\"",
+        "maxheight:physical": "12'8\"",
+        "source:maxheight:physical": "https://www.youtube.com/watch?v=CiiEPSKrCMk"
+      },
+      "distance_to_anchor_m": 5.6
+    },
+    {
+      "node_id": 6670065060,
+      "lat": 35.9941029,
+      "lon": -78.9004808,
+      "tags": {
+        "amenity": "parking_entrance",
+        "maxheight": "7'4\"",
+        "parking": "multi-storey"
+      },
+      "distance_to_anchor_m": 1029.7
+    }
+  ]
+}
