@@ -4,7 +4,7 @@ import SwiftUI
 
 /// On-device place search (LowbridgeSearch), on its own serial queue. `nil` result: no index in Documents.
 final class PlaceSearch: @unchecked Sendable {
-    static let url = URL.documentsDirectory.appending(path: "north-carolina.search.sqlite")
+    static var url: URL { DataFiles.url(.search) }
     struct Hit: Identifiable { var id: Int, name: String, context: String, coord: CLLocationCoordinate2D }
     private let queue = DispatchQueue(label: "app.lowbridge.search", qos: .userInitiated)
     private var index: SearchIndex?
@@ -45,6 +45,9 @@ struct SearchBar: View {
                 TextField(model.addingStop ? "Search for a stop" : "Search destination", text: $text)
                     .focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
                 if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary) }
+                if focused, model.addingStop {  // the card is folded while searching, so its Add stop / cancel button is hidden
+                    Button("Cancel") { text = ""; hits = []; note = nil; model.addingStop = false; focused = false }
+                }
             }
             .padding(10)
             if focused, text.isEmpty { PlacesList { p in pick(p.name, p.coord) } }
@@ -67,6 +70,7 @@ struct SearchBar: View {
             }
         }
         .background(.regularMaterial, in: .rect(cornerRadius: 12))
+        .onChange(of: focused) { _, f in model.searching = f }
         .onChange(of: model.destinationName) { _, name in if name == nil { text = "" } }  // cleared or long-pressed
         .task(id: text) {
             guard text.count >= 2, focused else { hits = []; note = nil; return }
