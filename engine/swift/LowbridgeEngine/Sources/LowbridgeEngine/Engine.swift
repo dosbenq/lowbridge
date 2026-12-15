@@ -163,6 +163,7 @@ public final class Engine {
     }
 
     func compute(_ req: RouteRequest) throws -> Route {
+        if let w = req.waypoints, !w.isEmpty { return try computeVia(req, w) }  // Waypoints.swift
         func bad(_ m: String) -> RouteError { RouteError(code: "invalid_request", message: m) }
         let heading = req.start_heading_deg ?? req.origin.heading_deg
         if let h = heading, !(0...360).contains(h) { throw bad("start_heading_deg out of range") }

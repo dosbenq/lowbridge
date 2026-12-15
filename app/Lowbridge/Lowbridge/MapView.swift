@@ -9,7 +9,7 @@ struct MapView: UIViewRepresentable {
 
     /// What the map shows of the route; `version` changes when line or pins change.
     struct RouteOverlay {
-        var line: [CLLocationCoordinate2D] = [], start: CLLocationCoordinate2D?, end: CLLocationCoordinate2D?
+        var line: [CLLocationCoordinate2D] = [], start: CLLocationCoordinate2D?, end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = []
         var next: Int?  // geometry index of the upcoming maneuver
         var version = 0
         var camera: CameraCommand?
@@ -84,7 +84,7 @@ struct MapView: UIViewRepresentable {
 
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
-            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end)
+            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops)
         }
 
         func mapView(_ map: MLNMapView, didUpdate userLocation: MLNUserLocation?) {

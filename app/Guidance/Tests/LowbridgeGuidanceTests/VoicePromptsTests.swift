@@ -19,6 +19,8 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertEqual(VoicePrompt.text(instruction: ex, type: "off_ramp", threshold: 200, last: true, d: 190), ex)
         XCTAssertEqual(VoicePrompt.text(instruction: "Turn left onto Main Street", type: "turn", threshold: 805, last: false, d: 300), "In 1000 feet, turn left onto Main Street")  // first sighted close in
         XCTAssertEqual(VoicePrompt.text(instruction: "You have arrived", type: "arrive", threshold: 250, last: false, d: 240), "You have arrived")
+        XCTAssertEqual(VoicePrompt.text(instruction: "You have arrived at stop 1, Duke Chapel", type: "arrive_waypoint", threshold: 250, last: false, d: 240),
+                      "You have arrived at stop 1, Duke Chapel")  // LB-051
     }
 
     func testThresholdsBySpeed() {

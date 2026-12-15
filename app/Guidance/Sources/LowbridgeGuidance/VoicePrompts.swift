@@ -20,7 +20,7 @@ public enum VoicePrompt {
     /// "In half a mile, take exit 4A toward Chapel Hill Street"; at the turn (the last threshold) just the instruction.
     public static func text(instruction: String, type: String, threshold t: Double, last: Bool, d: Double) -> String {
         let body = speakable(instruction)
-        if last || type == "arrive" { return body }
+        if last || type == "arrive" || type == "arrive_waypoint" { return body }  // "You have arrived at stop 1, Name" (LB-051)
         return "In \(distance(d >= t * 0.8 ? t : d)), " + body.prefix(1).lowercased() + body.dropFirst()
     }
 

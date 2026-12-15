@@ -16,6 +16,7 @@ public struct GuidanceProgress: Equatable {
     public var toStep_m: Double, toStep_s: Double
     public var remaining_m: Double, remaining_s: Double
     public var arrived: Bool { toStep_m < 20 && remaining_m < 20 }
+    public var stopArrival: Int?       // 1-based stop whose arrival maneuver is within 20 m (LB-051)
     public static func == (a: Self, b: Self) -> Bool {
         a.snappedPoint == b.snappedPoint && a.step == b.step && a.offset_m == b.offset_m
     }
@@ -65,9 +66,11 @@ public struct RouteTracker {
         let stepLen = along[min(ms[step].geometry_index, along.count - 1)] - along[min(ms[cur].geometry_index, along.count - 1)]
         let toStep_s = stepLen > 0 ? ms[cur].duration_s * toStep / stepLen : 0
         let later = ms[step...].reduce(0) { $0 + $1.duration_s }
-        return GuidanceProgress(snappedPoint: snapped, bearing: Self.bearing(a, b), offset_m: best.d, step: step,
-                                toStep_m: max(toStep, 0), toStep_s: toStep_s, remaining_m: along[along.count - 1] - at,
-                                remaining_s: toStep_s + later)
+        var p = GuidanceProgress(snappedPoint: snapped, bearing: Self.bearing(a, b), offset_m: best.d, step: step,
+                                 toStep_m: max(toStep, 0), toStep_s: toStep_s, remaining_m: along[along.count - 1] - at,
+                                 remaining_s: toStep_s + later)
+        if ms[step].type == "arrive_waypoint" && toStep < 20 { p.stopArrival = ms[...step].filter { $0.type == "arrive_waypoint" }.count }
+        return p
     }
 
     public static func meters(_ a: GeoPoint, _ b: GeoPoint) -> Double {

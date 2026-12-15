@@ -37,7 +37,7 @@ struct SearchBar: View {
         VStack(spacing: 0) {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search destination", text: $text)
+                TextField(model.addingStop ? "Search for a stop" : "Search destination", text: $text)
                     .focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
                 if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary) }
             }
@@ -47,7 +47,7 @@ struct SearchBar: View {
                 Divider()
                 ForEach(hits) { h in
                     Button {
-                        text = h.name; hits = []; focused = false
+                        text = model.addingStop ? "" : h.name; hits = []; focused = false
                         model.setDestination(h.coord, name: h.name)
                     } label: {
                         VStack(alignment: .leading) {
