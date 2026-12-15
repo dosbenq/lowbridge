@@ -3,12 +3,26 @@
 //   lowbridge-route bench <graph> <pairs.csv> <out.csv> [--no-restrictions] [--full [--vehicle <height_m>,<weight_kg> (hgv)] [--departure <iso8601>]]
 //     [--alternatives n]: with --full, also route each pair with n alternatives (LB-050) and add route count, compute
 //     time, time ratio and largest shared fraction (from the geometry) per pair
+//   lowbridge-route preempt <graph> [--cancel] [--runs n]: #155. Like the app: a serial queue runs the long-trip alternatives request
+//     (Asheville to Wilmington); a reroute is queued at several offsets into it; prints the time from the reroute request to its
+//     start on the queue. --cancel: the request also cancels the alternatives, as the app does now.
 //   lowbridge-route info <graph> [--crc]
 //   lowbridge-route compare <graph> <pairs.csv> <out.csv> --speeds <speed_factors.json> [--depart ISO8601]
 // Any command takes --speeds <file> to enable cost_model "learned" (see docs/interfaces/speeds.md).
 // pairs.csv columns: idx,s,t,s_lat,s_lon,t_lat,t_lon (scripts/m1/lb-011/pairs.py).
 import Foundation
 import LowbridgeEngine
+
+/// FNV-1a over every route's duration, distance, geometry and maneuver count: equal signatures, equal routes (#148 before/after check).
+func sig(_ rs: [Route]) -> UInt64 {
+    var h: UInt64 = 0xcbf29ce484222325
+    func mix(_ x: UInt64) { for i in 0..<8 { h = (h ^ ((x >> (8 * UInt64(i))) & 255)) &* 0x100000001b3 } }
+    for r in rs {
+        mix(r.duration_s.bitPattern); mix(r.distance_m.bitPattern); mix(UInt64(r.maneuvers.count)); mix(UInt64(r.warnings.count))
+        for c in r.geometry.coordinates { mix(c[0].bitPattern); mix(c[1].bitPattern) }
+    }
+    return h
+}
 
 func now() -> UInt64 { DispatchTime.now().uptimeNanoseconds }
 let a = CommandLine.arguments
@@ -44,7 +58,7 @@ case "bench":
     if full { engine.prepare() }
     let router = Router(graph: engine.graph)
     let alts = opt("--alternatives").flatMap { Int($0) }
-    var out = full ? "idx,s,t,status,duration_ms,distance_m,maneuvers,warnings,compute_ns" + (alts != nil ? ",alternatives,alt_compute_ns,max_time_ratio,max_shared,added_s" : "") + "\n" : "idx,s,t,dist_ms,settled,edges,query_ns\n"
+    var out = full ? "idx,s,t,status,duration_ms,distance_m,maneuvers,warnings,compute_ns" + (alts != nil ? ",alternatives,alt_compute_ns,max_time_ratio,max_shared,added_s,routes_sig" : "") + "\n" : "idx,s,t,dist_ms,settled,edges,query_ns\n"
     var times: [Double] = []
     for r in rows {
         let (s, t) = (Int(r[1])!, Int(r[2])!)
@@ -74,7 +88,7 @@ case "bench":
                     ratio = max(ratio, rs[i].duration_s / rs[0].duration_s)
                     for j in 0..<i { share = max(share, sg[i].reduce(0) { sg[j][$1.key] != nil ? $0 + $1.value : $0 } / max(min(len[i], len[j]), 1)) }
                 }
-                out += ",\(max(rs.count - 1, 0)),\(dta),\(ratio),\(share),\(rs.dropFirst().map { String(format: "%.0f", $0.duration_s - rs[0].duration_s) }.joined(separator: ";"))"
+                out += ",\(max(rs.count - 1, 0)),\(dta),\(ratio),\(share),\(rs.dropFirst().map { String(format: "%.0f", $0.duration_s - rs[0].duration_s) }.joined(separator: ";")),\(String(sig(rs), radix: 16))"
             }
             out += "\n"
             times.append(Double(dt) / 1e6)
@@ -90,6 +104,29 @@ case "bench":
     func pct(_ p: Double) -> Double { srt[min(srt.count - 1, Int(Double(srt.count) * p))] }
     print(String(format: "load_ms=%.1f n=%d median_ms=%.2f p90_ms=%.2f mean_ms=%.2f max_ms=%.2f",
                  loadMs, srt.count, pct(0.5), pct(0.9), srt.reduce(0, +) / Double(max(srt.count, 1)), srt.last ?? 0))
+case "preempt":
+    engine.prepare()
+    var req = RouteRequest(origin: Coordinate(lat: 35.5951, lon: -82.5515), destination: Coordinate(lat: 34.2257, lon: -77.9447))  // Asheville to Wilmington
+    req.options = RouteOptions(); req.options?.alternatives = 3
+    let cancelling = a.contains("--cancel"), runs = a.firstIndex(of: "--runs").flatMap { Int(a[$0 + 1]) } ?? 5
+    let queue = DispatchQueue(label: "preempt", qos: .userInitiated)  // the app's serial engine queue
+    var plain = req; plain.options = nil
+    print("alternatives request alone: \(String(format: "%.0f", { let t = now(); _ = engine.route(req); return Double(now() - t) / 1e6 }())) ms")
+    print("mode,offset_ms,reroute_wait_ms,alternatives_ended_ms")
+    for offset in [100, 250, 400, 600, 800] {
+        for _ in 0..<runs {
+            let token = CancelToken(), done = DispatchSemaphore(value: 0), started = DispatchSemaphore(value: 0)
+            var altEnded = 0.0, wait = 0.0
+            let t0 = now()
+            queue.async { _ = engine.route(req, cancel: token); altEnded = Double(now() - t0) / 1e6; done.signal() }
+            Thread.sleep(forTimeInterval: Double(offset) / 1000)
+            let ask = now()  // the reroute is requested
+            if cancelling { token.cancel() }
+            queue.async { wait = Double(now() - ask) / 1e6; started.signal() }
+            started.wait(); done.wait()
+            print("\(cancelling ? "cancel" : "wait"),\(offset),\(String(format: "%.2f", wait)),\(String(format: "%.0f", altEnded))")
+        }
+    }
 case "compare":
     // Speed-limit vs learned route per pair: does the route change, and by how much does the ETA move.
     guard let model = engine.model else { print("compare needs a valid --speeds file"); exit(2) }

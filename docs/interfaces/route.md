@@ -255,7 +255,10 @@ alternative is a complete route (maneuvers, warnings) under the same vehicle, op
 | `no_road_nearby` | no routable edge within 500 m of origin or destination |
 | `no_route` | origin and destination are not connected even for a car |
 | `no_legal_route` | a car route exists but every route breaks this vehicle's limits. `error.blocking` lists up to 5 `{osm_way_id, limit, value, vehicle_value}` on the car route that block it. |
+| `cancelled` | the in-process caller cancelled the request (`CancelToken`, Swift API only: it is not a JSON field). It stops within a few ms, even inside a search, and returns no route and no partial `routes`. |
 | `internal` | engine bug; message has detail |
+
+`Engine.route` may be called from several threads: requests are served one at a time, and nothing a request produces is kept on the engine.
 
 Routes are best effort. Predicted or inferred restrictions may only make a route more
 cautious; they never open a road the map closes.

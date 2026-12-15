@@ -17,6 +17,7 @@ public struct SearchOptions {
     public var searchCosts: EdgeCosts? = nil  // when set, the weights the search minimises (costs + avoid penalties, Avoid.swift)
     /// Vehicle filter (VehicleFilter.swift): edges closed to the vehicle, turn restrictions that do not apply.
     public var blocked = Set<UInt32>(), inactiveRestrictions = Set<Int>()
+    public var cancel: CancelToken? = nil  // polled in the search loop; a cancelled search returns nil (#155)
     public init() {}
 }
 
@@ -94,7 +95,8 @@ public final class Router {
 
     func search(fwd: [(Int, UInt32, Int64)], bwd: [(Int, UInt32, Int64)], _ o: SearchOptions) -> SearchResult? {
         let n = n, hgv = o.hgv, useR = o.turnRestrictions && !g.restrPairs.isEmpty
-        let useSkip = !o.blocked.isEmpty
+        let useSkip = !o.blocked.isEmpty, cancel = o.cancel, polling = o.cancel != nil
+        if cancel?.isCancelled == true { return nil }
         let sc = o.searchCosts ?? o.costs, wts = sc?.wt ?? g.wt, rws = sc?.revW ?? g.revW  // the one cost hook
         for e in o.blocked { skip[Int(e)] = true }
         for r in o.inactiveRestrictions { inactive[r] = true }
@@ -103,6 +105,7 @@ public final class Router {
         let df = df, db = db, pfS = pfS, pfE = pfE, pbS = pbS, pbE = pbE, skip = skip
         // Best meeting: forward state, backward state, and their parent links at that moment
         // (labels may improve later through another parent).
+        var aborted = false
         var mu = INF, meet = (f: -1, b: -1, fS: NONE, fE: NONE, bS: NONE, bE: NONE), settled = 0
         @inline(__always) func cand(_ c: Int64, _ x: Int, _ y: Int) {
             if c < mu { mu = c; meet = (x, y, pfS[x], pfE[x], pbS[y], pbE[y]) }
@@ -145,6 +148,7 @@ public final class Router {
                     let top = hf.pop(); let x = Int(top.state), d = top.key
                     if d > df[x] { continue }
                     settled += 1
+                    if polling && settled & (CancelToken.pollEvery - 1) == 0 && cancel!.isCancelled { aborted = true; break }  // leave through the cleanup below
                     let slot = x >= n, a = Int(pfE[x])
                     let v = slot ? Int(tg[a]) : x
                     for k in Int(ff[v])..<Int(ff[v + 1]) {
@@ -164,6 +168,7 @@ public final class Router {
                     let top = hb.pop(); let y = Int(top.state), d = top.key
                     if d > db[y] { continue }
                     settled += 1
+                    if polling && settled & (CancelToken.pollEvery - 1) == 0 && cancel!.isCancelled { aborted = true; break }
                     let slot = y >= n, b = Int(pbE[y])
                     let u = slot ? Int(g.src[b]) : y
                     for j in Int(rf[u])..<Int(rf[u + 1]) {
@@ -191,7 +196,7 @@ public final class Router {
             for e in o.blocked { skip[Int(e)] = false }
             for r in o.inactiveRestrictions { inactive[r] = false }
         }
-        guard meet.f >= 0 else { return nil }
+        guard meet.f >= 0, !aborted else { return nil }
         var path: [Int] = []
         var e = meet.fE, x = meet.fS
         while e != NONE { path.append(Int(e)); if x == NONE { break }; e = pfE[Int(x)]; x = pfS[Int(x)] }
