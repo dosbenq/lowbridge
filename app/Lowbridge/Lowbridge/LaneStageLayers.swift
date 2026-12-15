@@ -1,4 +1,5 @@
 import LowbridgeEngine
+import LowbridgeGuidance
 import MapLibre
 import UIKit
 
@@ -8,14 +9,34 @@ struct LaneStageOverlay: Equatable {
     var id: String
     var corridor: LaneCorridor
     var showLanes: Bool
-    static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.showLanes == b.showLanes }
+    /// Rail crossings, stop lines and signals between the car and the maneuver (LB-041 `laneStageMarkers`), painted on
+    /// the road in the lane scene.
+    var markers: [Marker] = []
+    struct Marker: Equatable {
+        var id: String, kind: RoadWarning.Kind, at: CLLocationCoordinate2D, bearing: Double
+        static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    }
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.showLanes == b.showLanes && a.markers == b.markers }
 }
 
 extension RouteModel {
     /// The lane stage while navigating, for the map; nil outside a lane moment's window.
     var laneStageOverlay: LaneStageOverlay? {
         guard navigating, let s = laneStage, let cs = route?.lane_corridors, cs.indices.contains(s.corridorIndex) else { return nil }
-        return LaneStageOverlay(id: "\(routeID)-\(s.maneuverIndex)", corridor: cs[s.corridorIndex], showLanes: s.showLanes)
+        var o = LaneStageOverlay(id: "\(routeID)-\(s.maneuverIndex)", corridor: cs[s.corridorIndex], showLanes: s.showLanes)
+        if s.showLanes { o.markers = laneStageMarkers.map { .init(id: $0.id, kind: $0.kind, at: .init(latitude: $0.location.latitude, longitude: $0.location.longitude), bearing: bearing(at: $0.location)) } }
+        return o
+    }
+
+    /// Direction of the route line at its vertex nearest `p`, degrees from north (markers are few: a linear scan is fine).
+    private func bearing(at p: GeoPoint) -> Double {
+        guard line.count > 1 else { return 0 }
+        let k = cos(p.latitude * .pi / 180)
+        let i = line.indices.min { a, b in
+            hypot(line[a].latitude - p.latitude, (line[a].longitude - p.longitude) * k) < hypot(line[b].latitude - p.latitude, (line[b].longitude - p.longitude) * k)
+        } ?? 0
+        let a = line[min(i, line.count - 2)], b = line[min(i, line.count - 2) + 1]
+        return (atan2((b.longitude - a.longitude) * k, b.latitude - a.latitude) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
     }
 }
 
@@ -35,6 +56,7 @@ final class LaneStageDriver {
         stage = new
         guard let style = map.style else { return }
         if new?.id != old?.id { LaneStageLayers.fill(style, new?.corridor) }
+        if new?.markers != old?.markers { LaneStageLayers.fillMarkers(style, new?.markers ?? []) }
         let on = new?.showLanes == true
         if on != (old?.showLanes == true) {
             LaneStageLayers.fade(style, on: on)
@@ -46,6 +68,7 @@ final class LaneStageDriver {
     func reapply(_ style: MLNStyle) {
         LaneStageLayers.install(style, dark: dark)
         LaneStageLayers.fill(style, stage?.corridor)
+        LaneStageLayers.fillMarkers(style, stage?.markers ?? [])
         LaneStageLayers.fade(style, on: stage?.showLanes == true, seconds: 0)
     }
 
@@ -70,8 +93,9 @@ final class LaneStageDriver {
 /// for the iPhone's Light or Dark appearance. Lanes sit above the route line and below the labels.
 enum LaneStageLayers {
     static let source = "lane_stage"
+    static let markerSourceID = "lane_stage_markers"
     static let layers = ["lane_asphalt", "lane_gore", "lane_gore_hatch", "lane_target", "lane_chevrons",
-                         "lane_marks_solid", "lane_marks_dashed", "lane_arrows"]
+                         "lane_marks_solid", "lane_marks_dashed", "lane_arrows", "lane_road_markers"]
     /// The route layers faded out while lanes are drawn (their own opacities are restored after).
     static let routeLayers = ["route_glow", "route_casing", "route_line", "route_core", "maneuver_casing", "maneuver"]
     private static var routeOpacity: [String: NSExpression] = [:]
@@ -142,8 +166,23 @@ enum LaneStageLayers {
         arrows.iconIgnoresPlacement = NSExpression(forConstantValue: true)
         arrows.iconScale = metres(6, image: Double(arrowSize.height))  // painted arrows are about 6 m long
 
+        // Road warnings in the lane stage (LB-041): a stop bar across the road at the stop line, signal or crossing, with
+        // the painted word or symbol just before it.
+        let markerSource = MLNShapeSource(identifier: markerSourceID, shape: nil, options: nil)
+        style.addSource(markerSource)
+        for k in [RoadWarning.Kind.stop, .giveWay, .signals, .railCrossing] { style.setImage(roadMarker(k, dark: dark), forName: "lane-marker-\(k.rawValue)") }
+        let markers = MLNSymbolStyleLayer(identifier: "lane_road_markers", source: markerSource)
+        markers.iconImageName = NSExpression(forKeyPath: "image")
+        markers.iconRotation = NSExpression(forKeyPath: "bearing")
+        markers.iconRotationAlignment = NSExpression(forConstantValue: "map")
+        markers.iconPitchAlignment = NSExpression(forConstantValue: "map")
+        markers.iconAnchor = NSExpression(forConstantValue: "bottom")  // the bar is at the bottom edge: on the stop line
+        markers.iconAllowsOverlap = NSExpression(forConstantValue: true)
+        markers.iconIgnoresPlacement = NSExpression(forConstantValue: true)
+        markers.iconScale = metres(markerSize_m, image: Double(markerImage.width))
+
         let below = style.layer(withIdentifier: "water_label") ?? style.layer(withIdentifier: "maneuver_arrow")
-        for l in [asphalt, gore, hatchLayer, target, chevrons, solid, dashed, arrows] as [MLNStyleLayer] {
+        for l in [asphalt, gore, hatchLayer, target, chevrons, solid, dashed, arrows, markers] as [MLNStyleLayer] {
             if let below { style.insertLayer(l, below: below) } else { style.addLayer(l) }
         }
         routeOpacity = [:]
@@ -189,12 +228,22 @@ enum LaneStageLayers {
         src.shape = MLNShapeCollectionFeature(shapes: features)
     }
 
+    /// Puts the lane-stage road warnings on the road (an empty list clears them).
+    static func fillMarkers(_ style: MLNStyle, _ markers: [LaneStageOverlay.Marker]) {
+        guard let src = style.source(withIdentifier: markerSourceID) as? MLNShapeSource else { return }
+        src.shape = MLNShapeCollectionFeature(shapes: markers.map { m in
+            let f = MLNPointFeature(); f.coordinate = m.at
+            f.attributes = ["image": "lane-marker-\(m.kind.rawValue)", "bearing": m.bearing]
+            return f
+        })
+    }
+
     /// Lanes in (`on`) or out over `seconds`; the route line and road labels the opposite way. (LB-074 landmarks hide
     /// through `Landmarks.Stage.lane`, set from the same lane stage in `MapScreen`.)
     static func fade(_ style: MLNStyle, on: Bool, seconds: Double = fadeSeconds) {
         let t = MLNTransition(duration: seconds, delay: 0)
         let opacity: [String: Double] = ["lane_asphalt": 1, "lane_gore": 1, "lane_gore_hatch": 0.35, "lane_target": 0.42,
-                                         "lane_chevrons": 0.9, "lane_marks_solid": 1, "lane_marks_dashed": 1, "lane_arrows": 0.95]
+                                         "lane_chevrons": 0.9, "lane_marks_solid": 1, "lane_marks_dashed": 1, "lane_arrows": 0.95, "lane_road_markers": 1]
         for id in layers {
             let v = NSExpression(forConstantValue: on ? opacity[id, default: 1] : 0)
             switch style.layer(withIdentifier: id) {
@@ -254,6 +303,47 @@ enum LaneStageLayers {
             p.addLine(to: CGPoint(x: 10, y: h - 2)); p.addLine(to: CGPoint(x: 30, y: h / 2)); p.addLine(to: CGPoint(x: 10, y: 2))
             p.close()
             UIColor(hex: hex).setFill(); p.fill()
+        }
+    }
+
+    /// A road warning painted on the road, pointing up (the direction of travel), `markerSize_m` square: a stop bar
+    /// across the bottom edge (the stop line) and, before it, STOP, yield teeth, a signal or the RXR crossing mark.
+    static let markerSize_m = 12.0
+    static let markerImage = CGSize(width: 192, height: 192)
+    static func roadMarker(_ kind: RoadWarning.Kind, dark: Bool) -> UIImage {
+        let paint = UIColor(hex: Theme.laneMarking.hex(dark: dark)), w = markerImage.width, h = markerImage.height
+        return UIGraphicsImageRenderer(size: markerImage).image { ctx in
+            let g = ctx.cgContext
+            paint.setFill(); paint.setStroke()
+            func text(_ t: String, _ y: CGFloat, _ size: CGFloat) {  // painted letters are long along the road
+                let a: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: size, weight: .heavy), .foregroundColor: paint]
+                let sz = (t as NSString).size(withAttributes: a)
+                g.saveGState(); g.translateBy(x: w / 2, y: y); g.scaleBy(x: 1, y: 1.8)
+                (t as NSString).draw(at: CGPoint(x: -sz.width / 2, y: -sz.height / 2), withAttributes: a)
+                g.restoreGState()
+            }
+            switch kind {
+            case .giveWay:  // shark teeth along the line, pointing at the driver
+                for i in 0..<6 {
+                    let x = CGFloat(i) * w / 6, p = UIBezierPath()
+                    p.move(to: CGPoint(x: x + 4, y: h - 26)); p.addLine(to: CGPoint(x: x + w / 6 - 4, y: h - 26)); p.addLine(to: CGPoint(x: x + w / 12, y: h - 2))
+                    p.close(); p.fill()
+                }
+            case .railCrossing:
+                g.fill(CGRect(x: 0, y: h - 10, width: w, height: 10))
+                g.setLineWidth(10); g.setLineCap(.round)
+                g.move(to: CGPoint(x: w * 0.3, y: 30)); g.addLine(to: CGPoint(x: w * 0.7, y: h - 40))
+                g.move(to: CGPoint(x: w * 0.7, y: 30)); g.addLine(to: CGPoint(x: w * 0.3, y: h - 40)); g.strokePath()
+                for dx in [-w * 0.32, w * 0.32] { g.saveGState(); g.translateBy(x: dx, y: 0); text("R", h / 2 - 5, 30); g.restoreGState() }
+            case .signals:
+                g.fill(CGRect(x: 0, y: h - 10, width: w, height: 10))
+                let box = CGRect(x: w / 2 - 22, y: h - 130, width: 44, height: 104)
+                g.setLineWidth(6); g.stroke(box.insetBy(dx: 3, dy: 3))
+                for i in 0..<3 { g.fillEllipse(in: CGRect(x: w / 2 - 12, y: box.minY + 10 + CGFloat(i) * 30, width: 24, height: 24)) }
+            default:  // stop
+                g.fill(CGRect(x: 0, y: h - 10, width: w, height: 10))
+                text("STOP", h - 60, 44)
+            }
         }
     }
 
