@@ -1,7 +1,7 @@
 # Route request / response
 
-**Status: v1.2** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
-`route.speed_limits` and `route.road_features`, LB-039). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
+**Status: v1.4** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
+`route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
 
@@ -35,9 +35,10 @@ Renaming or removing a field, or changing a unit, needs `2.0`.
 | `vehicle.hgv` | bool | no | heavy goods vehicle; default `false`. Turns on `hgv=*`, `maxweight:hgv` and truck-only turn restrictions. |
 | `vehicle.articulated` | bool | no | default `false` |
 | `vehicle.hazmat` | bool | no | default `false` |
-| `waypoints` | list of coordinate | no | stops between `origin` and `destination`, driven in the given order (LB-051; at most 20, else `invalid_request`). Each is routed as its own leg with the same `vehicle`, `options` and `departure_time`; `start_heading_deg` applies to the first leg only. Each may carry a `name`, spoken in the arrival instruction. A leg that fails returns its error with `leg N: ` in front of the message. Omitted or empty: a plain route. |
-| `options.avoid_tolls` | bool | no | default `false` |
-| `options.avoid_ferries` | bool | no | default `false` |
+| `waypoints` | list of coordinate | no | stops between `origin` and `destination`, driven in the given order (LB-051; at most 20, else `invalid_request`). Each is routed as its own leg with the same `vehicle`, `options` (including the `avoid_*` ones) and `departure_time`; `start_heading_deg` applies to the first leg only. Each may carry a `name`, spoken in the arrival instruction. A leg that fails returns its error with `leg N: ` in front of the message. Omitted or empty: a plain route. |
+| `options.avoid_tolls` | bool | no | default `false`. Edges with `toll=yes` (graph flag bit 3). See "Avoid options". |
+| `options.avoid_highways` | bool | no | default `false`. Motorways and their links (`road_class` 0); trunk and primary roads are not highways here. (1.3) |
+| `options.avoid_ferries` | bool | no | default `false`. Car ferries (graph flag bit 4, built from LB-052 on). |
 | `options.cost_model` | string | no | `"base"` (default; `"speed_limit"` is an accepted alias): edge time from the graph `weight_ms`. `"learned"`: edge time from the learned speed factors, chosen by `departure_time` (see [speeds.md](speeds.md)); if the engine has no valid speeds file it falls back to `"base"`, sets `meta.cost_model` to `"base"` and adds a `cost_model_fallback` warning. `"traffic"` is reserved and returns `unsupported_option`. |
 | `options.units` | string | no | `"imperial"` (default) or `"metric"`: units in `instruction` text only |
 | `options.language` | string | no | BCP 47; v1 supports `"en-US"` only |
@@ -48,6 +49,10 @@ A road whose limit is below the vehicle's value is closed to it.
 
 **The app's vehicle profile must require `height_m` and `weight_kg` (and should collect `width_m` and `length_m`) whenever `hgv` is set.** Destination-only roads
 (`access` bit 2, and bit 1 when `vehicle.hgv` is true, in [graph.md](graph.md)) may be used only at the start or end of a route: the first segment is the set of destination-only roads connected to the origin's road, the last one those connected to the destination's. A route may not use any other destination-only road. If the only routes need one, the error is `no_legal_route`.
+
+## Avoid options (1.3, LB-052)
+
+A preference, not a ban. In the search an avoided edge costs 10 times its time plus 60 s (capped at 50,000 s), so the route detours when a detour that is not absurdly longer exists, and uses the edge when nothing else reaches the destination. The penalty is never part of `duration_s`, `distance_m` or a maneuver time. Each avoided kind the route still uses gets one warning per road name, `toll_not_avoided`, `highway_not_avoided` or `ferry_not_avoided`, message `Could not avoid the toll road NC 540`, with `location` and `osm_way_id` of its first edge. Origin and destination may snap onto an avoided road. The options combine with `cost_model`, `vehicle` and `start_heading_deg`. A graph built before LB-052 has no ferry edges (nothing to avoid); toll data was always there.
 
 ## Response
 

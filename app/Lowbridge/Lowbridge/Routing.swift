@@ -35,7 +35,7 @@ final class RouteService: @unchecked Sendable {
     }
 
     /// Returns the response and the wall time in ms (queueing and conversion included).
-    func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil, heading: Double? = nil, via: [Coordinate] = []) async -> (RouteResponse?, Double) {
+    func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil, options: RouteOptions? = nil, heading: Double? = nil, via: [Coordinate] = []) async -> (RouteResponse?, Double) {
         await run { [self] in
             let t0 = CACurrentMediaTime()
             var req = RouteRequest(origin: Coordinate(lat: a.latitude, lon: a.longitude),  // units default to imperial
@@ -43,7 +43,9 @@ final class RouteService: @unchecked Sendable {
             req.vehicle = vehicle
             req.start_heading_deg = heading
             req.waypoints = via.isEmpty ? nil : via
-            req.options = learned
+            var o = options  // the avoid options, with the learned cost model on top when it is enabled
+            if let l = learned { if o == nil { o = l } else { o!.cost_model = l.cost_model } }
+            req.options = o
             let resp = engine?.route(req)
             return (resp, (CACurrentMediaTime() - t0) * 1000)
         }
@@ -83,6 +85,10 @@ final class RouteModel {
     /// What the driver is driving (LB-030); saved, sent with every route request, and a change re-routes.
     var vehicle = VehicleProfile.load() {
         didSet { vehicle.save(); if vehicle != oldValue, destination != nil { Task { await compute() } } }
+    }
+    /// Tolls, highways and ferries to avoid (LB-052); saved, sent with every route request, and a change re-routes.
+    var avoid = AvoidOptions.load() {
+        didSet { avoid.save(); if avoid != oldValue, destination != nil { Task { await compute() } } }
     }
     var timing: String?                           // debug label
     var camera: CameraCommand?
@@ -202,7 +208,7 @@ final class RouteModel {
         defer { rerouting = false }
         // Stops already reached are dropped; the reroute goes through the rest (LB-051).
         let passed = (route?.maneuvers.prefix(progress?.step ?? 0) ?? []).filter { $0.type == "arrive_waypoint" }.count
-        let (resp, _) = await service.route(loc.coordinate, d, vehicle: vehicle.request,
+        let (resp, _) = await service.route(loc.coordinate, d, vehicle: vehicle.request, options: avoid.request,
                                             heading: loc.course >= 0 && loc.speed > 1 ? loc.course : nil,  // LB-034: no U-turn after a missed turn
                                             via: stops.dropFirst(passed).map(\.waypoint))
         guard navigating, let resp, let r = resp.route else { return }
@@ -269,7 +275,7 @@ final class RouteModel {
         seq += 1
         let mine = seq
         busy = true; error = nil
-        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, via: stops.map(\.waypoint))
+        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, via: stops.map(\.waypoint))
         guard mine == seq, let resp else { return }  // a newer request replaced this one
         busy = false
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
@@ -301,7 +307,7 @@ final class RouteModel {
         var n = 0, ok = 0, total = 0.0
         while CACurrentMediaTime() < end {
             guard routing else { try? await Task.sleep(for: .milliseconds(100)); continue }
-            let (r, ms) = await service.route(o, d, vehicle: vehicle.request)
+            let (r, ms) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request)
             n += 1; total += ms; ok += r?.route != nil ? 1 : 0
         }
         print(String(format: "flytest routing=%@: %d routes (%d ok) in %.1f s, mean %.1f ms", "\(routing)", n, ok, seconds, total / Double(max(n, 1))))

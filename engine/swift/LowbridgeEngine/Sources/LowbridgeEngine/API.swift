@@ -21,8 +21,12 @@ public struct Vehicle: Codable {
 }
 
 public struct RouteOptions: Codable {
-    public var avoid_tolls, avoid_ferries: Bool?
+    public var avoid_tolls, avoid_highways, avoid_ferries: Bool?
     public var cost_model, units, language: String?
+    public init(avoid_tolls: Bool? = nil, avoid_highways: Bool? = nil, avoid_ferries: Bool? = nil, cost_model: String? = nil, units: String? = nil, language: String? = nil) {
+        self.avoid_tolls = avoid_tolls; self.avoid_highways = avoid_highways; self.avoid_ferries = avoid_ferries
+        self.cost_model = cost_model; self.units = units; self.language = language
+    }
 }
 
 public struct RouteRequest: Codable {

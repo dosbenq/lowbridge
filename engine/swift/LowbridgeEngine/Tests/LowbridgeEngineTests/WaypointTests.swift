@@ -59,6 +59,21 @@ final class WaypointTests: XCTestCase {
         XCTAssertEqual(r.legs?.count, 2)
     }
 
+    /// Every leg honours the avoid options: Row 0 (south edge of the grid) is a toll road, so each leg goes round it.
+    func testLegsHonourAvoidOptions() throws {
+        var f = grid()
+        for i in f.edges.indices where f.edges[i].name == "Row 0" { f.edges[i].flags = EdgeFlag.toll }
+        let p = tmpPath("waypoints-avoid"); try f.write(p)
+        let e = try Engine(graphPath: p)
+        var req = RouteRequest(origin: a, destination: b)
+        req.waypoints = [Coordinate(lat: 35.990, lon: -78.899)]  // node 1, on the toll row: 10 s + 10 s on the toll road
+        XCTAssertEqual(try XCTUnwrap(e.route(req).route).duration_s, 20, accuracy: 0.1)
+        req.options = RouteOptions(avoid_tolls: true)
+        let r = try XCTUnwrap(e.route(req).route)
+        XCTAssertGreaterThan(r.duration_s, 20)  // each leg left the toll row for the next one up
+        XCTAssertEqual(r.legs?.count, 2)
+    }
+
     func testErrors() throws {
         var req = RouteRequest(origin: a, destination: b)
         req.waypoints = [Coordinate(lat: 40, lon: -78.9)]  // far from any road
