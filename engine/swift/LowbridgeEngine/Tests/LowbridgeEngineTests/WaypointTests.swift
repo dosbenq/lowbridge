@@ -34,7 +34,8 @@ final class WaypointTests: XCTestCase {
         let plain = e.route(RouteRequest(origin: a, destination: b))
         var empty = RouteRequest(origin: a, destination: b)
         empty.waypoints = []
-        XCTAssertEqual(try JSONEncoder().encode(e.route(empty).route), try JSONEncoder().encode(plain.route))
+        let enc = JSONEncoder(); enc.outputFormatting = .sortedKeys
+        XCTAssertEqual(try enc.encode(e.route(empty).route), try enc.encode(plain.route))
         XCTAssertNil(plain.route?.legs)
         let json = String(decoding: e.route(json: Data(#"{"origin":{"lat":35.99,"lon":-78.9},"destination":{"lat":35.99,"lon":-78.898}}"#.utf8)), as: UTF8.self)
         XCTAssertFalse(json.contains("legs"))

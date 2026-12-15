@@ -60,6 +60,15 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertNil(say(&p, step: 3, d: 240, speed: 7))
     }
 
+    /// LB-051: a stop is announced once, however the fixes jitter around it or the snap hops back across it.
+    func testStopAnnouncedOnce() {
+        var p = VoicePrompter()
+        let say = { (step: Int, d: Double) in
+            p.update(route: 1, step: step, type: "arrive_waypoint", instruction: "You have arrived at stop 1, Duke Chapel", legSpeed: 7, toStep_m: d)?.text }
+        let spoken = [(1, 80.0), (1, 58), (1, 62), (1, 45), (1, 3), (1, 15), (1, 58), (1, 9), (1, 30)].compactMap { say($0.0, $0.1) }
+        XCTAssertEqual(spoken, ["You have arrived at stop 1, Duke Chapel"])
+    }
+
     func testRerouteStartsOver() {
         var p = VoicePrompter()
         XCTAssertNotNil(say(&p, route: 1, d: 240, speed: 7))
