@@ -19,6 +19,7 @@ extension Engine {
         for (i, to) in points.dropFirst().enumerated() {
             var r = req
             r.waypoints = nil
+            r.options?.alternatives = nil  // no alternatives for trips with stops (LB-050)
             r.origin = from
             r.destination = Coordinate(lat: to.lat, lon: to.lon)
             if i > 0 { r.start_heading_deg = nil }

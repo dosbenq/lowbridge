@@ -1,7 +1,7 @@
 # Route request / response
 
 **Status: v1.4** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
-`route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
+`route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051; 1.5 adds `options.alternatives` and `routes`, LB-050). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
 
@@ -40,6 +40,7 @@ Renaming or removing a field, or changing a unit, needs `2.0`.
 | `options.avoid_highways` | bool | no | default `false`. Motorways and their links (`road_class` 0); trunk and primary roads are not highways here. (1.3) |
 | `options.avoid_ferries` | bool | no | default `false`. Car ferries (graph flag bit 4, built from LB-052 on). |
 | `options.cost_model` | string | no | `"base"` (default; `"speed_limit"` is an accepted alias): edge time from the graph `weight_ms`. `"learned"`: edge time from the learned speed factors, chosen by `departure_time` (see [speeds.md](speeds.md)); if the engine has no valid speeds file it falls back to `"base"`, sets `meta.cost_model` to `"base"` and adds a `cost_model_fallback` warning. `"traffic"` is reserved and returns `unsupported_option`. |
+| `options.alternatives` | int | no | (1.5) 0-3 (else `invalid_request`), default 0; ignored when `waypoints` are given: how many alternative routes to look for besides the best one; see "Alternatives". 0 or omitted: the response has no `routes` and is otherwise unchanged. |
 | `options.units` | string | no | `"imperial"` (default) or `"metric"`: units in `instruction` text only |
 | `options.language` | string | no | BCP 47; v1 supports `"en-US"` only |
 
@@ -71,6 +72,7 @@ A preference, not a ban. In the search an avoided edge costs 10 times its time p
 | `route.warnings` | list of warning | may be empty |
 | `route.speed_limits` | list of speed limit | (1.2) posted limits along the route, see "Speed limits"; empty on graphs before 1.2 that have no tagged `maxspeed` |
 | `route.road_features` | list of road feature | (1.2) signs, signals, hazards and vehicle limits ahead, in order of `distance_m`; see "Road features" |
+| `routes` | list of route | (1.5) only when `options.alternatives` > 0 and `status` is `"ok"`: the best route first (the same as `route`), then up to `options.alternatives` alternatives, fastest first; may hold just the best route |
 | `error` | object | present when `status` is `"error"`, see "Errors" |
 | `meta.engine_version` | string | |
 | `meta.graph` | object | `region`, `osm_timestamp`, `built_at` from the graph `METADATA` |
@@ -219,6 +221,24 @@ Like conditional restrictions, the whole route is evaluated at `departure_time` 
 | `destination_only` | origin or destination is on a destination-only road for this vehicle |
 | `far_snap` | origin or destination snapped more than 100 m away |
 | `unverified_limits` | an hgv request omitted a dimension, and the route avoids a road whose limit depends on it (see Missing dimensions). Message names the road and the field, e.g. `"Avoids Row 0: 12 ft 4 in clearance, vehicle height_m not given"`. |
+
+### Alternatives (1.5)
+
+The Swift engine (LB-050) uses the penalty method: it searches again with every edge of the routes found so far made
+1.4 times slower, at most 8 extra searches, and keeps a candidate only if, in real (unpenalised) time:
+
+- **not absurd:** its `duration_s` is under 1.3x the best route's;
+- **meaningfully different:** the length of the directed edges it shares with the best route, and with every
+  alternative kept before it, is under 70% of the shorter of the two routes;
+- **no silly detours:** each stretch where it leaves the best route at a junction and rejoins it at another takes under
+  1.3x the best route's own time between those two junctions (a jog round a block fails this), and it never U-turns
+  onto the edge it arrived on.
+
+It stops at the first candidate over 1.3x (penalties only grow, so later ones are rarely faster: on 200 NC trips this
+loses 5 of 329 alternatives and saves about 40% of the time) or when a search returns a route it has seen. With an
+`avoid_*` option the tests use the search weights, which include the avoid penalty; a kept alternative's `duration_s` is
+also checked against 1.3x the best route's `duration_s`. Each
+alternative is a complete route (maneuvers, warnings) under the same vehicle, options and departure time as the best.
 
 ## Errors
 

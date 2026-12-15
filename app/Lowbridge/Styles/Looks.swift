@@ -97,6 +97,8 @@ enum Look: String, CaseIterable, Identifiable {
             ["id": id, "type": "line", "source": "route", "filter": role(r), "layout": round, "paint": paint]
         }
         insert([
+            line("route_alt_casing", "alt", ["line-color": dark ? "#0f172a" : "#64748b", "line-width": w(1.2)]),  // LB-050: alternatives, muted
+            line("route_alt", "alt", ["line-color": dark ? "#64748b" : "#cbd5e1", "line-width": w(0.8)]),
             line("route_glow", "route", ["line-color": dark ? "#38bdf8" : "#60a5fa", "line-width": w(3.2),
                                          "line-blur": w(1.6), "line-opacity": dark ? 0.35 : 0.3]),
             line("route_casing", "route", ["line-color": dark ? "#020617" : "#1e3a8a", "line-width": w(1.45)]),

@@ -10,11 +10,13 @@ struct MapView: UIViewRepresentable {
     /// What the map shows of the route; `version` changes when line or pins change.
     struct RouteOverlay {
         var line: [CLLocationCoordinate2D] = [], start: CLLocationCoordinate2D?, end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = []
+        var alts: [(index: Int, line: [CLLocationCoordinate2D])] = []  // alternative routes, drawn muted; tap one to choose it
         var next: Int?  // geometry index of the upcoming maneuver
         var version = 0
         var camera: CameraCommand?
         var follow: GuidanceProgress?  // navigating: the camera follows this snapped position, heading up
         var onLongPress: (CLLocationCoordinate2D) -> Void = { _ in }
+        var onChoose: (Int) -> Void = { _ in }
         var onLocation: (CLLocation) -> Void = { _ in }
     }
 
@@ -43,6 +45,7 @@ struct MapView: UIViewRepresentable {
         map.maximumZoomLevel = 19
         map.showsUserLocation = true  // the current (simulated) location is the default start
         map.addGestureRecognizer(UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.longPress)))
+        map.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
         context.coordinator.key = "\(look)\(dark)"
         context.coordinator.route = route
         return map
@@ -80,11 +83,18 @@ struct MapView: UIViewRepresentable {
             route.onLongPress(map.convert(g.location(in: map), toCoordinateFrom: map))
         }
 
+        /// A tap on an alternative route line chooses it.
+        @objc func tap(_ g: UITapGestureRecognizer) {
+            guard let map = g.view as? MLNMapView else { return }
+            let p = g.location(in: map), box = CGRect(x: p.x - 16, y: p.y - 16, width: 32, height: 32)
+            if let i = map.visibleFeatures(in: box, styleLayerIdentifiers: ["route_alt"]).first?.attribute(forKey: "index") as? Int { route.onChoose(i) }
+        }
+
         func mapView(_ map: MLNMapView, didFinishLoading style: MLNStyle) { drawRoute(style) }  // a look switch reloads the source
 
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
-            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops)
+            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts)
         }
 
         func mapView(_ map: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
