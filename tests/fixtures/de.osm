@@ -1,0 +1,30 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="hand">
+  <!-- Germany (Baden-Wuerttemberg area): bare maxspeed is km/h, DE zones and defaults -->
+  <bounds minlat="47.99" minlon="8.99" maxlat="48.01" maxlon="9.028"/>
+  <node id="1" version="1" lat="48.0" lon="9.000"/>
+  <node id="2" version="1" lat="48.0" lon="9.002"/>
+  <node id="3" version="1" lat="48.0" lon="9.004"/>
+  <node id="4" version="1" lat="48.0" lon="9.006"/>
+  <node id="5" version="1" lat="48.0" lon="9.008"/>
+  <node id="6" version="1" lat="48.0" lon="9.010"/>
+  <node id="7" version="1" lat="48.0" lon="9.012"/>
+  <node id="8" version="1" lat="48.0" lon="9.014"/>
+  <node id="9" version="1" lat="48.0" lon="9.016"/>
+  <!-- bare number = km/h -->
+  <way id="100" version="1"><nd ref="1"/><nd ref="2"/><tag k="highway" v="primary"/><tag k="maxspeed" v="70"/></way>
+  <!-- zone value, 50 -->
+  <way id="101" version="1"><nd ref="2"/><nd ref="3"/><tag k="highway" v="residential"/><tag k="maxspeed" v="DE:urban"/></way>
+  <!-- explicit mph, 48 km/h -->
+  <way id="102" version="1"><nd ref="3"/><nd ref="4"/><tag k="highway" v="secondary"/><tag k="maxspeed" v="30 mph"/></way>
+  <!-- knots, 19 km/h -->
+  <way id="103" version="1"><nd ref="4"/><nd ref="5"/><tag k="highway" v="tertiary"/><tag k="maxspeed" v="10 knots"/></way>
+  <!-- untagged motorway, default 130 -->
+  <way id="104" version="1"><nd ref="5"/><nd ref="6"/><tag k="highway" v="motorway"/><tag k="oneway" v="no"/></way>
+  <!-- untagged residential, default 30 -->
+  <way id="105" version="1"><nd ref="6"/><nd ref="7"/><tag k="highway" v="residential"/></way>
+  <!-- zone documented as 'none': untagged, default 80 -->
+  <way id="106" version="1"><nd ref="7"/><nd ref="8"/><tag k="highway" v="primary"/><tag k="maxspeed" v="DE:motorway"/></way>
+  <!-- untagged link -->
+  <way id="107" version="1"><nd ref="8"/><nd ref="9"/><tag k="highway" v="primary_link"/></way>
+</osm>

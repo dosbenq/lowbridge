@@ -26,3 +26,13 @@ def test_conditions():
     assert m >> (0 * 96 + 95) & 1 and m >> (1 * 96 + 0) & 1 and m >> (6 * 96 + 95) & 1 and m >> (0 * 96 + 0) & 1
     assert T.parse_time_window("07:10-08:50") == T.parse_time_window("07:00-09:00")  # rounded outward
     assert [r.split("@")[0].strip() for r in T.split_rules("no @ (a; b); 10 @ (c)")] == ["no", "10"]
+
+
+def test_parse_speed_units():
+    z = {"de:urban": 50}
+    assert T.parse_speed("50") == 50 and T.parse_speed("50 km/h") == 50
+    assert round(T.parse_speed("30 mph")) == 48 and round(T.parse_speed("30", bare_mph=True)) == 48
+    assert T.parse_speed("30 km/h", bare_mph=True) == 30           # explicit unit beats the country default
+    assert round(T.parse_speed("10 knots"), 1) == 18.5
+    assert T.parse_speed("DE:urban", zones=z) == 50 and T.parse_speed("DE:urban") is None
+    assert T.parse_speed("none") is None and T.parse_speed("DE:motorway", zones=z) is None

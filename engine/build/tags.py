@@ -41,12 +41,20 @@ def parse_weight(s):
     return min(65535, _floor(float(m[1]) * t * 100))
 
 
-def parse_speed(s, bare_mph):
-    """maxspeed -> km/h float, or None (missing, 'none', 'walk', signals, out of range)."""
-    m = re.fullmatch(NUM + r"\s*(mph|km/h|kmh|kph)?", (s or "").strip().lower())
+KNOT = 1.852
+
+
+def parse_speed(s, bare_mph=False, zones=None):
+    """maxspeed -> km/h float, or None (missing, 'none', 'walk', signals, out of range).
+    Units: km/h (default for bare numbers unless bare_mph), mph, knots; `zones` maps 'DE:urban'-style values."""
+    s = (s or "").strip().lower()
+    if zones and s in zones:
+        return float(zones[s])
+    m = re.fullmatch(NUM + r"\s*(mph|knots?|kn|km/h|kmh|kph)?", s)
     if not m:
         return None
-    v = float(m[1]) * (MPH if m[2] == "mph" or (m[2] is None and bare_mph) else 1.0)
+    u = m[2] or ("mph" if bare_mph else "kmh")
+    v = float(m[1]) * (MPH if u == "mph" else KNOT if u.startswith("kn") else 1.0)
     return v if 5 <= v <= 150 else None
 
 

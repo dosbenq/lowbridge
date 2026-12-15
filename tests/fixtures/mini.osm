@@ -1,5 +1,6 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <osm version="0.6" generator="hand">
+  <bounds minlat="34.99" minlon="-80.01" maxlat="35.02" maxlon="-79.89"/>
   <!-- a(1) b(2) c(3) on lat 35.000; d(4) e(5) f(6) on lat 35.002; lon -80.000, -79.998, -79.996 -->
   <node id="1" version="1" lat="35.000" lon="-80.000"/>
   <node id="7" version="1" lat="35.0000" lon="-79.999"/>

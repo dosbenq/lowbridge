@@ -104,3 +104,43 @@ def test_turn_restrictions(g):
     assert len(via) == 1 and ways(via[0][0]) == [105, 102, 102, 104] and via[0][1] == 1   # restriction:hgv
     for s in seqs:
         assert all(E[a]["target"] == E[b]["source"] for a, b in zip(s[0], s[0][1:]))
+
+
+@pytest.mark.parametrize("name,country,tz,want", [
+    # way -> (speed km/h, tagged?)
+    ("de", "DE", "Europe/Berlin", {100: (70, 1), 101: (50, 1), 102: (48, 1), 103: (19, 1), 104: (130, 0),
+                                   105: (30, 0), 106: (80, 0), 107: (50, 0)}),
+    ("in", "IN", "Asia/Kolkata", {100: (60, 1), 101: (70, 1), 102: (120, 1), 103: (70, 0), 104: (50, 0),
+                                  105: (40, 0), 106: (40, 1)}),
+    ("mini", "US", "America/New_York", {101: (48, 1), 105: (40, 0)}),
+])
+def test_country_speeds(tmp_path, name, country, tz, want):
+    out = tmp_path / f"{name}.graph"
+    main([str(FIX.parent / f"{name}.osm"), str(out)])     # country auto-detected from the header bbox
+    g = Graph(out)
+    assert g.meta["country"] == country and g.meta["timezones"] == [tz]
+    E = {e["way"]: e for e in g.edges()}
+    for way, (kmh, tagged) in want.items():
+        assert (E[way]["speed"], E[way]["flags"] >> 7 & 1) == (kmh, tagged), way
+
+
+def test_country_override_and_bare_speed(tmp_path):
+    de = FIX.parent / "de.osm"
+    out = tmp_path / "x.graph"
+    main([str(de), str(out), "--country", "US"])         # forced US: bare 70 is mph, US defaults
+    E = {e["way"]: e for e in Graph(out).edges()}
+    assert E[100]["speed"] == 113 and E[104]["speed"] == 105
+    main([str(de), str(out), "--bare-speed", "mph"])     # unit override only
+    E = {e["way"]: e for e in Graph(out).edges()}
+    assert E[100]["speed"] == 113 and E[104]["speed"] == 130
+
+
+def test_detect_needs_whole_bbox_inside_one_country():
+    from engine.build.country import detect, detect_bbox
+    assert detect_bbox((-84.32, 32.56, -73.74, 36.59)) == "US"           # NC header
+    assert detect_bbox((7.37, 47.19, 10.51, 49.79)) == "DE"              # Baden-Wuerttemberg header
+    assert detect_bbox((70.0, 5.94, 95.56, 19.92)) == "IN"               # southern-zone header
+    for b in [(-141, 41.7, -52.6, 83.1), (-118.4, 14.5, -86.7, 32.7),      # Canada, Mexico: not US
+              (-10.7, 51.3, -5.9, 55.5), (9.5, 46.4, 17.2, 49.0)]:        # Ireland not GB, Austria not DE
+        with pytest.raises(ValueError, match="--country"):
+            detect_bbox(b)
