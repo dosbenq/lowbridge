@@ -72,7 +72,7 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
             }
             if let t = type {
                 var m = mk(t, mod, i, before, after, e)
-                if t == "keep" || t == "fork" {  // side relative to the nearest other branch
+                if t == "keep" || t == "fork" || (t == "off_ramp" && abs(turn) < 45) {  // side relative to the nearest other branch
                     let other = altTurns.filter { abs($0) < 45 }.min { abs($0 - turn) < abs($1 - turn) } ?? 0
                     m.modifier = turn < other ? "slight_left" : "slight_right"
                 }
@@ -104,6 +104,7 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
     for k in mans.indices {  // an unsigned on-ramp is named by the road it merges into
         let next = k + 1 < mans.count && mans[k + 1].type == "merge" ? mans[k + 1].road : ""
         mans[k].instruction = instruction(mans[k], ahead: next)
+        mans[k].lane_guidance = laneGuidance(g, mans[k], pieces, startIdx)
     }
     return mans
 }
