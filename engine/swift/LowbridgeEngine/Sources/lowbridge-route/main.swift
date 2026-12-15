@@ -1,6 +1,8 @@
 // lowbridge-route: answer a route.md request, or benchmark node-to-node / full routes.
 //   lowbridge-route route <graph> <request.json|->
 //   lowbridge-route bench <graph> <pairs.csv> <out.csv> [--no-restrictions] [--full [--vehicle <height_m>,<weight_kg> (hgv)] [--departure <iso8601>]]
+//     [--alternatives n]: with --full, also route each pair with n alternatives (LB-050) and add route count, compute
+//     time, time ratio and largest shared fraction (from the geometry) per pair
 //   lowbridge-route info <graph> [--crc]
 //   lowbridge-route compare <graph> <pairs.csv> <out.csv> --speeds <speed_factors.json> [--depart ISO8601]
 // Any command takes --speeds <file> to enable cost_model "learned" (see docs/interfaces/speeds.md).
@@ -41,7 +43,8 @@ case "bench":
         .map { $0.split(separator: ",").map(String.init) }
     if full { engine.prepare() }
     let router = Router(graph: engine.graph)
-    var out = full ? "idx,s,t,status,duration_ms,distance_m,maneuvers,warnings,compute_ns\n" : "idx,s,t,dist_ms,settled,edges,query_ns\n"
+    let alts = opt("--alternatives").flatMap { Int($0) }
+    var out = full ? "idx,s,t,status,duration_ms,distance_m,maneuvers,warnings,compute_ns" + (alts != nil ? ",alternatives,alt_compute_ns,max_time_ratio,max_shared,added_s" : "") + "\n" : "idx,s,t,dist_ms,settled,edges,query_ns\n"
     var times: [Double] = []
     for r in rows {
         let (s, t) = (Int(r[1])!, Int(r[2])!)
@@ -53,7 +56,27 @@ case "bench":
             let resp = engine.route(req)
             let dt = now() - q0
             let rt = resp.route
-            out += "\(r[0]),\(s),\(t),\(resp.error?.code ?? "ok"),\(rt.map { Int(($0.duration_s * 1000).rounded()) } ?? -1),\(rt?.distance_m ?? -1),\(rt?.maneuvers.count ?? 0),\(rt?.warnings.count ?? 0),\(dt)\n"
+            out += "\(r[0]),\(s),\(t),\(resp.error?.code ?? "ok"),\(rt.map { Int(($0.duration_s * 1000).rounded()) } ?? -1),\(rt?.distance_m ?? -1),\(rt?.maneuvers.count ?? 0),\(rt?.warnings.count ?? 0),\(dt)"
+            if let n = alts {
+                req.options = RouteOptions(); req.options?.alternatives = n
+                let q1 = now(), ra = engine.route(req), dta = now() - q1
+                let rs = ra.routes ?? []
+                // Shared fraction of two routes: length of geometry segments they have in common over the shorter route.
+                func segs(_ r: Route) -> [String: Double] {
+                    let c = r.geometry.coordinates
+                    var d: [String: Double] = [:]
+                    for i in 1..<max(c.count, 1) { d["\(c[i - 1])\(c[i])"] = hypot((c[i][0] - c[i - 1][0]) * cos(c[i][1] * .pi / 180), c[i][1] - c[i - 1][1]) * 111_195 }
+                    return d
+                }
+                let sg = rs.map(segs), len = sg.map { $0.values.reduce(0, +) }
+                var share = 0.0, ratio = 0.0
+                for i in rs.indices.dropFirst() {
+                    ratio = max(ratio, rs[i].duration_s / rs[0].duration_s)
+                    for j in 0..<i { share = max(share, sg[i].reduce(0) { sg[j][$1.key] != nil ? $0 + $1.value : $0 } / max(min(len[i], len[j]), 1)) }
+                }
+                out += ",\(max(rs.count - 1, 0)),\(dta),\(ratio),\(share),\(rs.dropFirst().map { String(format: "%.0f", $0.duration_s - rs[0].duration_s) }.joined(separator: ";"))"
+            }
+            out += "\n"
             times.append(Double(dt) / 1e6)
         } else {
             let res = router.route(from: s, to: t, o)

@@ -19,6 +19,7 @@ struct RoutePanel: View {
                     Button { model.reset() } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary)
                 }
                 if let n = model.destinationName { Text("To \(n)").font(.subheadline).lineLimit(1) }
+                if model.routes.count > 1 { RouteChoices(model: model) }
                 ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
                     Label(w.message, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
                 }
@@ -96,5 +97,28 @@ private struct TurnRow: View {
         }
         .padding(.vertical, 8)
         .contentShape(.rect)
+    }
+}
+
+/// One card per route (LB-050): time, distance and the difference from the fastest; tap to choose.
+private struct RouteChoices: View {
+    var model: RouteModel
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(model.routes.enumerated()), id: \.offset) { i, r in
+                let extra = Int(((r.duration_s - model.routes[0].duration_s) / 60).rounded())
+                Button { model.choose(i) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(RoutePanel.duration(r.duration_s)).font(.subheadline.bold())
+                        Text(RoutePanel.distance(r.distance_m)).font(.caption)
+                        Text(i == 0 ? "Fastest" : "+\(extra) min").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                    .background(i == model.selected ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08), in: .rect(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(i == model.selected ? Color.accentColor : .clear, lineWidth: 1.5))
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 }

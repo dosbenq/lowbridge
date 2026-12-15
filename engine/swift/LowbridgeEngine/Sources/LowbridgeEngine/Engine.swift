@@ -93,6 +93,7 @@ public final class Engine {
     let bbox: [Double]?
     public internal(set) var model: CostModel?     // nil when no (valid) speeds file: "learned" falls back to speed limits
     var usedModel = "base"    // cost model of the last request, reported in meta.cost_model
+    var routes: [Route]?      // best route + alternatives of the last request, when options.alternatives > 0
     /// Edges with a vehicle restriction or conditionals (flag bits 8 / 9), found on first use.
     lazy var limitEdges: [UInt32] = (0..<graph.edgeCount).filter { graph.flags($0) & 768 != 0 }.map(UInt32.init)
     lazy var condEdges: [UInt32] = limitEdges.filter { graph.flags(Int($0)) & 512 != 0 }
@@ -153,8 +154,8 @@ public final class Engine {
     public func route(_ req: RouteRequest) -> RouteResponse {
         let t0 = DispatchTime.now().uptimeNanoseconds
         var resp: RouteResponse
-        usedModel = "base"
-        do { resp = RouteResponse(status: "ok", route: try compute(req), meta: Meta(graph: info, compute_ms: 0)) }
+        usedModel = "base"; routes = nil
+        do { resp = RouteResponse(status: "ok", route: try compute(req), meta: Meta(graph: info, compute_ms: 0)); resp.routes = routes }
         catch let e as RouteError { resp = RouteResponse(status: "error", error: e, meta: Meta(graph: info, compute_ms: 0)) }
         catch { resp = RouteResponse(status: "error", error: RouteError(code: "internal", message: "\(error)"), meta: Meta(graph: info, compute_ms: 0)) }
         resp.meta.cost_model = usedModel
@@ -181,6 +182,7 @@ public final class Engine {
         let cm = opt?.cost_model ?? "base"
         if !["base", "speed_limit", "learned"].contains(cm) { throw RouteError(code: "unsupported_option", message: "cost_model \(cm)") }
         if let l = opt?.language, l != "en-US" { throw RouteError(code: "unsupported_option", message: "language \(l)") }
+        if let n = opt?.alternatives, !(0...3).contains(n) { throw bad("options.alternatives must be 0-3") }
         if let u = opt?.units, u != "imperial" && u != "metric" { throw RouteError(code: "unsupported_option", message: "units \(u)") }
         if let b = bbox, b.count == 4 {
             for c in [req.origin, req.destination] where c.lon < b[0] || c.lat < b[1] || c.lon > b[2] || c.lat > b[3] {
@@ -257,13 +259,18 @@ public final class Engine {
             return Warning(code: b.missing != nil ? "unverified_limits" : b.assumed ? "conditional_assumed" : "restriction_detour",
                            message: "Avoids \(name): " + b.text, location: Coordinate(lat: p.lat, lon: p.lon), maneuver_index: nil, osm_way_id: graph.wayId(e))
         }
-        var found = r
-        if let e = r.edges.first, let p = pen[e] { found.costMs -= p }  // a U-turn start was chosen: report the real time
-        var route = build(found, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs, vf: vf)
-        if let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
         let dest = [(so, "origin", req.origin), (sd, "destination", req.destination)].filter { vf.destinationOnly($0.0.edge) }.map {
             Warning(code: "destination_only", message: "Your \($0.1) is on a destination-only road", location: $0.2, maneuver_index: nil, osm_way_id: graph.wayId($0.0.edge)) }
-        route.warnings += warn + dest + vf.windowWarnings(r.edges, departure: departure, durationS: route.duration_s) + (fallback.map { [$0] } ?? [])
+        func finish(_ r: SearchResult) -> Route {
+            var found = r
+            if let e = r.edges.first, let p = pen[e] { found.costMs -= p }  // a U-turn start was chosen: report the real time
+            var route = build(found, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs, vf: vf)
+            if let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
+            route.warnings += warn + dest + vf.windowWarnings(r.edges, departure: departure, durationS: route.duration_s) + (fallback.map { [$0] } ?? [])
+            return route
+        }
+        let route = finish(r)
+        if let n = opt?.alternatives, n > 0 { routes = [route] + alternatives(n, best: r, o, fs: fs, bs: bs, run: run, finish: finish) }  // Alternatives.swift
         return route
     }
 

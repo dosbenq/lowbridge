@@ -1,0 +1,79 @@
+// Alternative routes (LB-050), penalty method: search again with the edges of every route found so far made
+// `penalty` times slower, and keep a candidate only if, in real (unpenalised) time, it is
+//   - not absurd: under `maxStretch` x the best route's time;
+//   - meaningfully different: it shares under `maxShare` of its length (or of the other route's, whichever is
+//     shorter) with the best route and with every alternative kept so far;
+//   - locally sensible: every stretch where it leaves the best route at node a and rejoins it at b takes under
+//     `maxStretch` x the best route's own a->b time (a short jog around a penalised road fails this), and it
+//     never doubles back onto the edge it came along.
+// The search, its turn restrictions and the vehicle filter are unchanged: only `SearchOptions.costs` differs.
+import Foundation
+
+let maxStretch = 1.3, maxShare = 0.7, penalty = 1.4
+let maxAltSearches = 8  // searches beyond the best route, accepted or not
+
+extension Engine {
+    /// Up to `n` alternatives to `best`. `fs`/`bs`: the search's edge seeds (their costs hold the partial first
+    /// and last edges and any start-heading penalty); `run`: the search; `finish`: turns a result into a Route.
+    func alternatives(_ n: Int, best: SearchResult, _ o: SearchOptions, fs: [(Int, Int32)], bs: [(Int, Int32)],
+                      run: (SearchOptions) -> SearchResult?, finish: (SearchResult) -> Route) -> [Route] {
+        let g = graph
+        guard best.edges.count > 1 else { return [] }
+        let w = o.costs?.wt ?? g.wt
+        let first = Dictionary(fs, uniquingKeysWith: min), last = Dictionary(bs, uniquingKeysWith: min)
+        /// Real cost per edge of a path, the way the search counts it.
+        func costs(_ p: [Int]) -> [Int64] {
+            p.indices.map { i in Int64(i == 0 ? first[p[0]] ?? Int32(w[p[0]]) : i == p.count - 1 ? last[p[i]] ?? Int32(w[p[i]]) : Int32(w[p[i]])) }
+        }
+        func length(_ p: [Int]) -> Double { p.reduce(0) { $0 + g.lengthM($1) } }
+        let bestCost = costs(best.edges), bestTotal = bestCost.reduce(0, +)
+        var at: [Int: Int64] = [g.source(best.edges[0]): 0], sum: Int64 = 0  // best route: cost from the start to each node
+        for (e, c) in zip(best.edges, bestCost) { sum += c; at[g.target(e)] = at[g.target(e)] ?? sum }
+        let onBest = Set(best.edges)
+
+        /// nil: too slow. Penalties only grow, and on NC no candidate after a too-slow one was ever kept, so the caller stops.
+        func acceptable(_ p: [Int], _ kept: [(Set<Int>, Double)]) -> Bool? {
+            let c = costs(p), total = c.reduce(0, +)
+            guard Double(total) < maxStretch * Double(bestTotal) else { return nil }
+            guard p.count > 1 else { return false }
+            for i in 1..<p.count where g.twin(p[i - 1]) == p[i] { return false }  // U-turn mid-route
+            let len = length(p)
+            for (s, l) in kept where p.reduce(0.0, { s.contains($1) ? $0 + g.lengthM($1) : $0 }) >= maxShare * min(len, l) { return false }
+            // Detours off the best route: [i, j) is a run of edges not on it.
+            var i = 0
+            while i < p.count {
+                if onBest.contains(p[i]) { i += 1; continue }
+                var j = i, dev: Int64 = 0
+                while j < p.count && !onBest.contains(p[j]) { dev += c[j]; j += 1 }
+                let a: Int64? = i == 0 ? 0 : at[g.source(p[i])], b = j == p.count ? bestTotal : at[g.target(p[j - 1])]
+                guard let a, let b, b > a, Double(dev) < maxStretch * Double(b - a) else { return false }
+                i = j
+            }
+            return true
+        }
+
+        // Penalised weights in both CSR orders (the backward search reads revW).
+        var wt = w, rw = o.costs?.revW ?? g.revW
+        func slow(_ e: Int) {
+            wt[e] = UInt32(min(Double(wt[e]) * penalty, Double(UInt32.max / 4)))
+            let v = Int(g.tgt[e])
+            for j in Int(g.revFirst[v])..<Int(g.revFirst[v + 1]) where g.revEdge[j] == e { rw[j] = wt[e] }
+        }
+        var kept: [(Set<Int>, Double)] = [(onBest, length(best.edges))], out: [SearchResult] = [], seen: Set<[Int]> = [best.edges]
+        best.edges.forEach(slow)
+        for _ in 0..<maxAltSearches where out.count < n {
+            var po = o
+            po.costs = EdgeCosts(wt: wt, revW: rw, band: o.costs?.band ?? "", tripConstantS: o.costs?.tripConstantS ?? 0)
+            guard let r = run(po) else { break }
+            po.costs = nil  // drop the arrays' second reference before they are changed again
+            guard seen.insert(r.edges).inserted else { break }  // penalties no longer move the route
+            r.edges.forEach(slow)
+            guard let ok = acceptable(r.edges, kept) else { break }
+            if ok {
+                kept.append((Set(r.edges), length(r.edges)))
+                out.append(SearchResult(costMs: Int32(costs(r.edges).reduce(0, +)), edges: r.edges, settled: r.settled))
+            }
+        }
+        return out.sorted { $0.costMs < $1.costMs }.map(finish)
+    }
+}

@@ -20,6 +20,10 @@ public struct Vehicle: Codable {
 public struct RouteOptions: Codable {
     public var avoid_tolls, avoid_ferries: Bool?
     public var cost_model, units, language: String?
+    public var alternatives: Int?  // 0-3 alternatives besides the best route (LB-050)
+    public init(avoid_tolls: Bool? = nil, avoid_ferries: Bool? = nil, cost_model: String? = nil, units: String? = nil, language: String? = nil, alternatives: Int? = nil) {
+        self.avoid_tolls = avoid_tolls; self.avoid_ferries = avoid_ferries; self.cost_model = cost_model; self.units = units; self.language = language; self.alternatives = alternatives
+    }
 }
 
 public struct RouteRequest: Codable {
@@ -84,4 +88,5 @@ public struct RouteResponse: Codable {
     public var route: Route?
     public var error: RouteError?
     public var meta: Meta
+    public var routes: [Route]?  // with options.alternatives > 0: the best route (= route), then the alternatives (LB-050)
 }
