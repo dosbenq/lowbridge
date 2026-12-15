@@ -156,7 +156,7 @@ final class RouteModel {
         let confirmed = offRoute.record(offset_m: m.offRouteOffset_m)  // LB-049: on another road, or far off the line
         if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
         if m.offRouteOffset_m <= offRoute.threshold_m { speak(p) }  // no new prompt on a fix that may be the first off-route one
-        if confirmed && !rerouting { Task { await reroute(from: loc, since: t0) } }
+        if confirmed && !rerouting { Task { await reroute(from: loc, road: m.road, since: t0) } }
     }
 
     private func estimate(_ p: GuidanceProgress) -> Date {
@@ -185,14 +185,15 @@ final class RouteModel {
         if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
     }
 
-    /// Routes again from the fix that went off the route. `since`: when that fix arrived; the logged time runs
-    /// from then until the new route and its first progress are published.
-    private func reroute(from loc: CLLocation, since t0: Double) async {
+    /// Routes again from the fix that went off the route: from the matched road and its direction when there is one
+    /// (LB-049; the raw fix may be nearer the road just left), else from the raw fix and its course. `since`: when that
+    /// fix arrived; the logged time runs from then until the new route and its first progress are published.
+    private func reroute(from loc: CLLocation, road: RoadMatch?, since t0: Double) async {
         guard let d = destination else { return }
         rerouting = true
         defer { rerouting = false }
-        let (resp, _) = await service.route(loc.coordinate, d, vehicle: vehicle.request,
-                                            heading: loc.course >= 0 && loc.speed > 1 ? loc.course : nil)  // LB-034: no U-turn after a missed turn
+        let (resp, _) = await service.route(road.map { .init(latitude: $0.lat, longitude: $0.lon) } ?? loc.coordinate, d, vehicle: vehicle.request,
+                                            heading: road?.bearing_deg ?? (loc.course >= 0 && loc.speed > 1 ? loc.course : nil))  // LB-034: no U-turn after a missed turn
         guard navigating, let resp, let r = resp.route else { return }
         seq += 1  // a route still being computed for the old origin must not replace this one
         setRoute(r)

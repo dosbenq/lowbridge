@@ -29,8 +29,8 @@ final class MatchDrivesTests: XCTestCase {
         let drives = try FileManager.default.contentsOfDirectory(at: Self.drives, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "csv" }.sorted { $0.path < $1.path }
         XCTAssertFalse(drives.isEmpty)
-        var table = ["| Drive | Fixes (off plan) | Nearest edge: exact / ±1 fix / wrong way | Matcher: exact / ±1 fix / wrong way | ms/fix | Route state correct: before / after | False reroutes: before / after | Reroute delay s: before / after |",
-                     "|---|---|---|---|---|---|---|---|"]
+        var table = ["| Drive | Fixes (off plan) | Nearest edge: exact / ±1 fix / wrong way | Matcher: exact / ±1 fix / wrong way | ms/fix (max) | Route state correct: before / after | False reroutes: before / after | Reroute delay s: before / after | Reroutes in replay: before / after |",
+                     "|---|---|---|---|---|---|---|---|---|"]
         for url in drives {
             let (plan, rows) = try load(url)
             let g = engine.graph, m = engine.makeMatcher()
@@ -40,7 +40,7 @@ final class MatchDrivesTests: XCTestCase {
             }
             // Scores: (on the true edge, on it or on the true edge one fix before or after, on the true edge's twin).
             let truths = rows.map(truth)
-            var n = 0, before = (0, 0, 0), after = (0, 0, 0), ms = 0.0
+            var n = 0, before = (0, 0, 0), after = (0, 0, 0), ms = 0.0, worst = 0.0
             func score(_ e: Int?, _ k: Int, _ s: inout (Int, Int, Int)) {
                 guard let e else { return }
                 let near = truths[max(k - 1, 0)...min(k + 1, rows.count - 1)].reduce(Set<Int>()) { $0.union($1) }
@@ -52,7 +52,8 @@ final class MatchDrivesTests: XCTestCase {
                 score(m.nearest(r.fix)?.edge, k, &before)
                 let t0 = DispatchTime.now().uptimeNanoseconds
                 let a = m.update(r.fix)
-                ms += Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6
+                let dt = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6
+                ms += dt; worst = max(worst, dt)
                 score(a?.edge, k, &after)
             }
             XCTAssertGreaterThanOrEqual(after.0, before.0, url.lastPathComponent)
@@ -76,11 +77,32 @@ final class MatchDrivesTests: XCTestCase {
                 firing = f
             }
             XCTAssertGreaterThanOrEqual(state.1, state.0 - 3, url.lastPathComponent)
+            // Replay with reroutes, as the app does them: before from the raw fix and its course, after from the matched road.
+            func replay(matched: Bool) throws -> Int {
+                func follow(_ o: Coordinate, _ h: Double?) throws -> MatchedRouteTracker {
+                    var q = RouteRequest(origin: o, destination: Coordinate(lat: plan[2], lon: plan[3])); q.start_heading_deg = h
+                    let r = try XCTUnwrap(engine.route(q).route)
+                    return MatchedRouteTracker(route: r, line: r.geometry.coordinates.map { GeoPoint(latitude: $0[1], longitude: $0[0]) },
+                                               matcher: matched ? matcher : nil)
+                }
+                let matcher = engine.makeMatcher()
+                var t = try follow(Coordinate(lat: plan[0], lon: plan[1]), nil), d = OffRouteDetector(), count = 0
+                for r in rows {
+                    guard let q = t.update(r.fix) else { continue }
+                    if d.record(offset_m: q.offRouteOffset_m) {
+                        count += 1; d.reset()
+                        let road = matched ? q.road : nil, c = r.fix.course_deg.flatMap { $0 >= 0 && (r.fix.speed_mps ?? 0) > 1 ? $0 : nil }
+                        t = try follow(road.map { Coordinate(lat: $0.lat, lon: $0.lon) } ?? Coordinate(lat: r.fix.lat, lon: r.fix.lon), road?.bearing_deg ?? c)
+                    }
+                }
+                return count
+            }
+            let reroutes = (try replay(matched: false), try replay(matched: true))
             let off = rows.filter { !$0.onPlan }.count
             func pct(_ k: Int, of d: Int? = nil) -> String { String(format: "%.1f%%", 100 * Double(k) / Double(max(d ?? n, 1))) }
             func s(_ d: [Double]) -> String { d.isEmpty ? (off > 0 ? "missed" : "-") : d.map { String(Int($0)) }.joined(separator: ", ") }
             table.append("| \(url.deletingPathExtension().lastPathComponent) | \(n) (\(off)) | \(pct(before.0)) / \(pct(before.1)) / \(before.2) | \(pct(after.0)) / \(pct(after.1)) / \(after.2) | "
-                         + String(format: "%.2f", ms / Double(max(n, 1))) + " | \(pct(state.0, of: sn)) / \(pct(state.1, of: sn)) | \(falseRR.0) / \(falseRR.1) | \(s(delay.0)) / \(s(delay.1)) |")
+                         + String(format: "%.2f (%.1f)", ms / Double(max(n, 1)), worst) + " | \(pct(state.0, of: sn)) / \(pct(state.1, of: sn)) | \(falseRR.0) / \(falseRR.1) | \(s(delay.0)) / \(s(delay.1)) | \(reroutes.0) / \(reroutes.1) |")
         }
         print(table.joined(separator: "\n"))
     }

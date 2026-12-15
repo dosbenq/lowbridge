@@ -36,6 +36,7 @@ public final class MapMatcher {
         public var beta_m = 8.0            // transition scale for |driving distance - expected distance|
         public var uTurnPenalty = 6.0      // log-likelihood cost of reversing onto the twin edge
         public var window = 8              // fixes kept for `recentPath`
+        public var maxGap_s = 30.0         // a longer gap (a tunnel, a car park) starts over: bounds the graph search
     }
 
     public let graph: Graph
@@ -57,7 +58,7 @@ public final class MapMatcher {
         guard !cands.isEmpty else { return nil }
         let emit = cands.map { emission($0, fix) }
         var cur = cands.enumerated().map { State(m: $0.1, score: -.infinity, back: -1) }
-        if let prev = steps.last, let p = last, fix.time_s - p.time_s < 120 {
+        if let prev = steps.last, let p = last, fix.time_s - p.time_s <= params.maxGap_s {
             let dt = max(fix.time_s - p.time_s, 0.5)
             let gc = MapMatcher.meters(p.lat, p.lon, fix.lat, fix.lon)
             let v = [p.speed_mps, fix.speed_mps].compactMap { $0 }.filter { $0 >= 0 }
