@@ -44,7 +44,7 @@ public struct Maneuver: Codable {
     public var instruction: String
     public var road: String               // display name of the road taken, e.g. "I-40 E" (route.md 1.1)
     public var distance_before_m: Double  // from the previous maneuver to this one
-    public var lane_guidance: String?  // always null until lane guidance lands
+    public var lane_guidance: LaneGuidance?  // null when the approach has no usable turn:lanes (LB-029)
 }
 
 public struct Warning: Codable {

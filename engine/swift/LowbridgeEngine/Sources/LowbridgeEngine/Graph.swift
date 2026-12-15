@@ -182,6 +182,12 @@ public final class Graph {
         let o = rec(19, Int(ld(rec(4, e, 32, 20), UInt32.self)), 8, 0)
         return (string(ld(o, UInt32.self)), string(ld(o + 4, UInt32.self)))
     }
+    /// Turn-lane masks of edge e, left to right (graph.md `LANES`); empty when not tagged.
+    public func turnLanes(_ e: Int) -> [UInt16] {
+        let a = rec(7, Int(ld(rec(4, e, 32, 16), UInt32.self)), 32, 0)
+        let n = Int(ld(a + 15, UInt8.self)), first = ld(a + 16, UInt32.self)
+        return first == NONE ? [] : (0..<n).map { ld(rec(9, Int(first) + $0, 2, 0), UInt16.self) }
+    }
     /// Edge sequence of turn restriction r.
     public func restriction(_ r: Int) -> (edges: [UInt32], hgvOnly: Bool) {
         let o = rec(13, r, 12, 0)
