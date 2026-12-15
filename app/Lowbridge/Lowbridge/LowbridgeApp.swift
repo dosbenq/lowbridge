@@ -17,7 +17,7 @@ struct LowbridgeApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
-        WindowGroup { MapScreen() }
+        WindowGroup { MapScreen().tint(Theme.go.color) }  // every screen follows the iPhone's Light/Dark appearance (LB-075)
             .onChange(of: phase) { _, p in
                 if p == .background {
                     DrivingHistoryStore.shared.flush()  // LB-048
@@ -85,8 +85,7 @@ struct MapScreen: View {
                         RoutePanel(model: model).padding(.horizontal, 8)
                     }
                 }
-                .preferredColorScheme(look == .night ? .dark : nil)  // dark controls over the night map
-                .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
+                                .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
         } else {
             ContentUnavailableView {

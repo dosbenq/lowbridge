@@ -106,6 +106,7 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
         mans[k].instruction = instruction(mans[k], ahead: next)
         mans[k].lane_guidance = laneGuidance(g, mans[k], pieces, startIdx)
     }
+    applyLaneLookahead(&mans)  // LB-067: preferred lanes set up the next maneuver
     return mans
 }
 
