@@ -56,6 +56,7 @@
     <thead><tr><th>Route</th><th>Time</th><th>Distance</th><th>Overlap with ours</th></tr></thead>
     <tbody></tbody>
   </table>
+  <div class="muted" id="ttattr" hidden>Times and lengths marked TomTom: &copy; TomTom. Shown for this view only; nothing is stored.</div>
   <div class="gap row" id="links" hidden>
     <a class="btn" id="gm" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
     <a class="btn" id="am" target="_blank" rel="noopener noreferrer">Open in Apple Maps</a>
@@ -108,7 +109,7 @@ window.__map = map;
 const mapReady = new Promise(r => map.on('load', r));
 mapReady.then(() => {
   for (const k of Object.keys(COLORS).reverse()) {
-    map.addSource('rt-' + k, {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
+    map.addSource('rt-' + k, {type: 'geojson', data: {type: 'FeatureCollection', features: []}, ...(k.startsWith('tomtom') ? {attribution: '&copy; TomTom'} : {})});
     map.addLayer({id: 'rt-' + k + '-case', type: 'line', source: 'rt-' + k, layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': '#fff', 'line-width': k === 'lowbridge' ? 6.5 : 8, 'line-opacity': .8}});
     map.addLayer({id: 'rt-' + k, type: 'line', source: 'rt-' + k, layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': COLORS[k], 'line-width': k === 'lowbridge' ? 3.5 : 5}});
   }
@@ -161,7 +162,7 @@ wireSearch($('qa'), $('sa'), setA); wireSearch($('qb'), $('sb'), setB);
 
 function clearRoutes() {
   for (const k of Object.keys(COLORS)) if (map.getSource('rt-' + k)) map.getSource('rt-' + k).setData({type: 'FeatureCollection', features: []});
-  $('tbl').hidden = true; $('links').hidden = true; $('flagbox').innerHTML = ''; $('status').textContent = ''; cur = null;
+  $('tbl').hidden = true; $('ttattr').hidden = true; $('links').hidden = true; $('flagbox').innerHTML = ''; $('status').textContent = ''; cur = null;
 }
 
 function render(res) {
@@ -180,6 +181,7 @@ function render(res) {
     tr.insertCell().textContent = k === 'lowbridge' ? '(ours)' : r.overlap == null ? 'n/a' : Math.round(r.overlap * 100) + '%';
   }
   $('tbl').hidden = false;
+  $('ttattr').hidden = !Object.keys(res).some(k => k.startsWith('tomtom') && res[k] && res[k].time_s != null);
   if (!b.isEmpty()) map.fitBounds(b, {padding: {top: 40, bottom: 40, left: 40, right: 40}, duration: 0});
   $('gm').href = res.links.google; $('am').href = res.links.apple; $('links').hidden = false;
   const f = res.flag, box = $('flagbox');
