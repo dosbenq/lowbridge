@@ -21,8 +21,8 @@ and limits count, so a hit is always a real violation, never a time-of-day guess
 CLI (needs a built lowbridge-route):
   python3 tests/rq/weird_routes.py --graph G --trips T.json [--bin B] [--allowlist A.json] [--options JSON] [--report-only] [--json OUT]
 
-`--options '{"intersection_costs": true}'` merges those keys into every request's `options` (LB-197: CI checks the routes of
-the turn and intersection cost model). With `--allowlist`, the run also fails on a stale entry: one whose trip was routed in
+`--options '{"intersection_costs": false}'` merges those keys into every request's `options` (the default model has the turn and
+intersection costs on since LB-198). With `--allowlist`, the run also fails on a stale entry: one whose trip was routed in
 this run but no longer has that detector's hit (the fix landed, so the entry must go); entries for trips not in the run are
 ignored, so a report over another trip set never trips on them.
 """
@@ -400,7 +400,7 @@ def main(argv=None) -> int:
     ap.add_argument("--bin")
     ap.add_argument("--jobs", type=int, default=1, help="routes in parallel (the NC set: 4)")
     ap.add_argument("--allowlist", help='JSON list of {"trip": name, "detector": d, "reason": why}; those hits do not fail the run')
-    ap.add_argument("--options", help='JSON object merged into every request\'s options, e.g. \'{"intersection_costs": true}\'')
+    ap.add_argument("--options", help='JSON object merged into every request\'s options, e.g. \'{"intersection_costs": false}\'')
     ap.add_argument("--report-only", action="store_true", help="print counts, always exit 0")
     ap.add_argument("--json", help="write the full result here")
     a = ap.parse_args(argv)

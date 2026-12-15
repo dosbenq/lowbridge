@@ -8,6 +8,7 @@ final class StartHeadingTests: XCTestCase {
     func request(_ heading: Double?) -> RouteRequest {
         var r = RouteRequest(origin: Coordinate(lat: 35.991, lon: -78.8992), destination: Coordinate(lat: 35.99, lon: -78.90))
         r.start_heading_deg = heading
+        r.options = RouteOptions(intersection_costs: false)  // exact speed-limit times (#198)
         return r
     }
 

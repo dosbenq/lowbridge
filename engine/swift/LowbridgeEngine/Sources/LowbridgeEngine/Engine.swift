@@ -98,7 +98,7 @@ public final class Engine {
     /// Constants of the turn and intersection model (TurnCosts.swift); setting them rebuilds the model on next use.
     public var intersectionParams: IntersectionParams { didSet { intersectionModel = nil } }
     var intersectionModel: IntersectionModel?
-    /// The turn and intersection model for `intersectionParams`, built on first use (about 1 s on the NC graph).
+    /// The turn and intersection model for `intersectionParams`: built by `prepare()`, else on first use (about 1 s on the NC graph).
     public var intersections: IntersectionModel {
         if let m = intersectionModel { return m }
         let m = IntersectionModel(graph, intersectionParams); intersectionModel = m; return m
@@ -123,13 +123,16 @@ public final class Engine {
         bbox = (m["bbox"] as? [NSNumber])?.map { $0.doubleValue }
     }
 
-    /// Build the snap index now instead of on the first request. `progress` gets the fraction done (0...1) from the calling
+    /// Build the snap index and the turn and intersection model now instead of on the first request. `progress` gets the fraction done (0...1) from the calling
     /// thread, so a UI can show "Preparing map" (#182); it is not called for the index when it already exists.
     public func prepare(progress: ((Double) -> Void)? = nil) {
         requestLock.withLock {
-            if !snapBuilt { snapBuilt = true; snapIndex = SnapIndex(graph) { progress?($0 * 0.9) } }  // the index is nearly all of the work
-            progress?(0.9)
+            if !snapBuilt { snapBuilt = true; snapIndex = SnapIndex(graph) { progress?($0 * 0.8) } }  // the index is most of the work
+            progress?(0.8)
             _ = condEdges
+            _ = intersections  // the default cost model (route.md 1.11): built here, not on the first request (#198)
+            progress?(0.9)
+            router.reserve()  // and its edge-based label buffers
             progress?(1)
         }
     }
@@ -221,7 +224,7 @@ public final class Engine {
                 fallback = Warning(code: "cost_model_fallback", message: "no speeds file loaded; used speed-limit costs")
             }
         }
-        if opt?.intersection_costs == true {  // TurnCosts.swift: edge delays in the weights, turn costs in the search
+        if opt?.intersection_costs != false {  // default on (#198); TurnCosts.swift: edge delays in the weights, turn costs in the search
             let t = intersections
             o.turns = t
             o.costs = o.costs.map { t.learnedCosts($0) } ?? t.baseCosts()
