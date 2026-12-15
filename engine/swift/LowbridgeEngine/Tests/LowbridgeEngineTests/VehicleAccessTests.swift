@@ -34,9 +34,11 @@ final class VehicleAccessTests: XCTestCase {
 
     func testMissingAxleCountIsCautious() throws {
         let e = try eng(fx(attrRecord(condFirst: 0, condCount: 1), flags: 0x200, conds: [condRecord(key: 3, vehicleCond: 5, value: 300, threshold: 3)]))
-        let r = route(e, Vehicle(weight_kg: 5000))
+        XCTAssertEqual(secs(route(e, Vehicle(weight_kg: 5000))), 18, accuracy: 0.1)  // not an hgv: not checked (LB-024)
+        let r = route(e, Vehicle(weight_kg: 5000, hgv: true))  // hgv, axles omitted: assumed to exceed
         XCTAssertGreaterThan(secs(r), 30)
-        XCTAssertEqual(r.route?.warnings.first?.code, "restriction_detour")
+        XCTAssertEqual(r.route?.warnings.first?.code, "unverified_limits")
+        XCTAssertTrue(r.route!.warnings[0].message.hasSuffix("(axles not given)"))
     }
 
     // MARK: destination-only

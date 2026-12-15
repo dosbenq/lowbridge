@@ -251,7 +251,7 @@ public final class Engine {
         let warn = hit.map { (e, b) -> Warning in
             let l = graph.label(e), name = l.name.isEmpty ? (l.ref.isEmpty ? "way \(graph.wayId(e))" : l.ref) : l.name
             let p = graph.coord(node: graph.source(e))
-            return Warning(code: b.assumed ? "conditional_assumed" : "restriction_detour",
+            return Warning(code: b.missing != nil ? "unverified_limits" : b.assumed ? "conditional_assumed" : "restriction_detour",
                            message: "Avoids \(name): " + b.text, location: Coordinate(lat: p.lat, lon: p.lon), maneuver_index: nil, osm_way_id: graph.wayId(e))
         }
         var route = build(r, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs)

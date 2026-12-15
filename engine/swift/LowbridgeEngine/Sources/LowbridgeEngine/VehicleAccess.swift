@@ -12,9 +12,8 @@ import Foundation
 
 extension VehicleFilter {
     /// Axle-count condition `axles > threshold`. With no axle count in the request, the condition
-    /// is assumed to hold when a vehicle was given (cautious; a plain car is not checked).
-    /// LB-024's missing-dimension policy (`unverified_limits`) replaces this one line.
-    func axlesHold(_ threshold: Int) -> Bool { v.axles.map { $0 > threshold } ?? hasVehicle }
+    /// is assumed to hold for an hgv, like any missing dimension (LB-024: `unverified_limits`).
+    func axlesHold(_ threshold: Int) -> Bool { v.axles.map { $0 > threshold } ?? hgv }
 
     /// Is edge e destination-only for this vehicle?
     func destinationOnly(_ e: Int) -> Bool {
