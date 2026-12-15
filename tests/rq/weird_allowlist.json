@@ -1,0 +1,8 @@
+[
+  {"trip": "car brightleaf to northgate", "detector": "motorway_hop",
+   "reason": "Leaves I-85 for the US 501 Business interchange and rejoins I-85 after 791 m (a turn-round through the interchange). Real weirdness the cost-fix story (LB-193 follow-up) must remove; delete this entry in that PR."},
+  {"trip": "car roxboro to cole_mill", "detector": "service_edges",
+   "reason": "Three service edges (85 m, unnamed) in the middle of North Pointe Drive to NC 157 Guess Road: a parking-lot cut-through. Remove this entry when the cost fix lands."},
+  {"trip": "car roxboro to hillandale", "detector": "service_edges",
+   "reason": "Same 85 m service cut-through next to NC 157 Guess Road as above. Remove this entry when the cost fix lands."}
+]
