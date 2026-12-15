@@ -1,4 +1,4 @@
-// Request / response types, one-to-one with docs/interfaces/route.md (v1).
+// Request / response types, one-to-one with docs/interfaces/route.md (v1.2).
 import Foundation
 
 public struct Coordinate: Codable, Equatable {
@@ -62,6 +62,8 @@ public struct Route: Codable {
     public var snapped_origin: Coordinate, snapped_destination: Coordinate
     public var maneuvers: [Maneuver]
     public var warnings: [Warning]
+    public var speed_limits: [SpeedLimit]? = nil   // route.md 1.2: posted limits along the route
+    public var road_features: [RoadFeature]? = nil // route.md 1.2: signs, signals, hazards, vehicle limits
 }
 
 public struct Blocking: Codable { public var osm_way_id: UInt64, limit: String, value: Double, vehicle_value: Double? }
