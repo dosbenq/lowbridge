@@ -1,5 +1,7 @@
 # lowbridge
 
+[![CI](https://github.com/dosbenq/lowbridge/actions/workflows/ci.yml/badge.svg)](https://github.com/dosbenq/lowbridge/actions/workflows/ci.yml)
+
 An open turn-by-turn navigation system for general drivers: a route engine plus an
 iPhone/CarPlay app. The hero feature is lane-aware maneuver guidance, built from
 OpenStreetMap lane tags, with early warnings before lane traps. Vehicle limits (height,
