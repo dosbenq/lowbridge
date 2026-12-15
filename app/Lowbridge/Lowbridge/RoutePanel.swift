@@ -1,0 +1,93 @@
+import LowbridgeEngine
+import SwiftUI
+
+/// Bottom panel: engine state, errors, route summary and the turn list (tap a turn to zoom to it).
+struct RoutePanel: View {
+    var model: RouteModel
+    @State private var expanded = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let r = model.route {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(Self.duration(r.duration_s)).font(.title2.bold())
+                    Text(Self.distance(r.distance_m)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button { expanded.toggle() } label: { Image(systemName: expanded ? "chevron.down" : "chevron.up") }
+                    Button { model.reset() } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary)
+                }
+                if let n = model.destinationName { Text("To \(n)").font(.subheadline).lineLimit(1) }
+                if expanded {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(r.maneuvers.enumerated()), id: \.offset) { _, m in
+                                Button { model.focus(m) } label: { TurnRow(m: m) }.buttonStyle(.plain)
+                                Divider()
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 260)
+                }
+            }
+            if model.busy { HStack { ProgressView(); Text("Routing…") } }
+            if let e = model.error { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.subheadline) }
+            if model.route == nil && !model.busy && model.error == nil { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
+            if let t = model.timing { Text(t).font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: .rect(cornerRadius: 16))
+    }
+
+    private var hint: String {
+        switch model.engineState {
+        case .loading: return "Loading the road graph and snap index…"
+        case .missing: return "No road graph: copy north-carolina.graph into Documents (app/scripts/sim_data.sh)."
+        case .failed(let m): return "Road graph failed to load: \(m)"
+        case .ready(let t):
+            let from = model.start != nil ? "Long-press again to set the destination." :
+                "Long-press to set a start, again for the destination, or search (start: \(model.here == nil ? "none yet" : "your location"))."
+            return "\(from)\nEngine ready: \(t)"
+        }
+    }
+
+    static func distance(_ m: Double) -> String {
+        let mi = m / 1609.344
+        return mi < 0.1 ? "\(Int((m * 3.28084 / 10).rounded()) * 10) ft" : String(format: mi < 10 ? "%.1f mi" : "%.0f mi", mi)
+    }
+
+    static func duration(_ s: Double) -> String {
+        let min = Int((s / 60).rounded())
+        return min < 1 ? "< 1 min" : min < 60 ? "\(min) min" : "\(min / 60) h \(min % 60) min"
+    }
+}
+
+private struct TurnRow: View {
+    var m: Maneuver
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.title3).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(m.instruction)
+                if m.distance_m > 0 { Text(RoutePanel.distance(m.distance_m)).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer()
+        }
+        .padding(.vertical, 8)
+        .contentShape(.rect)
+    }
+
+    private var icon: String {
+        switch (m.type, m.modifier ?? "") {
+        case ("depart", _): return "location.circle"
+        case ("arrive", _): return "flag.checkered"
+        case ("roundabout", _): return "arrow.triangle.turn.up.right.circle"
+        case (_, "uturn"), ("u_turn", _): return "arrow.uturn.down"
+        case (_, "sharp_left"), (_, "left"): return "arrow.turn.up.left"
+        case (_, "sharp_right"), (_, "right"): return "arrow.turn.up.right"
+        case (_, "slight_left"): return "arrow.up.left"
+        case (_, "slight_right"): return "arrow.up.right"
+        default: return "arrow.up"
+        }
+    }
+}

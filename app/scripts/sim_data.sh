@@ -1,0 +1,36 @@
+#!/bin/zsh
+# Copy the road graph and the search index (and the map tiles, if the app has none yet) into the
+# Documents folder of the Lowbridge app in an iOS Simulator. With --build it first builds, installs
+# and allows location for the app; it always (re)launches the app at the end.
+#   app/scripts/sim_data.sh [--build] [launch args...]     e.g. app/scripts/sim_data.sh --build -fps
+#   env: SIM (simulator name or UDID, default "iPhone 17e"), CONFIG (Release (default) or Debug), DD (DerivedData path)
+# Inputs (git-ignored, under data/): m1/north-carolina.graph, m2/north-carolina.search.sqlite, lb013/nc-z14.pmtiles.
+set -euo pipefail
+ROOT=${0:A:h:h:h}
+BUNDLE=app.lowbridge.Lowbridge
+SIM=${SIM:-iPhone 17e}
+CONFIG=${CONFIG:-Release}  # Debug builds the engine at -Onone, which makes routes several times slower
+DD=${DD:-$ROOT/data/lb022/DerivedData}
+[[ $SIM == *-*-*-*-* ]] && DEST="id=$SIM" || DEST="name=$SIM"
+
+xcrun simctl boot "$SIM" 2>/dev/null || true
+xcrun simctl bootstatus "$SIM" -b >/dev/null
+if [[ ${1:-} == --build ]]; then
+  shift
+  xcodebuild -quiet -project $ROOT/app/Lowbridge/Lowbridge.xcodeproj -scheme Lowbridge -configuration $CONFIG \
+    -destination "platform=iOS Simulator,$DEST" -derivedDataPath $DD build
+  xcrun simctl install "$SIM" $DD/Build/Products/$CONFIG-iphonesimulator/Lowbridge.app
+  xcrun simctl privacy "$SIM" grant location $BUNDLE
+fi
+DOCS="$(xcrun simctl get_app_container "$SIM" $BUNDLE data 2>/dev/null)/Documents" ||
+  { echo "Lowbridge is not installed in $SIM: rerun with --build"; exit 1; }
+mkdir -p "$DOCS"
+copy() {  # clonefile on APFS (instant, no extra space), plain copy otherwise
+  [[ -f $1 ]] || { echo "missing $1"; exit 1; }
+  cp -c "$1" "$DOCS/$2" 2>/dev/null || cp "$1" "$DOCS/$2"
+  echo "copied ${1#$ROOT/} -> Documents/$2"
+}
+copy $ROOT/data/m1/north-carolina.graph north-carolina.graph
+copy $ROOT/data/m2/north-carolina.search.sqlite north-carolina.search.sqlite
+[[ -f $DOCS/nc.pmtiles ]] || copy $ROOT/data/lb013/nc-z14.pmtiles nc.pmtiles
+xcrun simctl launch --terminate-running-process "$SIM" $BUNDLE "$@"

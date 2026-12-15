@@ -12,6 +12,12 @@
 		AB0000000000000000000103 /* MapStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000203 /* MapStyle.swift */; };
 		AB0000000000000000000104 /* MapAssets in Resources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000204 /* MapAssets */; };
 		AB0000000000000000000105 /* MapLibre in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000901 /* MapLibre */; };
+		AB0000000000000000000106 /* Routing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000206 /* Routing.swift */; };
+		AB0000000000000000000107 /* RouteLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000207 /* RouteLayer.swift */; };
+		AB0000000000000000000108 /* SearchBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000208 /* SearchBar.swift */; };
+		AB0000000000000000000109 /* RoutePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000209 /* RoutePanel.swift */; };
+		AB0000000000000000000110 /* LowbridgeEngine in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000902 /* LowbridgeEngine */; };
+		AB0000000000000000000111 /* LowbridgeSearch in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000903 /* LowbridgeSearch */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -20,6 +26,10 @@
 		AB0000000000000000000203 /* MapStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapStyle.swift; sourceTree = "<group>"; };
 		AB0000000000000000000204 /* MapAssets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = MapAssets; sourceTree = "<group>"; };
 		AB0000000000000000000205 /* Lowbridge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lowbridge.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB0000000000000000000206 /* Routing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Routing.swift; sourceTree = "<group>"; };
+		AB0000000000000000000207 /* RouteLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteLayer.swift; sourceTree = "<group>"; };
+		AB0000000000000000000208 /* SearchBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchBar.swift; sourceTree = "<group>"; };
+		AB0000000000000000000209 /* RoutePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePanel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -28,6 +38,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				AB0000000000000000000105 /* MapLibre in Frameworks */,
+				AB0000000000000000000110 /* LowbridgeEngine in Frameworks */,
+				AB0000000000000000000111 /* LowbridgeSearch in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -48,6 +60,10 @@
 				AB0000000000000000000201 /* LowbridgeApp.swift */,
 				AB0000000000000000000202 /* MapView.swift */,
 				AB0000000000000000000203 /* MapStyle.swift */,
+				AB0000000000000000000206 /* Routing.swift */,
+				AB0000000000000000000207 /* RouteLayer.swift */,
+				AB0000000000000000000208 /* SearchBar.swift */,
+				AB0000000000000000000209 /* RoutePanel.swift */,
 				AB0000000000000000000204 /* MapAssets */,
 			);
 			path = Lowbridge;
@@ -79,6 +95,8 @@
 			name = Lowbridge;
 			packageProductDependencies = (
 				AB0000000000000000000901 /* MapLibre */,
+				AB0000000000000000000902 /* LowbridgeEngine */,
+				AB0000000000000000000903 /* LowbridgeSearch */,
 			);
 			productName = Lowbridge;
 			productReference = AB0000000000000000000205 /* Lowbridge.app */;
@@ -105,6 +123,8 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				AB0000000000000000000801 /* XCRemoteSwiftPackageReference "maplibre-gl-native-distribution" */,
+				AB0000000000000000000802 /* XCLocalSwiftPackageReference "../../engine/swift/LowbridgeEngine" */,
+				AB0000000000000000000803 /* XCLocalSwiftPackageReference "../Search" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = AB0000000000000000000403 /* Products */;
@@ -135,6 +155,10 @@
 				AB0000000000000000000101 /* LowbridgeApp.swift in Sources */,
 				AB0000000000000000000102 /* MapView.swift in Sources */,
 				AB0000000000000000000103 /* MapStyle.swift in Sources */,
+				AB0000000000000000000106 /* Routing.swift in Sources */,
+				AB0000000000000000000107 /* RouteLayer.swift in Sources */,
+				AB0000000000000000000108 /* SearchBar.swift in Sources */,
+				AB0000000000000000000109 /* RoutePanel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -187,6 +211,7 @@
 				);
 				INFOPLIST_KEY_CFBundleDisplayName = Lowbridge;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is the default start of a route.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -212,6 +237,7 @@
 				);
 				INFOPLIST_KEY_CFBundleDisplayName = Lowbridge;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is the default start of a route.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -247,6 +273,17 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		AB0000000000000000000802 /* XCLocalSwiftPackageReference "../../engine/swift/LowbridgeEngine" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../engine/swift/LowbridgeEngine;
+		};
+		AB0000000000000000000803 /* XCLocalSwiftPackageReference "../Search" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Search;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		AB0000000000000000000801 /* XCRemoteSwiftPackageReference "maplibre-gl-native-distribution" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -263,6 +300,14 @@
 			isa = XCSwiftPackageProductDependency;
 			package = AB0000000000000000000801 /* XCRemoteSwiftPackageReference "maplibre-gl-native-distribution" */;
 			productName = MapLibre;
+		};
+		AB0000000000000000000902 /* LowbridgeEngine */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LowbridgeEngine;
+		};
+		AB0000000000000000000903 /* LowbridgeSearch */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LowbridgeSearch;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

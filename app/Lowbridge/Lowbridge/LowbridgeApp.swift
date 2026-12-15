@@ -13,33 +13,49 @@ struct MapScreen: View {
     @State private var showFPS = ProcessInfo.processInfo.arguments.contains("-fps")
     @State private var fps = FrameMeter.Reading()
     @State private var showAbout = false
+    @State private var model = RouteModel()
     private let tiles = MapStyle.tilesURL
 
     var body: some View {
         if FileManager.default.fileExists(atPath: tiles.path) {
-            MapView(dark: scheme == .dark, onFrame: showFPS ? { fps = $0 } : nil)
+            MapView(dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text) } : nil, route: overlay)
                 .ignoresSafeArea()
-                .overlay(alignment: .topLeading) {
-                    Button(showFPS ? fps.text : "fps") { showFPS.toggle() }
-                        .font(.caption.monospacedDigit())
-                        .padding(6)
-                        .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
-                        .padding(.leading, 12)
+                .overlay(alignment: .top) {
+                    HStack(alignment: .top, spacing: 8) {
+                        Button(showFPS ? fps.text : "fps") { showFPS.toggle() }
+                            .font(.caption.monospacedDigit())
+                            .frame(maxWidth: showFPS ? 70 : nil)
+                            .padding(6)
+                            .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
+                        SearchBar(model: model)
+                        Button { showAbout = true } label: { Image(systemName: "info.circle") }
+                            .font(.title3)
+                            .padding(8)
+                            .background(.ultraThinMaterial, in: .circle)
+                    }
+                    .padding(.horizontal, 12)
                 }
-                .overlay(alignment: .topTrailing) {
-                    Button { showAbout = true } label: { Image(systemName: "info.circle") }
-                        .font(.title3)
-                        .padding(8)
-                        .background(.ultraThinMaterial, in: .circle)
-                        .padding(.trailing, 12)
+                .overlay(alignment: .bottom) {
+                    VStack(alignment: .trailing, spacing: 6) {
+                        Credits.link
+                        RoutePanel(model: model).padding(.horizontal, 8)
+                    }
                 }
-                .overlay(alignment: .bottomTrailing) { Credits.link.padding(.bottom, 26) }
                 .sheet(isPresented: $showAbout) { AboutView() }
+                .task { await model.load() }  // graph load and snap-index build run off the main thread
         } else {
             ContentUnavailableView("No map file",
                                    systemImage: "map",
                                    description: Text("Copy \(tiles.lastPathComponent) into the app's Documents folder."))
         }
+    }
+}
+
+extension MapScreen {
+    private var overlay: MapView.RouteOverlay {
+        .init(line: model.line, start: model.origin, end: model.destination, version: model.overlayVersion, camera: model.camera,
+              onLongPress: { model.longPress($0) },
+              onLocation: { model.setHere($0) })
     }
 }
 
