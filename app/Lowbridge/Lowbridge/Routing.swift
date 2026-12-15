@@ -69,6 +69,8 @@ final class RouteModel {
     private let service = RouteService()
 
     var origin: CLLocationCoordinate2D? { start ?? here }
+    /// Geometry index of the upcoming maneuver. No live position yet, so it is the first one after `depart`.
+    var nextManeuverIndex: Int? { route.flatMap { $0.maneuvers.count > 2 ? $0.maneuvers[1].geometry_index : nil } }
 
     func load() async {
         guard FileManager.default.fileExists(atPath: RouteService.graphURL.path) else { engineState = .missing; return }

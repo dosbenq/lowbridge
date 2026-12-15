@@ -14,11 +14,15 @@ struct MapScreen: View {
     @State private var fps = FrameMeter.Reading()
     @State private var showAbout = false
     @State private var model = RouteModel()
+    // `-style depth` at launch picks a look; otherwise the last one picked. (A launch argument shadows a stored
+    // value of the same key, so the pick is saved under "look".)
+    @State private var look = Look(rawValue: UserDefaults.standard.string(forKey: "style")
+                                   ?? UserDefaults.standard.string(forKey: "look") ?? "") ?? .classic
     private let tiles = MapStyle.tilesURL
 
     var body: some View {
         if FileManager.default.fileExists(atPath: tiles.path) {
-            MapView(dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text) } : nil, route: overlay)
+            MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text) } : nil, route: overlay)
                 .ignoresSafeArea()
                 .overlay(alignment: .top) {
                     HStack(alignment: .top, spacing: 8) {
@@ -28,20 +32,30 @@ struct MapScreen: View {
                             .padding(6)
                             .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
                         SearchBar(model: model)
-                        Button { showAbout = true } label: { Image(systemName: "info.circle") }
-                            .font(.title3)
-                            .padding(8)
-                            .background(.ultraThinMaterial, in: .circle)
+                        VStack(alignment: .trailing, spacing: 8) {
+                            Button { showAbout = true } label: { Image(systemName: "info.circle") }
+                                .font(.title3)
+                                .padding(8)
+                                .background(.ultraThinMaterial, in: .circle)
+                            Picker("Map look", selection: $look) {
+                                ForEach(Look.allCases) { Text($0.title).tag($0) }
+                            }
+                            .pickerStyle(.menu)
+                            .font(.caption)
+                            .background(.ultraThinMaterial, in: .capsule)
+                        }
                     }
                     .padding(.horizontal, 12)
                 }
                 .overlay(alignment: .bottom) {
                     VStack(alignment: .trailing, spacing: 6) {
-                        Credits.link
+                        Credits.link(terrain: look.usesTerrain)
                         RoutePanel(model: model).padding(.horizontal, 8)
                     }
                 }
                 .sheet(isPresented: $showAbout) { AboutView() }
+                .preferredColorScheme(look == .night ? .dark : nil)  // dark controls over the night map
+                .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
                 .task { await model.load() }  // graph load and snap-index build run off the main thread
         } else {
             ContentUnavailableView("No map file",
@@ -53,7 +67,7 @@ struct MapScreen: View {
 
 extension MapScreen {
     private var overlay: MapView.RouteOverlay {
-        .init(line: model.line, start: model.origin, end: model.destination, version: model.overlayVersion, camera: model.camera,
+        .init(line: model.line, start: model.origin, end: model.destination, next: model.nextManeuverIndex, version: model.overlayVersion, camera: model.camera,
               onLongPress: { model.longPress($0) },
               onLocation: { model.setHere($0) })
     }
@@ -64,8 +78,10 @@ enum Credits {
     static let osm = URL(string: "https://www.openstreetmap.org/copyright")!
     static let html = "<a href=\"https://www.openstreetmap.org/copyright\">© OpenStreetMap contributors</a>, <a href=\"https://protomaps.com\">Protomaps</a>"
 
-    static var link: some View {
-        Link(destination: osm) { Text("© OpenStreetMap contributors · Protomaps") }
+    static func link(terrain: Bool) -> some View {
+        Link(destination: osm) {
+            Text("© OpenStreetMap contributors · Protomaps" + (terrain ? " · Terrain: USGS, NOAA" : ""))
+        }
             .font(.caption2)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 6).padding(.vertical, 3)
@@ -86,6 +102,8 @@ struct AboutView: View {
                     Text("Map data is available under the Open Database License (ODbL).")
                         .font(.footnote).foregroundStyle(.secondary)
                     Link("Protomaps basemap", destination: URL(string: "https://protomaps.com")!)
+                    Text(Look.terrainCredit + " (AWS Terrain Tiles, Terrain look only).")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("About")
