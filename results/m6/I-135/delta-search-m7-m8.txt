@@ -1,0 +1,6 @@
+sqlite: north-carolina.search.sqlite (    195.4 MB) -> north-carolina.search.sqlite (    203.6 MB)
+whole file                           203.6 MB   100.0%
+block dedup (4 KB blocks)             133.3 MB    65.5%
+positional (4 KB blocks)              203.6 MB   100.0%
+lzma proxy, compressed(old+new)-compressed(old)       14.4 MB     7.1%   (compressed(old) alone      45.9 MB, compressed(new) alone      47.3 MB = 23.2%)
+[44 s]
