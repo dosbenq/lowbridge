@@ -77,6 +77,7 @@ final class RouteModel {
     private(set) var progress: GuidanceProgress?
     private(set) var rerouting = false
     private(set) var routeID = 0                                 // bumped whenever `route` is replaced
+    let voice = VoiceGuide()                                     // spoken prompts (LB-028)
     @ObservationIgnored var onProgress: ((GuidanceProgress) -> Void)?  // CarPlay: called once per fix
     @ObservationIgnored private var tracker: RouteTracker?
     @ObservationIgnored private var offFixes = 0
@@ -136,8 +137,17 @@ final class RouteModel {
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
         onProgress?(p)
+        speak(p)
         offFixes = p.offset_m > 40 ? offFixes + 1 : 0
         if offFixes >= 2 && !rerouting { Task { await reroute(from: loc, since: t0) } }
+    }
+
+    /// Hands the upcoming maneuver to the voice. Leg speed: the previous maneuver's distance over its duration.
+    private func speak(_ p: GuidanceProgress) {
+        guard let ms = route?.maneuvers, p.step > 0, p.step < ms.count, !p.arrived else { return }
+        let m = ms[p.step], prev = ms[p.step - 1]
+        voice.update(route: routeID, step: p.step, type: m.type, instruction: m.instruction,
+                     legSpeed: prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0, toStep_m: p.toStep_m)
     }
 
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.
@@ -148,7 +158,7 @@ final class RouteModel {
     }
 
     func stopNavigation() {
-        navigating = false; tracker = nil; progress = nil; overlayVersion += 1
+        navigating = false; tracker = nil; progress = nil; voice.stop(); overlayVersion += 1
         if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
     }
 
@@ -163,6 +173,7 @@ final class RouteModel {
         seq += 1  // a route still being computed for the old origin must not replace this one
         setRoute(r)
         progress = tracker?.update(loc.coordinate)
+        if let p = progress { speak(p) }
         offFixes = 0
         timing = String(format: "reroute %.0f ms (engine %.0f ms)", (CACurrentMediaTime() - t0) * 1000, resp.meta.compute_ms)
         print("REROUTE", timing!, "from", loc.coordinate.latitude, loc.coordinate.longitude)
