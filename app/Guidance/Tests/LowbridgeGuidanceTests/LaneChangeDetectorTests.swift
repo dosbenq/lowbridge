@@ -150,6 +150,23 @@ final class LaneChangeDetectorTests: XCTestCase {
         XCTAssertEqual(events, [])
     }
 
+    // MARK: Into the lane estimator (LB-069)
+
+    func testEventsMoveTheLaneEstimate() {
+        // After a right turn onto a 3-lane road the car is in the right lane; two left changes put it in the left lane.
+        var estimator = LaneEstimator(laneCount: 3)
+        estimator.anchor(lanes: [2], laneCount: 3)
+        let (events, _, _) = detect([.straight(seconds: 10), .laneChange(.left, seconds: 5), .straight(seconds: 8),
+                                     .laneChange(.left, seconds: 5), .straight(seconds: 10)], noise: .mounted, seed: 3)
+        XCTAssertEqual(events.count, 2)
+        for e in events {
+            for _ in 0..<e.lanes { estimator.laneChange(e.direction == .left ? .left : .right, precision: e.confidence) }
+        }
+        let p = estimator.marginal
+        XCTAssertEqual(p.firstIndex(of: p.max()!), 0)
+        XCTAssertGreaterThan(p[0], 0.5)
+    }
+
     // MARK: Accuracy on random drives (the numbers are in results/m8/LB-070.md)
 
     func testSyntheticAccuracy() {
