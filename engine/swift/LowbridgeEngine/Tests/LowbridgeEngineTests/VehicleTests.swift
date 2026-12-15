@@ -93,6 +93,15 @@ final class VehicleTests: XCTestCase {
         XCTAssertEqual(cost(tue730), 25_000)
         XCTAssertEqual(cost("2026-12-15T10:00:00-05:00"), 20_000)
         XCTAssertEqual(cost("2026-12-19T07:30:00-05:00"), 20_000)
+        f.exceptHgv = [0]  // `except=hgv`: trucks are exempt even inside the window
+        let g2 = try loadFx(f), r2 = Router(graph: g2)
+        func cost2(_ v: Vehicle?) -> Int32? {
+            var o = SearchOptions(); o.hgv = v?.hgv ?? false
+            o.inactiveRestrictions = VehicleFilter(g2, v, at: ISO8601DateFormatter().date(from: tue730)!).inactiveRestrictions()
+            return r2.route(from: 0, to: 4, o)?.costMs
+        }
+        XCTAssertEqual(cost2(nil), 25_000)
+        XCTAssertEqual(cost2(Vehicle(hgv: true)), 20_000)
     }
 
     /// Real North Carolina graph (data/m1, git-ignored); skipped when absent.

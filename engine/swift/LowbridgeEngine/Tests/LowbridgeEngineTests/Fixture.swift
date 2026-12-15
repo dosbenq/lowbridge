@@ -15,7 +15,7 @@ struct Fixture {
     var nodes: [(Double, Double)] = []  // (lat, lon)
     var edges: [FxEdge] = []
     var restrictions: [[Int]] = []      // sequences of indices into `edges`
-    var hgvOnly: Set<Int> = []
+    var hgvOnly: Set<Int> = [], exceptHgv: Set<Int> = []  // restriction indices
     var signals: Set<Int> = []          // nodes with highway=traffic_signals
     var restrCond: [Int: UInt32] = [:]  // restriction index -> CONDITIONALS record
     var attrs: [Data] = [Data(count: 32)], conds: [Data] = [], weekMasks: [Data] = []
@@ -79,7 +79,7 @@ struct Fixture {
         for v in 0..<n { for i in order where edges[i].v == v { rev += le(UInt32(edges[i].u)) + le(UInt32(id[i])) } }
         var tr = Data(), re = Data()
         for (k, r) in restrictions.enumerated().sorted(by: { id[$0.1[0]] < id[$1.1[0]] }) {
-            tr += le(UInt32(re.count / 4)) + Data([UInt8(r.count), hgvOnly.contains(k) ? 1 : 0]) + le(UInt16(0)) + le(restrCond[k] ?? NONE)
+            tr += le(UInt32(re.count / 4)) + Data([UInt8(r.count), hgvOnly.contains(k) ? 1 : 0]) + le(exceptHgv.contains(k) ? UInt16(1) : 0) + le(restrCond[k] ?? NONE)
             for i in r { re += le(UInt32(id[i])) }
         }
         let meta = try JSONSerialization.data(withJSONObject: [

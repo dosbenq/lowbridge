@@ -349,7 +349,7 @@ public final class Engine {
             mans[k].duration_s = (mans[k].duration_s * 10).rounded() / 10
             mans[k].instruction = instruction(mans[k])
         }
-        var warnings = extra
+        var warnings: [Warning] = []
         for (s, what) in [(so, "Origin"), (sd, "Destination")] where s.dist > 100 {
             warnings.append(Warning(code: "far_snap", message: "\(what) snapped \(Int(s.dist)) m away to the nearest road",
                                     location: C(s.point), maneuver_index: nil, osm_way_id: g.wayId(s.edge)))
