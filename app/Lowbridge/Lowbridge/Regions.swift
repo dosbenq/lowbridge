@@ -6,7 +6,16 @@ extension Notification.Name { static let regionsChanged = Notification.Name("app
 
 /// Where the app's data files are: the active region's, else the flat files in Documents (LB-055).
 enum DataFiles {
-    static let paths = RegionPaths(documents: .documentsDirectory)
+    /// First use runs the one-time move of the flat files from before regions into a region folder (#134).
+    static let paths: RegionPaths = {
+        let p = RegionPaths(documents: .documentsDirectory)
+        switch (try? p.migrateLegacy()) ?? .none {
+        case .none: break
+        case .migrated(let id, let n, let bytes): print("REGIONS migrated \(n) flat Documents files (\(bytes / 1_000_000) MB) into regions/\(id)")
+        case .removed(let n, let bytes): print("REGIONS removed \(n) flat Documents duplicates (\(bytes / 1_000_000) MB) of installed regions")
+        }
+        return p
+    }()
     static func url(_ role: FileRole) -> URL { paths.url(role, active: UserDefaults.standard.string(forKey: "activeRegion")) }
 }
 
