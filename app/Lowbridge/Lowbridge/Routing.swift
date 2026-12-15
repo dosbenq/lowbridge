@@ -7,7 +7,7 @@ import QuartzCore
 /// Owns the engine. Load, snap-index build and every route run on one serial background queue
 /// (the engine's snap index is built lazily and is not safe to touch from two threads).
 final class RouteService: @unchecked Sendable {
-    static let graphURL = URL.documentsDirectory.appending(path: "north-carolina.graph")
+    static var graphURL: URL { DataFiles.url(.graph) }
     private let queue = DispatchQueue(label: "app.lowbridge.route", qos: .userInitiated)
     static let speedsURL = URL.documentsDirectory.appending(path: "speed_factors.json")  // LB-023: learned costs when present
     private var engine: Engine?

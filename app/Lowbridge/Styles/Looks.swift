@@ -8,7 +8,7 @@ enum Look: String, CaseIterable, Identifiable {
     var title: String { ["Classic", "Depth", "Night drive", "Terrain"][Self.allCases.firstIndex(of: self)!] }
 
     static let sampleRoute = ProcessInfo.processInfo.arguments.contains("-sampleroute")
-    static let terrainURL = URL.documentsDirectory.appending(path: "terrain.pmtiles")
+    static var terrainURL: URL { DataFiles.url(.terrain) }
     static let terrainCredit = "Terrain: 3DEP, SRTM, GMTED2010 courtesy of the U.S. Geological Survey; ETOPO1 courtesy of NOAA"
     /// True when this look draws the offline elevation pack (and so must credit it).
     var usesTerrain: Bool { self == .terrain && FileManager.default.fileExists(atPath: Self.terrainURL.path) }
