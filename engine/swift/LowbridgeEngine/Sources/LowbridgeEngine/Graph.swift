@@ -128,6 +128,10 @@ public final class Graph {
     }
 
     deinit { munmap(UnsafeMutableRawPointer(mutating: base), mapLen) }
+    /// Start of the NODES section (8 bytes per node: lat_e7, lon_e7), for tight loops.
+    var nodeBase: UnsafeRawPointer { base + offs[1] }
+    /// Start of the EDGES section (32 bytes per edge).
+    var edgeBase: UnsafeRawPointer { base + offs[4] }
 
     // MARK: field access
     @inline(__always) func rec(_ id: UInt32, _ i: Int, _ size: Int, _ f: Int) -> Int { offs[Int(id)] + i * size + f }

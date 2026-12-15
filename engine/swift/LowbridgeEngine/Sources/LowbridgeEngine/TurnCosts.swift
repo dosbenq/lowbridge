@@ -1,0 +1,293 @@
+// Turn and intersection costs (LB-197, route.md `options.intersection_costs`, docs/interfaces/costs.md).
+//
+// Two parts, so the search change stays small:
+//   - per edge, folded into an `EdgeCosts` array (the existing cost hook): delays at traffic signals, stop signs and give-way
+//     signs on the edge's approach (direction-aware, graph.md `FEATURES`), and an urban slowdown of the lower road classes;
+//   - per turn, charged by the edge-based search (SearchTurns.swift): a cost by turn angle and side of the road (a left turn
+//     across oncoming traffic costs more than a right turn in a right-hand-traffic country, the mirror image elsewhere) and a
+//     U-turn cost.
+// Every constant is in `IntersectionParams`; the defaults are the values tuned in LB-197 (results/rq/LB-197.md).
+import Foundation
+
+/// Constants of the turn and intersection model. Missing keys in a JSON override keep their defaults.
+public struct IntersectionParams: Codable, Equatable {
+    /// Turn duration by angle: OSRM's sigmoid (car.lua `process_turn`), maxing out at `turn_penalty_s` for the sharpest turn.
+    /// `turn_bias` > 1 makes turns away from oncoming traffic cheaper (right turns in right-hand traffic).
+    public var turn_penalty_s = 7.5, turn_bias = 1.075
+    /// Extra for a turn across oncoming traffic at a junction (not on a roundabout), tapered by the same sigmoid shape.
+    public var oncoming_penalty_s = 2.0
+    /// Added to the angle cost of a U-turn (driving back along the road piece just driven).
+    public var u_turn_s = 20.0
+    /// Entering a service road (parking aisle, driveway, alley) from another class: a slow turn in, and it keeps routes from
+    /// cutting through parking lots (Valhalla's `service_penalty`).
+    public var service_penalty_s = 0.0
+    /// Delays at junction controls on the approach the route drives.
+    public var traffic_signals_s = 2.0, stop_s = 2.0, all_way_stop_s = 2.0, give_way_s = 1.0
+    /// A road counts as urban when its 0.01 degree grid cell has at least this many junctions per km2.
+    public var urban_junctions_per_km2 = 40.0
+    /// Travel-time factor for urban edges by graph road class name (missing classes: 1).
+    public var urban_time_factor: [String: Double] = [:]
+    /// "right" or "left"; nil: from the graph's `METADATA.country`.
+    public var driving_side: String? = nil
+
+    public init() {}
+
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        var p = IntersectionParams()
+        func v(_ k: CodingKeys, _ x: inout Double) throws { if let y = try c.decodeIfPresent(Double.self, forKey: k) { x = y } }
+        try v(.turn_penalty_s, &p.turn_penalty_s); try v(.turn_bias, &p.turn_bias); try v(.oncoming_penalty_s, &p.oncoming_penalty_s)
+        try v(.u_turn_s, &p.u_turn_s); try v(.service_penalty_s, &p.service_penalty_s); try v(.traffic_signals_s, &p.traffic_signals_s); try v(.stop_s, &p.stop_s)
+        try v(.all_way_stop_s, &p.all_way_stop_s); try v(.give_way_s, &p.give_way_s); try v(.urban_junctions_per_km2, &p.urban_junctions_per_km2)
+        if let f = try c.decodeIfPresent([String: Double].self, forKey: .urban_time_factor) { p.urban_time_factor = f }
+        p.driving_side = try c.decodeIfPresent(String.self, forKey: .driving_side)
+        self = p
+    }
+
+    /// Read a JSON override (any subset of the keys).
+    public static func load(path: String) throws -> IntersectionParams {
+        guard let data = FileManager.default.contents(atPath: path) else { throw SpeedsError(message: "\(path): not readable") }
+        return try JSONDecoder().decode(IntersectionParams.self, from: data)
+    }
+}
+
+/// ISO 3166 countries that drive on the left (the graph's `METADATA.country`); everything else drives on the right.
+let leftHandCountries: Set<String> = ["GB", "IE", "IN", "AU", "NZ", "JP", "ZA", "MY", "SG", "TH", "ID", "HK", "PK", "BD", "LK", "KE",
+                                      "UG", "TZ", "ZM", "ZW", "MW", "MZ", "BW", "NA", "JM", "TT", "BB", "BS", "CY", "MT", "MU", "NP", "BT",
+                                      "BN", "MO", "FJ", "PG", "GY", "SR", "IM", "JE", "GG"]
+
+/// The turn and intersection model precomputed for one graph and one parameter set.
+public final class IntersectionModel {
+    let g: Graph
+    public let params: IntersectionParams
+    public let rightHand: Bool
+    /// One packed record per edge for the search's hot loop: bits 0-7 bearing at the start (leaving the source, 256 steps per
+    /// turn), 8-15 bearing at the end (arriving at the target), 16 roundabout, 17 the target is a junction (3 or more distinct
+    /// neighbour nodes; a node with 2 is a bend, where going on is free and turning round is not allowed), 18 the target is a
+    /// dead end (1 neighbour: turning round is the only way on), 19 the edge is a service road.
+    let rec: UnsafeMutablePointer<UInt32>
+    /// Turn cost in ms by bearing change (out - in, wrapping), 256 entries each: `tbl` at a junction, `tblRb` where either edge
+    /// is on a roundabout (no oncoming traffic to cross).
+    let tbl: UnsafeMutablePointer<Int32>, tblRb: UnsafeMutablePointer<Int32>, uturnMs: Int64, serviceMs: Int64
+    let junctions: Int
+    /// Per-edge delays in ms (sparse): traffic signals, and stop or give-way signs.
+    let signalMs: [Int: UInt32], stopMs: [Int: UInt32]
+    /// Urban time factor per edge, 1 outside towns.
+    let urbanFactor: [Float]
+    public let urbanEdges: Int
+    var baseCache: EdgeCosts?
+    var learnedCache: [ObjectIdentifier: EdgeCosts] = [:]
+    /// Fixed linear projection of the graph's nodes to metres, for the search potentials (SearchTurns.swift).
+    let proj: Projection
+    var vmaxCache: [ObjectIdentifier: Double] = [:], vmaxGraph: Double? = nil
+
+    public init(_ g: Graph, _ p: IntersectionParams = .init()) {
+        self.g = g; params = p
+        let country = (g.metadata["country"] as? String ?? "US").uppercased()
+        rightHand = p.driving_side.map { $0 != "left" } ?? !leftHandCountries.contains(country)
+        let n = g.nodeCount, m = g.edgeCount
+        // Bearings from the end node to the first shape point at least 10 m away (else the other end).
+        var ob = [UInt8](repeating: 0, count: m), ib = ob, rb = [Bool](repeating: false, count: m)
+        let recP = UnsafeMutablePointer<UInt32>.allocate(capacity: max(m, 1)), t = UnsafeMutablePointer<Int32>.allocate(capacity: 256)
+        let tr = UnsafeMutablePointer<Int32>.allocate(capacity: 256)
+        rec = recP; tbl = t; tblRb = tr
+        var pts: [LL] = []
+        func byte(_ a: LL, _ b: LL) -> UInt8 { UInt8(Int((bearing(a, b) / 360 * 256).rounded()) & 255) }
+        for e in 0..<m {
+            pts.removeAll(keepingCapacity: true)
+            let o = g.rec(4, e, 32, 0), first = g.ld(o + 12, UInt32.self), cnt = Int(g.ld(o + 24, UInt16.self))
+            pts.append(g.coord(node: Int(g.src[e])))
+            if first != NONE && cnt > 0 {
+                let rev = g.ld(o + 26, UInt16.self) & EdgeFlag.reversedShape != 0
+                for i in 0..<cnt { pts.append(g.point(g.rec(10, Int(first) + (rev ? cnt - 1 - i : i), 8, 0))) }
+            }
+            pts.append(g.coord(node: Int(g.tgt[e])))
+            let last = pts.count - 1
+            var i = 1
+            while i < last && dist(pts[0], pts[i]) < 10 { i += 1 }
+            ob[e] = byte(pts[0], pts[i])
+            var j = last - 1
+            while j > 0 && dist(pts[j], pts[last]) < 10 { j -= 1 }
+            ib[e] = byte(pts[j], pts[last])
+            rb[e] = g.ld(o + 26, UInt16.self) & EdgeFlag.roundabout != 0
+        }
+        var rd = [UInt8](repeating: 0, count: n), nb: [UInt32] = []
+        for v in 0..<n {
+            nb.removeAll(keepingCapacity: true)
+            for k in g.outEdges(v) where !nb.contains(g.tgt[k]) { nb.append(g.tgt[k]) }
+            for j in Int(g.revFirst[v])..<Int(g.revFirst[v + 1]) where !nb.contains(g.revSrc[j]) { nb.append(g.revSrc[j]) }
+            rd[v] = UInt8(min(nb.count, 255))
+        }
+        junctions = rd.reduce(0) { $0 + ($1 >= 3 ? 1 : 0) }
+        for e in 0..<m {
+            recP[e] = UInt32(ob[e]) | UInt32(ib[e]) << 8 | (rb[e] ? 1 << 16 : 0) | (rd[Int(g.tgt[e])] >= 3 ? 1 << 17 : 0) | (rd[Int(g.tgt[e])] == 1 ? 1 << 18 : 0)
+                | (g.roadClass(e) == 8 ? 1 << 19 : 0)
+        }        // Angle tables (OSRM car.lua process_turn, with its constants as the starting point).
+        let bias = rightHand ? p.turn_bias : 1 / p.turn_bias
+        for d in 0..<256 {
+            let ang = Double(Int8(bitPattern: UInt8(d))) * 360 / 256  // positive: clockwise, a right turn
+            let s = ang >= 0 ? p.turn_penalty_s / (1 + exp(-((13 / bias) * ang / 180 - 6.5 * bias)))
+                             : p.turn_penalty_s / (1 + exp(-((13 * bias) * -ang / 180 - 6.5 / bias)))
+            let crosses = rightHand ? ang < 0 : ang > 0
+            let onc = crosses ? p.oncoming_penalty_s / (1 + exp(-(13 * abs(ang) / 180 - 3.25))) : 0
+            tr[d] = Int32((s * 1000).rounded()); t[d] = Int32(((s + onc) * 1000).rounded())
+        }
+        uturnMs = Int64((p.u_turn_s * 1000).rounded()); serviceMs = Int64((p.service_penalty_s * 1000).rounded())
+        // Junction controls, one linear pass over FEATURES (or NODE_FLAGS on graphs before 1.2).
+        var sig: [Int: UInt32] = [:], stop: [Int: UInt32] = [:]
+        let sigOne = UInt32((p.traffic_signals_s * 1000).rounded()), stopOne = UInt32((p.stop_s * 1000).rounded())
+        let allMs = UInt32((p.all_way_stop_s * 1000).rounded()), gwMs = UInt32((p.give_way_s * 1000).rounded())
+        func isSignal(_ u: Int) -> Bool { g.nodeFlags(u) & 1 != 0 }
+        /// A signal at the end of a short edge that starts at a signal is the second half of one junction (a dual carriageway
+        /// crossing mapped as two or four signal nodes): one stop, not two.
+        func sameJunction(_ e: Int, _ frac: Double) -> Bool { frac > 0.999 && g.lengthM(e) < 30 && isSignal(g.source(e)) }
+        if let s = g.sec[20] {
+            for r in 0..<(s.len / 12) {
+                let o = s.off + 12 * r
+                let e = Int(g.ld(o, UInt32.self)), frac = Double(g.ld(o + 8, UInt16.self)) / 65535
+                let type = g.ld(o + 10, UInt8.self), dir = g.ld(o + 11, UInt8.self)
+                switch type {
+                case 3:
+                    if !sameJunction(e, frac) { sig[e] = sigOne }
+                case 1, 2:
+                    let all = type == 1 && g.string(g.ld(o + 4, UInt32.self)) == "all"
+                    guard dir != 0 || g.minorApproach(e, frac) else { continue }
+                    stop[e] = max(stop[e] ?? 0, type == 2 ? gwMs : all ? allMs : stopOne)
+                default: continue
+                }
+            }
+        } else {
+            for e in 0..<m {
+                let f = g.nodeFlags(g.target(e))
+                if f & 1 != 0 && !sameJunction(e, 1) { sig[e] = sigOne }
+                if f & 6 != 0 && g.minorApproach(e, 1) { stop[e] = f & 2 != 0 ? stopOne : gwMs }
+            }
+        }
+        signalMs = sig.filter { $0.value > 0 }; stopMs = stop.filter { $0.value > 0 }
+        // Urban slowdown: junction density on a 0.01 degree grid.
+        let names = ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "service", "track"]
+        let classF = names.map { Float(p.urban_time_factor[$0] ?? 1) }
+        var uf = [Float](repeating: 1, count: m), nu = 0
+        if classF.contains(where: { $0 != 1 }) {
+            var cells: [Int64: Int] = [:]
+            func cell(_ u: Int) -> Int64 { let c = g.coord(node: u); return Int64((c.lat / 0.01).rounded(.down)) << 32 | Int64(Int32((c.lon / 0.01).rounded(.down))) & 0xFFFF_FFFF }
+            for v in 0..<n where rd[v] >= 3 { cells[cell(v), default: 0] += 1 }
+            for e in 0..<m {
+                let rc = Int(g.roadClass(e))
+                guard rc < classF.count, classF[rc] != 1 else { continue }
+                let u = Int(g.src[e]), lat = g.coord(node: u).lat
+                let km2 = 1.1132 * cos(lat * .pi / 180) * 1.1057
+                if Double(cells[cell(u)] ?? 0) / km2 >= p.urban_junctions_per_km2 { uf[e] = classF[rc]; nu += 1 }
+            }
+        }
+        urbanFactor = uf; urbanEdges = nu
+        var la0 = 90.0, la1 = -90.0
+        for v in 0..<n { let c = g.coord(node: v); la0 = min(la0, c.lat); la1 = max(la1, c.lat) }
+        proj = Projection(g, midLat: n > 0 ? (la0 + la1) / 2 : 0)
+    }
+
+    /// Fastest straight-line speed (projected metres per ms) over every edge under `costs` (nil: graph weights): the bound that
+    /// keeps the search potentials consistent. Weights the search adds on top (avoid and alternative penalties) only raise costs.
+    func vmax(_ costs: EdgeCosts?) -> Double {
+        if let c = costs, let v = vmaxCache[ObjectIdentifier(c)] { return v }
+        if costs == nil, let v = vmaxGraph { return v }
+        let w = costs?.wt ?? g.wt
+        var best = 1e-6
+        for e in 0..<g.edgeCount {
+            let (x0, y0) = proj.xy(Int(g.src[e])), (x1, y1) = proj.xy(Int(g.tgt[e]))
+            best = max(best, ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)).squareRoot() / Double(max(w[e], 1)))
+        }
+        best *= 1.000001  // rounding margin
+        if let c = costs { vmaxCache[ObjectIdentifier(c)] = best } else { vmaxGraph = best }
+        return best
+    }
+
+    deinit { rec.deallocate(); tbl.deallocate(); tblRb.deallocate() }
+
+    /// The turn cost function over raw buffers (the search passes its own views of the graph's source and target arrays).
+    func fn(src: UnsafePointer<UInt32>, tgt: UnsafePointer<UInt32>) -> TurnFn {
+        TurnFn(rec: rec, tbl: tbl, tblRb: tblRb, uturn: uturnMs, service: serviceMs, src: src, tgt: tgt, edges: g.edgeBase)
+    }
+
+    /// Cost in ms of driving edge a then edge k (k leaves a's target); `TurnFn.forbidden` for a U-turn at a bend.
+    func turnMs(_ a: Int, _ k: Int) -> Int64 {
+        g.src.withUnsafeBufferPointer { s in g.tgt.withUnsafeBufferPointer { t in fn(src: s.baseAddress!, tgt: t.baseAddress!)(a, k) } }
+    }
+
+    /// Turn costs along a path: element i is the cost of the turn into edge i (0 for the first).
+    func pathTurns(_ p: [Int]) -> [Int64] {
+        g.src.withUnsafeBufferPointer { s in g.tgt.withUnsafeBufferPointer { t in
+            let f = fn(src: s.baseAddress!, tgt: t.baseAddress!)
+            return p.indices.map { $0 == 0 ? 0 : max(0, f(p[$0 - 1], p[$0])) }
+        } }
+    }
+
+    /// Edge weights of the base model: speed-limit time x urban factor + signal, stop and give-way delays. Cached.
+    func baseCosts() -> EdgeCosts {
+        if let c = baseCache { return c }
+        let m = g.edgeCount
+        var wt = [UInt32](repeating: 0, count: m)
+        for e in 0..<m {
+            let x = Double(g.wt[e]) * Double(urbanFactor[e]) + Double(signalMs[e] ?? 0) + Double(stopMs[e] ?? 0)
+            wt[e] = UInt32(max(1, min(x.rounded(), Double(UInt32.max / 4))))
+        }
+        let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: "base", tripConstantS: 0,
+                          endDelayMs: signalMs.merging(stopMs) { $0 + $1 })
+        baseCache = c
+        return c
+    }
+
+    /// Learned weights (speeds.md: factor x speed-limit time + the learned signal penalty) plus the stop and give-way delays,
+    /// which the learned model has no term for. Signals and the urban slowdown are not added: the learned factors and signal
+    /// penalty were fitted to replace them. Cached per learned table.
+    func learnedCosts(_ l: EdgeCosts) -> EdgeCosts {
+        if let c = learnedCache[ObjectIdentifier(l)] { return c }
+        var wt = l.wt
+        for (e, ms) in stopMs { wt[e] = UInt32(min(UInt64(wt[e]) + UInt64(ms), UInt64(UInt32.max / 4))) }
+        let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: l.band, tripConstantS: l.tripConstantS, endDelayMs: stopMs)
+        learnedCache[ObjectIdentifier(l)] = c
+        return c
+    }
+
+    /// Counts for reports and tests.
+    public var stats: (signals: Int, stops: Int, urbanEdges: Int, junctions: Int) { (signalMs.count, stopMs.count, urbanEdges, junctions) }
+
+    /// The base model's edge weights, and the potential bound in km/h, for reports.
+    public var baseCostsPublic: EdgeCosts { baseCosts() }
+    public func vmaxKmh(_ c: EdgeCosts?) -> Double { vmax(c) * 3600 }
+
+    /// Public view of the turn cost, for tests and reports.
+    public func turnCost(from a: Int, to k: Int) -> Double { Double(turnMs(a, k)) / 1000 }
+}
+
+/// Equirectangular projection at one fixed latitude: a true Euclidean metric, so straight-line potentials are consistent.
+struct Projection {
+    let base: UnsafeRawPointer, kx: Double, ky: Double
+    init(_ g: Graph, midLat: Double) {
+        base = g.nodeBase; ky = 110_574 * 1e-7; kx = 111_320 * cos(midLat * .pi / 180) * 1e-7
+    }
+    @inline(__always) func xy(_ v: Int) -> (Double, Double) {
+        (Double(base.loadUnaligned(fromByteOffset: 8 * v + 4, as: Int32.self)) * kx, Double(base.loadUnaligned(fromByteOffset: 8 * v, as: Int32.self)) * ky)
+    }
+}
+
+/// Turn cost in ms of edge a then edge k, over raw buffers (see `IntersectionModel.rec`). U-turns are allowed at junctions and
+/// dead ends, at `u_turn_s` plus the angle cost; turning round in the middle of a road (a bend node) is `forbidden` (-1): the
+/// origin and destination already seed both directions of their road, so no route needs it, and it is what the LB-193 u_turn
+/// detector flags.
+struct TurnFn {
+    static let forbidden: Int64 = -1
+    let rec: UnsafeMutablePointer<UInt32>, tbl: UnsafeMutablePointer<Int32>, tblRb: UnsafeMutablePointer<Int32>, uturn: Int64, service: Int64
+    let src: UnsafePointer<UInt32>, tgt: UnsafePointer<UInt32>, edges: UnsafeRawPointer
+    @inline(__always) func callAsFunction(_ a: Int, _ k: Int) -> Int64 {
+        let ra = rec[a], rk = rec[k]
+        let d = Int(UInt8(truncatingIfNeeded: rk) &- UInt8(truncatingIfNeeded: ra >> 8))
+        // Back along the same road piece: the reverse edge has the same length (EDGES.length_dm).
+        if tgt[k] == src[a] && edges.loadUnaligned(fromByteOffset: 32 * k + 8, as: UInt32.self) == edges.loadUnaligned(fromByteOffset: 32 * a + 8, as: UInt32.self) {
+            return ra & (3 << 17) == 0 ? TurnFn.forbidden : uturn + Int64(tbl[d])
+        }
+        let svc = rk & ~ra & (1 << 19) != 0 ? service : 0  // onto a service road from another class
+        if ra & (1 << 17) == 0 { return svc }
+        return svc + Int64((ra | rk) & (1 << 16) != 0 ? tblRb[d] : tbl[d])
+    }
+}

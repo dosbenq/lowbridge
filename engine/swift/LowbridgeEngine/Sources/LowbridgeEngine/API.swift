@@ -1,4 +1,4 @@
-// Request / response types, one-to-one with docs/interfaces/route.md (v1.6).
+// Request / response types, one-to-one with docs/interfaces/route.md (v1.8).
 import Foundation
 
 public struct Coordinate: Codable, Equatable {
@@ -25,10 +25,13 @@ public struct RouteOptions: Codable {
     public var avoid_tolls, avoid_highways, avoid_ferries: Bool?
     public var cost_model, units, language: String?
     public var alternatives: Int?  // 0-3 alternatives besides the best route (LB-050)
+    /// Turn and intersection costs (route.md 1.8, LB-197): default false until the regression suite is re-recorded (#198).
+    public var intersection_costs: Bool?
     public init(avoid_tolls: Bool? = nil, avoid_highways: Bool? = nil, avoid_ferries: Bool? = nil, cost_model: String? = nil, units: String? = nil, language: String? = nil,
-                alternatives: Int? = nil) {
+                alternatives: Int? = nil, intersection_costs: Bool? = nil) {
         self.avoid_tolls = avoid_tolls; self.avoid_highways = avoid_highways; self.avoid_ferries = avoid_ferries
         self.cost_model = cost_model; self.units = units; self.language = language; self.alternatives = alternatives
+        self.intersection_costs = intersection_costs
     }
 }
 
@@ -103,6 +106,7 @@ public struct Meta: Codable {
     public var engine_version = "0.1.0"
     public var graph: GraphInfo
     public var cost_model = "base"
+    public var intersection_costs: Bool? = nil  // route.md 1.8: true when turn and intersection costs were applied
     public var compute_ms: Double
 }
 
