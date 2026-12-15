@@ -43,17 +43,22 @@ jobs:
           fi
 
   swift:
-    name: Swift (engine/swift)
+    name: Swift packages
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build and test engine/swift
+      - name: Build and test each Swift package
         run: |
-          if [ ! -f engine/swift/Package.swift ]; then
-            echo "engine/swift not present yet; skipping."
-            exit 0
-          fi
-          cd engine/swift
-          swift build
-          swift test
+          found=0
+          for pkg in engine/swift app/Search; do
+            if [ ! -f "$pkg/Package.swift" ]; then
+              echo "$pkg not present yet; skipping."
+              continue
+            fi
+            found=1
+            echo "::group::$pkg"
+            (cd "$pkg" && swift build && swift test)
+            echo "::endgroup::"
+          done
+          [ "$found" -eq 1 ] || echo "No Swift packages yet."
