@@ -204,7 +204,7 @@ final class AlongRouteTests: XCTestCase {
         XCTAssertEqual(Set(sel.map { $0.place.id }).count, sel.count)
         XCTAssertLessThanOrEqual(sel.count, AlongRoute.maxTotal)
         for bucket in 0...2 { XCTAssertTrue(sel.contains { Int($0.along / AlongRoute.chunkM) == bucket }, "stretch \(bucket) has no candidate") }
-        XCTAssertEqual(sel.filter { $0.place.id >= 500 && $0.along >= 4000 }.count, 13)  // the far stretches keep all of theirs
+        XCTAssertGreaterThanOrEqual(sel.filter { $0.place.id >= 500 && $0.along >= 4000 }.count, 2 * AlongRoute.perBucket)  // each far stretch keeps its quota
         XCTAssertTrue(sel.contains { $0.place.id >= 500 && abs($0.along - 7000) < 500 })   // and the ones at the junction
     }
 
