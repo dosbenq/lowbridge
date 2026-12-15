@@ -27,6 +27,7 @@ public struct RouteOptions: Codable {
     public var alternatives: Int?  // 0-3 alternatives besides the best route (LB-050)
     /// Turn and intersection costs (route.md 1.9, LB-197): default false until the regression suite is re-recorded (#198).
     public var intersection_costs: Bool?
+    public var lane_corridors: Bool? = nil  // route.md 1.10: fill route.lane_corridors (LB-066)
     public init(avoid_tolls: Bool? = nil, avoid_highways: Bool? = nil, avoid_ferries: Bool? = nil, cost_model: String? = nil, units: String? = nil, language: String? = nil,
                 alternatives: Int? = nil, intersection_costs: Bool? = nil) {
         self.avoid_tolls = avoid_tolls; self.avoid_highways = avoid_highways; self.avoid_ferries = avoid_ferries
@@ -88,6 +89,7 @@ public struct Route: Codable {
     public var edge_ids: [Int]? = nil              // route.md 1.6: graph edges driven, in order (LB-047)
     public var start_offset_m: Double? = nil       // route.md 1.6: where the route starts on edge_ids[0]
     public var lane_moments: [LaneMoment]? = nil   // route.md 1.8: where to be in which lane before exits and forks (LB-067)
+    public var lane_corridors: [LaneCorridor]? = nil  // route.md 1.10: lane geometry near lane moments, with options.lane_corridors (LB-066)
 }
 
 /// One stretch between two stops; `arrive_maneuver_index` is the `arrive_waypoint` (or final `arrive`) maneuver that ends it.
