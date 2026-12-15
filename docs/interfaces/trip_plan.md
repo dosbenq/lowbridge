@@ -161,6 +161,8 @@ word, with the last word as a prefix.
      spellings unified), and "the", "at", "of" and an "in <town>" tail are left out.
    - `near` = 1 / (1 + km/20).
    - `far` = 1 / (1 + max(0, km − 50)/250): a place across the state counts for less.
+   - Ties: a town or other named place whose name equals the words, within 150 km, is ranked above shops of the same name ("Burlington"),
+     unless the words name a kind of place.
    - `kind` is 1 for POIs and places, 0.6 for streets, 0.5 for addresses (all 1 when the words start with a number).
    - The kind-word match is 1 when the words name a kind ("mall", "theatre", "hospital", "hotel") and the place's tags agree, so
      "South Point Mall" prefers `shop=mall` The Streets at Southpoint over Porsche Southpoint.
@@ -175,6 +177,6 @@ abbreviation list would fix these; it is not part of v1. The card shows the matc
 ## Performance
 
 The solve times below are from a release build on the Mac, not the phone; re-measure on the phone. The NC graph (`data/m5`), the
-NC search index (`data/m8`), all 60 LB-060 cases, and 5 runs after a warm-up give these per-case medians: median 52 ms, p90 134 ms,
-max 227 ms (`results/m7/LB-064.md`). The engine's one-time snap index build (1 s) is not included. The slowest case is vr-024: a
+NC search index (`data/m8`), all 60 LB-060 cases, and 5 runs after a warm-up give these per-case medians: median 52 ms, p90 116 ms,
+max 218 ms (`results/m7/LB-064.md`). The engine's one-time snap index build (1 s) is not included. The slowest case is vr-024: a
 fuzzy name (about 150 ms of searches), 8 engine routes, and 2 along-route searches.

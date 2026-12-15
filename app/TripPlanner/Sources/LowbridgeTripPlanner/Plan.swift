@@ -1,4 +1,4 @@
-// The solver's output (docs/interfaces/trip_plan.md v1.0). Codable; every field is written (null included) so the JSON shape is fixed.
+// The solver's output (docs/interfaces/trip_plan.md v1.0). Codable; a nil optional is left out of the JSON (synthesized encoding).
 import Foundation
 import LowbridgeEngine
 

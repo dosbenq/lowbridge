@@ -159,6 +159,11 @@ public final class PlaceResolver {
         let kind = qw.compactMap { Self.typeWords[$0] }.first
         let addressLike = qw.first.map { $0.allSatisfy { $0.isNumber } } ?? false
         let qFold = Self.fold(Self.core(qw))
+        // A name that is a town as well as a shop ("Burlington": a store in Durham, and the city 75 km away): the town wins, unless the
+        // words name a kind of place or the town is over 150 km away (a hamlet "Crabtree" in the mountains is not "Crabtree" in Raleigh).
+        func settlement(_ c: PlaceCandidate) -> Int {
+            kind == nil && c.result.kind == .place && c.similarity >= 0.95 && (c.result.distanceM ?? 0) <= 150_000 ? 1 : 0
+        }
         return results.map { r in
             let sim = Self.similarity(query: query, name: r.name)
             let near = r.distanceM.map { 1 / (1 + $0 / 1000 / 20) } ?? 0.5
@@ -173,7 +178,7 @@ public final class PlaceResolver {
             let score = kindW * far * (0.6 * sim + 0.15 * near + 0.05 * r.score + 0.2 * typeBonus)
             let exact = exactSearch && qFold == Self.fold(Self.words(r.name).filter { !Self.stopWords.contains($0) })
             return PlaceCandidate(result: r, similarity: sim, score: score, exact: exact)
-        }.sorted { ($0.score, -$0.result.id) > ($1.score, -$1.result.id) }
+        }.sorted { (settlement($0), $0.score, -$0.result.id) > (settlement($1), $1.score, -$1.result.id) }
     }
 
     /// Best places for spoken words near `focus`, best first; empty when nothing is similar enough. `fuzzy` is true when the best

@@ -89,6 +89,17 @@ final class SolverTests: XCTestCase {
         XCTAssertEqual(again.deadline?.status, .on_time, "\(again.deadline.map { "\($0)" } ?? "")")
     }
 
+    func testStopNotFoundAndTooFar() throws {
+        let none = try solver.solve(TripRequest(destination: TripPlace(query: "Duke Chapel"), stops: [TripStop(kind: .brand, query: "Wawa")]), context: Fixture.context())
+        XCTAssertEqual(none.conflicts.map(\.code), [.stop_not_found]); XCTAssertEqual(none.conflicts[0].options.map(\.code), [.drop_stop])
+        XCTAssertEqual(none.conflicts[0].options[0].edit, TripEdit(remove_stops: [0])); XCTAssertTrue(none.stops.isEmpty)
+        var cfg = SolverConfig(); cfg.maxDetourMin = 0.01
+        let strict = TripSolver(engine: Fixture.engine, index: Fixture.index(), config: cfg)
+        let far = try strict.solve(TripRequest(destination: TripPlace(query: "Duke Chapel"), stops: [TripStop(kind: .brand, query: "Starbucks")]), context: Fixture.context())
+        XCTAssertEqual(far.conflicts.map(\.code), [.stop_too_far]); XCTAssertEqual(far.stops.map(\.place.name), ["Starbucks"])   // still planned
+        XCTAssertEqual(far.status, .conflict)
+    }
+
     func testMissingInputs() throws {
         var ctx = Fixture.context(saved: [:])
         XCTAssertEqual(try solver.solve(TripRequest(destination: TripPlace(query: "home")), context: ctx).conflicts.map(\.code), [.saved_place_missing])
