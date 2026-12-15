@@ -73,16 +73,18 @@ def decode_polyline6(s):
     return out
 
 
-def lowbridge(trips, truck, graph, engine):
+def lowbridge(trips, truck, graph, engine, options=None, engine_args=()):
+    """Route every trip in one `lowbridge-route batch` process. `options` (LB-197) are merged into each request's options,
+    e.g. {"intersection_costs": true}; `engine_args` go to the engine, e.g. ["--intersection-costs", "params.json"]."""
     with tempfile.TemporaryDirectory() as td:
         req, resp = Path(td, "r.jsonl"), Path(td, "o.jsonl")
         with open(req, "w") as f:
             for t in trips:
-                r = {"origin": t["origin"], "destination": t["destination"], "departure_time": DEPART, "options": {"cost_model": "base"}}
+                r = {"origin": t["origin"], "destination": t["destination"], "departure_time": DEPART, "options": {"cost_model": "base", **(options or {})}}
                 if t["mode"] == "truck":
                     r["vehicle"] = truck
                 f.write(json.dumps(r) + "\n")
-        subprocess.run([engine, "batch", graph, str(req), str(resp)], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([engine, "batch", graph, str(req), str(resp), *engine_args], check=True, stdout=subprocess.DEVNULL)
         res = []
         for line in open(resp):
             d = json.loads(line)
@@ -162,6 +164,8 @@ def main():
     ap.add_argument("--osrm-url", default="http://127.0.0.1:5101")
     ap.add_argument("--valhalla-config", default=str(ROOT / "data/lb192/valhalla/valhalla.json"))
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--options", help='JSON merged into every Lowbridge request\'s options, e.g. \'{"intersection_costs": true}\' (LB-197)')
+    ap.add_argument("--intersection-costs", help="IntersectionParams JSON passed to the engine (LB-197 tuning)")
     a = ap.parse_args()
     trips, truck = load_trips(a.trips)
     if a.limit:
@@ -169,7 +173,8 @@ def main():
     refs = a.refs.split(",")
     PROVIDERS = {"osrm": lambda: osrm_provider(a.osrm_url), "valhalla": lambda: valhalla_provider(a.valhalla_config, truck)}
     providers = {r: PROVIDERS[r]() for r in refs}
-    lb = lowbridge(trips, truck, a.graph, a.engine)
+    lb = lowbridge(trips, truck, a.graph, a.engine, json.loads(a.options) if a.options else None,
+                   ["--intersection-costs", a.intersection_costs] if a.intersection_costs else [])
     rows = []
     for i, (t, mine) in enumerate(zip(trips, lb)):
         row = {"id": t["id"], "stratum": t["stratum"], "mode": t["mode"], "s_lat": t["origin"]["lat"], "s_lon": t["origin"]["lon"],
