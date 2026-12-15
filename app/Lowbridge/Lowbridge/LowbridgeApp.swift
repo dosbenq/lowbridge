@@ -6,6 +6,7 @@ import SwiftUI
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         RegionManager.shared.reconnect()
+        StreamBench.setUp()  // WW-0: network meter when tiles stream or the bench runs
         return true
     }
 
@@ -51,7 +52,7 @@ struct MapScreen: View {
     @ViewBuilder private var content: some View {
         if !mapData.open {
             ProgressView("Updating map data").controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if FileManager.default.fileExists(atPath: tiles.path) {
+        } else if TileStream.enabled || FileManager.default.fileExists(atPath: tiles.path) {
             MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text) } : nil, route: overlay,
                     landmarkStage: landmarkStage)
                 .ignoresSafeArea()
@@ -147,6 +148,7 @@ enum Credits {
 
 struct AboutView: View {
     @State private var confirmClear = false
+    @AppStorage("streamtiles") private var streamTiles = false  // WW-0 debug setting, off by default
     @AppStorage(SpeedBadge.marginKey) private var speedMargin = 5  // LB-040
 
     var body: some View {
@@ -178,6 +180,11 @@ struct AboutView: View {
                     Text("Recent, home, work and favourite destinations are kept only on this device.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("Clear saved places", role: .destructive) { confirmClear = true }
+                }
+                Section {
+                    Toggle("Stream map tiles from URL", isOn: $streamTiles)
+                } header: { Text("Debug") } footer: {
+                    Text("Reads the North Carolina map from a test copy on the internet instead of this iPhone. Applies the next time the app starts.")
                 }
                 Section("Driving history") {
                     Text("The turns you take are counted on this device to predict your usual way. Never sent anywhere.")
