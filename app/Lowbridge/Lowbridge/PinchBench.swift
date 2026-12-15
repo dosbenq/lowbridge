@@ -222,7 +222,7 @@ enum MapPerf {
 }
 
 /// A pinch recognizer the benchmark drives by hand and passes to MapLibre's pinch handler.
-private final class FakePinch: UIPinchGestureRecognizer {
+final class FakePinch: UIPinchGestureRecognizer {
     weak var host: UIView?
     var point = CGPoint.zero, speed: CGFloat = 0
     private var fakeState = UIGestureRecognizer.State.possible, fakeScale: CGFloat = 1

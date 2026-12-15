@@ -25,7 +25,7 @@ enum MapStyle {
     static func json(_ p: Palette) -> [String: Any] {
         // Build file URLs by hand: URL.absoluteString would percent-encode the {fontstack}/{range} tokens.
         let assets = "file://" + Bundle.main.bundlePath + "/MapAssets"
-        let tiles = "pmtiles://file://" + TileAlias.url(for: tilesURL).path
+        let tiles = TileStream.source ?? "pmtiles://file://" + TileAlias.url(for: tilesURL).path  // WW-0 debug: streamed
         var sources: [String: Any] = ["pm": ["type": "vector", "url": tiles, "maxzoom": 14, "attribution": Credits.html]]
         // LB-078 underlay: the same file read only to z5, a handful of small tiles that stay loaded at every zoom, so
         // land and water are drawn under any tile still being parsed (zooming out fast, a look switch) instead of

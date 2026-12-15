@@ -49,6 +49,7 @@ struct MapView: UIViewRepresentable {
         context.coordinator.key = "\(look)\(dark)"
         context.coordinator.shown = (look, dark)
         context.coordinator.route = route
+        if StreamBench.enabled { StreamBench.shared.attach(map) }  // WW-0
         return map
     }
 
@@ -159,6 +160,7 @@ struct MapView: UIViewRepresentable {
         func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
             let now = CACurrentMediaTime()
             pinch?.frame(now)
+            if StreamBench.enabled { StreamBench.shared.frame(now) }
             guard let reading = meter.tick(now) else { return }
             onFrame?(reading)
             if !phase.isEmpty { print("BENCH \(key) \(phase) \(reading.fps) \(Int(reading.worstMs.rounded())) \(reading.slow)") }
@@ -167,6 +169,7 @@ struct MapView: UIViewRepresentable {
         /// Logged when the view is fully drawn: screenshot scripts wait for this line.
         func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
             if fullyRendered { print("RENDERED \(key)") }
+            if StreamBench.enabled { StreamBench.shared.rendered(fully: fullyRendered) }
             if fullyRendered && !benchStarted && ProcessInfo.processInfo.arguments.contains("-bench") {
                 benchStarted = true
                 bench(mapView)
@@ -185,7 +188,10 @@ struct MapView: UIViewRepresentable {
             }
         }
 
-        func mapViewDidBecomeIdle(_ mapView: MLNMapView) { pinch?.idle(); reload?.idle() }
+        func mapViewDidBecomeIdle(_ mapView: MLNMapView) {
+            pinch?.idle(); reload?.idle()
+            if StreamBench.enabled { StreamBench.shared.idle() }
+        }
 
         func mapView(_ mapView: MLNMapView, tileDidTriggerAction operation: MLNTileOperation, x: Int, y: Int, z: Int,
                      wrap: Int, overscaledZ: Int, sourceID: String) {

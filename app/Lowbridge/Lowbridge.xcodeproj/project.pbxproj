@@ -10,6 +10,7 @@
 		AB0000000000000000000101 /* LowbridgeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000201 /* LowbridgeApp.swift */; };
 		AB0000000000000000000102 /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000202 /* MapView.swift */; };
 		AB00000000000000000781B1 /* PinchBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB00000000000000000782B1 /* PinchBench.swift */; };
+		AB0000000000000000E001B1 /* StreamBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000E002B1 /* StreamBench.swift */; };
 		AB0000000000000000000103 /* MapStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000203 /* MapStyle.swift */; };
 		AB0000000000000000000104 /* MapAssets in Resources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000204 /* MapAssets */; };
 		AB0000000000000000000106 /* Looks.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000206 /* Looks.swift */; };
@@ -48,6 +49,7 @@
 		AB0000000000000000000201 /* LowbridgeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LowbridgeApp.swift; sourceTree = "<group>"; };
 		AB0000000000000000000202 /* MapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapView.swift; sourceTree = "<group>"; };
 		AB00000000000000000782B1 /* PinchBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinchBench.swift; sourceTree = "<group>"; };
+		AB0000000000000000E002B1 /* StreamBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamBench.swift; sourceTree = "<group>"; };
 		AB0000000000000000000203 /* MapStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapStyle.swift; sourceTree = "<group>"; };
 		AB0000000000000000000204 /* MapAssets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = MapAssets; sourceTree = "<group>"; };
 		AB0000000000000000000206 /* Looks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Looks.swift; sourceTree = "<group>"; };
@@ -111,6 +113,7 @@
 				AB0000000000000000000201 /* LowbridgeApp.swift */,
 				AB0000000000000000000202 /* MapView.swift */,
 				AB00000000000000000782B1 /* PinchBench.swift */,
+				AB0000000000000000E002B1 /* StreamBench.swift */,
 				AB0000000000000000000203 /* MapStyle.swift */,
 				AB000000000000000000020A /* Routing.swift */,
 				AB000000000000000000020B /* RouteSource.swift */,
@@ -252,6 +255,7 @@
 				AB0000000000000000000101 /* LowbridgeApp.swift in Sources */,
 				AB0000000000000000000102 /* MapView.swift in Sources */,
 				AB00000000000000000781B1 /* PinchBench.swift in Sources */,
+				AB0000000000000000E001B1 /* StreamBench.swift in Sources */,
 				AB0000000000000000000103 /* MapStyle.swift in Sources */,
 				AB000000000000000000010A /* Routing.swift in Sources */,
 				AB000000000000000000010B /* RouteSource.swift in Sources */,
