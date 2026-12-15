@@ -73,6 +73,7 @@ public struct VoicePrompter {
         if halted { return nil }
         let ts = VoicePrompt.thresholds(legSpeed: legSpeed)
         guard let t = VoicePrompt.due(thresholds: ts, spoken: &spoken[step, default: []], d: d) else { return nil }
+        if type == "arrive" && t != ts.last { return nil }  // the destination is announced once, on arrival (LB-058)
         return SpokenPrompt(text: VoicePrompt.text(instruction: instruction, type: type, threshold: t, last: t == ts.last, d: d), audible: !muted)
     }
 

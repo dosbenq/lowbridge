@@ -70,3 +70,15 @@ struct VehicleProfile: Codable, Equatable {
         UserDefaults.standard.set(String(decoding: try! JSONEncoder().encode(self), as: UTF8.self), forKey: "vehicle")
     }
 }
+
+/// Roads to avoid (LB-052): saved, sent as request options with every route, a change re-routes. The engine
+/// treats them as strong preferences and warns when a route still uses one.
+struct AvoidOptions: Codable, Equatable {
+    var tolls = false, highways = false, ferries = false
+    var any: Bool { tolls || highways || ferries }
+    var request: RouteOptions? { any ? RouteOptions(avoid_tolls: tolls, avoid_highways: highways, avoid_ferries: ferries) : nil }
+    static func load() -> AvoidOptions {
+        UserDefaults.standard.string(forKey: "avoid").flatMap { try? JSONDecoder().decode(Self.self, from: Data($0.utf8)) } ?? AvoidOptions()
+    }
+    func save() { UserDefaults.standard.set(String(decoding: try! JSONEncoder().encode(self), as: UTF8.self), forKey: "avoid") }
+}

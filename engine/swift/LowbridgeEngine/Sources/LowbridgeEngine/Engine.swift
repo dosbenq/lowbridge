@@ -92,6 +92,7 @@ public final class Engine {
     let info: GraphInfo
     let bbox: [Double]?
     public internal(set) var model: CostModel?     // nil when no (valid) speeds file: "learned" falls back to speed limits
+    var avoidCache: [String: EdgeCosts] = [:]
     var usedModel = "base"    // cost model of the last request, reported in meta.cost_model
     /// Edges with a vehicle restriction or conditionals (flag bits 8 / 9), found on first use.
     lazy var limitEdges: [UInt32] = (0..<graph.edgeCount).filter { graph.flags($0) & 768 != 0 }.map(UInt32.init)
@@ -116,8 +117,7 @@ public final class Engine {
         let cosLat = cos(c.lat * .pi / 180), q = xy(p, cosLat)
         var best: Snap?
         for e in snapIndex.near(p) {
-            let f = graph.flags(e)
-            if (o.avoidTolls && f & EdgeFlag.toll != 0) || (o.avoidFerries && f & EdgeFlag.ferry != 0) || o.blocked.contains(UInt32(e)) { continue }
+            if o.blocked.contains(UInt32(e)) { continue }
             let pts = graph.shape(e)
             var along = 0.0, bestHere: (d: Double, at: Double, pt: LL)?
             for i in 1..<pts.count {
@@ -198,7 +198,9 @@ public final class Engine {
             }
         }
         o.hgv = req.vehicle?.hgv ?? false
-        o.avoidTolls = opt?.avoid_tolls ?? false; o.avoidFerries = opt?.avoid_ferries ?? false
+        let avoid = Avoid(tolls: opt?.avoid_tolls ?? false, highways: opt?.avoid_highways ?? false, ferries: opt?.avoid_ferries ?? false)
+        if avoid.any { o.searchCosts = avoidCosts(avoid, base: o.costs) }  // Avoid.swift
+        func ex(_ e: Int) -> Int32 { o.searchCosts.map { Int32($0.wt[e]) - Int32(o.costs?.wt[e] ?? graph.weightMs(e)) } ?? 0 }  // penalty on edge e
         // Vehicle filter: `o` closes what this vehicle may not use at the departure time; `free` ignores that, for the detour comparison.
         let vf = VehicleFilter(graph, req.vehicle, at: departure)
         let vehBlocks = vf.blocks(req.vehicle == nil ? condEdges : limitEdges)
@@ -219,8 +221,8 @@ public final class Engine {
         let oe = [(so.edge, so.frac)] + (graph.twin(so.edge).map { [($0, 1 - so.frac)] } ?? [])
         let de = [(sd.edge, sd.frac)] + (graph.twin(sd.edge).map { [($0, 1 - sd.frac)] } ?? [])
         let pen = heading.map { startPenalties(oe.map { $0.0 }, at: so.point, heading: $0) } ?? [:]  // StartHeading.swift
-        for (e, f) in oe { fs.append((e, ms(e, 1 - f) + (pen[e] ?? 0))); startFrac[e] = f }
-        for (e, f) in de { bs.append((e, ms(e, f))); endFrac[e] = f }
+        for (e, f) in oe { fs.append((e, ms(e, 1 - f) + ex(e) + (pen[e] ?? 0))); startFrac[e] = f }
+        for (e, f) in de { bs.append((e, ms(e, f) + ex(e))); endFrac[e] = f }
         // A point on a junction (within 1 m of an edge end) may leave or arrive over any of its edges.
         func ends(_ sn: Snap) -> [Int] {
             let l = graph.lengthM(sn.edge)
@@ -229,8 +231,8 @@ public final class Engine {
         func run(_ o: SearchOptions) -> SearchResult? {
             var r = router.search(fromEdges: fs, toEdges: bs, fromNodes: ends(so), toNodes: ends(sd), o)
             // Both points on one edge, destination ahead of the origin: drive along it.
-            for (e, f) in oe { if let g = endFrac[e], g >= f, ms(e, g - f) + (pen[e] ?? 0) < r?.costMs ?? .max, !o.blocked.contains(UInt32(e)) {
-                r = SearchResult(costMs: ms(e, g - f) + (pen[e] ?? 0), edges: [e], settled: r?.settled ?? 0) } }
+            for (e, f) in oe { if let g = endFrac[e], g >= f, ms(e, g - f) + ex(e) + (pen[e] ?? 0) < r?.costMs ?? .max, !o.blocked.contains(UInt32(e)) {
+                r = SearchResult(costMs: ms(e, g - f) + ex(e) + (pen[e] ?? 0), edges: [e], settled: r?.settled ?? 0) } }
             return r
         }
         // Search without the filter first. If its route avoids every closed edge it is also the vehicle's best route
@@ -258,12 +260,13 @@ public final class Engine {
                            message: "Avoids \(name): " + b.text, location: Coordinate(lat: p.lat, lon: p.lon), maneuver_index: nil, osm_way_id: graph.wayId(e))
         }
         var found = r
+        if o.searchCosts != nil { found.costMs -= r.edges.reduce(0) { $0 + ex($1) } }  // avoid penalties are not travel time
         if let e = r.edges.first, let p = pen[e] { found.costMs -= p }  // a U-turn start was chosen: report the real time
         var route = build(found, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs, vf: vf)
         if let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
         let dest = [(so, "origin", req.origin), (sd, "destination", req.destination)].filter { vf.destinationOnly($0.0.edge) }.map {
             Warning(code: "destination_only", message: "Your \($0.1) is on a destination-only road", location: $0.2, maneuver_index: nil, osm_way_id: graph.wayId($0.0.edge)) }
-        route.warnings += warn + dest + vf.windowWarnings(r.edges, departure: departure, durationS: route.duration_s) + (fallback.map { [$0] } ?? [])
+        route.warnings += warn + dest + vf.windowWarnings(r.edges, departure: departure, durationS: route.duration_s) + (fallback.map { [$0] } ?? []) + avoidWarnings(avoid, r.edges)
         return route
     }
 
