@@ -11,22 +11,25 @@ import Foundation
 
 /// Constants of the turn and intersection model. Missing keys in a JSON override keep their defaults.
 public struct IntersectionParams: Codable, Equatable {
+    // Defaults: LB-197, tuned on the even-id half of the 500 LB-192 trips against Valhalla (results/rq/LB-197.md); OSRM's
+    // car.lua values (7.5 s, 1.075, 2 s, 20 s, 2 s signal, 2 s stop, 1 s give-way) were the starting point.
     /// Turn duration by angle: OSRM's sigmoid (car.lua `process_turn`), maxing out at `turn_penalty_s` for the sharpest turn.
     /// `turn_bias` > 1 makes turns away from oncoming traffic cheaper (right turns in right-hand traffic).
-    public var turn_penalty_s = 7.5, turn_bias = 1.075
+    public var turn_penalty_s = 10.0, turn_bias = 1.075
     /// Extra for a turn across oncoming traffic at a junction (not on a roundabout), tapered by the same sigmoid shape.
-    public var oncoming_penalty_s = 2.0
+    public var oncoming_penalty_s = 4.0
     /// Added to the angle cost of a U-turn (driving back along the road piece just driven).
-    public var u_turn_s = 20.0
+    public var u_turn_s = 40.0
     /// Entering a service road (parking aisle, driveway, alley) from another class: a slow turn in, and it keeps routes from
     /// cutting through parking lots (Valhalla's `service_penalty`).
-    public var service_penalty_s = 0.0
+    public var service_penalty_s = 15.0
     /// Delays at junction controls on the approach the route drives.
-    public var traffic_signals_s = 2.0, stop_s = 2.0, all_way_stop_s = 2.0, give_way_s = 1.0
+    public var traffic_signals_s = 2.0, stop_s = 3.0, all_way_stop_s = 4.0, give_way_s = 1.0
     /// A road counts as urban when its 0.01 degree grid cell has at least this many junctions per km2.
-    public var urban_junctions_per_km2 = 40.0
+    public var urban_junctions_per_km2 = 25.0
     /// Travel-time factor for urban edges by graph road class name (missing classes: 1).
-    public var urban_time_factor: [String: Double] = [:]
+    public var urban_time_factor: [String: Double] = ["tertiary": 1.15, "unclassified": 1.15, "residential": 1.25, "living_street": 1.25,
+                                                       "service": 1.25]
     /// "right" or "left"; nil: from the graph's `METADATA.country`.
     public var driving_side: String? = nil
 
