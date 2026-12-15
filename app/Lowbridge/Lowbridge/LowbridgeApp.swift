@@ -1,3 +1,4 @@
+import LowbridgeGuidance
 import SwiftUI
 
 /// Reconnects the region downloads' background URLSession and finishes what completed while the app was not running (#132).
@@ -77,6 +78,7 @@ struct MapScreen: View {
                 .overlay(alignment: .bottom) {
                     VStack(alignment: .trailing, spacing: 6) {
                         Credits.link(terrain: look.usesTerrain)
+                        SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading)  // LB-040: bottom-left, just above the ETA/End bar, in every mode
                         RoutePanel(model: model).padding(.horizontal, 8)
                     }
                 }
@@ -130,6 +132,7 @@ enum Credits {
 
 struct AboutView: View {
     @State private var confirmClear = false
+    @AppStorage(SpeedBadge.marginKey) private var speedMargin = 5  // LB-040
 
     var body: some View {
         NavigationStack {
@@ -150,6 +153,11 @@ struct AboutView: View {
                 }
                 Section("Privacy") {
                     NavigationLink("What is stored and sent") { PrivacyView() }
+                }
+                Section("Speed limit") {
+                    Stepper("Turn red when over by \(speedMargin)", value: $speedMargin, in: 0...15)
+                    Text("The speed next to the limit sign turns red once you are this far over the posted limit (mph or km/h, as posted).")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Saved places") {
                     Text("Recent, home, work and favourite destinations are kept only on this device.")
