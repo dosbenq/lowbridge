@@ -94,7 +94,7 @@ Readers ignore unknown section ids. A file missing a **required** section is inv
 | 23 | `GRADIENT` | no (1.3) | 1 | any | slope of each 50 m step of every edge, absent without elevation data |
 | 24 | `GRADIENT_INDEX` | no (1.3) | 4 | ceil(m / 64) | first `GRADIENT` step of every 64th edge, present with `GRADIENT` |
 
-Id 21 is left free (another story may claim it).
+Id 21 is unused.
 
 Empty sections are still listed, with `length` 0.
 
