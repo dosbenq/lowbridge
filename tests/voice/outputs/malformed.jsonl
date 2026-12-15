@@ -1,0 +1,11 @@
+this is not json
+{"id": "vr-001", "output": {"destination": {"query": "The Streets at Southpoint"}}}
+{"id": "vr-002", "output": "{\"destination\": {\"query\": \"Crabtree Valley Mall\"}}"}
+{"id": "vr-003", "output": ["not", "an", "object"]}
+{"id": "vr-004", "output": {"destination": {"query": "home"}, "avoid": ["toll"]}}
+{"id": "vr-005", "output": {"destination": {"query": "RDU Airport terminal 2"}, "arrive_by": "8 PM"}}
+{"id": "vr-006", "output": {"destination": {"query": "Carolina Theatre in Durham"}, "surprise": 1}}
+{"id": "vr-007"}
+{"id": "vr-001", "output": {"destination": {"query": "The Streets at Southpoint"}}}
+{"id": "vr-999", "output": {}}
+{"id": "vr-051", "output": {"remove_stops": [7]}}
