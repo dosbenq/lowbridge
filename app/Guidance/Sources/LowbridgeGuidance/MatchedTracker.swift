@@ -24,8 +24,8 @@ public struct MatchedRouteTracker {
     public var minOffset_m = 10.0
     private var deviating = false
 
-    public init(route: Route, line: [GeoPoint], matcher: MapMatcher?) {
-        tracker = RouteTracker(route: route, line: line)
+    public init(route: Route, line: [GeoPoint], matcher: MapMatcher?, stopOffset: Int = 0) {
+        tracker = RouteTracker(route: route, line: line, stopOffset: stopOffset)
         self.matcher = matcher
     }
 

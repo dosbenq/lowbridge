@@ -47,3 +47,8 @@ data). The app shows the credit on the map and in its About screen.
 
 Travel-time results (`results/stage0/LB-004.md`, `results/m1/LB-015.md`) use the Porto taxi
 trajectory dataset (CC BY 4.0).
+
+Road gradients in graphs from format 1.3 on (`docs/interfaces/graph.md`) are sampled from
+[AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen/Tilezen). Elevation
+data: 3DEP, SRTM and GMTED2010, courtesy of the U.S. Geological Survey; see the full
+[terrain tiles attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).

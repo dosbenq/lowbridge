@@ -16,7 +16,7 @@ public struct GuidanceProgress: Equatable {
     public var toStep_m: Double, toStep_s: Double
     public var remaining_m: Double, remaining_s: Double
     public var arrived: Bool { toStep_m < 20 && remaining_m < 20 }
-    public var stopArrival: Int?       // 1-based stop whose arrival maneuver is within 20 m (LB-051)
+    public var stopArrival: Int?       // 1-based stop (of the whole trip, LB-105) whose arrival maneuver is within 20 m (LB-051)
     public static func == (a: Self, b: Self) -> Bool {
         a.snappedPoint == b.snappedPoint && a.step == b.step && a.offset_m == b.offset_m
     }
@@ -30,8 +30,11 @@ public struct RouteTracker {
     private let along: [Double]  // distance along the line to each vertex, m
     private var seg = 0          // segment (line[seg] to line[seg + 1]) of the last snap
 
-    public init(route: Route, line: [GeoPoint]) {
+    private let stopOffset: Int  // stops already reached before this route (a reroute), so numbers stay the trip's own (LB-105)
+
+    public init(route: Route, line: [GeoPoint], stopOffset: Int = 0) {
         self.route = route
+        self.stopOffset = stopOffset
         self.line = line
         var d = [0.0]
         for i in line.indices.dropFirst() { d.append(d[i - 1] + Self.meters(line[i - 1], line[i])) }
@@ -69,7 +72,7 @@ public struct RouteTracker {
         var p = GuidanceProgress(snappedPoint: snapped, bearing: Self.bearing(a, b), offset_m: best.d, step: step,
                                  toStep_m: max(toStep, 0), toStep_s: toStep_s, remaining_m: along[along.count - 1] - at,
                                  remaining_s: toStep_s + later)
-        if ms[step].type == "arrive_waypoint" && toStep < 20 { p.stopArrival = ms[...step].filter { $0.type == "arrive_waypoint" }.count }
+        if ms[step].type == "arrive_waypoint" && toStep < 20 { p.stopArrival = stopOffset + ms[...step].filter { $0.type == "arrive_waypoint" }.count }
         return p
     }
 
