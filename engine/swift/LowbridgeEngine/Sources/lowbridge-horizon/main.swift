@@ -1,4 +1,5 @@
 // lowbridge-horizon: horizon accuracy and per-fix cost on simulated drives (LB-043, results/m5/LB-043.md).
+//   lowbridge-horizon habits <graph> [--drivers N] [--seed S] [--k 1,2,4,8] [--out f]   (LB-048, Habits.swift)
 //   lowbridge-horizon eval <graph> [--drives N] [--seed S] [--out file.json] [--w name=value ...]
 // Drives are fastest routes between random nodes 3-15 km apart (Router, turn restrictions on), driven at the
 // graph speed with one matched fix per second (edge + offset, no matcher noise). Each drive runs twice: free
@@ -15,6 +16,7 @@ struct Rng: RandomNumberGenerator { var s: UInt64; mutating func next() -> UInt6
     mutating func int(_ n: Int) -> Int { Int(next() % UInt64(n)) } }
 
 let a = CommandLine.arguments
+if a.count >= 3, a[1] == "habits" { try runHabits(a); exit(0) }  // LB-048, Habits.swift
 guard a.count >= 3, a[1] == "eval" else { print("usage: lowbridge-horizon eval <graph> [--drives N] [--seed S] [--out f] [--w k=v]"); exit(2) }
 func opt(_ k: String) -> String? { a.firstIndex(of: k).map { a[$0 + 1] } }
 let g = try Graph(path: a[2])

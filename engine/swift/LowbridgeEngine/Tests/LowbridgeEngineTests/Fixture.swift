@@ -27,6 +27,7 @@ struct Fixture {
     var magic = "LBGR", major: UInt16 = 1, minor: UInt16 = 0
     var features: [(edge: Int, frac: Double, type: UInt8, dir: UInt8, detail: String)] = []  // FEATURES (v1.2), edge = index into `edges`
     var curvature: [Int8] = [], gradient: [Int8] = []  // CURVATURE (per GEOMETRY record) and GRADIENT (graph v1.3; steps in file edge order)
+    var osmNodes: [UInt64] = []         // NODE_OSM_IDS (section 17), one per node; empty: no section
     var country = "US"
     var signs = false                   // write LABEL_SIGNS (graph v1.1)
     var dropSection: UInt32? = nil
@@ -103,6 +104,7 @@ struct Fixture {
             (5, 4, revFirst.reduce(Data()) { $0 + le($1) }), (6, 8, rev), (7, 32, attrs.reduce(Data(), +)), (8, 16, labels),
             (9, 2, lanes.reduce(Data()) { $0 + le($1) }), (10, 8, geometry), (11, 24, conds.reduce(Data(), +)), (12, 84, weekMasks.reduce(Data(), +)), (13, 12, tr), (14, 4, re),
             (15, 0, strings), (16, 8, order.reduce(Data()) { $0 + le(edges[$1].way) }), (18, 0, meta), (99, 4, Data(count: 4))]
+        if !osmNodes.isEmpty { secs.append((17, 8, osmNodes.reduce(Data()) { $0 + le($1) })) }
         if signs { secs.append((19, 8, signsD)) }
         if !features.isEmpty { secs.append((20, 12, featD)) }
         if !curvature.isEmpty { secs.append((22, 1, Data(curvature.map { UInt8(bitPattern: $0) }))) }
