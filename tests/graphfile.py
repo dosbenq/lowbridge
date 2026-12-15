@@ -49,5 +49,5 @@ class Graph:
         return out
 
     def attr(self, i):
-        keys = "h w l wt wt_hgv axle access lanes tl_count tl_first cond_first cond_count".split()
-        return dict(zip(keys, self.rows("EDGE_ATTRS", "<6HHBBIIH6x")[i]))
+        keys = "h w l wt wt_hgv axle access lanes tl_count tl_first cond_first cond_count both_ways".split()
+        return dict(zip(keys, self.rows("EDGE_ATTRS", "<6HHBBIIHB5x")[i]))

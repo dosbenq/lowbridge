@@ -223,7 +223,7 @@ final class StreamBench {
             "worst_stall_ms": max(gaps.max() ?? 0, tickGaps.max() ?? 0),
             "stalls_over_250ms": (gaps + tickGaps).filter { $0 > 250 }.count,
             "no_detail_any_ms_longest": Probe.longest(probes, \.noDetail, 1, now),
-            "no_detail_all_ms_longest": Probe.longest(probes, \.noDetail, 5, now),
+            "no_detail_all_ms_longest": Probe.longest(probes, \.noDetail, 9, now),
             "blank_any_ms_longest": Probe.longest(probes, \.blank, 1, now),
             "drawn_after_gesture_s": idle.map { $0 - moveEnd } ?? -1,
         ].merging(Self.net(all[min(netMark, all.count)...]), uniquingKeysWith: { a, _ in a })

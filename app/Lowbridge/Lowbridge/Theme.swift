@@ -38,6 +38,12 @@ enum Theme {
     static let signGreen = Token(light: "#1D5D3A", dark: "#1D5D3A")
     static let signText = Token(light: "#FFFFFF", dark: "#F2F5FA")
 
+    /// Speed limit sign (LB-040): a road sign keeps its own colors in both appearances (white face, black numerals, red ring),
+    /// like the green exit badge; a Dark panel around it is not needed because the sign carries its own edge.
+    static let limitFace = Token(light: "#FFFFFF", dark: "#F2F5FA")
+    static let limitInk = Token(light: "#0B1220", dark: "#0B1220")
+    static let limitRing = Token(light: "#D93A40", dark: "#E0383F")
+
     /// Lane stage on the card: panel behind the lanes and the arrows drawn on it.
     static let lanePanel = Token(light: "#E6E9EF", dark: "#10151F")
     static let laneArrow = Token(light: "#0B1220", dark: "#FFFFFF")
@@ -60,6 +66,15 @@ enum Theme {
     static let routeEndDot = Token(light: "#6366F1", dark: "#6366F1")
     static let startDot = Token(light: "#FFFFFF", dark: "#FFFFFF")
     static let startDotRing = Token(light: "#0891B2", dark: "#0891B2")
+
+    /// Road warning signs (LB-041). A sign keeps its own colors in both appearances, like the green exit badge: MUTCD
+    /// warning yellow, regulatory red, school yellow-green, and the blue of European information signs.
+    static let warnYellow = Token(light: "#FFC20E", dark: "#FFC20E")
+    static let warnRed = Token(light: "#C8102E", dark: "#C8102E")
+    static let warnInk = Token(light: "#111111", dark: "#111111")
+    static let warnFace = Token(light: "#FFFFFF", dark: "#FFFFFF")
+    static let warnSchool = Token(light: "#C4D600", dark: "#C4D600")
+    static let warnBlue = Token(light: "#1F4E9E", dark: "#1F4E9E")
 
     // MARK: type scale (concept doc: "never under 13 pt while driving")
 

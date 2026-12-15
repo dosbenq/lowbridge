@@ -27,9 +27,10 @@ enum MapStyle {
         let assets = "file://" + Bundle.main.bundlePath + "/MapAssets"
         let tiles = TileStream.source ?? "pmtiles://file://" + TileAlias.url(for: tilesURL).path  // WW-0 debug: streamed
         var sources: [String: Any] = ["pm": ["type": "vector", "url": tiles, "maxzoom": 14, "attribution": Credits.html]]
-        // LB-078 underlay: the same file read only to z5, a handful of small tiles that stay loaded at every zoom, so
-        // land and water are drawn under any tile still being parsed (zooming out fast, a look switch) instead of
-        // the bare background. The style gains two plain fills.
+        // LB-078 underlay: the same file read only to z5. The region's tiles end at its bounding box (36.6 N for NC at
+        // z6-z14), so a view zoomed out past about z8.5 showed bare background (the water colour) beyond them; the z5
+        // tiles reach far past it. Two plain fills draw that coarse land and water under the real layers at every
+        // zoom, also under any tile still loading. `-mapfix NO` leaves them out (before/after runs).
         if MapPerf.enabled { sources["pm_low"] = ["type": "vector", "url": tiles, "maxzoom": 5] }
         return [
             "version": 8,

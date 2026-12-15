@@ -250,7 +250,7 @@ final class SpikeRunner: ObservableObject {
         let setName = UserDefaults.standard.string(forKey: "set") ?? "gate"
         let strategies = (UserDefaults.standard.string(forKey: "strategy") ?? "atomic").split(separator: ",").map(String.init)
         let cases = Self.loadCases(set: setName)
-        total = cases.count * strategies.count
+        total = strategies.reduce(0) { $0 + ($1.hasPrefix("narrow") ? cases.filter { $0.context == nil }.count : cases.count) }
         var info: [String: Any] = [
             "availability": availability, "os": UIDevice.current.systemVersion, "cases": cases.count,
             "model_identifier": Self.machine(), "set": setName, "strategies": strategies,
@@ -267,37 +267,52 @@ final class SpikeRunner: ObservableObject {
         let clock = ContinuousClock()
         var stats: [String: Any] = [:]
         for strategy in strategies {
-            let url = Self.outputsURL(strategy)
-            try? FileManager.default.removeItem(at: url)
-            FileManager.default.createFile(atPath: url.path, contents: nil)
-            let handle = try? FileHandle(forWritingTo: url)
+            let narrow = strategy.hasPrefix("narrow")
+            func open(_ url: URL) -> FileHandle? {
+                try? FileManager.default.removeItem(at: url)
+                FileManager.default.createFile(atPath: url.path, contents: nil)
+                return try? FileHandle(forWritingTo: url)
+            }
+            let handle = open(Self.outputsURL(strategy))
+            let rawHandle = narrow ? open(Self.outputsURL(strategy + "-raw")) : nil
+            // LB-080: the narrow scope has no spoken follow-ups, so edit cases are not run (see results/m7/LB-080.md)
+            let todo = narrow ? cases.filter { $0.context == nil } : cases
             var latencies: [Double] = []
             var failures = 0
-            for (i, c) in cases.enumerated() {
-                status = "\(strategy): \(i + 1) of \(cases.count) (\(c.id))"
+            for (i, c) in todo.enumerated() {
+                status = "\(strategy): \(i + 1) of \(todo.count) (\(c.id))"
                 var output: Any = NSNull()
+                var raw: Any = NSNull()
                 var note = ""
                 let t0 = clock.now
-                do { output = try await parse(c, strategy: strategy, now: now) } catch {
+                do {
+                    if narrow { (output, raw) = try await parseNarrow(c, strategy: strategy) } else { output = try await parse(c, strategy: strategy, now: now) }
+                } catch {
                     note = String(describing: error)
                     failures += 1
                 }
                 let d = clock.now - t0
                 let ms = Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15
                 latencies.append(ms)
-                var row: [String: Any] = ["id": c.id, "output": output, "latency_ms": (ms * 10).rounded() / 10]
-                if !note.isEmpty { row["error"] = note }
-                if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) {
-                    handle?.write(data); handle?.write(Data("\n".utf8))
-                    print("LB061 \(strategy) " + String(decoding: data, as: UTF8.self))
+                func write(_ h: FileHandle?, _ out: Any, _ tag: String) {
+                    var row: [String: Any] = ["id": c.id, "output": out, "latency_ms": (ms * 10).rounded() / 10]
+                    if !note.isEmpty { row["error"] = note }
+                    if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) {
+                        h?.write(data); h?.write(Data("\n".utf8))
+                        print("LB061 \(tag) " + String(decoding: data, as: UTF8.self))
+                    }
                 }
+                write(handle, output, strategy)
+                if narrow { write(rawHandle, raw, strategy + "-raw") }
                 results.append(CaseResult(id: "\(strategy) \(c.id)", text: c.text, ok: note.isEmpty, latencyMs: ms, note: note))
             }
             try? handle?.close()
+            try? rawHandle?.close()
             let sorted = latencies.sorted()
             let n = sorted.count
             let median = n == 0 ? 0 : (n % 2 == 1 ? sorted[n / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2)
-            stats[strategy] = ["generation_failures": failures, "latency_median_ms": median.rounded(), "latency_worst_ms": (sorted.last ?? 0).rounded()]
+            stats[strategy] = ["generation_failures": failures, "latency_median_ms": median.rounded(), "latency_worst_ms": (sorted.last ?? 0).rounded(),
+                               "latency_first_case_ms": (latencies.first ?? 0).rounded(), "latency_worst_after_first_ms": (latencies.dropFirst().max() ?? 0).rounded()]
         }
         info["stats"] = stats
         info["finished"] = true

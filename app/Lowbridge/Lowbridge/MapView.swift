@@ -6,6 +6,7 @@ struct MapView: UIViewRepresentable {
     var dark: Bool
     var onFrame: ((FrameMeter.Reading) -> Void)?
     var route = RouteOverlay()
+    var landmarkStage = Landmarks.Stage.overview  // LB-074, only used with `-landmarks YES`
 
     /// What the map shows of the route; `version` changes when line or pins change.
     struct RouteOverlay {
@@ -50,12 +51,16 @@ struct MapView: UIViewRepresentable {
         context.coordinator.shown = (look, dark)
         context.coordinator.route = route
         if StreamBench.enabled { StreamBench.shared.attach(map) }  // WW-0
+        context.coordinator.night = look == .night || dark
         return map
     }
 
     func updateUIView(_ map: MLNMapView, context: Context) {
         let c = context.coordinator
         c.onFrame = onFrame
+        c.night = look == .night || dark
+        if c.bench == nil { c.landmarks?.stage = Landmarks.pinnedStage ?? landmarkStage }
+        c.landmarks?.dark = c.night
         let old = c.route
         c.route = route
         if old.version != route.version, let style = map.style { c.drawRoute(style) }
@@ -80,6 +85,7 @@ struct MapView: UIViewRepresentable {
         private var phase = "", benchStarted = false
         private var pinch: PinchBench?, reload: ReloadBench?
         private var puck: UIView?, lastFix = 0.0
+        var landmarks: LandmarkLayer?, bench: LandmarkBench?, night = false
 
         @objc func longPress(_ g: UILongPressGestureRecognizer) {
             guard g.state == .began, let map = g.view as? MLNMapView else { return }
@@ -93,15 +99,35 @@ struct MapView: UIViewRepresentable {
             if let i = map.visibleFeatures(in: box, styleLayerIdentifiers: ["route_alt"]).first?.attribute(forKey: "index") as? Int { route.onChoose(i) }
         }
 
-        func mapView(_ map: MLNMapView, didFinishLoading style: MLNStyle) { drawRoute(style) }
+        func mapView(_ map: MLNMapView, didFinishLoading style: MLNStyle) {  // a look switch reloads the source
+            drawRoute(style)
+            landmarks = nil  // the old style took its layer with it
+            if Landmarks.enabled && bench == nil { _ = setLandmarks(style, on: true) }
+        }
 
-        /// Light/Dark changes the loaded style in place; a look switch reloads it and the route is drawn again in didFinishLoading.
+        /// LB-074: adds the landmark layer under the labels (or removes it). Returns the layer when on.
+        func setLandmarks(_ style: MLNStyle?, on: Bool) -> LandmarkLayer? {
+            guard let style else { return nil }
+            if !on {
+                if let l = landmarks { style.removeLayer(l) }
+                landmarks = nil
+                return nil
+            }
+            if let l = landmarks { return l }
+            let l = LandmarkLayer(identifier: Landmarks.layerID)
+            l.dark = night
+            if bench == nil, let pinned = Landmarks.pinnedStage { l.stage = pinned }
+            if let labels = style.layer(withIdentifier: "water_label") { style.insertLayer(l, below: labels) } else { style.addLayer(l) }
+            landmarks = l
+            return l
+        }
+
+        /// A new look or Light/Dark: reload the style; the route is drawn again in didFinishLoading.
         func restyle(_ map: MLNMapView, _ look: Look, _ dark: Bool) {
-            let old = shown
             key = "\(look)\(dark)"
             shown = (look, dark)
-            print("STYLE \(map.show(look, dark: dark, after: old) ? "restyle" : "reload") \(key)")
-        }  // a look switch reloads the source
+            map.styleURL = look.url(dark: dark)
+        }
 
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
@@ -161,6 +187,7 @@ struct MapView: UIViewRepresentable {
             let now = CACurrentMediaTime()
             pinch?.frame(now)
             if StreamBench.enabled { StreamBench.shared.frame(now) }
+            bench?.mapFrames += 1
             guard let reading = meter.tick(now) else { return }
             onFrame?(reading)
             if !phase.isEmpty { print("BENCH \(key) \(phase) \(reading.fps) \(Int(reading.worstMs.rounded())) \(reading.slow)") }
@@ -173,6 +200,11 @@ struct MapView: UIViewRepresentable {
             if fullyRendered && !benchStarted && ProcessInfo.processInfo.arguments.contains("-bench") {
                 benchStarted = true
                 bench(mapView)
+            }
+            if fullyRendered && bench == nil && LandmarkBench.requested {
+                let b = LandmarkBench(map: mapView) { [weak self, weak mapView] on, _ in self?.setLandmarks(mapView?.style, on: on) }
+                bench = b
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { b.start() }  // let the first tiles settle
             }
             if fullyRendered && pinch == nil && PinchBench.enabled {  // after the graph load at launch has settled
                 let b = PinchBench(map: mapView, look: key)

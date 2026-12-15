@@ -1,3 +1,5 @@
+import LowbridgeEngine
+import LowbridgeGuidance
 import SwiftUI
 
 /// Reconnects the region downloads' background URLSession and finishes what completed while the app was not running (#132).
@@ -19,7 +21,12 @@ struct LowbridgeApp: App {
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup { MapScreen().tint(Theme.go.color) }  // every screen follows the iPhone's Light/Dark appearance (LB-075)
-            .onChange(of: phase) { _, p in if p == .background { DrivingHistoryStore.shared.flush() } }  // LB-048
+            .onChange(of: phase) { _, p in
+                if p == .background {
+                    DrivingHistoryStore.shared.flush()  // LB-048
+                    MotionRecorder.shared.paused()      // LB-070: motion and GPS stop in the background
+                }
+            }
     }
 }
 
@@ -46,12 +53,14 @@ struct MapScreen: View {
         if !mapData.open {
             ProgressView("Updating map data").controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if TileStream.enabled || FileManager.default.fileExists(atPath: tiles.path) {
-            MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text) } : nil, route: overlay)
+            MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text) } : nil, route: overlay,
+                    landmarkStage: landmarkStage)
                 .ignoresSafeArea()
                 .overlay(alignment: .top) {
                     if model.navigating {
                         VStack(alignment: .leading, spacing: 8) {
                             ManeuverCard(model: model)
+                            RoadWarningSlot(model: model)  // LB-041: the slot under the card (the lane cue keeps it in the lane stage)
                             if showFPS { fpsButton }
                         }
                         .padding(.horizontal, 12)
@@ -78,6 +87,7 @@ struct MapScreen: View {
                 .overlay(alignment: .bottom) {
                     VStack(alignment: .trailing, spacing: 6) {
                         Credits.link(terrain: look.usesTerrain)
+                        SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading)  // LB-040: bottom-left, just above the ETA/End bar, in every mode
                         RoutePanel(model: model).padding(.horizontal, 8)
                     }
                 }
@@ -85,7 +95,7 @@ struct MapScreen: View {
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
         } else {
             ContentUnavailableView {
-                Label("No map file", systemImage: "map")
+                Label("No map file", systemImage: "map").onAppear { if LandmarkBench.requested { LandmarkBench.fail("no map file in Documents") } }
             } description: {
                 Text("Download a region, or copy \(tiles.lastPathComponent) into the app's Documents folder.")
             } actions: {
@@ -102,6 +112,13 @@ extension MapScreen {
             .frame(maxWidth: showFPS ? 70 : nil)
             .padding(6)
             .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
+    }
+
+    /// LB-074: the lane stage starts where the lane strip shows (lane data, within about 0.5 mi); landmarks hide there.
+    private var landmarkStage: Landmarks.Stage {
+        guard model.navigating, let r = model.route, let p = model.progress, !r.maneuvers.isEmpty else { return .overview }
+        let m = r.maneuvers[min(p.step, r.maneuvers.count - 1)]
+        return m.lane_guidance != nil && p.toStep_m <= LaneStrip.showWithin_m ? .lane : .cruise
     }
 
     private var overlay: MapView.RouteOverlay {
@@ -132,6 +149,7 @@ enum Credits {
 struct AboutView: View {
     @State private var confirmClear = false
     @AppStorage("streamtiles") private var streamTiles = false  // WW-0 debug setting, off by default
+    @AppStorage(SpeedBadge.marginKey) private var speedMargin = 5  // LB-040
 
     var body: some View {
         NavigationStack {
@@ -153,6 +171,11 @@ struct AboutView: View {
                 Section("Privacy") {
                     NavigationLink("What is stored and sent") { PrivacyView() }
                 }
+                Section("Speed limit") {
+                    Stepper("Turn red when over by \(speedMargin)", value: $speedMargin, in: 0...15)
+                    Text("The speed next to the limit sign turns red once you are this far over the posted limit (mph or km/h, as posted).")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section("Saved places") {
                     Text("Recent, home, work and favourite destinations are kept only on this device.")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -167,6 +190,10 @@ struct AboutView: View {
                     Text("The turns you take are counted on this device to predict your usual way. Never sent anywhere.")
                         .font(.footnote).foregroundStyle(.secondary)
                     ClearDrivingHistoryButton()
+                }
+                RoadWarningSettingsSection(country: RouteModel.shared.country)  // LB-041
+                Section("Lane testing") {
+                    NavigationLink("Motion recording") { MotionRecordingView() }  // LB-070
                 }
             }
             .navigationTitle("About")

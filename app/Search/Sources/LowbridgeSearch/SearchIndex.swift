@@ -86,7 +86,8 @@ public final class SearchIndex {
     private typealias Cand = (r: SearchResult, bm: Double?, rank: Int)   // bm nil: matched only through the brand field
 
     private func textResults(_ q: SearchQuery, limit: Int) throws -> [SearchResult] {
-        guard let match = Self.matchExpression(q.text) else { return [] }
+        let words = Self.queryWords(q.text)
+        guard let match = Self.matchExpression(words) else { return [] }
         var sql = """
             SELECT p.id, p.kind, p.name, p.context, p.lat_e7, p.lon_e7, p.rank, p.osm_type, p.osm_id, bm25(place_fts, 10.0, 1.0)
             FROM place_fts JOIN place p ON p.id = place_fts.rowid WHERE place_fts MATCH ?1
@@ -123,40 +124,221 @@ public final class SearchIndex {
                 sqlite3_bind_double(st, 6, f.lat * 1e7); sqlite3_bind_double(st, 7, f.lon * 1e7); sqlite3_bind_double(st, 8, cosLat * cosLat)
             }
             var rows: [Cand] = []
-            while sqlite3_step(st) == SQLITE_ROW {
+            var rc = sqlite3_step(st)
+            while rc == SQLITE_ROW {
                 rows.append((self.result(st, focus: q.focus), brand ? nil : sqlite3_column_double(st, 9), Int(sqlite3_column_int(st, 6))))
+                rc = sqlite3_step(st)
             }
+            // A failing step (bad MATCH syntax, I/O) used to end the loop like "no more rows" and showed up as "No matches".
+            guard rc == SQLITE_DONE else { throw SearchError.invalidQuery(String(cString: sqlite3_errmsg(db))) }
             return rows
         }
         // Speed: bm25-sorting every match of a broad query ("durham" matches ~130k NC rows via context) takes
         // hundreds of ms. Try name-only matches first; only if they do not fill the candidate set, run the
         // full name+context query (a superset of the name-only matches).
-        var cands = try fetch(sql, "name : (\(match))", near: false)
-        if cands.count >= Self.candidateLimit, q.focus != nil {
-            // The bm25 cut is arbitrary among equal matches: add the nearest ones too.
-            let have = Set(cands.map(\.r.id))
-            cands += try fetch(sql, "name : (\(match))", near: true).filter { !have.contains($0.r.id) }
+        func candidates(_ match: String, nameOnly: Bool = false) throws -> [Cand] {
+            var cands = try fetch(sql, "name : (\(match))", near: false)
+            if cands.count >= Self.candidateLimit, q.focus != nil {
+                // The bm25 cut is arbitrary among equal matches: add the nearest ones too.
+                let have = Set(cands.map(\.r.id))
+                cands += try fetch(sql, "name : (\(match))", near: true).filter { !have.contains($0.r.id) }
+            }
+            if cands.count < Self.candidateLimit && !nameOnly { cands = try fetch(sql, match, near: false) }
+            if hasBrandIndex {
+                let have = Set(cands.map(\.r.id))
+                cands += try fetch(brandSQL, match, near: q.focus != nil, brand: true).filter { !have.contains($0.r.id) }
+            }
+            return cands
         }
-        if cands.count < Self.candidateLimit { cands = try fetch(sql, match, near: false) }
-        if hasBrandIndex {
+        // Each candidate remembers whether its name is what was typed (isComplete), judged against the words that found it.
+        var cands: [Cand] = [], full: [Bool] = [], weight: [Double] = []
+        func add(_ words: QueryWords, _ m: String, nameOnly: Bool = false) throws {
             let have = Set(cands.map(\.r.id))
-            cands += try fetch(brandSQL, match, near: q.focus != nil, brand: true).filter { !have.contains($0.r.id) }
+            let more = try candidates(m, nameOnly: nameOnly).filter { !have.contains($0.r.id) }
+            let t = words.words.map(Self.strip)
+            cands += more; full += more.map { Self.isComplete(name: $0.r.name, t, prefixLast: words.prefixLast) }
+            weight += more.map { _ in words.relaxed ? Self.relaxedWeight : 1 }
+        }
+        try add(words, match)
+        // LB-079: the words as typed found nothing, or nothing within 25 km: try joined ("mc donalds"), split ("cookout",
+        // "chickfila") and one-typo ("chipolte") forms of the words, built from the index's own vocabulary.
+        // Many matches as typed ("starbucks charlotte", "100 n tryon st") mean the words are right and the place is far.
+        if cands.isEmpty || (q.focus != nil && cands.count < Self.fewMatches && !cands.contains { ($0.r.distanceM ?? .infinity) <= Self.nearbyM }) {
+            for v in try variants(words) { if let m = Self.matchExpression(v) { try add(v, m, nameOnly: true) } }   // readings of a name
+        }
+        // LB-079: the brand of the places named exactly like the query, when its words differ: "dunkin donuts" also finds the
+        // nearer branches named "Dunkin'".
+        if hasPoiTags, let b = try brand(of: zip(cands, full).filter { $1 && $0.r.kind == .poi }.map(\.0.r.id)) {
+            let bw = Self.queryWords(b + " ")
+            let jb = bw.words.map(Self.strip).joined(), jq = words.words.map(Self.strip).joined()
+            // only a brand the query starts with or that starts with the query ("Dunkin'" for "dunkin donuts"); not the
+            // post offices brought by a post office named "Greensboro"
+            if jb != jq, jb.hasPrefix(jq) || jq.hasPrefix(jb), let m = Self.matchExpression(bw) { try add(bw, m) }
         }
         // bm25 is lower-is-better (negative); map to 0..1 within the candidate set. Brand-only matches count as full text matches.
         let bms = cands.compactMap(\.bm)
         let lo = bms.min() ?? 0, hi = bms.max() ?? 0
         // bm25 also counts the length of the context column, so rows with the very same name differ slightly and the
-        // 0..1 mapping would turn that noise into a large text difference; an exact name match is a full text match.
-        let qTokens = Self.tokens(q.text)
-        var res = cands.map { c -> SearchResult in
+        // 0..1 mapping would turn that noise into a large text difference: a name that is the query (as typed, or
+        // completing its last word, ignoring apostrophes and spaces) is a full text match.
+        let texts = cands.indices.map { i in weight[i] * (full[i] ? 1 : cands[i].bm.map { hi > lo ? (hi - $0) / (hi - lo) : 1 } ?? 1) }
+        // LB-079: branches with the same name get the same text score (the best of them), so distance alone orders them
+        var best: [String: Double] = [:]
+        let keys = cands.map { Self.tokens($0.r.name).joined(separator: " ") }
+        for (k, t) in zip(keys, texts) { best[k] = max(best[k] ?? 0, t) }
+        var res = cands.indices.map { i -> SearchResult in
+            let c = cands[i]
             var r = c.r
-            let exact = Self.tokens(r.name) == qTokens
-            let text = exact ? 1 : c.bm.map { hi > lo ? (hi - $0) / (hi - lo) : 1 } ?? 1
+            let text = best[keys[i]]!
             r.score = Self.score(text: text, near: r.distanceM, rank: c.rank)
             return r
         }
         res.sort { ($1.score, $0.name.count, $0.id) < ($0.score, $1.name.count, $1.id) }
         return Array(res.prefix(limit))
+    }
+
+    /// Metres: text matches farther than this from the focus send the query on to the joined / split / typo forms.
+    private static let nearbyM = 25_000.0
+    /// ... unless the words as typed match at least this many places.
+    private static let fewMatches = 20
+    /// Text score factor of a reading that leaves out typed words, so a place matching every word stays first.
+    private static let relaxedWeight = 0.6
+    /// Words that describe a place rather than name it, besides category words: left out of "chipotle mexican grill".
+    static let descriptorWords: Set<String> = ["grill", "kitchen", "express", "restaurant", "restaurants", "cafe", "eatery", "company", "co"]
+
+    /// The most common `brand` among `ids` (POIs whose name is the query), or nil.
+    private func brand(of ids: [Int]) throws -> String? {
+        guard !ids.isEmpty else { return nil }
+        let sql = "SELECT brand, count(*) FROM poi_tag WHERE id IN (\(ids.prefix(200).map(String.init).joined(separator: ","))) "
+            + "AND brand != '' GROUP BY brand ORDER BY count(*) DESC, brand LIMIT 1"
+        return Self.strings(db, sql).first
+    }
+
+    // MARK: joined, split and typo forms (LB-079)
+
+    private var vocabReady: Bool?
+
+    /// `temp.lb_vocab`: the terms of `place_fts` with their document counts (fts5vocab; works on the read-only handle).
+    private func vocab() -> Bool {
+        if let v = vocabReady { return v }
+        vocabReady = sqlite3_exec(db, "CREATE VIRTUAL TABLE IF NOT EXISTS temp.lb_vocab USING fts5vocab(main, place_fts, row)", nil, nil, nil) == SQLITE_OK
+        return vocabReady!
+    }
+
+    /// Document count of each of `terms` that is an index term.
+    private func termCounts(_ terms: Set<String>) -> [String: Int] {
+        guard vocab(), !terms.isEmpty else { return [:] }
+        let list = terms.map { "'" + $0.replacingOccurrences(of: "'", with: "''") + "'" }.joined(separator: ",")
+        var st: OpaquePointer?
+        defer { sqlite3_finalize(st) }
+        guard sqlite3_prepare_v2(db, "SELECT term, doc FROM temp.lb_vocab WHERE term IN (\(list))", -1, &st, nil) == SQLITE_OK else { return [:] }
+        var out: [String: Int] = [:]
+        while sqlite3_step(st) == SQLITE_ROW { out[Self.text(st, 0)] = Int(sqlite3_column_int64(st, 1)) }
+        return out
+    }
+
+    /// Index terms starting with `first`, with lengths in `lengths`, and their document counts (at most `limit`).
+    private func terms(startingWith first: String, lengths: ClosedRange<Int>, limit: Int = 100_000) -> [(String, Int)] {
+        guard vocab() else { return [] }
+        var st: OpaquePointer?
+        defer { sqlite3_finalize(st) }
+        let sql = "SELECT term, doc FROM temp.lb_vocab WHERE term >= ?1 AND term < ?2 AND length(term) BETWEEN ?3 AND ?4 LIMIT \(limit)"
+        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return [] }
+        let next = String(first.dropLast()) + String(UnicodeScalar(first.unicodeScalars.last!.value + 1)!)
+        sqlite3_bind_text(st, 1, first, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+        sqlite3_bind_text(st, 2, next, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+        sqlite3_bind_int(st, 3, Int32(lengths.lowerBound)); sqlite3_bind_int(st, 4, Int32(lengths.upperBound))
+        var out: [(String, Int)] = []
+        while sqlite3_step(st) == SQLITE_ROW { out.append((Self.text(st, 0), Int(sqlite3_column_int64(st, 1)))) }
+        return out
+    }
+
+    /// Other readings of the typed words, best first, at most 6: adjacent words joined ("mc donalds" -> "mcdonalds"), a word
+    /// split into 2 or 3 index terms in a row ("cookout" -> "cook out", "chickfila" -> "chick fil a"), and a word that is no
+    /// index term replaced by the most used terms with the same first two letters one edit away ("chipolte" -> "chipotle"; two
+    /// edits from 8 letters; for the word being typed, a term that starts one edit away).
+    func variants(_ q: QueryWords) throws -> [QueryWords] {
+        let ws = q.words.map(Self.strip)
+        guard !ws.isEmpty, ws.allSatisfy({ $0.count <= 24 }) else { return [] }
+        var out: [QueryWords] = []
+        func with(_ i: Int, _ n: Int, _ repl: [String]) -> QueryWords {
+            var w = q.words; w.replaceSubrange(i..<(i + n), with: repl); return QueryWords(words: w, prefixLast: q.prefixLast)
+        }
+        for i in 0..<max(0, ws.count - 1) { out.append(with(i, 2, [ws[i] + ws[i + 1]])) }
+        // initials typed without dots: "pf changs" -> "p f changs" (P.F. Chang's)
+        for (i, w) in ws.enumerated() where ws.count > 1 && (2...3).contains(w.count) && w.allSatisfy(\.isLetter) {
+            out.append(with(i, 1, [w.map(String.init).joined(separator: "'")]))
+        }
+        // a name plus words describing it: "popeyes chicken", "starbucks coffee", "chipotle mexican grill" -> the name alone
+        var keep = ws.count
+        while keep > 1, Self.descriptorWords.contains(ws[keep - 1]) || StopCategories.resolve(ws[keep - 1]) != nil { keep -= 1 }
+        if keep < ws.count {
+            out.append(QueryWords(words: Array(q.words.prefix(keep)), prefixLast: false, relaxed: true))
+        }
+        // splits: each piece an index term; the last piece of the word being typed may be the start of one
+        var subs = Set<String>()
+        for w in ws where w.count >= 5 {
+            let c = Array(w)
+            for a in 0..<c.count { for b in (a + 1)...c.count { subs.insert(String(c[a..<b])) } }
+        }
+        let known = termCounts(subs)
+        for (i, w) in ws.enumerated() where w.count >= 5 {
+            let c = Array(w), typing = q.prefixLast && i == ws.count - 1
+            func ok(_ s: String, last: Bool) -> Bool {
+                known[s] != nil || (last && typing && s.count >= 2 && !terms(startingWith: s, lengths: s.count...40, limit: 1).isEmpty)
+            }
+            var segs: [(pieces: [String], score: Int)] = []
+            for a in 1..<c.count {
+                let p1 = String(c[..<a]), rest = String(c[a...])
+                guard known[p1] != nil else { continue }
+                if ok(rest, last: true) {
+                    segs.append(([p1, rest], min(known[p1]!, known[rest] ?? 1)))
+                }
+                let r = Array(rest)
+                for b in 1..<max(1, r.count) {
+                    let p2 = String(r[..<b]), p3 = String(r[b...])
+                    guard p1.count > 1, p2.count > 1, known[p2] != nil, ok(p3, last: true) else { continue }   // only the last piece may be 1 letter
+                    segs.append(([p1, p2, p3], min(known[p1]!, known[p2]!, known[p3] ?? 1)))
+                }
+            }
+            // the 2 readings whose rarest piece is most used: "chick fil a" (177), not "chick fila"
+            // pieces are joined with an apostrophe, so matchExpression matches them as a phrase: "cook out", "chick fil a"
+            for sg in segs.sorted(by: { ($0.score, $1.pieces.count) > ($1.score, $0.pieces.count) }).prefix(2) {
+                out.append(with(i, 1, [sg.pieces.joined(separator: "'")]))
+            }
+        }
+        // one typo: words of 4+ letters that are not index terms (or, being typed, start no term)
+        let counts = termCounts(Set(ws.filter { $0.count >= 4 }))
+        for (i, w) in ws.enumerated() where w.count >= 4 {
+            let typing = q.prefixLast && i == ws.count - 1
+            if counts[w] != nil || (typing && !terms(startingWith: w, lengths: w.count...40, limit: 1).isEmpty) { continue }
+            let maxEdits = w.count >= 8 ? 2 : 1
+            var fixes: [(String, Int, Int)] = []   // term, edits, docs
+            for (t, n) in terms(startingWith: String(w.prefix(2)), lengths: (w.count - maxEdits)...(typing ? 40 : w.count + maxEdits)) {
+                var d = Self.editDistance(w, t)
+                if typing { for k in [w.count - 1, w.count, w.count + 1] where k > 0 && k <= t.count { d = min(d, Self.editDistance(w, String(t.prefix(k)))) } }
+                if d <= maxEdits { fixes.append((t, d, n)) }
+            }
+            fixes.sort { ($0.1, -$0.2, $0.0) < ($1.1, -$1.2, $1.0) }
+            for f in fixes.prefix(2) { out.append(with(i, 1, [f.0])) }
+        }
+        return Array(out.prefix(6))
+    }
+
+    /// Optimal string alignment distance (Levenshtein plus adjacent transpositions).
+    static func editDistance(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        if a.isEmpty || b.isEmpty { return max(a.count, b.count) }
+        var d = [[Int]](repeating: [Int](repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in 0...a.count { d[i][0] = i }
+        for j in 0...b.count { d[0][j] = j }
+        for i in 1...a.count {
+            for j in 1...b.count {
+                d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] { d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1) }
+            }
+        }
+        return d[a.count][b.count]
     }
 
     private static func score(text: Double, near: Double?, rank: Int) -> Double {
@@ -188,6 +370,10 @@ public final class SearchIndex {
             let any = cat.cuisines.map { "instr(';' || replace(t.cuisine, ' ', '') || ';', ';\($0);') > 0" }.joined(separator: " OR ")
             terms.append("(t.amenity IN (\(quoted(StopCategories.cuisineAmenities))) AND (\(any)))")
         }
+        if !cat.nameWords.isEmpty {   // LB-079: food places named "... Sushi", "Thai ..." without a cuisine tag
+            let words = cat.nameWords.map { "\"\($0)\"" }.joined(separator: " OR ")
+            terms.append("(t.amenity IN (\(quoted(StopCategories.cuisineAmenities))) AND t.id IN (SELECT rowid FROM place_fts WHERE place_fts MATCH 'name : (\(words))'))")
+        }
         guard !terms.isEmpty else { return [] }
         let sql = """
             SELECT p.id, p.kind, p.name, p.context, p.lat_e7, p.lon_e7, p.rank, p.osm_type, p.osm_id
@@ -202,7 +388,9 @@ public final class SearchIndex {
             }
             for (i, v) in box.enumerated() { sqlite3_bind_int64(st, Int32(1 + i), Int64((v * 1e7).rounded())) }
             var rows: [SearchResult] = []
-            while sqlite3_step(st) == SQLITE_ROW { rows.append(result(st, focus: q.focus)) }
+            var rc = sqlite3_step(st)
+            while rc == SQLITE_ROW { rows.append(result(st, focus: q.focus)); rc = sqlite3_step(st) }
+            guard rc == SQLITE_DONE else { throw SearchError.invalidQuery(String(cString: sqlite3_errmsg(db))) }
             return rows
         }
         let user = q.bbox ?? [-180, -90, 180, 90]
@@ -255,24 +443,90 @@ public final class SearchIndex {
         "ne": ["northeast"], "nw": ["northwest"], "se": ["southeast"], "sw": ["southwest"],
     ]
 
-    /// FTS5 MATCH expression, or nil for empty text. Every token ANDed; last token is a prefix unless the text ends with a space.
-    static func tokens(_ text: String) -> [String] {
-        text.lowercased().folding(options: .diacriticInsensitive, locale: nil)
-            .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+    /// The typed text as words, lowercased and without diacritics. Apostrophes stay inside a word ("mcdonald's"; curly ones are
+    /// straightened) so the word can be matched both as the index splits it ("mcdonald" "s") and joined ("mcdonalds").
+    public struct QueryWords: Equatable {
+        public var words: [String]
+        public var prefixLast: Bool
+        /// A reading without some of the typed words ("popeyes" for "popeyes chicken"): its matches score lower.
+        public var relaxed = false
     }
 
-    static func matchExpression(_ text: String) -> String? {
+    static let apostrophes: Set<Character> = ["'", "\u{2019}", "\u{2018}", "\u{02BC}", "`"]
+
+    static func queryWords(_ text: String) -> QueryWords {
         let folded = text.lowercased().folding(options: .diacriticInsensitive, locale: nil)
-        let tokens = Self.tokens(text)
-        guard !tokens.isEmpty else { return nil }
-        let prefixLast = !(folded.last?.isWhitespace ?? false)
+        let words = folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber && !apostrophes.contains($0) })
+            .map { String($0.map { apostrophes.contains($0) ? "'" : $0 }).trimmingCharacters(in: CharacterSet(charactersIn: "'")) }
+            .filter { !$0.isEmpty }
+        return QueryWords(words: words, prefixLast: !(folded.last?.isWhitespace ?? false))
+    }
+
+    static func strip(_ w: String) -> String { w.replacingOccurrences(of: "'", with: "") }
+
+    /// Lowercase words without diacritics or apostrophes: "McDonald's" -> ["mcdonalds"], "Chick-fil-A" -> ["chick", "fil", "a"].
+    static func tokens(_ text: String) -> [String] {
+        guard text.utf8.allSatisfy({ $0 < 128 }) else { return queryWords(text).words.map(strip) }
+        // ASCII fast path (most names; called for every candidate): same result without Foundation folding
+        var out: [String] = [], cur: [UInt8] = []
+        for b in text.utf8 {
+            switch b {
+            case 48...57, 97...122: cur.append(b)
+            case 65...90: cur.append(b + 32)
+            case 39, 96: continue   // apostrophes join
+            default: if !cur.isEmpty { out.append(String(decoding: cur, as: UTF8.self)); cur.removeAll(keepingCapacity: true) }
+            }
+        }
+        if !cur.isEmpty { out.append(String(decoding: cur, as: UTF8.self)) }
+        return out
+    }
+
+    /// True when `name` is what the user typed: the same words, the last one possibly still being typed ("chipot" ->
+    /// "Chipotle"), ignoring apostrophes, or the same letters ignoring spaces ("cookout" -> "Cook Out", "chickf" -> "Chick-fil-A").
+    static func isComplete(name: String, _ q: QueryWords) -> Bool { isComplete(name: name, q.words.map(strip), prefixLast: q.prefixLast) }
+
+    /// "and" is left out when there are other words: names spell it "&", which the index drops ("noodles and company").
+    static func withoutAnd(_ words: [String]) -> [String] {
+        let w = words.filter { $0 != "and" }
+        return w.isEmpty ? words : w
+    }
+
+    static func isComplete(name: String, _ t: [String], prefixLast: Bool) -> Bool {
+        func long(_ w: [String]) -> [String] { withoutAnd(w).map { abbreviations[$0]?.first ?? $0 } }   // "st" = "street"
+        let n = long(tokens(name)), typed = withoutAnd(t)
+        let t = prefixLast ? long(Array(typed.dropLast())) + typed.suffix(1) : long(typed)   // the word being typed stays as is
+        guard !n.isEmpty, !t.isEmpty else { return false }
+        if n == t { return true }
+        if prefixLast, n.count == t.count, n.dropLast() == t.dropLast(), n.last!.hasPrefix(t.last!) { return true }
+        let jn = n.joined(), jt = t.joined()
+        // one word typed for several ("chickf" -> Chick-fil-A), longer than the name's first word ("durham" is no Durham Station)
+        return jn == jt || (prefixLast && t.count == 1 && jn.hasPrefix(jt) && jt.count > n[0].count)
+    }
+
+    /// FTS5 MATCH expression, or nil for empty text. Every token ANDed; last token is a prefix unless the text ends with a space.
+    static func matchExpression(_ text: String) -> String? { matchExpression(queryWords(text)) }
+
+    static func matchExpression(_ q: QueryWords) -> String? {
+        let words = withoutAnd(q.words)
+        guard !words.isEmpty else { return nil }
+        let prefixLast = q.prefixLast
         // A lone 1-character prefix ("d*") has no prefix index and matches ~everything (~500 ms): no results yet.
-        if prefixLast && tokens.count == 1 && tokens[0].count == 1 { return nil }
-        let groups = tokens.enumerated().map { i, t -> String in
-            let star = (prefixLast && i == tokens.count - 1) ? "*" : ""
+        if prefixLast && words.count == 1 && strip(words[0]).count == 1 { return nil }
+        let groups = words.enumerated().map { i, w -> String in
+            let t = strip(w)
+            let star = (prefixLast && i == words.count - 1) ? "*" : ""
             // a prefix term already covers expansions that start with it ("st"* matches street)
             let more = (abbreviations[t] ?? []).filter { star.isEmpty || !$0.hasPrefix(t) }
-            let alts = ["\"\(t)\"\(star)"] + more.map { "\"\($0)\"" }
+            var alts = ["\"\(t)\"\(star)"] + more.map { "\"\($0)\"" }
+            // LB-079: the index splits names at apostrophes ("Wendy's" is wendy + s). A word typed with apostrophes also matches
+            // its pieces in a row; one typed without ("wendys") also matches "wendy s". A 1-letter last piece is never a prefix
+            // term ("s"* scans every term starting with s).
+            let parts = w.split(separator: "'").map(String.init)
+            if parts.count > 1 {
+                alts.append("\"\(parts.joined(separator: " "))\"" + (parts.last!.count >= 2 ? star : ""))
+            } else if t.count >= 3, t.hasSuffix("s"), t.allSatisfy(\.isLetter) {
+                alts.append("\"\(t.dropLast()) s\"")
+            }
             return alts.count == 1 ? alts[0] : "(" + alts.joined(separator: " OR ") + ")"
         }
         return groups.joined(separator: " AND ")

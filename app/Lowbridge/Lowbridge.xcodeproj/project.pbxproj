@@ -19,6 +19,7 @@
 		AB000000000000000000010B /* RouteSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000020B /* RouteSource.swift */; };
 		AB0000000000000000000127 /* Guidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000227 /* Guidance.swift */; };
 		AB0000000000000000000128 /* ManeuverCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000228 /* ManeuverCard.swift */; };
+		CB4100000000000000000101 /* RoadWarningChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4100000000000000000201 /* RoadWarningChip.swift */; };
 		AB0000000000000000000141 /* VoiceGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000241 /* VoiceGuide.swift */; };
 		AB000000000000000000301B /* VehicleProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000302B /* VehicleProfile.swift */; };
 		AB000000000000000000501B /* Places.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000502B /* Places.swift */; };
@@ -34,8 +35,13 @@
 		AB000000000000000000010A /* Routing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000020A /* Routing.swift */; };
 		AB0000000000000000000108 /* SearchBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000208 /* SearchBar.swift */; };
 		CB2900000000000000000101 /* LaneStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2900000000000000000201 /* LaneStrip.swift */; };
+		CB7400000000000000000102 /* LandmarkBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7400000000000000000202 /* LandmarkBench.swift */; };
+		CB7400000000000000000101 /* Landmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7400000000000000000201 /* Landmarks.swift */; };
+		CB4000000000000000000101 /* SpeedLimitBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4000000000000000000201 /* SpeedLimitBadge.swift */; };
 		CB7500000000000000000101 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7500000000000000000201 /* Theme.swift */; };
 		AB0000000000000000000109 /* RoutePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000209 /* RoutePanel.swift */; };
+		CB7000000000000000000101 /* MotionRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7000000000000000000201 /* MotionRecorder.swift */; };
+		CB7000000000000000000102 /* MotionRecordingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7000000000000000000202 /* MotionRecordingView.swift */; };
 		AB0000000000000000000110 /* LowbridgeEngine in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000902 /* LowbridgeEngine */; };
 		AB0000000000000000000111 /* LowbridgeSearch in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000903 /* LowbridgeSearch */; };
 		AB0000000000000000000112 /* LowbridgeGuidance in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000904 /* LowbridgeGuidance */; };
@@ -58,6 +64,7 @@
 		AB000000000000000000020B /* RouteSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteSource.swift; sourceTree = "<group>"; };
 		AB0000000000000000000227 /* Guidance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guidance.swift; sourceTree = "<group>"; };
 		AB0000000000000000000228 /* ManeuverCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManeuverCard.swift; sourceTree = "<group>"; };
+		CB4100000000000000000201 /* RoadWarningChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadWarningChip.swift; sourceTree = "<group>"; };
 		AB0000000000000000000241 /* VoiceGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceGuide.swift; sourceTree = "<group>"; };
 		AB000000000000000000302B /* VehicleProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleProfile.swift; sourceTree = "<group>"; };
 		AB000000000000000000502B /* Places.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Places.swift; sourceTree = "<group>"; };
@@ -70,8 +77,13 @@
 		AB000000000000000000020A /* Routing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Routing.swift; sourceTree = "<group>"; };
 		AB0000000000000000000208 /* SearchBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchBar.swift; sourceTree = "<group>"; };
 		CB2900000000000000000201 /* LaneStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaneStrip.swift; sourceTree = "<group>"; };
+		CB7400000000000000000202 /* LandmarkBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandmarkBench.swift; sourceTree = "<group>"; };
+		CB7400000000000000000201 /* Landmarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Landmarks.swift; sourceTree = "<group>"; };
+		CB4000000000000000000201 /* SpeedLimitBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedLimitBadge.swift; sourceTree = "<group>"; };
 		CB7500000000000000000201 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		AB0000000000000000000209 /* RoutePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePanel.swift; sourceTree = "<group>"; };
+		CB7000000000000000000201 /* MotionRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionRecorder.swift; sourceTree = "<group>"; };
+		CB7000000000000000000202 /* MotionRecordingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionRecordingView.swift; sourceTree = "<group>"; };
 		CB3200000000000000000201 /* CarPlaySceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CarPlaySceneDelegate.swift"; sourceTree = "<group>"; };
 		CB3200000000000000000202 /* CarMapViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CarMapViewController.swift"; sourceTree = "<group>"; };
 		CB3200000000000000000203 /* GuidanceAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GuidanceAdapter.swift"; sourceTree = "<group>"; };
@@ -119,6 +131,7 @@
 				AB000000000000000000020B /* RouteSource.swift */,
 				AB0000000000000000000227 /* Guidance.swift */,
 				AB0000000000000000000228 /* ManeuverCard.swift */,
+				CB4100000000000000000201 /* RoadWarningChip.swift */,
 				AB0000000000000000000241 /* VoiceGuide.swift */,
 				AB000000000000000000302B /* VehicleProfile.swift */,
 				AB000000000000000000502B /* Places.swift */,
@@ -130,8 +143,13 @@
 				AB000000000000000000312B /* VehicleProfileView.swift */,
 				AB0000000000000000000208 /* SearchBar.swift */,
 				CB2900000000000000000201 /* LaneStrip.swift */,
+				CB7400000000000000000202 /* LandmarkBench.swift */,
+				CB7400000000000000000201 /* Landmarks.swift */,
+				CB4000000000000000000201 /* SpeedLimitBadge.swift */,
 				CB7500000000000000000201 /* Theme.swift */,
 				AB0000000000000000000209 /* RoutePanel.swift */,
+				CB7000000000000000000201 /* MotionRecorder.swift */,
+				CB7000000000000000000202 /* MotionRecordingView.swift */,
 				AB0000000000000000000204 /* MapAssets */,
 				CB3200000000000000000401 /* CarPlay */,
 			);
@@ -261,6 +279,7 @@
 				AB000000000000000000010B /* RouteSource.swift in Sources */,
 				AB0000000000000000000127 /* Guidance.swift in Sources */,
 				AB0000000000000000000128 /* ManeuverCard.swift in Sources */,
+				CB4100000000000000000101 /* RoadWarningChip.swift in Sources */,
 				AB0000000000000000000141 /* VoiceGuide.swift in Sources */,
 				AB000000000000000000301B /* VehicleProfile.swift in Sources */,
 				AB000000000000000000501B /* Places.swift in Sources */,
@@ -272,8 +291,13 @@
 				AB000000000000000000311B /* VehicleProfileView.swift in Sources */,
 				AB0000000000000000000108 /* SearchBar.swift in Sources */,
 				CB2900000000000000000101 /* LaneStrip.swift in Sources */,
+				CB7400000000000000000102 /* LandmarkBench.swift in Sources */,
+				CB7400000000000000000101 /* Landmarks.swift in Sources */,
+				CB4000000000000000000101 /* SpeedLimitBadge.swift in Sources */,
 				CB7500000000000000000101 /* Theme.swift in Sources */,
 				AB0000000000000000000109 /* RoutePanel.swift in Sources */,
+				CB7000000000000000000101 /* MotionRecorder.swift in Sources */,
+				CB7000000000000000000102 /* MotionRecordingView.swift in Sources */,
 				AB0000000000000000000106 /* Looks.swift in Sources */,
 				CB3200000000000000000101 /* CarPlaySceneDelegate.swift in Sources */,
 				CB3200000000000000000102 /* CarMapViewController.swift in Sources */,

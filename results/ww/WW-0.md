@@ -23,7 +23,7 @@ run" below).
 - What is measured:
   - **Worst stall:** the largest gap between rendered frames while moving, or in the main-thread display link
     through the hold.
-  - **No-tile:** the longest time any of 5 probe points showed no real tile.
+  - **No-tile:** the longest time any of the probe points (5 in the measured build, 9 in LB-078 as merged) showed no real tile.
   - **Drawn +s:** seconds from the end of the gesture until the map is idle.
   - **Network:** every request MapLibre made, through a metering URLSession with no HTTP cache, counting bytes,
     redirects and status codes.

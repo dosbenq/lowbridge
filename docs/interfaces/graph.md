@@ -1,6 +1,6 @@
 # Road graph file format (`.graph`)
 
-**Status: v1.3** (1.3 adds the optional `CURVATURE`, `GRADIENT` and `GRADIENT_INDEX` sections, LB-044, additive; 1.1 adds the optional `LABEL_SIGNS` section, LB-026; 1.2 adds the optional `FEATURES` section,
+**Status: v1.4** (1.4, LB-082, changes how the `lanes` field is derived and adds `EDGE_ATTRS.both_ways` in formerly reserved bytes: 1.0 to 1.3 readers load 1.4 files unchanged; 1.3 adds the optional `CURVATURE`, `GRADIENT` and `GRADIENT_INDEX` sections, LB-044, additive; 1.1 adds the optional `LABEL_SIGNS` section, LB-026; 1.2 adds the optional `FEATURES` section,
 the mph flag on edges and the unit of conditional speed limits, LB-039. 1.2 is the "graph v2" of LB-039: every change is
 additive, so no major bump was needed and 1.0 / 1.1 readers load 1.2 files unchanged). Contract between the graph builder (Python, LB-010) and the route engine
 (Swift, LB-011 onward). The stage 0 prototype `graph.bin` (`"LBG1"`, LB-003) is a different,
@@ -192,12 +192,13 @@ Attributes are **per direction**: the builder resolves `:forward` / `:backward` 
 | 8 | 2 | `u16` | maxweight_hgv_10kg | `maxweight:hgv`, `maxweightrating:hgv` (heavy goods vehicles only) |
 | 10 | 2 | `u16` | maxaxleload_10kg | `maxaxleload` |
 | 12 | 2 | `u16` | access | bit field below |
-| 14 | 1 | `u8` | lanes | lanes in this direction; `0` unknown |
+| 14 | 1 | `u8` | lanes | lanes in this direction, excluding a shared centre turn lane (`lanes:both_ways`); `0` unknown. Derivation below |
 | 15 | 1 | `u8` | turn_lane_count | entries in `LANES`; `0` none |
 | 16 | 4 | `u32` | turn_lane_first | index into `LANES`, or `NONE` |
 | 20 | 4 | `u32` | cond_first | index into `CONDITIONALS`, or `NONE` |
 | 24 | 2 | `u16` | cond_count | |
-| 26 | 6 | | reserved | 0 |
+| 26 | 1 | `u8` | both_ways | `lanes:both_ways`: lanes shared by both directions (centre turn lane), 0 on one-way edges and when untagged. 1.4; 0 in older files |
+| 27 | 5 | | reserved | 0 |
 
 `access` bits:
 
@@ -214,6 +215,25 @@ Attributes are **per direction**: the builder resolves `:forward` / `:backward` 
 A maxheight or other limit that comes from `maxheight=none` / `default` / unparseable text is
 stored as `0` and does not set flag bit 8. The builder writes a count of unparseable values to
 `METADATA`.
+
+### Lanes per direction (1.4, LB-082)
+
+One-way edges use `lanes:forward/backward` of their direction, else `lanes`. A two-way way with only a total `lanes` is split
+per direction by the builder (`engine.build.tags.split_lanes`), following the OSM wiki (`Key:lanes`: `lanes` is the total, an even total
+is allocated evenly, `lanes:both_ways` is a shared centre lane that counts in the total):
+
+1. Both `lanes:forward` and `lanes:backward` tagged: used as tagged.
+2. One tagged: the other direction is `lanes` - tagged - `lanes:both_ways` (unknown, 0, if that is below 1 or `lanes` is missing).
+3. Neither tagged: `rest = lanes - lanes:both_ways`. An even `rest` of 2 or more splits evenly.
+4. Odd `rest`: the entry counts of `turn:lanes:forward/backward` are evidence. A direction whose count is between 1 and `rest - 1` takes it and the
+   other direction gets the remainder; when both are tagged they must add up to `rest`.
+5. Odd `rest` with no evidence: both unknown (0). Either split is a guess, and a wrong count is worse for lane guidance than none.
+
+`both_ways` stores the shared centre lane count so a reader can place the way in the middle of all lanes: left of this direction's lanes lie the
+opposite direction's lanes and the centre lane(s).
+
+Example: `lanes=5` and `turn:lanes:forward=left|through` gives 2 forward and 3 backward. Before 1.4, an odd total gave 0 in both directions
+and one tagged direction gave the other `lanes / 2`.
 
 ### `LANES` (`u16` per lane)
 
@@ -400,7 +420,7 @@ UTF-8 JSON object. Required keys:
 ```json
 {
   "format": "lowbridge-graph",
-  "version": "1.3",
+  "version": "1.4",
   "region": "north-carolina",
   "source": "north-carolina-latest.osm.pbf",
   "source_md5": "7d0015fe650e7b8afb6d10fb4a720734",

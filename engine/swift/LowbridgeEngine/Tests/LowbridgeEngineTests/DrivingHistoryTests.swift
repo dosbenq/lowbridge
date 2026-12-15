@@ -165,9 +165,13 @@ final class DrivingHistoryTests: XCTestCase {
         s.record([JunctionChoice(context: "1/2/3", choice: "4/5")])
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.url.path))  // kept in memory until the flush
         s.flush()
+        #if canImport(ObjectiveC)  // the backup-exclusion flag is an Apple file attribute; a no-op on Linux
         XCTAssertEqual(try file.url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        #endif
         s.record([JunctionChoice(context: "1/2/3", choice: "4/5")]); s.flush()  // an atomic rewrite keeps the flag
+        #if canImport(ObjectiveC)  // the backup-exclusion flag is an Apple file attribute; a no-op on Linux
         XCTAssertEqual(try file.url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        #endif
         XCTAssertEqual(DrivingHistoryStorage(file: file).history.counts(context: "1/2/3"), ["4/5": 2])
         s.clear()
         XCTAssertTrue(s.history.isEmpty)

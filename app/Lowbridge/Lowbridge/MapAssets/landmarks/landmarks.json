@@ -1,0 +1,49 @@
+[
+ {
+  "id": "duke_chapel",
+  "name": "Duke Chapel",
+  "lat": 36.0018634,
+  "lon": -78.9402219,
+  "file": "duke_chapel.glb",
+  "triangles": 650,
+  "bytes": 79136,
+  "osm": [
+   "way/626679838"
+  ],
+  "heights": "tower 64 m (Duke University, 210 ft); walls 18 m and roof 25.5 m estimated",
+  "licence": "ODbL 1.0 (footprints \u00a9 OpenStreetMap contributors); self-made geometry",
+  "attribution": "\u00a9 OpenStreetMap contributors (ODbL 1.0); model self-made by Lowbridge (scripts/lb074/make_landmarks.py)"
+ },
+ {
+  "id": "durham_bulls_athletic_park",
+  "name": "Durham Bulls Athletic Park",
+  "lat": 35.9916786,
+  "lon": -78.9039101,
+  "file": "durham_bulls_athletic_park.glb",
+  "triangles": 282,
+  "bytes": 34988,
+  "osm": [
+   "way/57377599",
+   "way/27473106"
+  ],
+  "heights": "grandstand 14 m and light towers 35 m estimated",
+  "licence": "ODbL 1.0 (footprints \u00a9 OpenStreetMap contributors); self-made geometry",
+  "attribution": "\u00a9 OpenStreetMap contributors (ODbL 1.0); model self-made by Lowbridge (scripts/lb074/make_landmarks.py)"
+ },
+ {
+  "id": "lucky_strike_tower",
+  "name": "Lucky Strike water tower and smokestack",
+  "lat": 35.9932782,
+  "lon": -78.9049,
+  "file": "lucky_strike_tower.glb",
+  "triangles": 350,
+  "bytes": 43180,
+  "osm": [
+   "way/117148486",
+   "way/404419309"
+  ],
+  "heights": "smokestack 33 m (OSM height tag); water tower 42 m estimated",
+  "licence": "ODbL 1.0 (footprints \u00a9 OpenStreetMap contributors); self-made geometry",
+  "attribution": "\u00a9 OpenStreetMap contributors (ODbL 1.0); model self-made by Lowbridge (scripts/lb074/make_landmarks.py)"
+ }
+]

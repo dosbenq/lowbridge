@@ -1,0 +1,361 @@
+import CoreLocation
+import LowbridgeEngine
+import LowbridgeGuidance
+import SwiftUI
+
+// Upcoming road warnings (LB-041). What to show and say comes from `RoadWarnings` and `RoadWarningAnnouncer` in
+// app/Guidance (tested there); this file draws the chip under the maneuver card, the route sheet's summary and the
+// settings, and asks the voice for spoken alerts. Placement follows the lane-level concept doc: in Cruise the chip uses
+// the slot under the maneuver card; in the lane stage that slot belongs to the lane cue, so the chip steps aside.
+
+/// Settings keys and the region's rules.
+enum RoadWarningSettings {
+    static let spokenKey = "roadWarningsSpoken"     // Bool, default on
+    static let camerasKey = "speedCameraAlerts"     // "on", "off", or unset (the country's default)
+    static var spoken: Bool { UserDefaults.standard.object(forKey: spokenKey) as? Bool ?? true }
+    static var cameraSetting: Bool? {
+        switch UserDefaults.standard.string(forKey: camerasKey) { case "on": true; case "off": false; default: nil }
+    }
+    /// Countries that post limits and distances in feet and miles (and short tons).
+    static func imperial(_ country: String) -> Bool { ["US", "GB", "LR", "MM"].contains(country.uppercased()) }
+    /// US and Canada draw yellow diamonds; elsewhere the red-bordered triangles and circles of the Vienna Convention.
+    static func usStyle(_ country: String) -> Bool { ["US", "CA"].contains(country.uppercased()) }
+}
+
+@MainActor private enum RoadWarningCache {
+    static var key: (route: Int, vehicle: VehicleProfile, cameras: Bool)?
+    static var warnings: [RoadWarning] = []
+}
+
+extension RouteModel {
+    /// The graph's country (graph.md `METADATA.country`), "US" until the engine is loaded.
+    var country: String { engine?.graph.metadata["country"] as? String ?? "US" }
+
+    /// Every warning on the current route, worked out once per route, vehicle and camera setting.
+    var roadWarningList: [RoadWarning] {
+        guard let r = route else { return [] }
+        let cams = SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting)
+        if let k = RoadWarningCache.key, k.route == routeID, k.vehicle == vehicle, k.cameras == cams { return RoadWarningCache.warnings }
+        RoadWarningCache.warnings = RoadWarnings.all(route: r, vehicle: vehicle.request, cameras: cams)
+        RoadWarningCache.key = (routeID, vehicle, cams)
+        return RoadWarningCache.warnings
+    }
+
+    /// The leg's route speed: the road's speed class, for the look-ahead (shorter in town, longer on highways) and the voice.
+    var legSpeed: Double {
+        guard let ms = route?.maneuvers, let p = progress, p.step > 0, p.step < ms.count else { return 0 }
+        let prev = ms[p.step - 1]
+        return prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0
+    }
+
+    /// What the slot under the maneuver card shows on this fix; nil when not navigating.
+    var roadWarnings: RoadWarnings.Selection? {
+        guard navigating, let r = route, let p = progress, !p.arrived else { return nil }
+        let lane = RoadWarnings.inLaneStage(route: r, step: min(p.step, r.maneuvers.count - 1), toStep_m: p.toStep_m)  // LB-067 lane moments
+        return RoadWarnings.select(roadWarningList, traveled_m: max(r.distance_m - p.remaining_m, 0), speed_mps: legSpeed,
+                                   laneStage: lane, toStep_m: p.toStep_m)
+    }
+
+    /// Hook for the lane-stage 3D scene (later lane-stage stories): the rail crossings, stop lines and signals between the
+    /// car and the maneuver, to draw as markers on the road. Nothing draws them yet; the chip stays out of the lane stage.
+    var laneStageMarkers: [RoadWarning] { roadWarnings?.laneMarkers ?? [] }
+
+    /// Once per fix (after the progress is published): a spoken alert for the chip's warning, if one is due and no turn
+    /// prompt is near (`RoadWarningAnnouncer`).
+    func announceRoadWarning(speed_mps: Double) {
+        guard let s = roadWarnings, let p = progress, let ms = route?.maneuvers, p.step > 0, p.step < ms.count, !rerouting else { return }
+        let traveled = max((route?.distance_m ?? 0) - p.remaining_m, 0)
+        voice.announce(s, traveled_m: traveled, route: routeID, step: p.step, type: ms[p.step].type, instruction: ms[p.step].instruction, toStep_m: p.toStep_m,
+                       legSpeed: legSpeed, speed_mps: speed_mps >= 0 ? speed_mps : legSpeed,
+                       enabled: RoadWarningSettings.spoken, metric: !RoadWarningSettings.imperial(country))
+    }
+}
+
+// MARK: chip
+
+/// The slot under the maneuver card: the next warning, its sign and the distance to it. Empty in the lane stage.
+struct RoadWarningSlot: View {
+    var model: RouteModel
+    var body: some View {
+        if let s = model.roadWarnings, let w = s.chip {
+            RoadWarningChip(warning: w, distance_m: s.distance_m, country: model.country)
+                .transition(.opacity)
+        }
+    }
+}
+
+struct RoadWarningChip: View {
+    var warning: RoadWarning
+    var distance_m: Double
+    var country: String
+
+    private var imperial: Bool { RoadWarningSettings.imperial(country) }
+    private var accent: Theme.Token? { warning.emphasis == .tight ? Theme.stop : warning.emphasis == .avoided ? Theme.act : nil }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            WarningSign(warning: warning, us: RoadWarningSettings.usStyle(country), imperial: imperial).frame(width: 44, height: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(RoadWarningText.title(warning, imperial: imperial)).font(Theme.Text.cue).lineLimit(1)
+                if let note = RoadWarningText.note(warning, imperial: imperial) {
+                    Text(note).font(Theme.Text.secondary).foregroundStyle(accent?.color ?? .secondary).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+            Text(distance_m < 15 ? "Now" : RoutePanel.distance(distance_m)).font(Theme.Text.cue.monospacedDigit())
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: .rect(cornerRadius: Theme.Size.cardRadius))
+        .overlay { if let a = accent { RoundedRectangle(cornerRadius: Theme.Size.cardRadius).strokeBorder(a.color, lineWidth: 2) } }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(RoadWarningText.title(warning, imperial: imperial)) in \(RoutePanel.distance(distance_m)). \(RoadWarningText.note(warning, imperial: imperial) ?? "")")
+    }
+}
+
+enum RoadWarningText {
+    static func title(_ w: RoadWarning, imperial: Bool) -> String {
+        let v = w.value.map { RoadWarningFormat.sign(w.kind, $0, metric: !imperial) }
+        switch w.kind {
+        case .stop: return w.detail == "all" ? "All-way stop" : "Stop sign"
+        case .giveWay: return imperial ? "Yield" : "Give way"
+        case .signals: return "Traffic signals"
+        case .railCrossing: return imperial ? "Railroad crossing" : "Level crossing"
+        case .calming: return ["table": "Speed table", "bump": "Speed bump", "chicane": "Chicane", "choker": "Road narrows"][w.detail] ?? "Speed hump"
+        case .hazard: return w.detail.isEmpty ? "Hazard" : w.detail.replacingOccurrences(of: "_", with: " ").capitalized(with: nil)
+        case .speedCamera: return "Speed camera" + (w.detail.isEmpty ? "" : " · \(w.detail)")
+        case .schoolZone: return "School zone"
+        case .height: return w.emphasis == .avoided ? "Low clearance avoided" : "Clearance \(v ?? "")"
+        case .width: return w.emphasis == .avoided ? "Width limit avoided" : "Width limit \(v ?? "")"
+        case .length: return w.emphasis == .avoided ? "Length limit avoided" : "Length limit \(v ?? "")"
+        case .weight: return w.emphasis == .avoided ? "Weight limit avoided" : "Weight limit \(v ?? "")"
+        case .axleLoad: return w.emphasis == .avoided ? "Axle limit avoided" : "Axle limit \(v ?? "")"
+        }
+    }
+
+    /// Second line: how the vehicle fits a limit, or which road the route went around.
+    static func note(_ w: RoadWarning, imperial: Bool) -> String? {
+        if w.emphasis == .avoided { return "Route avoids \(w.road): \(w.detail)" }
+        guard w.kind.isLimit, let lim = w.value, let mine = w.vehicleValue else { return nil }
+        let fmt = { (x: Double) in RoadWarningFormat.sign(w.kind, x, metric: !imperial) }
+        if w.emphasis == .tight {
+            let room = lim - mine
+            let spare = w.kind == .height || w.kind == .width
+                ? (imperial ? "\(Int((lim / 0.0254).rounded()) - Int((mine / 0.0254).rounded())) in" : "\(Int((room * 100).rounded(.down))) cm")  // inches as the two values are shown
+                : fmt(room)
+            return "Tight: your vehicle \(fmt(mine)), \(spare) to spare"
+        }
+        return "Your vehicle \(fmt(mine))"
+    }
+}
+
+// MARK: signs
+
+/// A small road sign in the local style: US diamonds, octagon and crossbuck disc; elsewhere red-bordered triangles and circles.
+struct WarningSign: View {
+    var warning: RoadWarning
+    var us: Bool
+    var imperial: Bool
+
+    var body: some View {
+        GeometryReader { g in
+            let s = min(g.size.width, g.size.height)
+            ZStack { sign(s) }.frame(width: g.size.width, height: g.size.height)
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func sign(_ s: CGFloat) -> some View {
+        let ink = Theme.warnInk.color
+        switch warning.kind {
+        case .stop:
+            Octagon().fill(Theme.warnRed.color).overlay(Octagon().stroke(Theme.warnFace.color, lineWidth: s * 0.05).padding(s * 0.05))
+                .overlay(Text("STOP").font(.system(size: s * 0.26, weight: .heavy)).foregroundStyle(Theme.warnFace.color))
+        case .giveWay:
+            Triangle(down: true).fill(Theme.warnRed.color)
+                .overlay(Triangle(down: true).fill(Theme.warnFace.color).padding(s * 0.17).offset(y: -s * 0.05))
+        case .railCrossing where us:
+            Circle().fill(Theme.warnYellow.color).overlay(Circle().stroke(ink, lineWidth: s * 0.05))
+                .overlay(Crossbuck().stroke(ink, lineWidth: s * 0.07).padding(s * 0.2))
+                .overlay(HStack(spacing: s * 0.3) { Text("R"); Text("R") }.font(.system(size: s * 0.22, weight: .heavy)).foregroundStyle(ink))
+        case .speedCamera:
+            RoundedRectangle(cornerRadius: s * 0.1).fill(us ? Theme.warnFace.color : Theme.warnBlue.color)
+                .overlay(RoundedRectangle(cornerRadius: s * 0.1).stroke(us ? ink : Theme.warnFace.color, lineWidth: s * 0.05))
+                .overlay(Image(systemName: "camera.fill").font(.system(size: s * 0.42)).foregroundStyle(us ? ink : Theme.warnFace.color))
+        case .schoolZone where us:
+            Pentagon().fill(Theme.warnSchool.color).overlay(Pentagon().stroke(ink, lineWidth: s * 0.05))
+                .overlay(glyph(s * 0.5).offset(y: s * 0.06))
+        case .weight where us, .axleLoad where us, .length where us, .width where us:
+            RoundedRectangle(cornerRadius: s * 0.08).fill(Theme.warnFace.color)
+                .overlay(RoundedRectangle(cornerRadius: s * 0.08).stroke(ink, lineWidth: s * 0.05))
+                .overlay(valueText(s).foregroundStyle(ink))
+        case .height, .width, .length, .weight, .axleLoad:
+            if us {  // low clearance: yellow diamond with the posted height
+                Diamond().fill(Theme.warnYellow.color).overlay(Diamond().stroke(ink, lineWidth: s * 0.04))
+                    .overlay(VStack(spacing: 0) { Image(systemName: "arrowtriangle.down.fill").font(.system(size: s * 0.12)); valueText(s); Image(systemName: "arrowtriangle.up.fill").font(.system(size: s * 0.12)) }.foregroundStyle(ink))
+            } else {  // prohibitory circle with the limit
+                Circle().fill(Theme.warnFace.color).overlay(Circle().stroke(Theme.warnRed.color, lineWidth: s * 0.12))
+                    .overlay(valueText(s).foregroundStyle(ink))
+            }
+        default:
+            if us {
+                Diamond().fill(Theme.warnYellow.color).overlay(Diamond().stroke(ink, lineWidth: s * 0.04)).overlay(glyph(s * 0.42))
+            } else {
+                Triangle(down: false).fill(Theme.warnFace.color).overlay(Triangle(down: false).stroke(Theme.warnRed.color, lineWidth: s * 0.1))
+                    .overlay(glyph(s * 0.34).offset(y: s * 0.08))
+            }
+        }
+    }
+
+    private func valueText(_ s: CGFloat) -> some View {
+        Text(warning.value.map { RoadWarningFormat.sign(warning.kind, $0, metric: !imperial) } ?? "!")
+            .font(.system(size: s * 0.2, weight: .heavy)).minimumScaleFactor(0.5).lineLimit(1).padding(.horizontal, s * 0.12)
+    }
+
+    @ViewBuilder private func glyph(_ size: CGFloat) -> some View {
+        let ink = Theme.warnInk.color
+        switch warning.kind {
+        case .signals:
+            VStack(spacing: size * 0.06) {
+                Circle().fill(Theme.warnRed.color); Circle().fill(Theme.warnYellow.color); Circle().fill(Color(Theme.signGreen.ui))
+            }
+            .padding(size * 0.08).frame(width: size * 0.42, height: size)
+            .background(ink, in: .rect(cornerRadius: size * 0.12))
+        case .railCrossing:
+            Image(systemName: "train.side.front.car").font(.system(size: size * 0.7, weight: .bold)).foregroundStyle(ink)
+        case .calming:
+            BumpShape().fill(ink).frame(width: size, height: size * 0.4)
+        case .schoolZone:
+            Image(systemName: "figure.and.child.holdinghands").font(.system(size: size * 0.8, weight: .bold)).foregroundStyle(ink)
+        case .hazard where warning.detail == "animal_crossing":
+            Image(systemName: "hare.fill").font(.system(size: size * 0.8)).foregroundStyle(ink)
+        default:
+            Image(systemName: "exclamationmark").font(.system(size: size * 0.85, weight: .black)).foregroundStyle(ink)
+        }
+    }
+}
+
+private struct Diamond: Shape {
+    func path(in r: CGRect) -> Path {
+        Path { p in p.move(to: CGPoint(x: r.midX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.midY)); p.addLine(to: CGPoint(x: r.midX, y: r.maxY)); p.addLine(to: CGPoint(x: r.minX, y: r.midY)); p.closeSubpath() }
+    }
+}
+
+private struct Triangle: Shape {
+    var down: Bool
+    func path(in r: CGRect) -> Path {
+        let h = r.width * 0.866, top = r.midY - h / 2, bottom = r.midY + h / 2
+        return Path { p in
+            if down { p.move(to: CGPoint(x: r.minX, y: top)); p.addLine(to: CGPoint(x: r.maxX, y: top)); p.addLine(to: CGPoint(x: r.midX, y: bottom)) }
+            else { p.move(to: CGPoint(x: r.midX, y: top)); p.addLine(to: CGPoint(x: r.maxX, y: bottom)); p.addLine(to: CGPoint(x: r.minX, y: bottom)) }
+            p.closeSubpath()
+        }
+    }
+}
+
+private struct Octagon: Shape {
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            for i in 0..<8 {
+                let a = (Double(i) * 45 + 22.5) * .pi / 180
+                let pt = CGPoint(x: r.midX + r.width / 2 * cos(a), y: r.midY + r.height / 2 * sin(a))
+                if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+            }
+            p.closeSubpath()
+        }
+    }
+}
+
+private struct Pentagon: Shape {  // US school sign: a house shape
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: r.midX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY + r.height * 0.4))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.maxY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.minX, y: r.minY + r.height * 0.4)); p.closeSubpath()
+        }
+    }
+}
+
+private struct Crossbuck: Shape {
+    func path(in r: CGRect) -> Path {
+        Path { p in p.move(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY)); p.move(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY)) }
+    }
+}
+
+private struct BumpShape: Shape {
+    func path(in r: CGRect) -> Path {
+        Path { p in p.move(to: CGPoint(x: r.minX, y: r.maxY)); p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.maxY), control: CGPoint(x: r.midX, y: r.minY - r.height)); p.closeSubpath() }
+    }
+}
+
+// MARK: Overview (route sheet)
+
+/// Overview, before Start: what the route meets, as small signs with counts, and the vehicle limits it fits under or
+/// had to go around, highlighted (the route's own warning messages are listed just above).
+struct RouteWarningSummary: View {
+    var model: RouteModel
+
+    var body: some View {
+        let ws = model.roadWarningList, country = model.country, us = RoadWarningSettings.usStyle(country), imperial = RoadWarningSettings.imperial(country)
+        let limits = ws.filter { $0.kind.isLimit && $0.emphasis != .avoided }
+        let counts = Dictionary(grouping: ws.filter { !$0.kind.isLimit }, by: \.kind)
+        let kinds = RoadWarning.Kind.allCases.filter { counts[$0] != nil }
+        if !ws.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(limits) { w in
+                        HStack(spacing: 6) {
+                            WarningSign(warning: w, us: us, imperial: imperial).frame(width: 30, height: 30)
+                            Text(w.emphasis == .tight ? "Tight" : "Fits").font(Theme.Text.minimum.bold())
+                                .foregroundStyle(w.emphasis == .tight ? Theme.stop.color : .secondary)
+                        }
+                        .padding(4)
+                        .overlay { if w.emphasis == .tight { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.stop.color, lineWidth: 1.5) } }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(RoadWarningText.title(w, imperial: imperial)). \(RoadWarningText.note(w, imperial: imperial) ?? "")")
+                    }
+                    ForEach(kinds, id: \.self) { k in
+                        HStack(spacing: 4) {
+                            WarningSign(warning: counts[k]![0], us: us, imperial: imperial).frame(width: 26, height: 26)
+                            Text("\(counts[k]!.count)").font(Theme.Text.minimum.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(counts[k]!.count) \(RoadWarningText.title(counts[k]![0], imperial: imperial))")
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: settings
+
+/// About > Road warnings: spoken alerts, and speed camera alerts (only where the country allows them).
+struct RoadWarningSettingsSection: View {
+    var country: String
+    @AppStorage(RoadWarningSettings.spokenKey) private var spoken = true
+    @AppStorage(RoadWarningSettings.camerasKey) private var cameras = ""
+
+    var body: some View {
+        let legal = SpeedCameraAlerts.legality(country)
+        Section("Road warnings") {
+            Toggle("Spoken road warnings", isOn: $spoken)
+            Text("Rail crossings, hazards, school zones, speed cameras and your vehicle's limits are said aloud when no turn instruction is near. Mute on the guidance card silences them too.")
+                .font(.footnote).foregroundStyle(.secondary)
+            Toggle("Speed camera alerts", isOn: Binding(
+                get: { SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting) },
+                set: { cameras = $0 ? "on" : "off" }))
+                .disabled(legal == .banned || legal == .dangerZonesOnly)
+            Text(cameraNote(legal)).font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private func cameraNote(_ l: SpeedCameraAlerts.Legality) -> String {
+        switch l {
+        case .allowed: "Legal in this region (\(country)). Turn off to hide them."
+        case .banned: "Not allowed in this region (\(country)): speed camera alerts stay off."
+        case .dangerZonesOnly: "This region (\(country)) allows only danger-zone alerts, not camera locations: speed camera alerts stay off."
+        case .unknown: "Off by default: the rules for this region (\(country)) are not in Lowbridge's table. Check local law before turning them on."
+        }
+    }
+}
