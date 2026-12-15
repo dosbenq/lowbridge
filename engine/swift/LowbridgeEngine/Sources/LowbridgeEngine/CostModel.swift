@@ -6,9 +6,19 @@ import Foundation
 public final class EdgeCosts {
     public let wt: [UInt32]; let revW: [UInt32]
     public let band: String, tripConstantS: Double
-    init(wt: [UInt32], revW: [UInt32], band: String, tripConstantS: Double) {
-        self.wt = wt; self.revW = revW; self.band = band; self.tripConstantS = tripConstantS
+    /// Delays (ms) included in `wt` that sit at the end of the edge (junction controls, TurnCosts.swift): a partial first or
+    /// last edge pays them in full only when it reaches the end, instead of pro rata.
+    let endDelayMs: [Int: UInt32]
+    init(wt: [UInt32], revW: [UInt32], band: String, tripConstantS: Double, endDelayMs: [Int: UInt32] = [:]) {
+        self.wt = wt; self.revW = revW; self.band = band; self.tripConstantS = tripConstantS; self.endDelayMs = endDelayMs
     }
+    /// Time of the part [a, b] of edge e (fractions of its length). A point within 0.1% of the end (a snap onto the junction)
+    /// reaches the end.
+    func partMs(_ e: Int, _ a: Double, _ b: Double) -> Int64 {
+        guard let d = endDelayMs[e] else { return Int64((Double(wt[e]) * (b - a)).rounded()) }
+        return Int64((Double(wt[e] - min(d, wt[e])) * (b - a)).rounded()) + (reachesEnd(b) ? Int64(d) : 0)
+    }
+    @inline(__always) func reachesEnd(_ b: Double) -> Bool { b >= 0.999 }
 }
 
 public struct SpeedsError: Error { public var message: String }

@@ -1,6 +1,6 @@
 # Route request / response
 
-**Status: v1.9** (1.9 adds `options.lane_corridors` and `route.lane_corridors`, LB-066; 1.8 adds `route.lane_moments` and lookahead `preferred` lanes, LB-067; 1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
+**Status: v1.10** (1.10 adds `options.lane_corridors` and `route.lane_corridors`, LB-066; 1.9 adds `options.intersection_costs` and `meta.intersection_costs`, LB-197; 1.8 adds `route.lane_moments` and lookahead `preferred` lanes, LB-067; 1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
 `route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051; 1.5 adds `options.alternatives` and `routes`, LB-050; 1.6 adds `route.edge_ids` and `route.start_offset_m`, LB-047; 1.7 adds `waypoints[i].number` and the `waypoint_index`, `waypoint_number`, `waypoint_label` response fields, #121). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
@@ -40,8 +40,9 @@ Renaming or removing a field, or changing a unit, needs `2.0`.
 | `options.avoid_highways` | bool | no | default `false`. Motorways and their links (`road_class` 0); trunk and primary roads are not highways here. (1.3) |
 | `options.avoid_ferries` | bool | no | default `false`. Car ferries (graph flag bit 4, built from LB-052 on). |
 | `options.cost_model` | string | no | `"base"` (default; `"speed_limit"` is an accepted alias): edge time from the graph `weight_ms`. `"learned"`: edge time from the learned speed factors, chosen by `departure_time` (see [speeds.md](speeds.md)); if the engine has no valid speeds file it falls back to `"base"`, sets `meta.cost_model` to `"base"` and adds a `cost_model_fallback` warning. `"traffic"` is reserved and returns `unsupported_option`. |
+| `options.intersection_costs` | bool | no | (1.9) default `false`: turn and intersection costs ([costs.md](costs.md)): time lost at turns (by angle and side of the road; U-turns costly, and not allowed in the middle of a road), at traffic signals, stop and give-way signs on the route's approach, and on town streets. They count in the search and in every `duration_s`. Combines with `cost_model` (under `"learned"` the learned weights stay on top, see costs.md), `avoid_*`, `vehicle`, `waypoints` and `alternatives`. Becomes the default when the regression suite is re-recorded under it (#198). |
 | `options.alternatives` | int | no | (1.5) 0-3 (else `invalid_request`), default 0; ignored when `waypoints` are given: how many alternative routes to look for besides the best one; see "Alternatives". 0 or omitted: the response has no `routes` and is otherwise unchanged. |
-| `options.lane_corridors` | bool | no | (1.9) default `false`: also return `route.lane_corridors` (lane geometry near lane moments, see "Lane corridors"), on `route` and on every entry of `routes`. Off, the response is unchanged. |
+| `options.lane_corridors` | bool | no | (1.10) default `false`: also return `route.lane_corridors` (lane geometry near lane moments, see "Lane corridors"), on `route` and on every entry of `routes`. Off, the response is unchanged. |
 | `options.units` | string | no | `"imperial"` (default) or `"metric"`: units in `instruction` text only |
 | `options.language` | string | no | BCP 47; v1 supports `"en-US"` only |
 
@@ -75,13 +76,14 @@ A preference, not a ban. In the search an avoided edge costs 10 times its time p
 | `route.edge_ids` | list of int | (1.6) graph edge ids the route drives over, in order, one per edge (graph.md `EDGES`). Present on every route the engine returns; omitted by older engines, and the list holds a repeated edge if the route does. It lets the horizon (`horizon.md`) follow the route as its main path: `HorizonRoute(edges: edge_ids, start_offset_m: start_offset_m)`. With `waypoints` the legs' lists are joined (the edge a leg ends on is not repeated by the next). Ids are only valid for the graph build named in `meta.graph`. |
 | `route.start_offset_m` | number | (1.6) metres from the start of `edge_ids[0]` to `snapped_origin`, 0.01 m; present with `edge_ids`. Route distance 0 (`speed_limits.from_m`, `road_features.distance_m`) is at this offset on the first edge. |
 | `route.lane_moments` | list of lane moment | (1.8) where to be in which lane before freeway exits and forks, in route order; see "Lane moments". `[]` when no maneuver has lane data. |
-| `route.lane_corridors` | list of lane corridor | (1.9) only with `options.lane_corridors`: one per maneuver with lane data, in route order (exits and forks, also `count_only`, and turns with turn:lanes, so more than `lane_moments`; join the two on `maneuver_index`); see "Lane corridors". May be empty. |
+| `route.lane_corridors` | list of lane corridor | (1.10) only with `options.lane_corridors`: one per maneuver with lane data, in route order (exits and forks, also `count_only`, and turns with turn:lanes, so more than `lane_moments`; join the two on `maneuver_index`); see "Lane corridors". May be empty. |
 | `route.road_features` | list of road feature | (1.2) signs, signals, hazards and vehicle limits ahead, in order of `distance_m`; see "Road features" |
 | `routes` | list of route | (1.5) only when `options.alternatives` > 0 and `status` is `"ok"`: the best route first (the same as `route`), then up to `options.alternatives` alternatives, fastest first; may hold just the best route |
 | `error` | object | present when `status` is `"error"`, see "Errors" |
 | `meta.engine_version` | string | |
 | `meta.graph` | object | `region`, `osm_timestamp`, `built_at` from the graph `METADATA` |
 | `meta.cost_model` | string | the model actually used: `"base"` or `"learned"` |
+| `meta.intersection_costs` | bool | (1.9) `true` when turn and intersection costs were applied; omitted otherwise |
 | `meta.compute_ms` | number | engine time, excluding JSON encoding |
 
 ### Maneuver
@@ -197,7 +199,7 @@ particular lane(s). City turn bays are not listed yet. One entry per such maneuv
   at 0.8 or more draw the lanes; below that (or unknown) draw none, ease back to normal navigation and still say
   `phrase`. `laneDisplay(_:confidence:)` in `LaneMoments.swift` is that rule.
 
-### Lane corridors (1.9, LB-066)
+### Lane corridors (1.10, LB-066)
 
 Lane geometry for the lane stage (concept UI-1): the road around a lane moment drawn as lanes, for about 1 km before
 it. The engine gives shapes and paint; the app picks colours for the iPhone's Light or Dark appearance, the camera,
