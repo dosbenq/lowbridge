@@ -18,6 +18,10 @@ NO_ACCESS = {"no", "private", "agricultural", "forestry"}
 BLOCKING = {"bollard", "block", "jersey_barrier", "cycle_barrier", "chain", "debris", "log"}
 # edge flag bits (graph.md)
 F_LINK, F_ROUNDABOUT, F_TOLL, F_TUNNEL, F_BRIDGE, F_SPEEDTAG, F_ONEWAY = 1 << 1, 1 << 2, 1 << 3, 1 << 5, 1 << 6, 1 << 7, 1 << 10
+F_MPH = 1 << 11  # maxspeed tagged in mph (graph 1.2)
+# FEATURES types (graph.md 1.2)
+FEATURE = {"stop": 1, "give_way": 2, "traffic_signals": 3, "level_crossing": 4, "traffic_calming": 5, "hazard": 6,
+           "speed_camera": 7}
 
 COND_KEYS = {"access": 0, "motor_vehicle": 0, "motorcar": 0, "hgv": 1, "hgv_articulated": 2, "maxweight": 3,
              "maxweight:hgv": 4, "maxweightrating:hgv": 4, "maxheight": 5, "maxlength": 6, "maxspeed": 7}
@@ -67,6 +71,7 @@ class Raw:
         self.ways = []          # (id, nrefs, dir, cls, fl_f, fl_b, spd_f, spd_b, attr_f, attr_b, lab_f, lab_b)
         self.way_nodeh = {}     # way index -> [(global ref position, cm)]
         self.nflags, self.nheight, self.njref, self.blocked = {}, {}, {}, set()
+        self.nfeat = {}         # OSM node id -> [(FEATURE type, direction 'f'/'b'/'all'/None, detail string offset)]
         self.restrictions = []  # (id, tags dict, [(type, ref, role)])
         self.timestamp = None
         self.bbox = None
@@ -82,11 +87,33 @@ class Raw:
             self.blocked.add(n.id)
         if flags:
             self.nflags[n.id] = flags
+        d = T.parse_direction(t.get("direction"))
+        feats = []
+        if hw in ("stop", "give_way"):
+            feats.append((hw, "all" if t.get("stop") == "all" else d, t.get("stop", "")))
+        elif hw == "traffic_signals":
+            feats.append((hw, T.parse_direction(t.get("traffic_signals:direction")) or "all", t.get("traffic_signals", "")))
+        elif hw == "speed_camera":
+            feats.append((hw, d, t.get("maxspeed", "")))
+        if t.get("railway") == "level_crossing":
+            feats.append(("level_crossing", "all", t.get("crossing:barrier", "")))
+        if t.get("traffic_calming", "no") != "no":
+            feats.append(("traffic_calming", "all", t["traffic_calming"]))
+        if t.get("hazard", "no") != "no":
+            feats.append(("hazard", d, t["hazard"]))
+        for f in feats:
+            self.cnt["feature_" + f[0]] += 1
+            if f[0] in ("stop", "give_way"):
+                self.cnt[f"feature_{f[0]}_direction_{f[1] or 'untagged'}"] += 1
+            self._feat(n.id, f)
         if "maxheight" in t:
             self.nheight[n.id] = t["maxheight"]
         jr = t.get("junction:ref") or (t.get("ref") if hw == "motorway_junction" else None)  # exit number
         if jr:
             self.njref[n.id] = jr
+
+    def _feat(self, nid, f):
+        self.nfeat.setdefault(nid, []).append((FEATURE[f[0]], f[1], self.pool.add(f[2])))
 
     # ---- ways -----------------------------------------------------------------------------
     def way(self, w):
@@ -130,6 +157,7 @@ class Raw:
             if kmh is None:
                 kmh = self.link_kmh.get(base, self.road_kmh[base]) if link else self.road_kmh[base]
             fl = wflags | (F_SPEEDTAG if tagged else 0) | (F_ONEWAY if d else 0)
+            fl |= F_MPH if tagged and T.speed_is_mph(ms, self.bare_mph) else 0
             lab = (self.pool.add(t.get("name", "")), self.pool.add(t.get("ref", "")),
                    self.pool.add(self._dtag(t, "destination", dn) or ""), 0,
                    self.pool.add(self._dtag(t, "destination:ref", dn) or ""),
@@ -213,12 +241,20 @@ class Raw:
         t = {x.k: x.v for x in r.tags}
         if t.get("type") == "restriction":
             self.restrictions.append((r.id, t, [(m.type, m.ref, m.role) for m in r.members]))
+        elif t.get("type") == "enforcement" and t.get("enforcement") in ("maxspeed", "average_speed"):
+            # the `from` node is on the road where enforcement starts (the `device` is often beside it)
+            nodes = {m.role: m.ref for m in r.members if m.type == "n"}
+            ref = nodes.get("from") or nodes.get("device")
+            self.cnt["enforcement_relations"] += 1
+            if ref:
+                self._feat(ref, ("speed_camera", None, t.get("maxspeed", "")))
 
 
 def read(path, country, bare_mph=None):
     raw = Raw(country, bare_mph)
     fp = osmium.FileProcessor(path, osmium.osm.NODE | osmium.osm.WAY | osmium.osm.RELATION).with_locations("flex_mem")
-    fp = fp.with_filter(osmium.filter.KeyFilter("highway", "barrier", "maxheight", "junction:ref", "type"))
+    fp = fp.with_filter(osmium.filter.KeyFilter("highway", "barrier", "maxheight", "junction:ref", "type", "railway",
+                                                  "traffic_calming", "hazard"))
     for o in fp:
         if o.is_way():
             raw.way(o)

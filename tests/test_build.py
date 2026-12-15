@@ -22,10 +22,10 @@ def test_fixture_small():
 
 
 def test_header_and_counts(g):
-    assert (g.magic, g.major, g.minor, g.flags) == (b"LBGR", 1, 1, 1)
+    assert (g.magic, g.major, g.minor, g.flags) == (b"LBGR", 1, 2, 1)
     # 6 junction nodes + 1 bollard copy on the main side; island, footway, private service dropped
     assert (g.n, g.m) == (7, 13)
-    assert len(g.sec) == 19 and g.meta["format"] == "lowbridge-graph" and g.meta["version"] == "1.1"
+    assert len(g.sec) == 20 and g.meta["format"] == "lowbridge-graph" and g.meta["version"] == "1.2"
     assert g.meta["counts"]["unparsed_limits"] == 2    # maxheight=tall, both directions
     assert g.meta["timezones"] == ["America/New_York"]
     assert len(g.u32s("FWD_FIRST_OUT")) == g.n + 1 == len(g.u32s("REV_FIRST_IN"))
@@ -169,3 +169,31 @@ def test_exit_number_from_motorway_junction_ref(tmp_path):
     ramp = next(e for e in g.edges() if e["way"] == 2)
     assert g.string(L[ramp["label"]][3]) == "279B" and g.string(S[ramp["label"]][0]) == "I 885 North"
     assert all(g.string(L[e["label"]][3]) == "" for e in g.edges() if e["way"] != 2)
+
+
+def test_speed_units_and_features(tmp_path):
+    out = tmp_path / "signs.graph"
+    main([str(FIX.parent / "signs.osm"), str(out), "--country", "US"])
+    g = Graph(out)
+    assert (g.n, g.m) == (4, 6)
+    E, osm = g.edges(), [x for (x,) in g.rows("NODE_OSM_IDS", "<Q")]
+    assert all(e["flags"] & (1 << 11) and e["flags"] & (1 << 7) for e in E)    # 35 mph and bare 40 (US): mph
+    assert {e["way"]: e["speed"] for e in E} == {1: 56, 2: 64}
+    cond = g.rows("CONDITIONALS", "<BBBBIIIIB3x")
+    assert [(c[0], c[4], c[8]) for c in cond] == [(7, 40, 1)]                  # 25 mph, unit byte 1 = mph
+    got = sorted((E[e]["way"], osm[E[e]["source"]], osm[E[e]["target"]], round(f / 65535, 2), t, d, g.string(s))
+                 for e, s, f, t, d in g.rows("FEATURES", "<IIHBB"))
+    assert got == sorted([
+        (1, 1, 3, 0.5, 1, 1, ""),                       # stop, direction=forward: eastbound only
+        (1, 1, 3, 1.0, 2, 0, ""), (1, 5, 3, 1.0, 2, 0, ""), (2, 6, 3, 1.0, 2, 0, ""),  # untagged give_way, all approaches
+        (1, 3, 5, 0.5, 4, 2, "full"), (1, 5, 3, 0.5, 4, 2, "full"),               # level crossing, both directions
+        (1, 3, 5, 0.5, 5, 2, "hump"), (1, 5, 3, 0.5, 5, 2, "hump"),               # traffic calming
+        (1, 3, 5, 0.5, 7, 0, "35 mph"), (1, 5, 3, 0.5, 7, 0, "35 mph"),           # enforcement relation `from` node
+        (2, 3, 6, 1.0, 6, 0, "animal_crossing"),                                  # hazard on a way end
+        (2, 6, 3, 0.5, 3, 1, ""),                       # signals, traffic_signals:direction=backward
+    ])
+    rows = g.rows("FEATURES", "<IIHBB")
+    assert rows == sorted(rows, key=lambda r: (r[0], r[2]))                     # sorted by edge, then position
+    c = g.meta["counts"]
+    assert c["feature_speed_camera"] == 1 and c["enforcement_relations"] == 1     # off-road camera node not placed
+    assert c["feature_stop_direction_f"] == 1 and c["feature_give_way_direction_untagged"] == 1

@@ -1,6 +1,7 @@
 # Route request / response
 
-**Status: v1.1** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
+**Status: v1.2** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
+`route.speed_limits` and `route.road_features`, LB-039). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
 
@@ -59,6 +60,8 @@ A road whose limit is below the vehicle's value is closed to it.
 | `route.snapped_origin`, `route.snapped_destination` | coordinate | points on the road actually used |
 | `route.maneuvers` | list of maneuver | in order; first is `depart`, last is `arrive` |
 | `route.warnings` | list of warning | may be empty |
+| `route.speed_limits` | list of speed limit | (1.2) posted limits along the route, see "Speed limits"; empty on graphs before 1.2 that have no tagged `maxspeed` |
+| `route.road_features` | list of road feature | (1.2) signs, signals, hazards and vehicle limits ahead, in order of `distance_m`; see "Road features" |
 | `error` | object | present when `status` is `"error"`, see "Errors" |
 | `meta.engine_version` | string | |
 | `meta.graph` | object | `region`, `osm_timestamp`, `built_at` from the graph `METADATA` |
@@ -150,6 +153,44 @@ How the Swift engine fills it (LB-029):
   - there are no tags;
   - the maneuver is `depart`, `arrive` or `roundabout`;
   - the maneuver is an on- or off-ramp with modifier `straight` (no side to match).
+
+### Speed limits (1.2)
+
+One entry per stretch with the same posted limit, in route order. Stretches without a `maxspeed` tag are **not
+listed** (the engine's class-default speeds are not posted limits): a gap means unknown.
+
+| Field | Type | Notes |
+|---|---|---|
+| `from_m`, `to_m` | number | distance from the route start, metres, 0.1 m |
+| `value` | int | the limit in force at `departure_time`, in `unit` |
+| `unit` | string | `"mph"` or `"km/h"`, as posted (graph.md edge flag 11, or the country before graph 1.2). Not changed by `options.units` |
+| `source` | string | `"maxspeed"`, or `"maxspeed:conditional"` when an active rule below set `value` (e.g. a school-hours limit) |
+| `conditions` | list | every `maxspeed:conditional` rule on the stretch: `{value, unit, when, active}`. `when` is the tag's condition text (`"Mo-Fr 07:00-09:00"`); `active` is whether it holds at `departure_time` for this vehicle, `null` when the graph could not parse it (`school`, holidays, `wet`): such a rule never changes `value` |
+
+Like conditional restrictions, the whole route is evaluated at `departure_time`.
+
+### Road features (1.2)
+
+| Field | Type | Notes |
+|---|---|---|
+| `type` | string | `stop`, `give_way`, `traffic_signals`, `level_crossing`, `traffic_calming`, `hazard`, `speed_camera` (graph.md `FEATURES`), or a vehicle limit: `maxheight`, `maxwidth`, `maxlength`, `maxweight`, `maxweight_hgv`, `maxaxleload` |
+| `distance_m` | number | from the route start to the feature, or to the start of a limit |
+| `length_m` | number | `0` for point features; for a limit, the length of the stretch it covers (consecutive edges with the same value merge) |
+| `location` | coordinate | the feature, or the start of the limit |
+| `applies_to` | string | `"this_direction"` (tagged for the route's direction, and every limit), `"all"` (all approaches: signals, level crossings, calming, all-way stops), `"unknown"` (no direction tag) |
+| `detail` | string | tag value worth showing: `all` / `minor` for a stop, `hump`, `animal_crossing`, `full` (crossing barrier), the camera's `maxspeed`; `""` if none |
+| `value`, `unit` | number, string | limits only: metres (`"m"`) or kilograms (`"kg"`); `null` otherwise |
+| `osm_way_id` | int | way the feature or limit is on |
+
+- **Direction.** A stop, give-way, signal, hazard or camera tagged for the other direction is never listed. An
+  **untagged** stop or give-way is listed (`applies_to: "unknown"`) only when it is in the half of its edge nearer the
+  end the route drives to, and, when it sits on the junction itself, only if no less important road (higher
+  graph.md `road_class`) meets that junction: on a primary road crossing a residential street, the untagged stop is
+  the residential street's. Other untagged features are listed as `unknown`.
+- **Vehicle limits** are listed only for the request's vehicle: every limit for an `hgv`, else only the limits whose
+  dimension the request gave (`height_m` for `maxheight`, `weight_kg` for `maxweight`, ...). A car request without
+  `vehicle` gets none. The route already avoids limits the vehicle breaks, so these are the ones it fits under.
+- Features behind the origin or past the destination on the first and last edge are left out.
 
 ### Warning
 
@@ -267,6 +308,15 @@ Response:
         "instruction": "You have arrived",
         "lane_guidance": null
       }
+    ],
+    "speed_limits": [
+      {"from_m": 0, "to_m": 180.0, "value": 25, "unit": "mph", "source": "maxspeed", "conditions": []}
+    ],
+    "road_features": [
+      {"type": "stop", "distance_m": 176.3, "length_m": 0, "location": {"lat": 35.993580, "lon": -78.903990},
+       "applies_to": "this_direction", "detail": "", "value": null, "unit": null, "osm_way_id": 8011234},
+      {"type": "maxheight", "distance_m": 180.0, "length_m": 420.5, "location": {"lat": 35.993600, "lon": -78.903950},
+       "applies_to": "this_direction", "detail": "", "value": 4.11, "unit": "m", "osm_way_id": 8012345}
     ],
     "warnings": [
       {
