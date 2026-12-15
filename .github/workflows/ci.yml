@@ -50,15 +50,14 @@ jobs:
 
       - name: Build and test each Swift package
         run: |
-          found=0
-          for pkg in engine/swift app/Search; do
-            if [ ! -f "$pkg/Package.swift" ]; then
-              echo "$pkg not present yet; skipping."
-              continue
-            fi
-            found=1
+          # Every Swift package under engine/ and app/ (a folder with Package.swift, not inside .build).
+          pkgs=$(find engine app -name Package.swift -not -path '*/.build/*' -exec dirname {} \; 2>/dev/null | sort)
+          if [ -z "$pkgs" ]; then
+            echo "No Swift packages yet."
+            exit 0
+          fi
+          for pkg in $pkgs; do
             echo "::group::$pkg"
             (cd "$pkg" && swift build && swift test)
             echo "::endgroup::"
           done
-          [ "$found" -eq 1 ] || echo "No Swift packages yet."
