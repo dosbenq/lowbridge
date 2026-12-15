@@ -1,8 +1,12 @@
 import XCTest
 
-#if !canImport(ObjectiveC)
-// swift-corelibs-xctest has no plain `init()`; some tests build a sibling test class to reuse its fixture helpers.
 extension XCTestCase {
-    convenience init() { self.init(name: "helper", testClosure: { _ in }) }
+    /// A throwaway instance for reusing another test class's fixture helpers. swift-corelibs-xctest (Linux) has no plain `init()`.
+    static func helper() -> Self {
+        #if canImport(ObjectiveC)
+        return Self()
+        #else
+        return Self(name: "helper", testClosure: { _ in })
+        #endif
+    }
 }
-#endif
