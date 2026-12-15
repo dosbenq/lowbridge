@@ -10,6 +10,10 @@ Runs on every PR in the `swift` CI job (about 1 minute extra: it builds the CLI,
 - Guidance: `app/Guidance/Tests/LowbridgeGuidanceTests/Drives/` holds 3 GPX drives (missed turn with reroute, clean 25 m/s highway drive,
   truck with one GPS outlier) with the engine routes and expected events (maneuver steps, spoken prompts, off-route/reroute, arrival). `DriveReplayTests` replays them in `swift test`.
   `make_drives.py` regenerates the routes and GPX files (only to add or change a drive).
+- Matcher drives (#107): `MatchDrivesTests.testDurhamRegression` runs the noisy drives in `app/scripts/drives` that lie inside the bbox
+  (`durham-147`, `chapel-hill-blvd`, `i85-missed-exit-durham`) through the real matcher and tracker on `durham.graph` in `swift test` (about 4 s),
+  with accuracy, route-state, false-reroute and detection-delay floors. The drives store true points and bearings, not edge ids, so the correct
+  edges are re-derived on this graph. The other drives, and the full NC evaluation, stay opt-in (`LOWBRIDGE_GRAPH`, see `MatchDrivesTests`).
 
 Compare locally: `python3 tests/regression/run.py` and `cd app/Guidance && swift test`.
 After an intended change: `tests/regression/rerecord.sh`, review `git diff`, commit it with the change.
