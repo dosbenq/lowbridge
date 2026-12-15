@@ -35,6 +35,7 @@ CASES = [
     ("8-nc147-exit-4a", (36.0045, -78.9195), (35.9917, -78.9046), "exit 4A"),
     ("9-i85-i40-fork", (36.085, -79.215), (36.02, -78.93), "Keep left for I-85"),
     ("10-i40-exit-270", (36.085, -79.215), (35.94, -79.0), "exit 270"),
+    ("11-i85-exit-161-count-only", (36.085, -79.215), (36.02, -78.93), "exit 161"),
 ]
 HIGHWAY = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "service",
            "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link"}
@@ -49,8 +50,10 @@ def route_all(binary, graph, out):
 
 
 def osm_ways(pbf, boxes, cache):
-    if cache.exists():
-        return {int(k): v for k, v in json.loads(cache.read_text()).items()}
+    if cache.exists():  # reused only if it covers every junction asked for
+        c = json.loads(cache.read_text())
+        if all(any(o[0] <= b[0] and o[1] <= b[1] and o[2] >= b[2] and o[3] >= b[3] for o in c["boxes"]) for b in boxes):
+            return {int(k): v for k, v in c["ways"].items()}
     import osmium
     ways = {}
     for w in osmium.FileProcessor(pbf, osmium.osm.NODE | osmium.osm.WAY).with_locations():
@@ -59,7 +62,7 @@ def osm_ways(pbf, boxes, cache):
         pts = [(n.lat, n.lon) for n in w.nodes if n.location.valid()]
         if any(b[0] <= la <= b[2] and b[1] <= lo <= b[3] for la, lo in pts for b in boxes):
             ways[w.id] = {"pts": pts, "tags": {k: w.tags.get(k) for k in ("highway", "oneway", "lanes", "turn:lanes", "name", "ref") if w.tags.get(k)}}
-    cache.write_text(json.dumps(ways))
+    cache.write_text(json.dumps({"boxes": boxes, "ways": ways}))
     return ways
 
 

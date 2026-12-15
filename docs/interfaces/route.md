@@ -75,7 +75,7 @@ A preference, not a ban. In the search an avoided edge costs 10 times its time p
 | `route.edge_ids` | list of int | (1.6) graph edge ids the route drives over, in order, one per edge (graph.md `EDGES`). Present on every route the engine returns; omitted by older engines, and the list holds a repeated edge if the route does. It lets the horizon (`horizon.md`) follow the route as its main path: `HorizonRoute(edges: edge_ids, start_offset_m: start_offset_m)`. With `waypoints` the legs' lists are joined (the edge a leg ends on is not repeated by the next). Ids are only valid for the graph build named in `meta.graph`. |
 | `route.start_offset_m` | number | (1.6) metres from the start of `edge_ids[0]` to `snapped_origin`, 0.01 m; present with `edge_ids`. Route distance 0 (`speed_limits.from_m`, `road_features.distance_m`) is at this offset on the first edge. |
 | `route.lane_moments` | list of lane moment | (1.8) where to be in which lane before freeway exits and forks, in route order; see "Lane moments". `[]` when no maneuver has lane data. |
-| `route.lane_corridors` | list of lane corridor | (1.9) only with `options.lane_corridors`: one per lane moment, in route order; see "Lane corridors". May be empty. |
+| `route.lane_corridors` | list of lane corridor | (1.9) only with `options.lane_corridors`: one per maneuver with lane data, in route order (exits and forks, also `count_only`, and turns with turn:lanes, so more than `lane_moments`; join the two on `maneuver_index`); see "Lane corridors". May be empty. |
 | `route.road_features` | list of road feature | (1.2) signs, signals, hazards and vehicle limits ahead, in order of `distance_m`; see "Road features" |
 | `routes` | list of route | (1.5) only when `options.alternatives` > 0 and `status` is `"ok"`: the best route first (the same as `route`), then up to `options.alternatives` alternatives, fastest first; may hold just the best route |
 | `error` | object | present when `status` is `"error"`, see "Errors" |
@@ -217,7 +217,7 @@ approach edge whose lane count is unknown.
 
 | Field | Type | Notes |
 |---|---|---|
-| `maneuver_index` | int | index into `maneuvers` |
+| `maneuver_index` | int | index into `maneuvers` (with `waypoints`, into the joined list; each leg's corridors are built on that leg) |
 | `kind` | string | `exit`, `fork` or `turn` (table above) |
 | `level` | string | `full`: target lanes from `lane_guidance`, with sign arrows. `count_only`: lanes from the `lanes` count, no arrows; `target_lanes` are the likely lanes: as many as the branch has (else 1), on the maneuver's side |
 | `lane_width_m` | number | 3.6 in v1 (the graph has no `width` or `width:lanes`) |

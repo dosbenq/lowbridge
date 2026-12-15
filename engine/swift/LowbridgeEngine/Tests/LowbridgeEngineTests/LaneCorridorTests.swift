@@ -145,6 +145,40 @@ final class LaneCorridorTests: XCTestCase {
         XCTAssertEqual(Set(c.arrows.filter(\.target).compactMap(\.active_indication)), ["right"])
     }
 
+    /// With a stop, each leg's corridors are re-indexed into the joined maneuver list.
+    func testWaypointLegs() throws {
+        let p = tmpPath(#function); try freeway(turnLanes: [N, N, N, SR]).write(p)
+        var req = RouteRequest(origin: Coordinate(lat: lat(30), lon: lon0), destination: Coordinate(lat: rampEnd.0, lon: rampEnd.1))
+        req.waypoints = [Coordinate(lat: lat(300), lon: lon0)]
+        req.options = RouteOptions(); req.options?.lane_corridors = true
+        let r = try XCTUnwrap(try Engine(graphPath: p).route(req).route)
+        let c = try XCTUnwrap(r.lane_corridors?.first); XCTAssertEqual(r.lane_corridors?.count, 1)
+        XCTAssertEqual(r.maneuvers[c.maneuver_index].type, "off_ramp")
+        XCTAssertEqual(c.approach_m, 700, accuracy: 1, "the second leg starts at the stop")
+    }
+
+    /// Two exit lanes, and a right turn at the end of the ramp: the LB-067 lookahead prefers the right one, and the
+    /// corridor's targets follow it (the left exit lane still feeds the ramp).
+    func testPreferredLanesAreTheTargets() throws {
+        var f = freeway(turnLanes: [N, N, SR, SR])
+        let end = f.nodes[4]
+        f.nodes += [(end.0, end.1 + 200 / kx), (end.0, end.1 - 200 / kx)]
+        f.lanes += [L, R]
+        f.attrs[3] = attrRecord(lanes: 2, turnLanes: (4, 2))
+        for (v, name) in [(5, "East St"), (6, "West St")] {
+            let (a, b) = f.road(4, v, 2000, name: name); f.edges[a].way = UInt64(v + 10); f.edges[b].way = UInt64(v + 10)
+        }
+        let r = try route(f, to: (end.0, end.1 + 150 / kx))
+        XCTAssertEqual(r.maneuvers.map(\.type), ["depart", "off_ramp", "turn", "arrive"])
+        let c = try XCTUnwrap(r.lane_corridors?.first { $0.maneuver_index == 1 })
+        XCTAssertEqual(r.maneuvers[1].lane_guidance?.lanes.map(\.valid), [false, false, true, true])
+        XCTAssertEqual(c.target_lanes, [3])
+        XCTAssertEqual(c.target_lanes, r.lane_moments?.first { $0.maneuver_index == 1 }?.target_lanes)
+        XCTAssertEqual(c.lanes.filter { $0.branch == "route" }.count, 2, "both exit lanes go onto the 2-lane ramp")
+        XCTAssertEqual(Set(c.arrows.filter(\.target).map(\.lane)), [3])
+        XCTAssertNotNil(r.lane_corridors?.first { $0.maneuver_index == 2 && $0.kind == "turn" }, "the ramp's turn has its own corridor")
+    }
+
     func testStationsAndBearing() {
         let s = Stations([P2(0, 0), P2(0, 100), P2(100, 100)], from: 0, to: 200, step: 10)
         XCTAssertEqual(s.count, 21)
