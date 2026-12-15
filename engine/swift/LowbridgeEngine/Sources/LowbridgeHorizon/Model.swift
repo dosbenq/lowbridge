@@ -1,8 +1,9 @@
 // Electronic horizon types and messages (docs/interfaces/horizon.md v1.0). The JSON is the contract; these
 // types mirror it field for field (snake_case). Optional fields that are nil are left out, which the spec allows.
 import Foundation
+import LowbridgeEngine
 
-public let horizonVersion = "1.0"
+public let horizonVersion = "1.1"
 
 public struct HorizonConfig: Codable, Equatable {
     public var ahead_m = 2000.0, trailing_m = 100.0, sub_path_m = 500.0, min_probability = 0.10
@@ -47,20 +48,76 @@ public struct HorizonJunction: Codable, Equatable {
     public var branches: [HorizonBranch]
 }
 
-/// `road` step profile spot. LB-045 adds the other profile types.
-public struct RoadSpot: Codable, Equatable {
+/// A profile spot: at `at_m`, and for a spot with an extent, up to `span_end`.
+public protocol ProfileSpot: Codable, Equatable { var at_m: Double { get set }; var span_end: Double { get } }
+extension ProfileSpot { public var span_end: Double { at_m } }
+
+public struct RoadSpot: ProfileSpot {
     public var at_m: Double
     public var road_class: String, name: String, ref: String, road: String
     public var link, roundabout, tunnel, bridge, toll: Bool
 }
-
-/// A profile (`kind` set) or the part appended by `extend` (`kind` nil).
-public struct RoadProfile: Codable, Equatable {
-    public var kind: String?
-    public var to_m: Double, spots: [RoadSpot]
+/// `speed_limit` (step): the route.md `speed_limits` entry as a spot. `value` nil: no posted limit. `limit_mps` is `value` in m/s.
+public struct SpeedSpot: ProfileSpot {
+    public var at_m: Double
+    public var value: Int?, unit: String?, limit_mps: Double?, source: String?
+    public var conditions: [SpeedCondition] = []
+}
+public struct LanesSpot: ProfileSpot { public var at_m: Double; public var count: Int? }
+public struct LaneChangeSpot: ProfileSpot { public var at_m: Double; public var change: String; public var side: String?; public var from: Int, to: Int }
+public struct CurvatureSpot: ProfileSpot { public var at_m: Double; public var curvature_1pm: Double? }
+public struct GradientSpot: ProfileSpot { public var at_m: Double; public var gradient_pct: Double? }
+/// `curve` (spot, derived from `curvature`): a run of one sign with a radius of at most 300 m, at least 20 m long.
+public struct CurveSpot: ProfileSpot {
+    public var at_m: Double, length_m: Double
+    public var direction: String, radius_m: Double, apex_at_m: Double, advisory_mps: Double
+    public var span_end: Double { at_m + length_m }
+}
+public struct HorizonCoordinate: Codable, Equatable { public var lat: Double, lon: Double }
+/// `road_feature` (spot): route.md `road_features` entry (point features only; vehicle limits are `restriction`).
+public struct FeatureSpot: ProfileSpot {
+    public var at_m: Double, length_m: Double
+    public var type: String, applies_to: String, detail: String
+    public var location: HorizonCoordinate
+    public var osm_way_id: UInt64
+}
+public struct RestrictionSpot: ProfileSpot {
+    public var at_m: Double, length_m: Double
+    public var type: String, value: Double, unit: String
+    public var blocks_vehicle: Bool?
+    public var osm_way_id: UInt64
+    public var span_end: Double { at_m + length_m }
 }
 
-public struct HorizonProfiles: Codable, Equatable { public var road: RoadProfile? }
+/// A profile (`kind` set) or the part appended by `extend` (`kind` nil).
+public struct Profile<S: ProfileSpot>: Codable, Equatable {
+    public var kind: String?
+    public var to_m: Double, spots: [S]
+    mutating func append(_ x: Profile<S>?) { if let x { to_m = x.to_m; spots += x.spots } }
+    /// Drop what lies before `cut` (dm): a step or linear profile keeps its last spot at or before it, a spot profile
+    /// the spots that reach past it.
+    mutating func trim(_ cut: Int) {
+        if kind == "spot" { spots.removeAll { Int(($0.span_end * 10).rounded()) < cut } }
+        else { spots.removeFirst(max(0, (spots.lastIndex { Int(($0.at_m * 10).rounded()) <= cut } ?? 0))) }
+    }
+}
+
+public struct HorizonProfiles: Codable, Equatable {
+    public var speed_limit: Profile<SpeedSpot>?, road: Profile<RoadSpot>?, lanes: Profile<LanesSpot>?, lane_change: Profile<LaneChangeSpot>?
+    public var curvature: Profile<CurvatureSpot>?, gradient: Profile<GradientSpot>?, curve: Profile<CurveSpot>?
+    public var road_feature: Profile<FeatureSpot>?, restriction: Profile<RestrictionSpot>?
+
+    /// Append an `extend`'s part (a profile the path does not have yet starts from it).
+    mutating func append(_ x: HorizonProfiles) {
+        func ap<S>(_ a: inout Profile<S>?, _ b: Profile<S>?) { if let b { a = a ?? Profile(kind: b.kind, to_m: b.to_m, spots: []); a!.append(b) } }
+        ap(&speed_limit, x.speed_limit); ap(&road, x.road); ap(&lanes, x.lanes); ap(&lane_change, x.lane_change); ap(&curvature, x.curvature)
+        ap(&gradient, x.gradient); ap(&curve, x.curve); ap(&road_feature, x.road_feature); ap(&restriction, x.restriction)
+    }
+    mutating func trim(_ cut: Int) {
+        speed_limit?.trim(cut); road?.trim(cut); lanes?.trim(cut); lane_change?.trim(cut); curvature?.trim(cut)
+        gradient?.trim(cut); curve?.trim(cut); road_feature?.trim(cut); restriction?.trim(cut)
+    }
+}
 
 public struct HorizonPath: Codable, Equatable {
     public var id: UInt32
@@ -91,9 +148,12 @@ public struct HorizonExtend: Codable, Equatable {
     public var path_id: UInt32, end_m: Double, end: String
     public var edges: [HorizonEdge], junctions: [HorizonJunction], profiles: HorizonProfiles
 }
-/// The junction form of `update` (replace a junction's branches). LB-045 adds the profile form.
+/// `update`: either the junction form (`junction_offset_m`, `branches`) or the profile form (`profile`, `from_m`, `to_m`, `spots`:
+/// replace the profile's spots in [from_m, to_m)). The provider uses the profile form for `speed_limit` only.
 public struct HorizonUpdate: Codable, Equatable {
-    public var path_id: UInt32, junction_offset_m: Double, branches: [HorizonBranch]
+    public var path_id: UInt32
+    public var junction_offset_m: Double?, branches: [HorizonBranch]?
+    public var profile: String?, from_m: Double?, to_m: Double?, spots: [SpeedSpot]?
 }
 public struct HorizonBranchSwitch: Codable, Equatable {
     public var from_path_id: UInt32, to_path_id: UInt32, junction_offset_m: Double, reason: String
