@@ -20,7 +20,12 @@ struct LowbridgeApp: App {
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup { MapScreen().tint(Theme.go.color) }  // every screen follows the iPhone's Light/Dark appearance (LB-075)
-            .onChange(of: phase) { _, p in if p == .background { DrivingHistoryStore.shared.flush() } }  // LB-048
+            .onChange(of: phase) { _, p in
+                if p == .background {
+                    DrivingHistoryStore.shared.flush()  // LB-048
+                    MotionRecorder.shared.paused()      // LB-070: motion and GPS stop in the background
+                }
+            }
     }
 }
 
@@ -177,6 +182,9 @@ struct AboutView: View {
                     Text("The turns you take are counted on this device to predict your usual way. Never sent anywhere.")
                         .font(.footnote).foregroundStyle(.secondary)
                     ClearDrivingHistoryButton()
+                }
+                Section("Lane testing") {
+                    NavigationLink("Motion recording") { MotionRecordingView() }  // LB-070
                 }
             }
             .navigationTitle("About")
