@@ -34,15 +34,15 @@ struct SearchBar: View {
     private static let places = PlaceSearch()
 
     private func pick(_ name: String, _ c: CLLocationCoordinate2D) {
-        text = name; hits = []; focused = false
-        model.setDestination(c, name: name)
+        text = model.addingStop ? "" : name; hits = []; focused = false  // a stop adds to the route, the field starts over
+        model.setDestination(c, name: name)  // routes to addStop() while adding a stop
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search destination", text: $text)
+                TextField(model.addingStop ? "Search for a stop" : "Search destination", text: $text)
                     .focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
                 if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary) }
             }

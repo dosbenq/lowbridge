@@ -11,9 +11,9 @@ struct ManeuverCard: View {
             let m = r.maneuvers[min(p.step, r.maneuvers.count - 1)]
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 14) {
-                    Image(systemName: p.arrived ? "flag.checkered" : m.symbol).font(.system(size: 40, weight: .semibold)).frame(width: 52)
+                    Image(systemName: p.arrived || p.stopArrival != nil ? "flag.checkered" : m.symbol).font(.system(size: 40, weight: .semibold)).frame(width: 52)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(p.arrived ? "Arrived" : RoutePanel.distance(p.toStep_m)).font(.title.bold().monospacedDigit())
+                        Text(p.arrived ? "Arrived" : p.stopArrival.map { "Stop \($0)" } ?? RoutePanel.distance(p.toStep_m)).font(.title.bold().monospacedDigit())
                         Text(p.arrived ? "You have arrived" : m.instruction).font(.headline).fixedSize(horizontal: false, vertical: true)
                         if !m.road.isEmpty && !p.arrived { Text(m.road).font(.subheadline).foregroundStyle(.secondary) }
                     }
@@ -45,7 +45,7 @@ extension Maneuver {
     var symbol: String {
         switch (type, modifier ?? "") {
         case ("depart", _): return "location.circle"
-        case ("arrive", _): return "flag.checkered"
+        case ("arrive", _), ("arrive_waypoint", _): return "flag.checkered"
         case ("roundabout", _): return "arrow.triangle.turn.up.right.circle"
         case (_, "uturn"), ("u_turn", _): return "arrow.uturn.down"
         case (_, "sharp_left"), (_, "left"): return "arrow.turn.up.left"
