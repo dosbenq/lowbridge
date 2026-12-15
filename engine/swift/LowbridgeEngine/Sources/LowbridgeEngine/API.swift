@@ -9,8 +9,10 @@ public struct Coordinate: Codable, Equatable {
 
 public struct Vehicle: Codable {
     public var height_m, width_m, length_m, weight_kg, axle_load_kg: Double?
+    public var axles: Int?  // axle count, for `axles>N` conditions (LB-025)
     public var hgv, articulated, hazmat: Bool?
-    public init(height_m: Double? = nil, width_m: Double? = nil, length_m: Double? = nil, weight_kg: Double? = nil, hgv: Bool? = nil) {
+    public init(height_m: Double? = nil, width_m: Double? = nil, length_m: Double? = nil, weight_kg: Double? = nil, hgv: Bool? = nil, axles: Int? = nil) {
+        self.axles = axles
         self.height_m = height_m; self.width_m = width_m; self.length_m = length_m; self.weight_kg = weight_kg; self.hgv = hgv
     }
 }

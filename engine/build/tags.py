@@ -150,10 +150,12 @@ def parse_condition(cond):
         cond = cond[1:-1]
     for part in re.split(r"\s+and\s+", cond, flags=re.I):
         part = part.strip().strip("()")
-        m = re.fullmatch(r"(\w+)\s*>=?\s*(.+)", part)
+        m = re.fullmatch(r"(\w+)\s*(>=?)\s*(.+)", part)
         if m and m[1].lower() in VEHICLE and not vc:
             k = VEHICLE[m[1].lower()]
-            v = parse_weight(m[2]) if k == 1 else parse_int(m[2]) if k == 5 else parse_len(m[2])
+            v = parse_weight(m[3]) if k == 1 else parse_int(m[3]) if k == 5 else parse_len(m[3])
+            if v and k == 5 and m[2] == ">=":
+                v -= 1  # the file stores `axles > N`; `axles >= 4` is `> 3`
             if v:
                 vc, thr = k, v
                 continue

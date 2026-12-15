@@ -20,6 +20,8 @@ def test_conditions():
     assert (vc, bad) == (0, 0) and bin(mask).count("1") == 5 * 8
     assert mask >> (0 * 96 + 28) & 1 and not mask >> (0 * 96 + 27) & 1 and not mask >> (5 * 96 + 28) & 1
     assert T.parse_condition("weight>7.5")[:2] == (1, 750)
+    assert T.parse_condition("(axles>3)")[:2] == (5, 3) and T.parse_condition("axles>=4")[:2] == (5, 3)
+    assert T.parse_condition("axles>3 and Mo-Fr 07:00-09:00")[0] == 5
     vc, thr, mask, bad = T.parse_condition("wet")
     assert bad == 1 and mask is None                       # unknown -> always applies
     m = T.parse_time_window("22:00-06:00")                 # overnight runs into next day
