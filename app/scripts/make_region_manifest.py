@@ -34,11 +34,20 @@ def main():
     ap.add_argument("--out", type=Path, default=ROOT / "data/lb055/serve")
     ap.add_argument("--id", default="north-carolina")
     ap.add_argument("--name", default="North Carolina")
+    ap.add_argument("--source", action="append", default=[], metavar="ROLE=PATH",
+                    help="use PATH (under data/) for ROLE instead of the default, e.g. --source graph=m5/north-carolina.graph; "
+                         "different bytes make a version bump a real update")
     ap.add_argument("--bbox", type=float, nargs=4, default=[-84.33, 33.84, -75.46, 36.59], metavar=("W", "S", "E", "N"))
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     files = []
-    for role, (src, name) in SOURCES.items():
+    sources = dict(SOURCES)
+    for o in a.source:
+        role, _, path = o.partition("=")
+        if role not in sources or not path:
+            ap.error(f"--source expects ROLE=PATH with ROLE one of {', '.join(sources)}")
+        sources[role] = (path, sources[role][1])
+    for role, (src, name) in sources.items():
         p = ROOT / "data" / src
         if not p.exists():
             print(f"skip {role}: {src} not found")

@@ -93,8 +93,9 @@ public final class Engine {
     let bbox: [Double]?
     public internal(set) var model: CostModel?     // nil when no (valid) speeds file: "learned" falls back to speed limits
     var avoidCache: [String: EdgeCosts] = [:]
-    var usedModel = "base"    // cost model of the last request, reported in meta.cost_model
-    var routes: [Route]?      // best route + alternatives of the last request, when options.alternatives > 0
+    /// Requests run one at a time: the search scratch (`router`), `avoidCache` and the lazy indexes are shared and not thread safe.
+    /// Everything else a request produces (its cost model, its alternatives) is local to it and comes back in the result (#148).
+    private let requestLock = NSLock()
     /// Edges with a vehicle restriction or conditionals (flag bits 8 / 9), found on first use.
     lazy var limitEdges: [UInt32] = (0..<graph.edgeCount).filter { graph.flags($0) & 768 != 0 }.map(UInt32.init)
     lazy var condEdges: [UInt32] = limitEdges.filter { graph.flags(Int($0)) & 512 != 0 }
@@ -111,7 +112,7 @@ public final class Engine {
     }
 
     /// Build the snap index now instead of on the first request.
-    public func prepare() { _ = snapIndex; _ = condEdges }
+    public func prepare() { requestLock.withLock { _ = snapIndex; _ = condEdges } }
 
     func snap(_ c: Coordinate, _ o: SearchOptions) -> Snap? {
         let p: LL = (c.lat, c.lon)
@@ -151,21 +152,25 @@ public final class Engine {
         return try! enc.encode(route(req))
     }
 
-    public func route(_ req: RouteRequest) -> RouteResponse {
+    /// Safe to call from several threads: requests are served one at a time. `cancel`: another thread may cancel the request,
+    /// even one still waiting for its turn; it ends within a few ms with the error code `cancelled` (#155).
+    public func route(_ req: RouteRequest, cancel: CancelToken? = nil) -> RouteResponse {
+        requestLock.lock(); defer { requestLock.unlock() }
         let t0 = DispatchTime.now().uptimeNanoseconds
         var resp: RouteResponse
-        usedModel = "base"; routes = nil
-        do { resp = RouteResponse(status: "ok", route: try compute(req), meta: Meta(graph: info, compute_ms: 0)); resp.routes = routes }
+        let ctx = RequestContext(cancel: cancel)
+        do { let c = try compute(req, ctx); resp = RouteResponse(status: "ok", route: c.route, meta: Meta(graph: info, compute_ms: 0)); resp.routes = c.routes }
         catch let e as RouteError { resp = RouteResponse(status: "error", error: e, meta: Meta(graph: info, compute_ms: 0)) }
         catch { resp = RouteResponse(status: "error", error: RouteError(code: "internal", message: "\(error)"), meta: Meta(graph: info, compute_ms: 0)) }
-        resp.meta.cost_model = usedModel
+        resp.meta.cost_model = ctx.model
         resp.meta.compute_ms = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6
         return resp
     }
 
     /// `at` replaces the request's departure time (a later waypoint leg, Waypoints.swift); `addTripConstant: false` leaves the learned per-trip constant to the caller.
-    func compute(_ req: RouteRequest, at override: Date? = nil, addTripConstant: Bool = true) throws -> Route {
-        if let w = req.waypoints, !w.isEmpty { return try computeVia(req, w) }  // Waypoints.swift
+    func compute(_ req: RouteRequest, _ ctx: RequestContext, at override: Date? = nil, addTripConstant: Bool = true) throws -> Computed {
+        if let w = req.waypoints, !w.isEmpty { return Computed(route: try computeVia(req, w, ctx)) }  // Waypoints.swift
+        if ctx.cancelled { throw RouteError.cancelled }
         func bad(_ m: String) -> RouteError { RouteError(code: "invalid_request", message: m) }
         let heading = req.start_heading_deg ?? req.origin.heading_deg
         if let h = heading, !(0...360).contains(h) { throw bad("start_heading_deg out of range") }
@@ -193,11 +198,12 @@ public final class Engine {
             }
         }
         var o = SearchOptions()
+        o.cancel = ctx.cancel
         var fallback: Warning? = nil
         if cm == "learned" {
             if let m = model {
                 o.costs = m.costs(departure: override ?? req.departure_time.flatMap { ISO8601DateFormatter().date(from: $0) })
-                usedModel = "learned"
+                ctx.model = "learned"
             } else {
                 fallback = Warning(code: "cost_model_fallback", message: "no speeds file loaded; used speed-limit costs")
             }
@@ -250,6 +256,7 @@ public final class Engine {
             if !hit.isEmpty { r = run(o) }
         }
         guard let r else {
+            if ctx.cancelled { throw RouteError.cancelled }  // the search stopped early: not "no route"
             if hit.isEmpty {
                 var u = o; u.blocked.subtract(destClosed)
                 if !destClosed.isEmpty && run(u) != nil { throw RouteError(code: "no_legal_route", message: "every route passes through a destination-only road") }
@@ -276,8 +283,8 @@ public final class Engine {
             return route
         }
         let route = finish(r)
-        if let n = opt?.alternatives, n > 0 { routes = [route] + alternatives(n, best: r, bestDuration: route.duration_s, o, fs: fs, bs: bs, run: run, finish: finish) }  // Alternatives.swift
-        return route
+        guard let n = opt?.alternatives, n > 0 else { return Computed(route: route) }
+        return Computed(route: route, routes: [route] + (try alternatives(n, best: r, bestDuration: route.duration_s, o, fs: fs, bs: bs, run: run, finish: finish)))  // Alternatives.swift
     }
 
     // MARK: response

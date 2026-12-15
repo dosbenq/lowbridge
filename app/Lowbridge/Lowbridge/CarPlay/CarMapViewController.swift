@@ -20,8 +20,22 @@ final class CarMapViewController: UIViewController, MLNMapViewDelegate {
         map.compassView.compassVisibility = .hidden
         map.setCenter(CLLocationCoordinate2D(latitude: 35.85, longitude: -78.75), zoomLevel: 9, animated: false)
         view.addSubview(map)
+        observeRegionChanges()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (vc: Self, _) in  // car day / night mode
             vc.map.styleURL = vc.look.url(dark: vc.traitCollection.userInterfaceStyle == .dark)
+        }
+    }
+
+    /// A region update or delete (#133): let go of the tiles file while it is replaced, then draw the new one.
+    private func observeRegionChanges() {
+        NotificationCenter.default.addObserver(forName: .mapDataClosing, object: nil, queue: .main) { [weak self] _ in
+            let blank = URL.cachesDirectory.appending(path: "style-blank.json")
+            try? Data(#"{"version":8,"sources":{},"layers":[]}"#.utf8).write(to: blank)
+            self?.map.styleURL = blank
+        }
+        NotificationCenter.default.addObserver(forName: .mapDataOpened, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            map.styleURL = look.url(dark: traitCollection.userInterfaceStyle == .dark)
         }
     }
 

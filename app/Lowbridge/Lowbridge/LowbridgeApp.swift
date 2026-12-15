@@ -1,7 +1,20 @@
 import SwiftUI
 
+/// Reconnects the region downloads' background URLSession and finishes what completed while the app was not running (#132).
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        RegionManager.shared.reconnect()
+        return true
+    }
+
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        RegionManager.shared.handleBackgroundEvents(identifier, completionHandler)
+    }
+}
+
 @main
 struct LowbridgeApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup { MapScreen() }
@@ -20,11 +33,18 @@ struct MapScreen: View {
     // value of the same key, so the pick is saved under "look".)
     @State private var look = Look(rawValue: UserDefaults.standard.string(forKey: "style")
                                    ?? UserDefaults.standard.string(forKey: "look") ?? "") ?? .classic
-    @State private var regionsVersion = 0  // bumped when a region is installed or deleted
-    private var tiles: URL { _ = regionsVersion; return MapStyle.tilesURL }
+    @State private var mapData = MapData.shared  // closed while a region is replaced or deleted (#133)
+    private var tiles: URL { MapStyle.tilesURL }
 
     var body: some View {
-        if FileManager.default.fileExists(atPath: tiles.path) {
+        Group { content }
+            .sheet(isPresented: $showAbout) { AboutView() }  // on the outside: the Regions screen stays up while the map is swapped
+    }
+
+    @ViewBuilder private var content: some View {
+        if !mapData.open {
+            ProgressView("Updating map data").controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if FileManager.default.fileExists(atPath: tiles.path) {
             MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text) } : nil, route: overlay)
                 .ignoresSafeArea()
                 .overlay(alignment: .top) {
@@ -60,11 +80,9 @@ struct MapScreen: View {
                         RoutePanel(model: model).padding(.horizontal, 8)
                     }
                 }
-                .sheet(isPresented: $showAbout) { AboutView() }
                 .preferredColorScheme(look == .night ? .dark : nil)  // dark controls over the night map
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
-                .onReceive(NotificationCenter.default.publisher(for: .regionsChanged)) { _ in reload() }
         } else {
             ContentUnavailableView {
                 Label("No map file", systemImage: "map")
@@ -73,19 +91,11 @@ struct MapScreen: View {
             } actions: {
                 Button("Regions") { showAbout = true }.buttonStyle(.borderedProminent)
             }
-            .sheet(isPresented: $showAbout) { AboutView() }
-            .onReceive(NotificationCenter.default.publisher(for: .regionsChanged)) { _ in reload() }
         }
     }
 }
 
 extension MapScreen {
-    /// A region arrived or went: show the map if its tiles are there now, and load the graph if it was missing.
-    private func reload() {
-        regionsVersion += 1
-        if case .missing = model.engineState { Task { await model.load() } }
-    }
-
     private var fpsButton: some View {
         Button(showFPS ? fps.text : "fps") { showFPS.toggle() }
             .font(.caption.monospacedDigit())

@@ -73,7 +73,7 @@ enum Look: String, CaseIterable, Identifiable {
                           "intensity": dark ? 0.3 : 0.45, "position": [1.4, 200, 35]]
         }
         if usesTerrain {
-            sources["dem"] = ["type": "raster-dem", "url": "pmtiles://file://" + Self.terrainURL.path,
+            sources["dem"] = ["type": "raster-dem", "url": "pmtiles://file://" + TileAlias.url(for: Self.terrainURL).path,
                               "encoding": "terrarium", "tileSize": 256, "maxzoom": 12, "attribution": Self.terrainCredit]
             insert([["id": "hillshade", "type": "hillshade", "source": "dem", "paint": [
                 "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 6, 0.6, 10, 0.9, 13, 1, 16, 0.6],

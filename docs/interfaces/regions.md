@@ -53,6 +53,23 @@ The app opens the files of the active region (`activeRegion` default, set on ins
 region, else the flat files in `Documents/` from before regions (`nc.pmtiles`, `north-carolina.graph`,
 `north-carolina.search.sqlite`, `terrain.pmtiles`, `speed_factors.json`).
 
+### Updates, deletes and the running app (#133)
+
+An install, update or delete runs through `RegionReloader` (`app/Regions`): consumers close (route in progress and
+navigation cleared, engine and mapped graph released; search index closed; map removed and tile handles dropped),
+then the folder is swapped or removed, then the consumers reopen on the active region, or show "No map file" when none
+is left. No restart. Verification of the new files (sha256) happens first, while everything is still open. Changes
+run one at a time. The map opens its tiles through a symlink in Caches whose name changes with every region change,
+because MapLibre keeps PMTiles headers and directories per URL for the life of the process.
+
+### Downloads while the app is suspended (#132)
+
+The background `URLSession` (`app.lowbridge.regions`) is reconnected at launch and in
+`application(_:handleEventsForBackgroundURLSession:completionHandler:)`. A staging folder carries `.download.json`
+(the region and manifest URL being fetched) so a file that arrives while the app was suspended or relaunched can be
+verified, staged and, if it was the last one, installed with no UI. The system's completion handler is called on the
+main queue after `urlSessionDidFinishEvents` and after that work (including the reload) has finished.
+
 ### Migrating flat files (#134)
 
 At first use of the data files after launch (`RegionPaths.migrateLegacy`, rules in `LegacyMigration`):

@@ -35,16 +35,14 @@ final class RouteService: @unchecked Sendable {
         }
     }
 
+    /// Drops the engine (and with it the mapped graph) once every request already queued has finished (#133).
+    func close() async { await run { [self] in engine = nil; learned = nil } }
+
     /// A map matcher on the loaded graph (LB-049); it is used from the main actor from then on.
     func matcher() async -> MapMatcher? { await run { [self] in engine?.makeMatcher() } }
 
-    /// Set to cancel a request still waiting in the queue (a search already running cannot be interrupted).
-    final class Cancel: @unchecked Sendable {
-        private let lock = NSLock()
-        private var on = false
-        func cancel() { lock.withLock { on = true } }
-        var isCancelled: Bool { lock.withLock { on } }
-    }
+    /// Set to cancel a request: one still waiting in the queue is skipped, one running stops within a few ms (#155; the engine polls it).
+    typealias Cancel = CancelToken
 
     /// Returns the response and the wall time in ms (queueing and conversion included). Nil response: cancelled or no engine.
     func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil, options: RouteOptions? = nil, heading: Double? = nil, via: [Coordinate] = [],
@@ -61,7 +59,7 @@ final class RouteService: @unchecked Sendable {
             if let l = learned { if o == nil { o = l } else { o!.cost_model = l.cost_model } }
             req.options = o
             if alternatives > 0 { req.options = req.options ?? RouteOptions(); req.options?.alternatives = alternatives }
-            let resp = engine?.route(req)
+            let resp = engine?.route(req, cancel: cancel)
             return (resp, (CACurrentMediaTime() - t0) * 1000)
         }
     }
@@ -137,33 +135,54 @@ final class RouteModel {
         return r.maneuvers[min(progress?.step ?? 1, r.maneuvers.count - 1)].geometry_index
     }
 
-    func load() async {
-        guard FileManager.default.fileExists(atPath: RouteService.graphURL.path) else { engineState = .missing; return }
+    /// Opens the active region's graph and builds the snap index. False: nothing to route on (`engineState` says why).
+    private func openEngine() async -> Bool {
+        guard FileManager.default.fileExists(atPath: RouteService.graphURL.path) else { engineState = .missing; return false }
+        engineState = .loading
         switch await service.load() {
-        case .failure(let e): engineState = .failed("\(e)")
+        case .failure(let e): engineState = .failed("\(e)"); return false
         case .success(let (loadMs, indexMs)):
             engineState = .ready(String(format: "graph %.0f ms · snap index %.0f ms", loadMs, indexMs))
             matcher = await service.matcher()
             matcher?.vehicle = vehicle.request  // #162: truck-only turn bans apply while matching
-            // Debug launch arguments: `-route lat,lon,lat,lon` (repeatable screenshots),
-            // `-fly <s>` / `-routeloop <s>` (fps test: camera fly-over, without / with routes running).
-            let args = UserDefaults.standard
-            if let p = args.string(forKey: "route")?.split(separator: ",").compactMap({ Double($0) }), p.count == 4 {
-                start = .init(latitude: p[0], longitude: p[1]); destination = .init(latitude: p[2], longitude: p[3])
-                nextPressIsStart = true; overlayVersion += 1
-            }
-            if let p = args.string(forKey: "stops")?.split(separator: ",").compactMap({ Double($0) }), p.count >= 2 {  // `-stops lat,lon,lat,lon`
-                stops = stride(from: 0, to: p.count - 1, by: 2).map { Stop(coord: .init(latitude: p[$0], longitude: p[$0 + 1]), name: "Stop \($0 / 2 + 1)") }
-            }
-            if destination != nil { await compute() }
-            if args.integer(forKey: "alt") > 0 {
-                for _ in 0..<100 where routes.count <= args.integer(forKey: "alt") { try? await Task.sleep(for: .milliseconds(100)) }  // #145: alternatives arrive after the route
-                choose(args.integer(forKey: "alt"))
-            }  // `-alt i`: select alternative i (screenshots)
-            if args.bool(forKey: "navigate") { startNavigation() }
-            if args.double(forKey: "fly") > 0 { await flyTest(seconds: args.double(forKey: "fly"), routing: false) }
-            if args.double(forKey: "routeloop") > 0 { await flyTest(seconds: args.double(forKey: "routeloop"), routing: true) }
+            return true
         }
+    }
+
+    /// A region is about to be replaced or deleted (#133): clear the route and navigation (a route on the old graph is
+    /// meaningless), then drop every reference to the engine so its mapped graph file is released. `service.close`
+    /// runs on the engine's queue after any route request still waiting there.
+    func closeEngine() async {
+        reset()
+        tracker = nil; matcher = nil; ahead = nil
+        DrivingHistoryStore.shared.endTrip()  // the recorder follows edge ids of the graph being closed
+        engineState = .loading
+        await service.close()
+    }
+
+    /// The new region's files are in place: load them (or show the "missing" state when the region has no graph).
+    func reopenEngine() async { _ = await openEngine() }
+
+    func load() async {
+        guard await openEngine() else { return }
+        // Debug launch arguments: `-route lat,lon,lat,lon` (repeatable screenshots),
+        // `-fly <s>` / `-routeloop <s>` (fps test: camera fly-over, without / with routes running).
+        let args = UserDefaults.standard
+        if let p = args.string(forKey: "route")?.split(separator: ",").compactMap({ Double($0) }), p.count == 4 {
+            start = .init(latitude: p[0], longitude: p[1]); destination = .init(latitude: p[2], longitude: p[3])
+            nextPressIsStart = true; overlayVersion += 1
+        }
+        if let p = args.string(forKey: "stops")?.split(separator: ",").compactMap({ Double($0) }), p.count >= 2 {  // `-stops lat,lon,lat,lon`
+            stops = stride(from: 0, to: p.count - 1, by: 2).map { Stop(coord: .init(latitude: p[$0], longitude: p[$0 + 1]), name: "Stop \($0 / 2 + 1)") }
+        }
+        if destination != nil { await compute() }
+        if args.integer(forKey: "alt") > 0 {
+            for _ in 0..<100 where routes.count <= args.integer(forKey: "alt") { try? await Task.sleep(for: .milliseconds(100)) }  // #145: alternatives arrive after the route
+            choose(args.integer(forKey: "alt"))
+        }  // `-alt i`: select alternative i (screenshots)
+        if args.bool(forKey: "navigate") { startNavigation() }
+        if args.double(forKey: "fly") > 0 { await flyTest(seconds: args.double(forKey: "fly"), routing: false) }
+        if args.double(forKey: "routeloop") > 0 { await flyTest(seconds: args.double(forKey: "routeloop"), routing: true) }
     }
 
     /// First long-press sets the start, the second the destination; the next one starts over.
@@ -226,6 +245,7 @@ final class RouteModel {
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.
     func startNavigation() {
         guard let r = route else { return }
+        altsCancel?.cancel(); altsCancel = nil  // #155: no alternatives are wanted from here on, and a reroute may follow soon
         start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); overlayVersion += 1
         tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
     }
@@ -243,6 +263,8 @@ final class RouteModel {
         guard let d = destination else { return }
         rerouting = true
         defer { rerouting = false }
+        altsCancel?.cancel(); altsCancel = nil  // #155: a background alternatives search must not hold the engine queue
+
         // Stops already reached are dropped; the reroute goes through the rest (LB-051).
         let passed = StopNumbering.passed(route: route, step: progress?.step ?? 0)
         let (resp, _) = await service.route(road.map { .init(latitude: $0.lat, longitude: $0.lon) } ?? loc.coordinate, d,
