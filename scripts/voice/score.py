@@ -14,6 +14,9 @@ Comparisons, per field, both always reported:
               --time-tol minutes; numbers within 2 percent or 0.5; lists of avoid options and
               removed stop indexes as sets. `stops` stay order-sensitive in both modes.
 
+An edit's per-field table compares the TripEdit fields (a restated unchanged value is ignored);
+its whole-case result is whether applying it to the case's context gives the expected request.
+
 Field accuracy counts only "active" fields: those where the expected or the predicted value is
 not the default, so the many empty fields of a request do not inflate it (the voice planner
 gate is 90 percent of fields right). A missing, unparsable or schema-invalid output scores every
@@ -34,9 +37,10 @@ TIMES = ("arrive_by", "depart_at")
 MINUTES = ("arrive_in_min", "depart_in_min")
 AVOIDS = ("tolls", "highways", "ferries")
 KINDS = ("place", "category", "brand")
+# Stop category ids: the ids of StopCategories.all (app/Search, LB-062, search.md v1.1).
 CATEGORIES = (
-    "fuel", "coffee", "restaurant", "fast_food", "grocery", "pharmacy",
-    "atm", "bank", "restroom", "parking", "hospital", "hotel",
+    "fuel", "ev_charging", "coffee", "pharmacy", "restaurant", "fast_food", "pizza", "bakery",
+    "ice_cream", "grocery", "convenience", "restroom", "bank", "hospital", "car_wash",
 )
 VEHICLE_TYPES = ("car", "van", "truck", "rv")
 CLEARS = ("arrive_by", "arrive_in_min", "depart_at", "depart_in_min", "fuel_range_mi", "vehicle", "origin")
@@ -83,6 +87,8 @@ def _check_place(v, at, errs):
         errs.append(f"{at}.query: must be a non-empty string of at most 80 characters")
     if v.get("kind") not in (None,) + KINDS:
         errs.append(f"{at}.kind: not one of {KINDS}")
+    elif v.get("kind") == "category" and _query_ok(v.get("query")) and v["query"] not in CATEGORIES:
+        errs.append(f"{at}.query: category must be one of {CATEGORIES}")
 
 
 def _check_stop(v, at, errs):
@@ -223,15 +229,19 @@ def _canon_vehicle(v):
 
 
 def canon_request(o):
-    """Fill defaults: omitted, null and default values become one representation."""
+    """Fill defaults: omitted, null and default values become one representation.
+
+    `order` only means something with two or more stops; with fewer it is forced to "best".
+    """
+    stops = [_canon_stop(s) for s in o.get("stops") or []]
     return {
         "destination": _canon_place(o.get("destination")),
         "origin": _canon_place(o.get("origin")),
-        "stops": [_canon_stop(s) for s in o.get("stops") or []],
+        "stops": stops,
         "arrive_by": o.get("arrive_by"), "arrive_in_min": o.get("arrive_in_min"),
         "depart_at": o.get("depart_at"), "depart_in_min": o.get("depart_in_min"),
         "day": o.get("day") or "today", "fuel_range_mi": o.get("fuel_range_mi"),
-        "order": o.get("order") or "best", "avoid": sorted(o.get("avoid") or []),
+        "order": (o.get("order") or "best") if len(stops) > 1 else "best", "avoid": sorted(o.get("avoid") or []),
         "vehicle": _canon_vehicle(o.get("vehicle")),
     }
 
@@ -250,6 +260,21 @@ def canon_edit(o):
         "remove_avoid": sorted(o.get("remove_avoid") or []),
         "clear": sorted(o.get("clear") or []),
     }
+
+
+def drop_noops(edit, context):
+    """A TripEdit (canonical) without scalar settings that already hold in `context`.
+
+    Guided generation fills every field, so a model may restate `order: "best"` or the old
+    destination; that changes nothing and is not an error.
+    """
+    r = canon_request(context)
+    e = dict(edit)
+    for k in ("destination", "origin", "arrive_by", "arrive_in_min", "depart_at", "depart_in_min",
+              "day", "fuel_range_mi", "order", "vehicle"):
+        if e[k] is not None and e[k] == r[k] and k not in e["clear"]:
+            e[k] = None
+    return e
 
 
 def apply_edit(context, edit):
@@ -422,6 +447,16 @@ def score(cases, outputs, time_tol=5):
             got, why = parse_output(row, case.get("context"))
         if why:
             problems.append({"id": case["id"], "problem": why})
+        applied_ok = None
+        if is_edit and got:
+            applied = apply_edit(case["context"], got)
+            want = canon_request(case["expected_result"])
+            applied_ok = {
+                m: all(c.field(n, want[n], applied[n]) for n in REQUEST_FIELDS)
+                for m, c in (("exact", Cmp(False, time_tol)),
+                             ("normalized", Cmp(True, time_tol, case.get("accept_queries", ()))))
+            }
+            got = drop_noops(got, case["context"])
         modes = {"exact": Cmp(False, time_tol), "normalized": Cmp(True, time_tol, case.get("accept_queries", ()))}
         whole[kind]["cases"] += 1
         whole[kind]["malformed"] += bool(why)
@@ -440,7 +475,8 @@ def score(cases, outputs, time_tol=5):
                 for m in modes:
                     f[m] += ok[m]
         for m in modes:
-            whole[kind][m] += all_ok[m]
+            # an edit is right when applying it gives the expected request, however it is phrased
+            whole[kind][m] += applied_ok[m] if applied_ok else all_ok[m]
 
     def rate(a, b):
         return round(a / b, 4) if b else None
