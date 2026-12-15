@@ -52,4 +52,26 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
 
     private func end() { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { Task { @MainActor in if !s.isSpeaking { end() } } }
+
+    // MARK: road warnings (LB-041)
+    // A separate path from the turn prompts: it never interrupts what is being spoken and holds while a turn prompt is near
+    // (`RoadWarningAnnouncer`). A turn prompt that falls due while a warning plays replaces it, as any newer prompt does.
+    @ObservationIgnored private var warner = RoadWarningAnnouncer()
+    @ObservationIgnored private var lastWarnCall = Date.distantPast
+
+    func announce(_ sel: RoadWarnings.Selection, toStep_m d: Double, legSpeed: Double, speed_mps: Double, enabled: Bool, metric: Bool) {
+        if Date().timeIntervalSince(lastWarnCall) > 60 { warner.reset() }  // no fix for a minute: a new drive, say each place again
+        lastWarnCall = Date()
+        warner.enabled = enabled; warner.muted = muted
+        guard let p = warner.update(sel, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: synth.isSpeaking, metric: metric) else { return }
+        print(String(format: "VOICE_WARN t=%.1fs d=%.0f m toStep=%.0f m muted=%d: %@", Date().timeIntervalSince(t0), sel.distance_m, d, p.audible ? 0 : 1, p.text))
+        fflush(stdout)
+        guard p.audible else { return }
+        let u = AVSpeechUtterance(string: p.text)
+        u.voice = voice
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
+        try? s.setActive(true)
+        synth.speak(u)
+    }
 }
