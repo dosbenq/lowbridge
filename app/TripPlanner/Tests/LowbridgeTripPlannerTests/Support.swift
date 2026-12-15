@@ -15,7 +15,8 @@ enum Fixture {
     static let now = ISO8601DateFormatter().date(from: "2026-12-15T07:00:00-05:00")!
     /// Downtown Durham (the LB-062 search focus).
     static let here = EngineCoordinate(lat: 35.9940, lon: -78.8986)
-    static let home = SavedPlace(name: "Home", lat: 35.9732, lon: -78.9506)
+    /// Test "Home": Duke Chapel, a public landmark (OSM way, Durham 27705). Not a real residence.
+    static let home = SavedPlace(name: "Home", lat: 36.0016611, lon: -78.9399897)
     static func context(now: Date = now, saved: [String: SavedPlace] = ["home": home]) -> SolveContext {
         SolveContext(now: now, timeZone: tz, currentLocation: here, savedPlaces: saved)
     }

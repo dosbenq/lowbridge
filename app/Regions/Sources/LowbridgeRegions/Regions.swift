@@ -28,9 +28,44 @@ public struct RegionFile: Codable, Equatable, Sendable {
     public var url: String     // absolute, or relative to the manifest URL
     public var size: Int64
     public var sha256: String  // lowercase hex
-    public init(role: FileRole, name: String, url: String, size: Int64, sha256: String) {
+    /// Optional compressed variant (#183, manifest minor 1). `size` and `sha256` always describe the decompressed file
+    /// that ends up on the device; these describe what is fetched. `url` stays the uncompressed file for older apps.
+    public var encoding: FileEncoding?
+    public var compressedURL: String?
+    public var compressedSize: Int64?
+    public var compressedSha256: String?
+    public init(role: FileRole, name: String, url: String, size: Int64, sha256: String,
+                encoding: FileEncoding? = nil, compressedURL: String? = nil, compressedSize: Int64? = nil, compressedSha256: String? = nil) {
         self.role = role; self.name = name; self.url = url; self.size = size; self.sha256 = sha256
+        self.encoding = encoding; self.compressedURL = compressedURL; self.compressedSize = compressedSize; self.compressedSha256 = compressedSha256
     }
+    enum CodingKeys: String, CodingKey {
+        case role, name, url, size, sha256, encoding
+        case compressedURL = "compressed_url", compressedSize = "compressed_size", compressedSha256 = "compressed_sha256"
+    }
+
+    /// An `encoding` this app does not know (a codec added after this build) is ignored with its `compressed_*` fields:
+    /// `url` always serves the uncompressed file, so the file is fetched the plain way.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        role = try c.decode(FileRole.self, forKey: .role)
+        name = try c.decode(String.self, forKey: .name)
+        url = try c.decode(String.self, forKey: .url)
+        size = try c.decode(Int64.self, forKey: .size)
+        sha256 = try c.decode(String.self, forKey: .sha256)
+        encoding = try c.decodeIfPresent(String.self, forKey: .encoding).flatMap(FileEncoding.init(rawValue:))
+        if encoding != nil {
+            compressedURL = try c.decodeIfPresent(String.self, forKey: .compressedURL)
+            compressedSize = try c.decodeIfPresent(Int64.self, forKey: .compressedSize)
+            compressedSha256 = try c.decodeIfPresent(String.self, forKey: .compressedSha256)
+        }
+    }
+
+    public var isCompressed: Bool { encoding != nil }
+    /// Bytes the app fetches for this file: the compressed size when it fetches the compressed variant, else `size`.
+    public var transferSize: Int64 { encoding == nil ? size : (compressedSize ?? size) }
+    /// The URL string to fetch (relative to the manifest, or absolute).
+    public var transferURL: String { encoding == nil ? url : (compressedURL ?? url) }
 }
 
 public struct Region: Codable, Equatable, Identifiable, Sendable {
@@ -46,8 +81,10 @@ public struct Region: Codable, Equatable, Identifiable, Sendable {
     }
     enum CodingKeys: String, CodingKey { case id, name, bbox, dataVersion = "data_version", files, update }
 
-    /// Bytes to download, which is also the bytes installed.
+    /// Bytes installed on the device (decompressed sizes).
     public var size: Int64 { files.reduce(0) { $0 + $1.size } }
+    /// Bytes to download: the compressed size of compressed files, else the file size (equal to `size` for an uncompressed region).
+    public var downloadSize: Int64 { files.reduce(0) { $0 + $1.transferSize } }
     public func file(_ role: FileRole) -> RegionFile? { files.first { $0.role == role } }
 }
 
@@ -67,15 +104,25 @@ public struct RegionManifest: Codable, Equatable, Sendable {
         guard m.version == 1 else { throw Invalid.unsupportedVersion(m.version) }
         for r in m.regions {
             guard plain(r.id), r.bbox.count == 4, !r.files.isEmpty, Set(r.files.map(\.name)).count == r.files.count,
-                  r.files.allSatisfy({ plain($0.name) && $0.size > 0 && $0.sha256.count == 64 && $0.sha256.allSatisfy(\.isHexDigit) })
+                  r.files.allSatisfy({ plain($0.name) && $0.size > 0 && hex64($0.sha256) && validVariant($0) })
             else { throw Invalid.badRegion(r.id) }
         }
         return m
     }
 
+    private static func hex64(_ s: String) -> Bool { s.count == 64 && s.allSatisfy(\.isHexDigit) }
+
+    /// A compressed variant needs all three of its fields; without `encoding` the compressed fields are ignored.
+    private static func validVariant(_ f: RegionFile) -> Bool {
+        guard f.encoding != nil else { return true }
+        guard let u = f.compressedURL, !u.isEmpty, let n = f.compressedSize, n > 0, let h = f.compressedSha256 else { return false }
+        return hex64(h)
+    }
+
     private static func plain(_ s: String) -> Bool { !s.isEmpty && !s.hasPrefix(".") && !s.contains("/") && !s.contains("\\") }
 
-    public static func url(of file: RegionFile, manifest: URL) -> URL? { URL(string: file.url, relativeTo: manifest)?.absoluteURL }
+    /// Where the app fetches `file` from: the compressed variant when the entry has one, else `url`.
+    public static func url(of file: RegionFile, manifest: URL) -> URL? { URL(string: file.transferURL, relativeTo: manifest)?.absoluteURL }
 }
 
 /// Compares dotted numeric versions ("2026.12.15" < "2026.12.15.1" < "2027"); a missing part counts as 0.
@@ -171,15 +218,28 @@ public struct RegionPaths: Sendable {
         }
     }
 
-    /// Checks a downloaded file against its manifest entry (size, then sha256) and, only if it matches, keeps it
-    /// in staging under its name. A mismatch deletes the file and throws; nothing else is touched, so files already
-    /// verified stay for a resume.
+    /// Checks a downloaded file against its manifest entry and, only if it matches, keeps it in staging under its name.
+    /// A compressed entry (#183): `part` holds the compressed bytes; their size and sha256 are checked (cheap, and it tells
+    /// a damaged transfer from a bad file), the stream is decoded into `<name>.dec` in 1 MB pieces, and the result is
+    /// checked against `size` and `sha256` like any other file. A mismatch deletes the files made from this download
+    /// and throws; nothing else is touched, so files already verified stay for a resume.
     public func accept(part: URL, as file: RegionFile, region id: String) throws {
         let fm = FileManager.default
-        do { try verify(part, against: file) } catch { try? fm.removeItem(at: part); throw error }
+        var ready = part
+        let dec = part.deletingLastPathComponent().appending(path: file.name + ".dec")
+        defer { try? fm.removeItem(at: dec) }
+        do {
+            if let encoding = file.encoding {
+                try verify(part, size: file.transferSize, sha256: file.compressedSha256 ?? "", name: file.name)
+                do { try StreamDecoder.decodeFile(part, to: dec, encoding: encoding) } catch { throw VerifyFailure.decode(file.name, error.localizedDescription) }
+                ready = dec
+            }
+            try verify(ready, against: file)
+        } catch { try? fm.removeItem(at: part); throw error }
         let dest = staging(id).appending(path: file.name)
         try? fm.removeItem(at: dest)
-        try fm.moveItem(at: part, to: dest)
+        try fm.moveItem(at: ready, to: dest)
+        if ready != part { try? fm.removeItem(at: part) }
     }
 
     /// Checks every file in staging against `region` (a staged file can be left over from an older manifest) and
@@ -218,10 +278,14 @@ public struct RegionPaths: Sendable {
     }
 
     /// Bytes of finished files in staging that were downloaded (reused files are links to the installed ones and do not count).
-    public func downloadedBytes(_ id: String, reused: [String]) -> Int64 {
+    /// With `region`, a finished compressed file counts as the compressed bytes that were fetched, not its decompressed size (#183).
+    public func downloadedBytes(_ id: String, reused: [String], region: Region? = nil) -> Int64 {
         let files = (try? FileManager.default.contentsOfDirectory(at: staging(id), includingPropertiesForKeys: [.fileSizeKey])) ?? []
-        return files.filter { !["resume", "part"].contains($0.pathExtension) && $0.lastPathComponent != StagedDownload.fileName && !reused.contains($0.lastPathComponent) }
-            .reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        return files.filter { !["resume", "part", "dec"].contains($0.pathExtension) && $0.lastPathComponent != StagedDownload.fileName && !reused.contains($0.lastPathComponent) }
+            .reduce(0) { sum, u in
+                if let f = region?.files.first(where: { $0.name == u.lastPathComponent }), f.isCompressed { return sum + f.transferSize }
+                return sum + Int64((try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            }
     }
 
     public func delete(_ id: String) throws {
@@ -254,8 +318,11 @@ public func sha256Hex(of url: URL) throws -> String {
 /// Why a downloaded file was refused.
 public enum VerifyFailure: Error, Equatable, LocalizedError {
     case missing(String), size(String), checksum(String)
+    /// A compressed download that could not be decompressed (#183): file name and the decoder's reason.
+    case decode(String, String)
     public var errorDescription: String? {
         switch self {
+        case .decode(let n, let why): "\(n): \(why)"
         case .missing(let n): "\(n): file is missing"
         case .size(let n), .checksum(let n): "\(n): size or checksum does not match the manifest"
         }
@@ -264,9 +331,13 @@ public enum VerifyFailure: Error, Equatable, LocalizedError {
 
 /// Throws unless the file at `url` has exactly the size and sha256 the manifest entry promises.
 public func verify(_ url: URL, against file: RegionFile) throws {
-    guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int else { throw VerifyFailure.missing(file.name) }
-    guard Int64(size) == file.size else { throw VerifyFailure.size(file.name) }
-    guard (try? sha256Hex(of: url)) == file.sha256 else { throw VerifyFailure.checksum(file.name) }
+    try verify(url, size: file.size, sha256: file.sha256, name: file.name)
+}
+
+func verify(_ url: URL, size want: Int64, sha256: String, name: String) throws {
+    guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int else { throw VerifyFailure.missing(name) }
+    guard Int64(size) == want else { throw VerifyFailure.size(name) }
+    guard (try? sha256Hex(of: url)) == sha256 else { throw VerifyFailure.checksum(name) }
 }
 
 extension Transfer {

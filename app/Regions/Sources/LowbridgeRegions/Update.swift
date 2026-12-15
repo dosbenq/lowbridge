@@ -20,8 +20,10 @@ public struct UpdatePlan: Equatable, Sendable {
     public var reuse: [Reuse]
     public var fetch: [RegionFile]
     public var reuseBytes: Int64 { reuse.reduce(0) { $0 + $1.new.size } }
-    public var fetchBytes: Int64 { fetch.reduce(0) { $0 + $1.size } }
-    public var totalBytes: Int64 { reuseBytes + fetchBytes }
+    /// Bytes to download: compressed sizes for compressed files (#183).
+    public var fetchBytes: Int64 { fetch.reduce(0) { $0 + $1.transferSize } }
+    /// Bytes of the region once installed (decompressed), reused and fetched files together.
+    public var totalBytes: Int64 { reuseBytes + fetch.reduce(0) { $0 + $1.size } }
 
     /// A new file is reused when the installed version has a file with the same role, size and (non-empty) sha256.
     /// Migrated installs record no sha256 and so reuse nothing; nothing is trusted until `stageReusable` hashes the file.
@@ -36,7 +38,8 @@ public struct UpdatePlan: Equatable, Sendable {
 }
 
 extension Region {
-    public func fetchBytes(reusing names: [String]) -> Int64 { files.filter { !names.contains($0.name) }.reduce(0) { $0 + $1.size } }
+    /// Bytes still to download when `names` are taken from the installed version (compressed sizes where files are compressed).
+    public func fetchBytes(reusing names: [String]) -> Int64 { files.filter { !names.contains($0.name) }.reduce(0) { $0 + $1.transferSize } }
 
     /// This region as installed by an update that took `names` from the previous version (unchanged when none).
     public func recording(reused names: [String]) -> Region {
@@ -44,7 +47,7 @@ extension Region {
         guard !names.isEmpty else { return self }
         var r = self
         let bytes = files.filter { names.contains($0.name) }.reduce(0) { $0 + $1.size }
-        r.update = UpdateSummary(reused: names, reusedBytes: bytes, downloadedBytes: size - bytes)
+        r.update = UpdateSummary(reused: names, reusedBytes: bytes, downloadedBytes: fetchBytes(reusing: names))
         return r
     }
 }
