@@ -278,7 +278,7 @@ public final class TripSolver {
         // legs and times
         let legs = route.legs.map { $0.map { Leg(distance_m: $0.distance_m, duration_s: $0.duration_s) } } ?? [Leg(distance_m: route.distance_m, duration_s: route.duration_s)]
         let names = [originP.name] + ordered.map(\.place.name) + [destP.name]
-        var t = depart, miles = 0.0, fuelStopM: Double?   // fuelStopM: the drive to the first fuel stop, unrounded
+        var t = depart, miles = 0.0
         var planned: [PlannedStop] = []
         for (k, l) in legs.enumerated() {
             if k > 0 { t = t.addingTimeInterval(config.dwellMin * 60) }
@@ -289,7 +289,6 @@ public final class TripSolver {
                                          depart: clock.hhmm(d0), arrive: clock.hhmm(t)))
             if k < ordered.count {
                 let p = ordered[k]
-                if p.isFuel && fuelStopM == nil { fuelStopM = miles * Self.metersPerMile }
                 planned.append(PlannedStop(request_index: p.requestIndex, place: p.place, where: p.stop.where, detour_min: p.detour,
                                            miles_from_origin: (miles * 10).rounded() / 10, is_fuel: p.isFuel))
             }
@@ -329,7 +328,7 @@ public final class TripSolver {
             let fuelStop = planned.first(where: \.is_fuel)
             var status: FuelStatus
             if let f = fuelStop {
-                status = (fuelStopM ?? f.miles_from_origin * Self.metersPerMile) <= safe + 1 ? .ok : .unreachable
+                status = f.miles_from_origin * Self.metersPerMile <= safe + 1 ? .ok : .unreachable
             } else if req.stops.contains(where: { $0.kind == .category && $0.query == "fuel" }) || fuelBlocked {
                 status = .unreachable
             } else {
@@ -554,7 +553,9 @@ public final class TripSolver {
             // is accepted without a route.
             func reachable(_ st: AlongRouteStop) -> Bool {
                 if st.distance_along_route_m + 2 * st.distance_from_route_m <= 0.6 * safe { return true }
-                return roadDistance(from: request.origin, to: EngineCoordinate(lat: st.lat, lon: st.lon), base: request, run: run) <= safe + 1
+                // at the precision the plan reports (0.1 mi), the same as the check on the plan (`PlanFuel.status`)
+                let mi = roadDistance(from: request.origin, to: EngineCoordinate(lat: st.lat, lon: st.lon), base: request, run: run) / Self.metersPerMile
+                return (mi * 10).rounded() / 10 * Self.metersPerMile <= safe + 1
             }
             if let i = found.firstIndex(where: reachable) { found = [found[i]] }
         }

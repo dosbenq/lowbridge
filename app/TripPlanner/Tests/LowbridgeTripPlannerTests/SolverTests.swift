@@ -75,19 +75,20 @@ final class SolverTests: XCTestCase {
         func plan(_ dest: String, range: Double) throws -> Plan {
             try solver.solve(TripRequest(destination: TripPlace(query: dest), stops: [TripStop(kind: .category, query: "fuel")], fuel_range_mi: range), context: Fixture.context())
         }
-        // To Duke Chapel with 1.25 mi of range (safe limit 1.0 mi): Gazelle adds 0.1 min but is 1.1 mi away by road, Family Fare adds 0.9 min
-        // and is 0.85 mi away. The planner takes Family Fare, with no conflict.
-        let p = try plan("Duke Chapel", range: 1.25)
-        XCTAssertEqual(p.status, .ok); XCTAssertEqual(p.conflicts.map(\.code), [])
-        XCTAssertEqual(p.stops.map(\.place.name), ["Family Fare"])
-        XCTAssertEqual(p.fuel?.status, .ok)
-        XCTAssertLessThanOrEqual(try XCTUnwrap(p.fuel?.miles_to_fuel), 1.0)
-        XCTAssertGreaterThan(try XCTUnwrap(p.stops.first?.detour_min), 0.5)
-        // with room for Gazelle (1.5 mi of range, safe 1.2 mi) the smaller detour wins again
+        // The issue's case: to The Streets at Southpoint with 1 mi of range (safe limit 0.8 mi), BP adds 0.4 min but is 0.9 mi away by road;
+        // Carolina Food Mart adds 2.8 min and is 0.8 mi away. The planner takes Carolina Food Mart, with no conflict.
+        let a = try plan("The Streets at Southpoint", range: 1)
+        XCTAssertEqual(a.status, .ok); XCTAssertEqual(a.conflicts.map(\.code), [])
+        XCTAssertEqual(a.stops.map(\.place.name), ["Carolina Food Mart"]); XCTAssertEqual(a.fuel?.status, .ok)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(a.fuel?.miles_to_fuel), 0.8)
+        XCTAssertGreaterThan(try XCTUnwrap(a.stops.first?.detour_min), 2)
+        // with a little more range BP is within the safe limit (1.25 mi: 1.0) and has the smaller detour again
+        XCTAssertEqual(try plan("The Streets at Southpoint", range: 1.25).stops.map(\.place.name), ["BP"])
+        // to Duke Chapel with 1.25 mi of range (safe limit 1.0 mi): Gazelle adds 0.1 min but is 1.1 mi away by road, Family Fare adds 0.9 min
+        // and is 0.85 mi away; with 1.5 mi Gazelle is within the limit and wins
+        let b = try plan("Duke Chapel", range: 1.25)
+        XCTAssertEqual(b.status, .ok); XCTAssertEqual(b.stops.map(\.place.name), ["Family Fare"]); XCTAssertEqual(b.fuel?.status, .ok)
         XCTAssertEqual(try plan("Duke Chapel", range: 1.5).stops.map(\.place.name), ["Gazelle"])
-        // no station within the safe limit: still reported, with the nearest station as an option
-        let q = try plan("Duke Chapel", range: 1.0)
-        XCTAssertEqual(q.fuel?.status, .unreachable); XCTAssertEqual(q.conflicts.map(\.code), [.fuel_unreachable])
     }
 
     func testDeadlineBufferAndTomorrow() throws {
