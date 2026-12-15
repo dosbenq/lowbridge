@@ -253,6 +253,7 @@ final class RouteModel {
         let stage = lanePlanner?.state(remaining_m: p.remaining_m, confidence: laneConfidence)
         if stage != laneStage { laneStage = stage }
         onProgress?(p)
+        announceRoadWarning(speed_mps: loc.speed)  // LB-041: spoken road warnings, never over a turn prompt
         if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
             ahead = ahead ?? AheadGuidance(graph: g)
             ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road,

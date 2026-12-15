@@ -59,6 +59,7 @@ struct MapScreen: View {
                     if model.navigating {
                         VStack(alignment: .leading, spacing: 8) {
                             ManeuverCard(model: model)
+                            RoadWarningSlot(model: model)  // LB-041: the slot under the card (the lane cue keeps it in the lane stage)
                             if showFPS { fpsButton }
                         }
                         .padding(.horizontal, 12)
@@ -182,6 +183,7 @@ struct AboutView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                     ClearDrivingHistoryButton()
                 }
+                RoadWarningSettingsSection(country: RouteModel.shared.country)  // LB-041
                 Section("Lane testing") {
                     NavigationLink("Motion recording") { MotionRecordingView() }  // LB-070
                 }
