@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="hand">
+  <!-- India (Bengaluru area): bare maxspeed is km/h, IN zones and defaults -->
+  <bounds minlat="12.89" minlon="77.59" maxlat="12.91" maxlon="77.626"/>
+  <node id="1" version="1" lat="12.9" lon="77.600"/>
+  <node id="2" version="1" lat="12.9" lon="77.602"/>
+  <node id="3" version="1" lat="12.9" lon="77.604"/>
+  <node id="4" version="1" lat="12.9" lon="77.606"/>
+  <node id="5" version="1" lat="12.9" lon="77.608"/>
+  <node id="6" version="1" lat="12.9" lon="77.610"/>
+  <node id="7" version="1" lat="12.9" lon="77.612"/>
+  <node id="8" version="1" lat="12.9" lon="77.614"/>
+  <!-- bare number = km/h -->
+  <way id="100" version="1"><nd ref="1"/><nd ref="2"/><tag k="highway" v="primary"/><tag k="maxspeed" v="60"/></way>
+  <!-- zone value, 70 -->
+  <way id="101" version="1"><nd ref="2"/><nd ref="3"/><tag k="highway" v="residential"/><tag k="maxspeed" v="IN:urban"/></way>
+  <!-- zone value, 120 -->
+  <way id="102" version="1"><nd ref="3"/><nd ref="4"/><tag k="highway" v="motorway"/><tag k="oneway" v="no"/><tag k="maxspeed" v="IN:motorway"/></way>
+  <!-- untagged trunk, default 70 -->
+  <way id="103" version="1"><nd ref="4"/><nd ref="5"/><tag k="highway" v="trunk"/></way>
+  <!-- untagged tertiary, default 50 -->
+  <way id="104" version="1"><nd ref="5"/><nd ref="6"/><tag k="highway" v="tertiary"/></way>
+  <!-- untagged link, default 40 -->
+  <way id="105" version="1"><nd ref="6"/><nd ref="7"/><tag k="highway" v="secondary_link"/></way>
+  <!-- explicit mph, 40 km/h -->
+  <way id="106" version="1"><nd ref="7"/><nd ref="8"/><tag k="highway" v="primary"/><tag k="maxspeed" v="25 mph"/></way>
+</osm>
