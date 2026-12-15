@@ -192,8 +192,10 @@ enum StyleDiff {
                 let px = x[group] as? [String: Any] ?? [:], py = y[group] as? [String: Any] ?? [:]
                 for key in Set(px.keys).union(py.keys) where !same(px[key], py[key]) {
                     guard let layer = style.layer(withIdentifier: id) else { return false }
+                    // Hillshade colors take arrays in MapLibre 7 (a constant color raises); those layers reload instead.
                     let prop = property(key)
-                    guard layer.responds(to: NSSelectorFromString(prop)) else { return false }
+                    guard ["background", "fill", "line", "symbol", "circle", "fill-extrusion"].contains(y["type"] as? String ?? ""),
+                          layer.responds(to: NSSelectorFromString(prop)) else { return false }
                     changes.append((layer, prop, py[key]))
                 }
             }
