@@ -11,11 +11,11 @@ final class AheadTests: XCTestCase {
     /// Drives `fixes` through a provider and a feed; returns the feed's state after each.
     func drive(_ route: [String]?, _ fixes: [(String, Double)]) throws -> [AheadState] {
         let (f, e) = P.fixture()
-        let h = try HorizonProfileTests().horizon(f, cfg)
+        let h = try HorizonProfileTests.helper().horizon(f, cfg)
         var feed = AheadFeed(), out: [AheadState] = []
         if let r = route { try feed.apply(h.setRoute(HorizonRoute(edges: r.map { e[$0]! }))) }
         for (k, (edge, off)) in fixes.enumerated() {
-            out.append(try feed.apply(h.update(fix: HorizonProfileTests().fix(e[edge]!, off, Double(k * 5)))))
+            out.append(try feed.apply(h.update(fix: HorizonProfileTests.helper().fix(e[edge]!, off, Double(k * 5)))))
             XCTAssertEqual(feed.store.snapshot, h.store.snapshot)
         }
         return out
@@ -58,11 +58,11 @@ final class AheadTests: XCTestCase {
 
     func testGapAsksForResync() throws {
         let (f, e) = P.fixture()
-        let h = try HorizonProfileTests().horizon(f, cfg)
+        let h = try HorizonProfileTests.helper().horizon(f, cfg)
         var feed = AheadFeed()
-        try feed.apply(h.update(fix: HorizonProfileTests().fix(e["0-1"]!, 10)))
-        _ = h.update(fix: HorizonProfileTests().fix(e["0-1"]!, 20, 5))  // dropped
-        XCTAssertThrowsError(try feed.apply(h.update(fix: HorizonProfileTests().fix(e["0-1"]!, 30, 10))))
+        try feed.apply(h.update(fix: HorizonProfileTests.helper().fix(e["0-1"]!, 10)))
+        _ = h.update(fix: HorizonProfileTests.helper().fix(e["0-1"]!, 20, 5))  // dropped
+        XCTAssertThrowsError(try feed.apply(h.update(fix: HorizonProfileTests.helper().fix(e["0-1"]!, 30, 10))))
         let s = try feed.apply(h.resync())  // a reset recovers
         XCTAssertEqual(s.speedLimit?.value, 35)
     }

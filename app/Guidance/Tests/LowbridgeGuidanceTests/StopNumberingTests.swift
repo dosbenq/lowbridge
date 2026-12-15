@@ -67,7 +67,7 @@ final class RecomputeNumberingTests: XCTestCase {
 
     /// A route with stop 1 behind the tracker counts it as passed; a route without stops counts none.
     func testPassedCountsArrivalsBehindTheStep() throws {
-        let (route, _) = try StopNumberingTests().rerouted(stopText: "You have arrived at stop 2, Duke Chapel")
+        let (route, _) = try StopNumberingTests.helper().rerouted(stopText: "You have arrived at stop 2, Duke Chapel")
         XCTAssertEqual(StopNumbering.passed(route: route, step: 1), 0)
         XCTAssertEqual(StopNumbering.passed(route: route, step: 2), 1)
         XCTAssertEqual(StopNumbering.passed(route: nil, step: 5), 0)
