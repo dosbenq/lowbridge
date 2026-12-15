@@ -315,22 +315,41 @@ def detect(route: dict, request: dict, graph: GraphView) -> List[Hit]:
 
 # ---------------------------------------------------------------- CLI
 
-def run_trips(graph_path: Path, trips: List[dict], exe: str) -> List[dict]:
-    g = FileGraph(graph_path)
+def load_trips(path) -> List[dict]:
+    """[{name, request}] as in tests/regression/trips.json, or the LB-192 format ({trips: [{id, mode, origin, destination}],
+    truck_profile}); there a truck trip gets the file's truck profile and every trip departs at a fixed time."""
+    d = json.loads(Path(path).read_text())
+    if isinstance(d, list) and (not d or "request" in d[0]):
+        return d
+    truck = d.get("truck_profile", {}) if isinstance(d, dict) else {}
     out = []
-    for t in trips:
-        p = subprocess.run([exe, "route", str(graph_path), "-"], input=json.dumps(t["request"]), capture_output=True, text=True)
-        try:
-            resp = json.loads(p.stdout)
-        except ValueError:
-            resp = {"status": "error", "error": {"code": "unusable_output"}}
-        if resp.get("status") != "ok":
-            out.append({"name": t["name"], "status": resp.get("error", {}).get("code", "error"), "hits": []})
-            continue
-        hits = detect(resp["route"], t["request"], g)
-        out.append({"name": t["name"], "status": "ok", "distance_m": round(resp["route"]["distance_m"]),
-                    "hits": [{"detector": h.detector, "detail": h.detail, "edge_index": h.edge_index} for h in hits]})
+    for t in (d["trips"] if isinstance(d, dict) else d):
+        req = {"origin": t["origin"], "destination": t["destination"], "departure_time": "2026-12-16T10:00:00-05:00"}
+        if t.get("mode") == "truck":
+            req["vehicle"] = truck
+        out.append({"name": f"{t['id']} {t.get('stratum', '')} {t.get('mode', 'car')}".strip(), "request": req})
     return out
+
+
+def run_trips(graph_path: Path, trips: List[dict], exe: str, jobs: int = 1) -> List[dict]:
+    g = FileGraph(graph_path)
+    from concurrent.futures import ThreadPoolExecutor
+    g.bans_from(0)   # build the ban index before the threads start
+    with ThreadPoolExecutor(jobs) as pool:   # lowbridge-route is a subprocess, so threads parallelise it; decoding stays serial
+        return list(pool.map(lambda t: _one(g, graph_path, t, exe), trips))
+
+
+def _one(g, graph_path, t, exe):
+    p = subprocess.run([exe, "route", str(graph_path), "-"], input=json.dumps(t["request"]), capture_output=True, text=True)
+    try:
+        resp = json.loads(p.stdout)
+    except ValueError:
+        resp = {"status": "error", "error": {"code": "unusable_output"}}
+    if resp.get("status") != "ok":
+        return {"name": t["name"], "status": resp.get("error", {}).get("code", "error"), "hits": []}
+    hits = detect(resp["route"], t["request"], g)
+    return {"name": t["name"], "status": "ok", "distance_m": round(resp["route"]["distance_m"]),
+            "hits": [{"detector": h.detector, "detail": h.detail, "edge_index": h.edge_index} for h in hits]}
 
 
 def find_bin(arg: Optional[str]) -> str:
@@ -348,12 +367,13 @@ def main(argv=None) -> int:
     ap.add_argument("--graph", required=True)
     ap.add_argument("--trips", required=True, help="JSON list of {name, request}")
     ap.add_argument("--bin")
+    ap.add_argument("--jobs", type=int, default=1, help="routes in parallel (the NC set: 4)")
     ap.add_argument("--allowlist", help='JSON list of {"trip": name, "detector": d, "reason": why}; those hits do not fail the run')
     ap.add_argument("--report-only", action="store_true", help="print counts, always exit 0")
     ap.add_argument("--json", help="write the full result here")
     a = ap.parse_args(argv)
-    trips = json.loads(Path(a.trips).read_text())
-    res = run_trips(Path(a.graph), trips, find_bin(a.bin))
+    trips = load_trips(a.trips)
+    res = run_trips(Path(a.graph), trips, find_bin(a.bin), a.jobs)
     allow = {(x["trip"], x["detector"]) for x in json.loads(Path(a.allowlist).read_text())} if a.allowlist else set()
     per, bad = Counter(), []
     for r in res:
