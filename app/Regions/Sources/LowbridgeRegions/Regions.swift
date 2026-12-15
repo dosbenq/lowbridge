@@ -7,6 +7,8 @@ import Foundation
 /// What a file is for. The app opens each role from the active region.
 public enum FileRole: String, Codable, CaseIterable, Sendable {
     case tiles, graph, search, terrain
+    /// Learned travel-time factors (LB-023): small, optional, not part of a downloaded region today.
+    case speeds
 
     /// The name the app used before regions existed: flat files in Documents (still read as a fallback).
     public var legacyName: String {
@@ -15,6 +17,7 @@ public enum FileRole: String, Codable, CaseIterable, Sendable {
         case .graph: "north-carolina.graph"
         case .search: "north-carolina.search.sqlite"
         case .terrain: "terrain.pmtiles"
+        case .speeds: "speed_factors.json"
         }
     }
 }

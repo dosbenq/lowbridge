@@ -215,3 +215,73 @@ final class RegionsTests: XCTestCase {
         XCTAssertEqual(RegionStatus.of(available: r, installed: p.installed("nc"), transfer: nil), .updateAvailable(installed: "1"))
     }
 }
+
+final class LegacyTests: XCTestCase {
+    let flat: [String: Int64] = ["north-carolina.graph": 10, "nc.pmtiles": 20, "north-carolina.search.sqlite": 5, "speed_factors.json": 1]
+
+    func testPlanMigratesWhenNoRegion() {
+        guard case .migrate(let r, let move) = LegacyMigration.plan(flat: flat, migrating: nil, installedRoles: [], hasInstalled: false) else { return XCTFail() }
+        XCTAssertEqual(r.id, "north-carolina"); XCTAssertEqual(r.dataVersion, "local"); XCTAssertEqual(r.size, 36)
+        XCTAssertEqual(Set(r.files.map(\.role)), [.graph, .tiles, .search, .speeds])
+        XCTAssertEqual(Set(move), Set(flat.keys))
+    }
+
+    func testPlanIgnoresSpeedsAlone() {
+        XCTAssertEqual(LegacyMigration.plan(flat: ["speed_factors.json": 1], migrating: nil, installedRoles: [], hasInstalled: false), .nothing)
+        XCTAssertEqual(LegacyMigration.plan(flat: [:], migrating: nil, installedRoles: [], hasInstalled: false), .nothing)
+    }
+
+    func testPlanRemovesOnlyDuplicatesOfInstalledRoles() {
+        guard case .remove(let names, let d) = LegacyMigration.plan(flat: flat, migrating: nil, installedRoles: [.graph, .tiles], hasInstalled: true) else { return XCTFail() }
+        XCTAssertEqual(Set(names), ["nc.pmtiles", "north-carolina.graph"]); XCTAssertFalse(d)
+        XCTAssertEqual(LegacyMigration.plan(flat: [:], migrating: nil, installedRoles: [.graph], hasInstalled: true), .nothing)
+    }
+
+    func testPlanResumesAndDiscardsLeftoverMigrating() {
+        guard case .migrate(let r, let move) = LegacyMigration.plan(flat: ["nc.pmtiles": 20], migrating: ["north-carolina.graph": 10], installedRoles: [], hasInstalled: false) else { return XCTFail() }
+        XCTAssertEqual(r.size, 30); XCTAssertEqual(move, ["nc.pmtiles"])
+        XCTAssertEqual(LegacyMigration.plan(flat: [:], migrating: ["north-carolina.graph": 10], installedRoles: [.graph], hasInstalled: true), .remove(flat: [], discardMigrating: true))
+    }
+
+    func write(_ dir: URL, _ name: String, _ n: Int) { try! Data(repeating: 7, count: n).write(to: dir.appending(path: name)) }
+    func tmp() -> URL {
+        let u = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try! FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); return u
+    }
+
+    func testMigrateMovesOnceAndIsIdempotent() throws {
+        let d = tmp(), p = RegionPaths(documents: d)
+        for (n, s) in flat { write(d, n, Int(s)) }
+        write(d, "other.txt", 3)
+        XCTAssertEqual(try p.migrateLegacy(), .migrated(id: "north-carolina", files: 4, bytes: 36))
+        XCTAssertEqual(p.installedIDs(), ["north-carolina"])
+        XCTAssertEqual(p.installed("north-carolina")?.dataVersion, "local")
+        for n in flat.keys { XCTAssertFalse(FileManager.default.fileExists(atPath: d.appending(path: n).path)) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: d.appending(path: "other.txt").path))
+        XCTAssertEqual(p.url(.graph, active: nil), p.dir("north-carolina").appending(path: "north-carolina.graph"))
+        XCTAssertEqual(try p.migrateLegacy(), .none)
+    }
+
+    func testResumesAfterCrashMidMigration() throws {
+        let d = tmp(), p = RegionPaths(documents: d)
+        try FileManager.default.createDirectory(at: p.migrating("north-carolina"), withIntermediateDirectories: true)
+        write(p.migrating("north-carolina"), "north-carolina.graph", 10)  // already moved before the crash
+        write(d, "nc.pmtiles", 20)
+        XCTAssertEqual(try p.migrateLegacy(), .migrated(id: "north-carolina", files: 2, bytes: 30))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: p.migrating("north-carolina").path))
+        XCTAssertEqual(p.installed("north-carolina")?.files.count, 2)
+    }
+
+    func testRemovesFlatDuplicatesOnceWhenRegionInstalled() throws {
+        let d = tmp(), p = RegionPaths(documents: d)
+        let dir = p.dir("nc"); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        write(dir, "g.graph", 10)
+        try JSONEncoder().encode(Region(id: "nc", name: "NC", bbox: [0, 0, 1, 1], dataVersion: "2026.12.15",
+            files: [RegionFile(role: .graph, name: "g.graph", url: "g", size: 10, sha256: String(repeating: "a", count: 64))])).write(to: dir.appending(path: "installed.json"))
+        for (n, s) in flat { write(d, n, Int(s)) }
+        XCTAssertEqual(try p.migrateLegacy(), .removed(files: 1, bytes: 10))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: d.appending(path: "north-carolina.graph").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: d.appending(path: "nc.pmtiles").path))  // no installed tiles: kept as fallback
+        XCTAssertEqual(try p.migrateLegacy(), .none)
+    }
+}
