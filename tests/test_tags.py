@@ -49,3 +49,20 @@ def test_school_zone_condition_with_holidays_off():
     from engine.build.tags import parse_condition, parse_time_window
     vc, thr, mask, bad = parse_condition("(Mo-Fr 07:30-08:30, 14:30-15:30; PH off; SH off)")
     assert (vc, bad) == (0, 0) and mask == parse_time_window("Mo-Fr 07:30-08:30,14:30-15:30")
+
+
+def test_split_lanes():
+    S = lambda **kw: T.split_lanes({k.replace("__", ":"): v for k, v in kw.items()})
+    assert S(lanes="4") == (2, 2) and S(lanes="2") == (1, 1) and S(lanes="1") == (0, 0) and S() == (0, 0)
+    assert S(lanes="5", lanes__forward="2", lanes__backward="3") == (2, 3)
+    assert S(lanes="5", lanes__forward="2") == (2, 3) and S(lanes="5", lanes__backward="2") == (3, 2)
+    assert S(lanes="3", lanes__forward="1", lanes__both_ways="1") == (1, 1)            # one each way plus centre turn lane
+    assert S(lanes="5", lanes__both_ways="1") == (2, 2) and S(lanes="3", lanes__both_ways="1") == (1, 1)
+    assert S(lanes="3", lanes__forward="3") == (3, 0) and S(lanes__forward="2") == (2, 0)
+    assert S(lanes="5") == (0, 0)                                                      # odd, no evidence
+    assert S(lanes="5", turn__lanes__forward="left|through") == (2, 3)
+    assert S(lanes="5", turn__lanes__backward="left|through") == (3, 2)
+    assert S(lanes="5", turn__lanes__forward="left|through", turn__lanes__backward="through|through|right") == (2, 3)
+    assert S(lanes="5", turn__lanes__forward="a|b", turn__lanes__backward="a|b") == (2, 3)   # forward evidence wins on conflict
+    assert S(lanes="3", turn__lanes__forward="a|b|c") == (0, 0)                        # no room for the other direction
+    assert S(lanes="4", turn__lanes__forward="a|b|c") == (2, 2)                        # even total: wiki default, no override

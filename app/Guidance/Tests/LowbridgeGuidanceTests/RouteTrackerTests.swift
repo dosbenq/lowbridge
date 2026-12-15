@@ -101,4 +101,55 @@ final class RouteTrackerTests: XCTestCase {
         XCTAssertFalse(d.record(offset_m: a.offset_m))
         XCTAssertTrue(d.record(offset_m: b.offset_m))
     }
+
+    // LB-081: movement gate
+
+    /// A parked phone at the route start: fixes wander up to ~70 m (accuracy 20 to 65 m), speed 0 or unknown.
+    func testParkedDriftNeverReroutes() throws {
+        var t = try makeTracker(), d = OffRouteDetector()
+        let wander: [(Double, Double, Double)] = [(0, 0, 20), (-40, 30, 30), (-55, 45, 50), (-60, -30, 65), (-70, 10, 65),
+                                                   (-65, 30, 65), (-45, -50, 40), (-68, 20, 65), (-62, -35, 50), (0, 5, 20)]
+        var offs = 0, n = 0
+        for round in 0..<6 {
+            for (i, w) in wander.enumerated() {
+                let f = fix(0, east_m: w.1), g = GeoPoint(latitude: f.latitude + w.0 / 111_195, longitude: f.longitude)
+                let p = try XCTUnwrap(t.update(g))
+                if p.offset_m > 40 { offs += 1 }
+                n += 1
+                let speed: Double = (round + i) % 2 == 0 ? 0 : -1
+                XCTAssertFalse(d.record(offset_m: p.offset_m, at: g, speed_mps: speed, accuracy_m: w.2), "fix \(n)")
+            }
+        }
+        XCTAssertGreaterThan(offs, 10)  // the drift really does leave the 40 m corridor
+    }
+
+    func testWrongTurnAtLowSpeedStillReroutes() throws {
+        var t = try makeTracker(), d = OffRouteDetector()
+        let on = fix(0.2), p0 = try XCTUnwrap(t.update(on))
+        XCTAssertFalse(d.record(offset_m: p0.offset_m, at: on, speed_mps: 4, accuracy_m: 5))
+        let a = fix(0.3, east_m: 50), b = fix(0.3, east_m: 54)  // turned into a side street, 4 m/s
+        XCTAssertFalse(d.record(offset_m: try XCTUnwrap(t.update(a)).offset_m, at: a, speed_mps: 4, accuracy_m: 5))
+        XCTAssertTrue(d.record(offset_m: try XCTUnwrap(t.update(b)).offset_m, at: b, speed_mps: 4, accuracy_m: 5))  // as soon as before
+    }
+
+    func testUnknownSpeedNeedsDisplacementBeyondAccuracy() throws {
+        var d = OffRouteDetector()
+        let home = fix(0)
+        XCTAssertFalse(d.record(offset_m: 3, at: home, speed_mps: -1, accuracy_m: 10))
+        XCTAssertFalse(d.record(offset_m: 60, at: fix(0, east_m: 60), speed_mps: -1, accuracy_m: 10))
+        XCTAssertFalse(d.record(offset_m: 90, at: fix(0, east_m: 90), speed_mps: -1, accuracy_m: 10))  // under 100 m away
+        XCTAssertFalse(d.record(offset_m: 130, at: fix(0, east_m: 130), speed_mps: -1, accuracy_m: 80))  // under 2x accuracy
+        XCTAssertFalse(d.record(offset_m: 130, at: fix(0, east_m: 130), speed_mps: -1, accuracy_m: 10))  // first counting fix
+        XCTAssertTrue(d.record(offset_m: 140, at: fix(0, east_m: 140), speed_mps: -1, accuracy_m: 10))
+    }
+
+    func testStartingFarFromTheRoadStillReroutes() {
+        var d = OffRouteDetector()  // never on the route, parked or not: not gated
+        XCTAssertFalse(d.record(offset_m: 300, at: fix(0, east_m: 300), speed_mps: 0, accuracy_m: 10))
+        XCTAssertTrue(d.record(offset_m: 300, at: fix(0, east_m: 300), speed_mps: 0, accuracy_m: 10))
+        d.reset(anchor: fix(0, east_m: 300))  // after that reroute, standing still there does not loop
+        for _ in 0..<5 { XCTAssertFalse(d.record(offset_m: 300, at: fix(0, east_m: 330), speed_mps: 0.2, accuracy_m: 10)) }
+        XCTAssertFalse(d.record(offset_m: 300, at: fix(0, east_m: 330), speed_mps: 8, accuracy_m: 10))
+        XCTAssertTrue(d.record(offset_m: 300, at: fix(0, east_m: 340), speed_mps: 8, accuracy_m: 10))
+    }
 }

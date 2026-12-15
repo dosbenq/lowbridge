@@ -51,6 +51,8 @@ public struct LaneArrow: Codable, Equatable {
 extension Graph {
     /// OSM `lanes` of edge e in its direction (graph.md `EDGE_ATTRS` offset 14); 0 when unknown.
     public func lanesTag(_ e: Int) -> Int { Int(ld(rec(7, Int(ld(rec(4, e, 32, 16), UInt32.self)), 32, 14), UInt8.self)) }
+    /// OSM `lanes:both_ways` of edge e: shared centre turn lanes (graph.md `EDGE_ATTRS` offset 26, graph 1.4; 0 in older files).
+    public func bothWaysTag(_ e: Int) -> Int { Int(ld(rec(7, Int(ld(rec(4, e, 32, 16), UInt32.self)), 32, 26), UInt8.self)) }
     /// Lanes for corridor geometry: the turn:lanes count where tagged (it wins, graph.md), else `lanes`; 0 unknown.
     func corridorLanes(_ e: Int) -> Int { let t = turnLanes(e).count; return t > 0 ? t : lanesTag(e) }
 }
@@ -219,7 +221,7 @@ private struct CorridorBuilder {
     static func setback(_ g: Graph, _ a: Int, _ t: Int) -> Double {
         let v = g.target(a)
         let widths = g.outEdges(v).filter { g.target($0) != g.source(a) }.map { e -> Double in
-            let n = g.lanesTag(e) + (g.twin(e).map { g.lanesTag($0) } ?? 0)
+            let n = g.lanesTag(e) + (g.twin(e).map { g.lanesTag($0) } ?? 0) + g.bothWaysTag(e)
             return Double(n > 0 ? n : 2) * 3.6 / 2
         }
         return min(max((widths.max() ?? 3.6) + 2, 4), 25)
@@ -228,11 +230,11 @@ private struct CorridorBuilder {
     func edgeAt(_ s: Double) -> Int { (edgeSpans.first { $0.to >= s - 0.01 } ?? edgeSpans.last!).e }
 
     /// Left edge of this direction's lanes, from the way: one-way roads are centred on it; a two-way way is the middle of
-    /// both directions (lanes split by the twin's count, else even).
+    /// both directions and the shared centre turn lane (lanes split by the twin's count, else even).
     func leftOffset(_ e: Int, _ n: Int) -> Double {
         guard let tw = g.twin(e) else { return -Double(n) * W / 2 }
         let back = g.corridorLanes(tw)
-        return back > 0 ? Double(back - n) * W / 2 : 0
+        return back > 0 ? Double(back + g.bothWaysTag(e) - n) * W / 2 : 0
     }
 
     func ring(_ l: [P2], _ r: [P2]) -> [[Double]] {

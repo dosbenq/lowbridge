@@ -22,10 +22,10 @@ def test_fixture_small():
 
 
 def test_header_and_counts(g):
-    assert (g.magic, g.major, g.minor, g.flags) == (b"LBGR", 1, 3, 1)
+    assert (g.magic, g.major, g.minor, g.flags) == (b"LBGR", 1, 4, 1)
     # 6 junction nodes + 1 bollard copy on the main side; island, footway, private service dropped
     assert (g.n, g.m) == (7, 13)
-    assert len(g.sec) == 21 and g.meta["format"] == "lowbridge-graph" and g.meta["version"] == "1.3"
+    assert len(g.sec) == 21 and g.meta["format"] == "lowbridge-graph" and g.meta["version"] == "1.4"
     assert g.meta["counts"]["unparsed_limits"] == 2    # maxheight=tall, both directions
     assert g.meta["timezones"] == ["America/New_York"]
     assert len(g.u32s("FWD_FIRST_OUT")) == g.n + 1 == len(g.u32s("REV_FIRST_IN"))
@@ -243,3 +243,20 @@ def test_speed_units_and_features(tmp_path):
     c = g.meta["counts"]
     assert c["feature_speed_camera"] == 1 and c["enforcement_relations"] == 1     # off-road camera node not placed
     assert c["feature_stop_direction_f"] == 1 and c["feature_give_way_direction_untagged"] == 1
+
+
+def test_two_way_lanes_split(tmp_path):
+    osm = FIX.read_text()
+    extra = ('<way id="901" version="1"><nd ref="1"/><nd ref="2"/><tag k="highway" v="secondary"/><tag k="lanes" v="5"/>'
+             '<tag k="turn:lanes:forward" v="left|through"/></way>'
+             '<way id="902" version="1"><nd ref="1"/><nd ref="2"/><tag k="highway" v="secondary"/><tag k="lanes" v="5"/>'
+             '<tag k="lanes:forward" v="2"/><tag k="lanes:backward" v="2"/><tag k="lanes:both_ways" v="1"/></way>')
+    assert "</osm>" in osm
+    src = tmp_path / "t.osm"
+    src.write_text(osm.replace("</osm>", extra + "</osm>"))
+    out = tmp_path / "t.graph"
+    main([str(src), str(out)])
+    G = Graph(out)
+    # forward edge: turn lane evidence says 2 of 5; backward gets 3 (the stored lanes value is per travel direction)
+    assert sorted(G.attr(e["attr"])["lanes"] for e in G.edges() if e["way"] == 901) == [2, 3]
+    assert [(G.attr(e["attr"])["lanes"], G.attr(e["attr"])["both_ways"]) for e in G.edges() if e["way"] == 902] == [(2, 1), (2, 1)]
