@@ -1,4 +1,4 @@
-// Memory-mapped reader for the `.graph` format (docs/interfaces/graph.md, v1).
+// Memory-mapped reader for the `.graph` format (docs/interfaces/graph.md, v1.x).
 import Foundation
 
 public let NONE: UInt32 = 0xFFFF_FFFF
@@ -20,6 +20,7 @@ public final class Graph {
     private let base: UnsafeRawPointer, mapLen: Int
     private let sec: [UInt32: (off: Int, len: Int)]
     private let offs: [Int]  // section offset by id, for field access
+    private let hasSigns: Bool  // LABEL_SIGNS present and parallel to LABELS (graph v1.1)
     // Hot-path copies (compact, cache friendly): forward CSR targets/weights, source per edge,
     // reverse CSR as (edge id, source, weight).
     let fwdFirst: [UInt32], tgt: [UInt32], wt: [UInt32], src: [UInt32]
@@ -33,6 +34,7 @@ public final class Graph {
 
     static let required: [UInt32: Int] = [1: 8, 2: 2, 3: 4, 4: 32, 5: 4, 6: 8, 7: 32, 8: 16, 9: 2,
                                           10: 8, 11: 24, 12: 84, 13: 12, 14: 4, 15: 0, 16: 8, 18: 0]
+    static let optional: [UInt32: Int] = [17: 8, 19: 8]  // NODE_OSM_IDS, LABEL_SIGNS (v1.1)
 
     public init(path: String, verifyCRC: Bool = false) throws {
         let fd = open(path, O_RDONLY)
@@ -62,7 +64,7 @@ public final class Graph {
             for k in 0..<count {
                 let e = 32 + 32 * k
                 let id = u32(e), rs = Int(u32(e + 4)), off = Int(u64(e + 8)), len = Int(u64(e + 16))
-                guard let want = Graph.required[id] ?? (id == 17 ? 8 : nil) else { continue }  // unknown: ignore
+                guard let want = Graph.required[id] ?? Graph.optional[id] else { continue }  // unknown: ignore
                 guard rs == want, off % 16 == 0, off + len <= mapLen, want == 0 || len % want == 0 else {
                     throw GraphError.badSection(id, "layout")
                 }
@@ -76,7 +78,8 @@ public final class Graph {
         } catch { munmap(p, mapLen); throw error }
         let s = sec
         self.sec = sec
-        offs = (0...18).map { sec[UInt32($0)]?.off ?? 0 }
+        offs = (0...19).map { sec[UInt32($0)]?.off ?? 0 }
+        hasSigns = sec[19].map { $0.len / 8 == sec[8]!.len / 16 } ?? false
         func arr(_ id: UInt32, _ count: Int, stride: Int = 4, at f: Int = 0) -> [UInt32] {
             let o = s[id]!.off
             return (0..<count).map { base.loadUnaligned(fromByteOffset: o + $0 * stride + f, as: UInt32.self) }
@@ -172,6 +175,12 @@ public final class Graph {
         let o = rec(8, l, 16, 0)
         return (string(ld(o, UInt32.self)), string(ld(o + 4, UInt32.self)),
                 string(ld(o + 8, UInt32.self)), string(ld(o + 12, UInt32.self)))
+    }
+    /// (destination:ref, destination:street) of edge e; empty on graphs before v1.1.
+    public func signs(_ e: Int) -> (ref: String, street: String) {
+        guard hasSigns else { return ("", "") }
+        let o = rec(19, Int(ld(rec(4, e, 32, 20), UInt32.self)), 8, 0)
+        return (string(ld(o, UInt32.self)), string(ld(o + 4, UInt32.self)))
     }
     /// Edge sequence of turn restriction r.
     public func restriction(_ r: Int) -> (edges: [UInt32], hgvOnly: Bool) {

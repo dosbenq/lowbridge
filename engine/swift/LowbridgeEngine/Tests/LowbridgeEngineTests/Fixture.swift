@@ -9,6 +9,7 @@ struct FxEdge {
     var storeReversed = false           // store shape reversed and set flag bit 0
     var shareWith: Int? = nil           // reuse the stored shape of this edge (two-way road)
     var attr: UInt32 = 0                // index into Fixture.attrs
+    var dest = "", destRef = "", exitRef = ""  // LABELS destination / exit_ref, LABEL_SIGNS destination_ref
 }
 
 struct Fixture {
@@ -21,6 +22,7 @@ struct Fixture {
     var attrs: [Data] = [Data(count: 32)], conds: [Data] = [], weekMasks: [Data] = []
     var rawEdges: Data? = nil           // replaces the EDGES section verbatim
     var magic = "LBGR", major: UInt16 = 1
+    var signs = false                   // write LABEL_SIGNS (graph v1.1)
     var dropSection: UInt32? = nil
     var corruptCRC = false
     var bbox = [-180.0, -90.0, 180.0, 90.0]
@@ -52,7 +54,7 @@ struct Fixture {
             let o = UInt32(strings.count); strOff[s] = o
             strings += le(UInt16(s.utf8.count)) + Data(s.utf8); return o
         }
-        var labels = Data(count: 16), geometry = Data(), edgesD = Data(), first = [UInt32](repeating: 0, count: n + 1)
+        var labels = Data(count: 16), signsD = Data(count: 8), geometry = Data(), edgesD = Data(), first = [UInt32](repeating: 0, count: n + 1)
         func pt(_ p: (Double, Double)) -> Data { le(Int32((p.0 * 1e7).rounded())) + le(Int32((p.1 * 1e7).rounded())) }
         var geom = [UInt32](repeating: NONE, count: edges.count)
         for (i, e) in edges.enumerated() where !e.shape.isEmpty && e.shareWith == nil {
@@ -65,9 +67,10 @@ struct Fixture {
             first[e.u + 1] += 1
             let g = geom[i]
             var label: UInt32 = 0
-            if !e.name.isEmpty || !e.ref.isEmpty {
+            if !(e.name + e.ref + e.dest + e.destRef + e.exitRef).isEmpty {
                 label = UInt32(labels.count / 16)
-                labels += le(str(e.name)) + le(str(e.ref)) + le(UInt32(0)) + le(UInt32(0))
+                labels += le(str(e.name)) + le(str(e.ref)) + le(str(e.dest)) + le(str(e.exitRef))
+                signsD += le(str(e.destRef)) + le(UInt32(0))
             }
             edgesD += le(UInt32(e.v)) + le(e.w) + le(e.lenDm) + le(g) + le(e.attr) + le(label)
             edgesD += le(UInt16(e.shape.count)) + le(e.flags | (e.storeReversed ? 1 : 0)) + Data([e.roadClass, 40]) + le(UInt16(0))
@@ -91,6 +94,7 @@ struct Fixture {
             (5, 4, revFirst.reduce(Data()) { $0 + le($1) }), (6, 8, rev), (7, 32, attrs.reduce(Data(), +)), (8, 16, labels),
             (9, 2, Data()), (10, 8, geometry), (11, 24, conds.reduce(Data(), +)), (12, 84, weekMasks.reduce(Data(), +)), (13, 12, tr), (14, 4, re),
             (15, 0, strings), (16, 8, Data(count: 8 * edges.count)), (18, 0, meta), (99, 4, Data(count: 4))]
+        if signs { secs.append((19, 8, signsD)) }
         secs.removeAll { $0.0 == dropSection }
         var body = Data(), table = Data()
         var off = 32 + 32 * secs.count

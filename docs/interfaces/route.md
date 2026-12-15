@@ -1,6 +1,6 @@
 # Route request / response
 
-**Status: v1.** Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
+**Status: v1.1** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
 
@@ -69,20 +69,51 @@ A road whose limit is below the vehicle's value is closed to it.
 
 | Field | Type | Notes |
 |---|---|---|
-| `type` | string | `depart`, `arrive`, `turn`, `continue` (road changes name, no turn), `merge`, `on_ramp`, `off_ramp`, `fork`, `keep`, `roundabout`, `u_turn` |
+| `type` | string | `depart`, `arrive`, `turn`, `continue` (road changes name, no turn), `merge`, `on_ramp`, `off_ramp`, `fork` (split of a ramp), `keep` (split of a road), `roundabout`, `u_turn`. Continuing on the same road (same name, a shared `ref`, or both unnamed) gives no maneuver. |
 | `modifier` | string | `sharp_left`, `left`, `slight_left`, `straight`, `slight_right`, `right`, `sharp_right`, `uturn`; `null` for `depart` / `arrive` |
 | `location` | coordinate | where the maneuver happens |
 | `geometry_index` | int | index into `route.geometry` coordinates of `location` |
 | `bearing_before_deg`, `bearing_after_deg` | number | |
 | `distance_m` | number | from this maneuver to the next one |
+| `distance_before_m` | number | (1.1) from the previous maneuver to this one, i.e. the previous `distance_m`; `0` for `depart`. "In 0.4 mi, take exit 279B" |
 | `duration_s` | number | from this maneuver to the next one |
 | `street_name` | string | name of the road taken after the maneuver; `""` if unnamed |
 | `ref` | string | route number after the maneuver, e.g. `"I 40"`; `""` if none |
-| `destination` | string | signpost text (`destination` tag); `""` if none |
-| `exit_ref` | string | exit number for `off_ramp`; `""` if none |
+| `destination` | string | signpost text: `destination` tag, else `destination:street` (1.1); `;`-separated as tagged; `""` if none |
+| `destination_ref` | string | (1.1) signposted route numbers, `destination:ref` tag as tagged, e.g. `"I 885 North"`; `""` if none or graph older than 1.1 |
+| `exit_ref` | string | exit number for `off_ramp`, and for `fork` / `keep` when the branch leaves a numbered junction; `""` if none |
 | `roundabout_exit` | int | for `roundabout` only: 1-based exit number |
-| `instruction` | string | ready-to-speak text, e.g. `"Turn right onto Main Street"` |
+| `road` | string | (1.1) what the driver reads for the road taken: motorways by `ref`, other roads by `street_name`, else `ref`; refs formatted `I-40`, `US-15 / US-501`, with a direction only when a sign gives it (see below); `""` if unnamed |
+| `instruction` | string | ready-to-speak text, e.g. `"Take exit 279B for I-885 N toward Durham Freeway"`; see "Instruction text" |
 | `lane_guidance` | object | `null` when the approach has no `turn:lanes` data |
+
+### Instruction text (en-US, 1.1)
+
+The issue-level vocabulary maps onto `type` + `modifier`: straight is `continue` with `straight`; slight / normal /
+sharp left and right are `turn` with that modifier; fork keep left/right is `fork` or `keep` with `slight_left` /
+`slight_right` (the side relative to the nearest other branch, not the sign of the bearing change).
+
+| `type` | Text |
+|---|---|
+| `depart` | `Head <compass>[ on <road>]` |
+| `turn` | `Turn <modifier, e.g. slight left>[ onto <road>]` |
+| `continue` | `Continue[ onto <road>]` |
+| `u_turn` | `Make a U-turn[ onto <road>]` |
+| `off_ramp` | `Take exit <exit_ref>` (or `Take the exit`) + sign, else `[ onto <road>]` |
+| `on_ramp` | `Turn left onto the ramp` / `Take the ramp on the right` / `Take the ramp` + sign, else `[ onto <road of the merge that follows>]` |
+| `fork`, `keep` | `Keep <left or right>[ to take exit <exit_ref>]` + sign, else `[ onto <road>]` |
+| `merge` | `Merge[ onto <road>]` |
+| `roundabout` | `At the roundabout, take the <n>th exit[ onto <road>]` |
+| `arrive` | `You have arrived` |
+
+- **Sign:** `[ for <destination_ref>][ toward <destination>]`, each `;` list joined with ` / `.
+- **Refs:** `I 40` becomes `I-40` (one to three capitals, a space, a digit), and a trailing `North` / `South` / `East` / `West` becomes `N` / `S` / `E` / `W`.
+- **Direction on a road ref** comes only from a sign, never from the bearing. It is taken from `destination_ref` of this
+  maneuver or, for a `merge`, of the ramp maneuver before it: `I 40` + sign `I 40 East` gives `I-40 E`.
+- **Tiny maneuvers:** a `turn` / `continue` / `u_turn` followed within 30 m by another of these is one maneuver
+  (crossing a median, a short unnamed connector), with the combined angle; two turns that add up to 170 degrees or more
+  are a `u_turn`. A left-then-right jog stays two maneuvers.
+- `options.units` does not change any text yet: instructions carry no distances.
 
 ### Lane guidance
 
@@ -171,7 +202,8 @@ Response:
         "location": {"lat": 35.992810, "lon": -78.905700}, "geometry_index": 0,
         "bearing_before_deg": 0, "bearing_after_deg": 62,
         "distance_m": 180.0, "duration_s": 27.1,
-        "street_name": "West Ramseur Street", "ref": "", "destination": "", "exit_ref": "",
+        "street_name": "West Ramseur Street", "ref": "", "road": "West Ramseur Street", "destination": "", "destination_ref": "", "exit_ref": "",
+        "distance_before_m": 0,
         "instruction": "Head northeast on West Ramseur Street",
         "lane_guidance": null
       },
@@ -180,7 +212,8 @@ Response:
         "location": {"lat": 35.993600, "lon": -78.903950}, "geometry_index": 1,
         "bearing_before_deg": 62, "bearing_after_deg": 355,
         "distance_m": 1010.2, "duration_s": 139.0,
-        "street_name": "North Duke Street", "ref": "", "destination": "", "exit_ref": "",
+        "street_name": "North Duke Street", "ref": "", "road": "North Duke Street", "destination": "", "destination_ref": "", "exit_ref": "",
+        "distance_before_m": 180.0,
         "instruction": "Turn left onto North Duke Street",
         "lane_guidance": {
           "lanes": [
@@ -197,7 +230,8 @@ Response:
         "location": {"lat": 36.000100, "lon": -78.903300}, "geometry_index": 3,
         "bearing_before_deg": 358, "bearing_after_deg": 300,
         "distance_m": 330.2, "duration_s": 46.5,
-        "street_name": "West Main Street", "ref": "", "destination": "", "exit_ref": "",
+        "street_name": "West Main Street", "ref": "", "road": "West Main Street", "destination": "", "destination_ref": "", "exit_ref": "",
+        "distance_before_m": 1010.2,
         "instruction": "Turn left onto West Main Street",
         "lane_guidance": null
       },
@@ -206,7 +240,8 @@ Response:
         "location": {"lat": 36.002900, "lon": -78.906400}, "geometry_index": 4,
         "bearing_before_deg": 300, "bearing_after_deg": 0,
         "distance_m": 0, "duration_s": 0,
-        "street_name": "", "ref": "", "destination": "", "exit_ref": "",
+        "street_name": "", "ref": "", "road": "", "destination": "", "destination_ref": "", "exit_ref": "",
+        "distance_before_m": 330.2,
         "instruction": "You have arrived",
         "lane_guidance": null
       }

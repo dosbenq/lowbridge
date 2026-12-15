@@ -27,7 +27,8 @@
     <tag k="turn:lanes" v="left|through|through;right"/><tag k="maxweight" v="10 st"/></way>
   <!-- W4 east side c-f -->
   <way id="104" version="1"><nd ref="3"/><nd ref="6"/>
-    <tag k="highway" v="tertiary"/><tag k="maxspeed" v="35 mph"/><tag k="destination:forward" v="North St"/></way>
+    <tag k="highway" v="tertiary"/><tag k="maxspeed" v="35 mph"/><tag k="destination:forward" v="North St"/>
+    <tag k="destination:ref:forward" v="NC 54 East"/><tag k="destination:street:forward" v="Main Street"/></way>
   <!-- W5 west side a-d: no trucks, 2.5 m wide, 15 m long, unparseable height -->
   <way id="105" version="1"><nd ref="1"/><nd ref="4"/>
     <tag k="highway" v="residential"/><tag k="hgv" v="no"/><tag k="maxwidth" v="2.5"/><tag k="maxlength" v="15 m"/>
