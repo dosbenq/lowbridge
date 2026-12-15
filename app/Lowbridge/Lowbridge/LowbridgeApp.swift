@@ -18,7 +18,8 @@ struct MapScreen: View {
     // value of the same key, so the pick is saved under "look".)
     @State private var look = Look(rawValue: UserDefaults.standard.string(forKey: "style")
                                    ?? UserDefaults.standard.string(forKey: "look") ?? "") ?? .classic
-    private let tiles = MapStyle.tilesURL
+    @State private var regionsVersion = 0  // bumped when a region is installed or deleted
+    private var tiles: URL { _ = regionsVersion; return MapStyle.tilesURL }
 
     var body: some View {
         if FileManager.default.fileExists(atPath: tiles.path) {
@@ -61,15 +62,28 @@ struct MapScreen: View {
                 .preferredColorScheme(look == .night ? .dark : nil)  // dark controls over the night map
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
+                .onReceive(NotificationCenter.default.publisher(for: .regionsChanged)) { _ in reload() }
         } else {
-            ContentUnavailableView("No map file",
-                                   systemImage: "map",
-                                   description: Text("Copy \(tiles.lastPathComponent) into the app's Documents folder."))
+            ContentUnavailableView {
+                Label("No map file", systemImage: "map")
+            } description: {
+                Text("Download a region, or copy \(tiles.lastPathComponent) into the app's Documents folder.")
+            } actions: {
+                Button("Regions") { showAbout = true }.buttonStyle(.borderedProminent)
+            }
+            .sheet(isPresented: $showAbout) { AboutView() }
+            .onReceive(NotificationCenter.default.publisher(for: .regionsChanged)) { _ in reload() }
         }
     }
 }
 
 extension MapScreen {
+    /// A region arrived or went: show the map if its tiles are there now, and load the graph if it was missing.
+    private func reload() {
+        regionsVersion += 1
+        if case .missing = model.engineState { Task { await model.load() } }
+    }
+
     private var fpsButton: some View {
         Button(showFPS ? fps.text : "fps") { showFPS.toggle() }
             .font(.caption.monospacedDigit())
@@ -119,6 +133,9 @@ struct AboutView: View {
                     Link("Protomaps basemap", destination: URL(string: "https://protomaps.com")!)
                     Text(Look.terrainCredit + " (AWS Terrain Tiles, Terrain look only).")
                         .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Map data") {
+                    NavigationLink("Regions") { RegionsView() }
                 }
                 Section("Saved places") {
                     Text("Recent, home, work and favourite destinations are kept only on this device.")

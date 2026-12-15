@@ -7,7 +7,7 @@ import QuartzCore
 /// Owns the engine. Load, snap-index build and every route run on one serial background queue
 /// (the engine's snap index is built lazily and is not safe to touch from two threads).
 final class RouteService: @unchecked Sendable {
-    static let graphURL = URL.documentsDirectory.appending(path: "north-carolina.graph")
+    static var graphURL: URL { DataFiles.url(.graph) }
     private let queue = DispatchQueue(label: "app.lowbridge.route", qos: .userInitiated)
     static let speedsURL = URL.documentsDirectory.appending(path: "speed_factors.json")  // LB-023: learned costs when present
     private var engine: Engine?
@@ -249,6 +249,7 @@ final class RouteModel {
 
     func addStop(_ c: CLLocationCoordinate2D, name: String?) {
         stops.append(Stop(coord: c, name: name ?? "Dropped pin")); stopsChanged()
+        if let name { PlacesStore.shared.addRecent(Place(name: name, coord: c)) }  // #123: a named stop is a recent too
     }
 
     func moveStops(from: IndexSet, to: Int) { stops.move(fromOffsets: from, toOffset: to); stopsChanged() }

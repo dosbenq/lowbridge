@@ -6,20 +6,7 @@ struct PlacesList: View {
     var onPick: (Place) -> Void
     private let store = PlacesStore.shared
 
-    private struct Row: Identifiable {
-        var icon: String, kind: String, place: Place
-        var id: String { kind + place.id }
-    }
-
-    private var rows: [Row] {
-        let p = store.places
-        var r: [Row] = []
-        if let h = p.home { r.append(Row(icon: "house.fill", kind: "Home", place: h)) }
-        if let w = p.work { r.append(Row(icon: "briefcase.fill", kind: "Work", place: w)) }
-        r += p.favourites.map { Row(icon: "star.fill", kind: "Favourite", place: $0) }
-        r += p.otherRecents.map { Row(icon: "clock", kind: "Recent", place: $0) }
-        return Array(r.prefix(8))  // the rest stay reachable by typing
-    }
+    private var rows: [Places.Entry] { Array(store.places.entries.prefix(8)) }  // the rest stay reachable by typing
 
     var body: some View {
         VStack(spacing: 0) {

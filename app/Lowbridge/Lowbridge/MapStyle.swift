@@ -3,7 +3,7 @@ import Foundation
 /// A small driving style for the Protomaps v4 basemap schema, written to Caches as JSON.
 /// Every URL in it is a local file: tiles from Documents, glyphs and sprites from the app bundle.
 enum MapStyle {
-    static let tilesURL = URL.documentsDirectory.appending(path: "nc.pmtiles")
+    static var tilesURL: URL { DataFiles.url(.tiles) }
 
     struct Palette {
         var water, land, park, wood, building, minor, minorCase, major, majorCase,
