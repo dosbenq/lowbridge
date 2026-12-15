@@ -70,6 +70,26 @@ final class SolverTests: XCTestCase {
         XCTAssertTrue(fixed.stops.first?.is_fuel == true)
     }
 
+    /// #186: the station with the smallest detour is not taken when it is beyond the safe share of the range by road and another one is within it.
+    func testFuelStopPrefersTheSafeRangeOverTheSmallerDetour() throws {
+        func plan(_ dest: String, range: Double) throws -> Plan {
+            try solver.solve(TripRequest(destination: TripPlace(query: dest), stops: [TripStop(kind: .category, query: "fuel")], fuel_range_mi: range), context: Fixture.context())
+        }
+        // To Duke Chapel with 1.25 mi of range (safe limit 1.0 mi): Gazelle adds 0.1 min but is 1.1 mi away by road, Family Fare adds 0.9 min
+        // and is 0.85 mi away. The planner takes Family Fare, with no conflict.
+        let p = try plan("Duke Chapel", range: 1.25)
+        XCTAssertEqual(p.status, .ok); XCTAssertEqual(p.conflicts.map(\.code), [])
+        XCTAssertEqual(p.stops.map(\.place.name), ["Family Fare"])
+        XCTAssertEqual(p.fuel?.status, .ok)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(p.fuel?.miles_to_fuel), 1.0)
+        XCTAssertGreaterThan(try XCTUnwrap(p.stops.first?.detour_min), 0.5)
+        // with room for Gazelle (1.5 mi of range, safe 1.2 mi) the smaller detour wins again
+        XCTAssertEqual(try plan("Duke Chapel", range: 1.5).stops.map(\.place.name), ["Gazelle"])
+        // no station within the safe limit: still reported, with the nearest station as an option
+        let q = try plan("Duke Chapel", range: 1.0)
+        XCTAssertEqual(q.fuel?.status, .unreachable); XCTAssertEqual(q.conflicts.map(\.code), [.fuel_unreachable])
+    }
+
     func testDeadlineBufferAndTomorrow() throws {
         // tomorrow with a deadline and no departure: leave as late as the deadline and the buffer allow
         let req = TripRequest(destination: TripPlace(query: "Duke Chapel"), arrive_by: "06:00", day: .tomorrow)

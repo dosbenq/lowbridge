@@ -6,7 +6,7 @@
 {"id": "vr-013", "from_case": true, "expect": {"status": "ok", "destination": "Sarah P. Duke Gardens", "stops": ["Bojangles'", "Walgreens"], "stop_queries": ["Bojangles", "Walgreens"], "conflicts": []}},
 {"id": "vr-015", "from_case": true, "expect": {"status": "ok", "destination": "Home", "stops": ["Costco"], "conflicts": []}},
 {"id": "vr-024", "from_case": true, "expect": {"status": "ok", "destination": "The Streets at Southpoint", "destination_match": "fuzzy", "stop_queries": ["fuel", "Starbucks"], "stops": ["Forest Hills Tire Service Center", "Starbucks"], "conflicts": [], "deadline": "on_time", "fuel": "ok"}},
-{"id": "vr-030", "from_case": true, "expect": {"status": "needs_input", "conflicts": ["place_not_found"], "options": [[]]}},
+{"id": "vr-030", "from_case": true, "expect": {"status": "ok", "destination": "Durham Performing Arts Center", "destination_match": "fuzzy", "stops": [], "conflicts": [], "deadline": "on_time"}},
 {"id": "vr-051", "from_case": true, "expect": {"status": "ok", "destination": "The Streets at Southpoint", "stop_queries": ["fuel"], "conflicts": [], "deadline": "on_time", "fuel": "ok"}},
 {"id": "vr-053", "from_case": true, "expect": {"status": "ok", "stop_queries": ["fuel", "Starbucks"], "conflicts": [], "deadline": "on_time", "fuel": "ok"}},
 {"id": "vr-057", "from_case": true, "expect": {"status": "ok", "stop_queries": ["Dunkin'", "fuel"], "conflicts": [], "deadline": "on_time", "fuel": "ok"}},

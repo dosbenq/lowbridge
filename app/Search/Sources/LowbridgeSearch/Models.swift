@@ -49,6 +49,8 @@ public struct SearchResult: Codable {
     public var osm: String            // "w123456"
     public var category: String? = nil  // id of the stop category this result was matched through (v1.1)
     public var poi: PoiTags? = nil      // POI tags; nil for non-POIs and for indexes without poi_tag (v1.1)
+    /// Static importance 0-100 from the index (places by population and type, POIs by type). Not part of the JSON contract.
+    public var rank: Int = 0
 
     enum CodingKeys: String, CodingKey { case id, kind, name, context, location, distanceM = "distance_m", score, osm, category, poi }
     public func encode(to e: Encoder) throws {
