@@ -18,6 +18,9 @@ public struct SearchOptions {
     /// Vehicle filter (VehicleFilter.swift): edges closed to the vehicle, turn restrictions that do not apply.
     public var blocked = Set<UInt32>(), inactiveRestrictions = Set<Int>()
     public var cancel: CancelToken? = nil  // polled in the search loop; a cancelled search returns nil (#155)
+    /// Turn and intersection costs (TurnCosts.swift): when set the search is edge-based everywhere and pays `turns.turnMs` on
+    /// every turn (SearchTurns.swift); `costs` should then hold the model's edge weights. nil: the search below, unchanged.
+    public var turns: IntersectionModel? = nil
     public init() {}
 }
 
@@ -60,8 +63,12 @@ public final class Router {
     public let g: Graph
     let n: Int
     // Raw buffers: no bounds checks or copy-on-write in the hot loop.
-    let df, db: UnsafeMutablePointer<Int64>
-    let pfS, pfE, pbS, pbE: UnsafeMutablePointer<UInt32>
+    // Sized n + slotCount; grown to n + edgeCount on the first edge-based search (SearchTurns.swift).
+    var df, db: UnsafeMutablePointer<Int64>
+    var pfS, pfE, pbS, pbE: UnsafeMutablePointer<UInt32>
+    var capacity: Int
+    var fAt: UnsafeMutablePointer<Bool>? = nil, bAt: UnsafeMutablePointer<Bool>? = nil  // edge-based search: a node has a forward / backward label
+    var pot: UnsafeMutablePointer<Double>? = nil  // edge-based search: memoised node potentials (NaN: not computed)
     let skip, inactive: UnsafeMutablePointer<Bool>  // closed edges; turn restrictions that do not apply (VehicleFilter)
     var touched: [UInt32] = []
     var hf = MinHeap(), hb = MinHeap()
@@ -70,11 +77,15 @@ public final class Router {
         g = graph; n = graph.nodeCount
         let s = n + graph.slotCount, m = max(graph.edgeCount, 1)
         func buf<T>(_ v: T, _ c: Int) -> UnsafeMutablePointer<T> { let p = UnsafeMutablePointer<T>.allocate(capacity: c); p.initialize(repeating: v, count: c); return p }
+        capacity = s
         df = buf(INF, s); db = buf(INF, s)
         pfS = buf(NONE, s); pfE = buf(NONE, s); pbS = buf(NONE, s); pbE = buf(NONE, s)
         skip = buf(false, m); inactive = buf(false, max(graph.restrictionStats.total, 1))
     }
-    deinit { [df, db].forEach { $0.deallocate() }; [pfS, pfE, pbS, pbE].forEach { $0.deallocate() }; skip.deallocate(); inactive.deallocate() }
+    deinit {
+        [df, db].forEach { $0.deallocate() }; [pfS, pfE, pbS, pbE].forEach { $0.deallocate() }; skip.deallocate(); inactive.deallocate()
+        fAt?.deallocate(); bAt?.deallocate(); pot?.deallocate()
+    }
 
     /// Forward state for arriving over edge e; backward state for leaving over edge e.
     @inline(__always) func fState(_ e: Int, _ r: Bool) -> Int { r && g.restricted[Int(g.tgt[e])] ? n + Int(g.inSlot[e]) : Int(g.tgt[e]) }
@@ -82,14 +93,19 @@ public final class Router {
 
     /// Node-to-node search (benchmarks and the agreement check).
     public func route(from s: Int, to t: Int, _ o: SearchOptions = .init()) -> SearchResult? {
-        search(fwd: [(s, NONE, 0)], bwd: [(t, NONE, 0)], o)
+        if let tm = o.turns { return searchTurns(fwd: [(s, NONE, 0)], bwd: [(t, NONE, 0)], o, tm) }
+        return search(fwd: [(s, NONE, 0)], bwd: [(t, NONE, 0)], o)
     }
 
     /// Edge seeds: forward (edge, cost to reach its end), backward (edge, cost from its start).
     /// Nodes seed with cost 0 (a point exactly on a junction).
     public func search(fromEdges f: [(Int, Int64)], toEdges b: [(Int, Int64)], fromNodes fn: [Int] = [], toNodes tn: [Int] = [],
                        _ o: SearchOptions) -> SearchResult? {
-        search(fwd: f.map { (fState($0.0, o.turnRestrictions), UInt32($0.0), $0.1) } + fn.map { ($0, NONE, 0) },
+        if let t = o.turns {  // edge-based: state n + e for every edge
+            return searchTurns(fwd: f.map { (n + $0.0, UInt32($0.0), $0.1) } + fn.map { ($0, NONE, 0) },
+                               bwd: b.map { (n + $0.0, UInt32($0.0), $0.1) } + tn.map { ($0, NONE, 0) }, o, t)
+        }
+        return search(fwd: f.map { (fState($0.0, o.turnRestrictions), UInt32($0.0), $0.1) } + fn.map { ($0, NONE, 0) },
                bwd: b.map { (bState($0.0, o.turnRestrictions), UInt32($0.0), $0.1) } + tn.map { ($0, NONE, 0) }, o)
     }
 

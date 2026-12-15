@@ -72,6 +72,13 @@ factor for that class. With the shipped file that is 13 of 70 cells: every `trun
 The trip constant and signal penalty always come from the table of the band in use (`by_band`); the all-day
 factors were fitted with a different constant (156.7 s vs 139.7 s), so a fallback cell is an approximation.
 
+## With turn and intersection costs (LB-197)
+
+`options.intersection_costs: true` with `"learned"`: the learned `edge_ms` above stays as it is (its factors and
+`signal_penalty_s` replace the base model's speed-limit time, urban slowdown and signal delay, so signals are not counted
+twice), plus the base model's stop and give-way delays and every turn cost ([costs.md](costs.md)). The trip constant is
+unchanged.
+
 ## Signals
 
 `NODE_FLAGS` bit 0 (`highway=traffic_signals`): an edge that ends at such a node pays `signal_penalty_s` once.

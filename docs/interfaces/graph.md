@@ -459,6 +459,11 @@ unchanged from LB-010. `METADATA.default_speeds_kmh` records the table used, rou
 
 ## Cost overlays (not in this file)
 
+The turn and intersection cost model (LB-197, [costs.md](costs.md)) is computed by the engine from this file at load time
+and needs no section of its own: junction controls from `FEATURES` (`NODE_FLAGS` bits 0-2 on files before 1.2), turn
+angles from node and `GEOMETRY` coordinates, junctions from the CSR (a node with 3 or more distinct neighbours), and the
+driving side from `METADATA.country`.
+
 Live traffic and learned (ML) travel times are separate files keyed by edge id: a `u32`
 `weight_ms` per edge for the same `graph` (matched by its `METADATA` `source_md5` and
 `built_at`). The base `weight_ms` above is the fallback. That overlay format is defined by the
