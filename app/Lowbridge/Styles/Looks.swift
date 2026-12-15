@@ -111,9 +111,9 @@ enum Look: String, CaseIterable, Identifiable {
              "layout": ["icon-image": "route-arrow", "icon-rotate": ["get", "bearing"], "icon-rotation-alignment": "map",
                         "icon-pitch-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true,
                         "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.8, 17, 1.8]]],
-            ["id": "route_ends", "type": "circle", "source": "route", "filter": ["in", ["get", "role"], ["literal", ["start", "end"]]],
+            ["id": "route_ends", "type": "circle", "source": "route", "filter": ["in", ["get", "role"], ["literal", ["start", "end", "stop"]]],
              "paint": ["circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 4, 16, 9],
-                       "circle-color": ["match", ["get", "role"], "start", "#ffffff", "#6366f1"],
+                       "circle-color": ["match", ["get", "role"], "start", "#ffffff", "stop", "#f59e0b", "#6366f1"],
                        "circle-stroke-color": ["match", ["get", "role"], "start", "#0891b2", "#ffffff"],
                        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 8, 2, 16, 4]]],
         ]
