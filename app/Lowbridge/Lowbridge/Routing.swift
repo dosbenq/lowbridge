@@ -248,7 +248,8 @@ final class RouteModel {
             ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road,
                            history: DrivingHistoryStore.shared.history)  // #171: the learned turns, empty after Clear
         }
-        let confirmed = offRoute.record(offset_m: m.offRouteOffset_m)  // LB-049: on another road, or far off the line
+        let confirmed = offRoute.record(offset_m: m.offRouteOffset_m, at: GeoPoint(loc.coordinate), speed_mps: loc.speed,
+                                        accuracy_m: loc.horizontalAccuracy)  // LB-049: on another road, or far off the line; LB-081: only while moving
         if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
         if m.offRouteOffset_m <= offRoute.threshold_m { speak(p) }  // no new prompt on a fix that may be the first off-route one
         if confirmed && !rerouting { Task { await reroute(from: loc, road: m.road, since: t0) } }
@@ -304,7 +305,7 @@ final class RouteModel {
         estimator.reset()  // new route: its own estimate, no smoothing from the old one
         progress = tracker?.update(GPSFix(loc))?.progress
         if let p = progress { arrival = estimate(p); speak(p) }
-        offRoute.reset()
+        offRoute.reset(anchor: GeoPoint(loc.coordinate))  // LB-081: drift from here is judged by movement
         timing = String(format: "reroute %.0f ms (engine %.0f ms)", (CACurrentMediaTime() - t0) * 1000, resp.meta.compute_ms)
         print("REROUTE", timing!, "from", loc.coordinate.latitude, loc.coordinate.longitude)
     }
