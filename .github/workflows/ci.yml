@@ -63,7 +63,7 @@ jobs:
     # Foundation-only packages (LowbridgeEngine, Guidance, Places) plus the route regression and weird-route checks.
     name: Swift packages (Linux)
     runs-on: ubuntu-latest
-    container: swift:6.0.3
+    container: swift:6.2
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -73,13 +73,13 @@ jobs:
             engine/swift/LowbridgeEngine/.build
             app/Guidance/.build
             app/Places/.build
-          key: swiftpm-linux-6.0.3-${{ hashFiles('**/Package.swift') }}-${{ github.sha }}
+          key: swiftpm-linux-6.2-${{ hashFiles('**/Package.swift') }}-${{ github.sha }}
           restore-keys: |
-            swiftpm-linux-6.0.3-${{ hashFiles('**/Package.swift') }}-
-            swiftpm-linux-6.0.3-
+            swiftpm-linux-6.2-${{ hashFiles('**/Package.swift') }}-
+            swiftpm-linux-6.2-
 
       - name: Test Linux-capable packages
-        # `swift test` only, not `swift build`: building every product trips a swift 6.0 compiler crash (signal 11)
+        # `swift test` only, not `swift build`: building every product trips a swift 6.0 compiler crash (retry on newer swift) (signal 11)
         # in the lowbridge-horizon bench tool on Linux; the library and test targets build fine.
         run: |
           for pkg in engine/swift/LowbridgeEngine app/Guidance app/Places; do
