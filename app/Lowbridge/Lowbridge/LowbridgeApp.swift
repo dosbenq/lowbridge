@@ -63,7 +63,7 @@ struct AboutView: View {
         NavigationStack {
             List {
                 Section {
-                    Text("Lowbridge shows lane tags and vehicle limits for North Carolina roads.")
+                    Text("Lowbridge is an offline map of North Carolina. Routes that respect vehicle height, weight and time limits come in later versions.")
                 }
                 Section("Map credits") {
                     Link("© OpenStreetMap contributors", destination: Credits.osm)
