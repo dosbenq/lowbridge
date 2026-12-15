@@ -138,8 +138,10 @@ final class RouteModel {
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
         onProgress?(p)
-        speak(p)
-        if offRoute.record(offset_m: p.offset_m) && !rerouting { Task { await reroute(from: loc, since: t0) } }
+        let confirmed = offRoute.record(offset_m: p.offset_m)
+        if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
+        if p.offset_m <= offRoute.threshold_m { speak(p) }  // no new prompt on a fix that may be the first off-route one
+        if confirmed && !rerouting { Task { await reroute(from: loc, since: t0) } }
     }
 
     /// Hands the upcoming maneuver to the voice. Leg speed: the previous maneuver's distance over its duration.
