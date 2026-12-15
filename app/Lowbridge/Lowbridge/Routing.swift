@@ -195,7 +195,8 @@ final class RouteModel {
         onProgress?(p)
         if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
             ahead = ahead ?? AheadGuidance(graph: g)
-            ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road)
+            ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road,
+                           history: DrivingHistoryStore.shared.history)  // #171: the learned turns, empty after Clear
         }
         let confirmed = offRoute.record(offset_m: m.offRouteOffset_m)  // LB-049: on another road, or far off the line
         if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
