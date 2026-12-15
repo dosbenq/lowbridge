@@ -1,26 +1,30 @@
 import MapLibre
 import os
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
-/// `-pinchbench 1` (LB-078): scripted pinch zoom-out, z16 to z8, measured. Each pass jumps to z16 over a town, waits
-/// for the map to settle, then drives the zoom down one display frame at a time (as a pinch does) and holds at z8 until
-/// every tile is in. It records render-frame gaps, main-thread hitches, how long parts of the screen showed only
+/// `-pinchbench 1` (LB-078): pinch zoom-out, z16 to z8, measured. Each pass jumps to z16 over a town, waits for the
+/// map to settle, then zooms out and holds at z8 until every tile is in. A "pinch" pass feeds MapLibre's own pinch
+/// handler four strokes of about two zoom levels each, every display frame, each ending with an outward fling, as a
+/// thumb and finger would (gesture-in-progress mode and the fling animation included); a "jump" pass sets the zoom
+/// once a frame without a gesture. `-pinchdelay <s>` waits that long after the first full render (default 5). It records render-frame gaps, main-thread hitches, how long parts of the screen showed only
 /// the background (no land or water drawn), and tile parse times, and writes them to Documents/bench/pinch-*.json.
 /// Pass 1 (Durham, cold) is the case Aditya saw; the other towns are cold too, and the last pass repeats Durham warm.
 final class PinchBench {
     static let enabled = UserDefaults.standard.integer(forKey: "pinchbench") > 0
     static let signposter = OSSignposter(subsystem: "app.lowbridge", category: "PointsOfInterest")
 
-    private struct Pass { let town: String, lat: Double, lon: Double, seconds: Double }
+    private struct Pass { let town: String, lat: Double, lon: Double, seconds: Double, pinch: Bool }
     private static let passes = [
-        Pass(town: "Durham", lat: 35.9940, lon: -78.8986, seconds: 1.5),
-        Pass(town: "Charlotte", lat: 35.2271, lon: -80.8431, seconds: 1.5),
-        Pass(town: "Greensboro", lat: 36.0726, lon: -79.7920, seconds: 1.5),
-        Pass(town: "Asheville", lat: 35.5951, lon: -82.5515, seconds: 1.5),
-        Pass(town: "Wilmington", lat: 34.2257, lon: -77.9447, seconds: 1.5),
-        Pass(town: "Durham", lat: 35.9940, lon: -78.8986, seconds: 4),
-        Pass(town: "Durham", lat: 35.9940, lon: -78.8986, seconds: 1.5),
+        Pass(town: "Durham", lat: 35.9940, lon: -78.8986, seconds: 2, pinch: true),
+        Pass(town: "Charlotte", lat: 35.2271, lon: -80.8431, seconds: 2, pinch: true),
+        Pass(town: "Greensboro", lat: 36.0726, lon: -79.7920, seconds: 1.5, pinch: false),
+        Pass(town: "Asheville", lat: 35.5951, lon: -82.5515, seconds: 2, pinch: true),
+        Pass(town: "Wilmington", lat: 34.2257, lon: -77.9447, seconds: 2, pinch: true),
+        Pass(town: "Durham", lat: 35.9940, lon: -78.8986, seconds: 4, pinch: false),
+        Pass(town: "Durham", lat: 35.9940, lon: -78.8986, seconds: 2, pinch: true),
     ]
+    static var delay: Double { UserDefaults.standard.object(forKey: "pinchdelay") == nil ? 5 : UserDefaults.standard.double(forKey: "pinchdelay") }
     private static let (fromZoom, toZoom) = (16.0, 8.0)
 
     private weak var map: MLNMapView?
@@ -33,6 +37,8 @@ final class PinchBench {
     private var frames: [Double] = [], ticks: [Double] = [], probes: [(t: Double, blank: Int)] = [], probeCost: [Double] = []
     private var results: [[String: Any]] = []
     private var interval: OSSignpostIntervalState?
+    private let fake = FakePinch()
+    private var stroke = -1
     /// Tile parse start times and durations by zoom; MapLibre reports tile actions from its worker threads.
     private let tiles = OSAllocatedUnfairLock(initialState: (start: [String: Double](), parse: [Int: [Double]]()))
 
@@ -83,6 +89,10 @@ final class PinchBench {
         case .settle:  // wait until z16 is drawn (or 12 s), then start the pinch
             if let i = idleAt, i > phaseStart + 0.1, now - i > 0.5 || now - phaseStart > 12 { beginZoom() }
             else if now - phaseStart > 12 { beginZoom() }
+        case .zoom where pass.pinch:
+            ticks.append(now)
+            pinch(map, now - phaseStart, now)
+            probe(now)
         case .zoom:
             ticks.append(now)
             let f = min(1, (now - phaseStart) / pass.seconds)
@@ -96,7 +106,34 @@ final class PinchBench {
         }
     }
 
+    /// Four strokes in 2 s: 0.35 s of pinching out 1.6 zoom levels, then lift with an outward fling (MapLibre eases
+    /// on for 0.25 s), 0.15 s until the next stroke. Ends near z8.
+    private func pinch(_ map: MLNMapView, _ t: Double, _ now: Double) {
+        let period = 0.5, length = 0.35, strokes = 4
+        let sel = NSSelectorFromString("handlePinchGesture:")
+        guard map.responds(to: sel) else { phase = .hold; zoomEnd = now; idleAt = nil; return }
+        let k = Int(t / period), u = t - Double(k) * period
+        fake.host = map
+        fake.point = CGPoint(x: map.bounds.midX + 20, y: map.bounds.midY - 40)
+        if k < strokes && k != stroke && u < length {
+            stroke = k
+            fake.state = .began; fake.scale = 1; fake.speed = 0
+            map.perform(sel, with: fake)
+        }
+        if k == stroke && fake.state != .ended {
+            if u < length {
+                fake.state = .changed; fake.scale = pow(2, -1.6 * u / length)
+                map.perform(sel, with: fake)
+            } else {
+                fake.state = .ended; fake.scale = pow(2, -1.6); fake.speed = -2
+                map.perform(sel, with: fake)
+            }
+        }
+        if k >= strokes && u > 0.3 { phase = .hold; zoomEnd = now; idleAt = nil }
+    }
+
     private func beginZoom() {
+        stroke = -1; fake.state = .possible
         frames = []; ticks = []; probes = []; probeCost = []
         tiles.withLock { $0 = ([:], [:]) }
         phase = .zoom; phaseStart = CACurrentMediaTime(); lastProbe = 0
@@ -137,7 +174,8 @@ final class PinchBench {
         }
         let parse = tiles.withLock { $0.parse }
         let r: [String: Any] = [
-            "pass": index + 1, "town": p.town, "zoom_seconds": p.seconds, "cold": !results.contains { $0["town"] as? String == p.town },
+            "pass": index + 1, "town": p.town, "zoom_seconds": p.seconds, "mode": p.pinch ? "pinch" : "jump",
+            "end_zoom": map?.zoomLevel ?? 0, "memory_mb": Self.footprintMB(), "cold": !results.contains { $0["town"] as? String == p.town },
             "frames": zoomFrames.count,
             "frame_ms_median": Self.pct(gaps, 0.5), "frame_ms_p95": Self.pct(gaps, 0.95), "frame_ms_max": gaps.max() ?? 0,
             "main_thread_gap_ms_max": tickGaps.max() ?? 0,
@@ -178,6 +216,12 @@ final class PinchBench {
         print("PINCH done \(file.lastPathComponent)")
     }
 
+    private static func footprintMB() -> Double {
+        var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
+        return kr == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : -1
+    }
+
     private static func pct(_ v: [Double], _ q: Double) -> Double {
         guard !v.isEmpty else { return 0 }
         let s = v.sorted()
@@ -189,4 +233,18 @@ final class PinchBench {
 /// LB-078 map performance settings; `-mapfix NO` turns them off to measure the before case in the same build.
 enum MapPerf {
     static let enabled = UserDefaults.standard.object(forKey: "mapfix") == nil || UserDefaults.standard.bool(forKey: "mapfix")
+}
+
+/// A pinch recognizer the benchmark drives by hand and passes to MapLibre's pinch handler.
+private final class FakePinch: UIPinchGestureRecognizer {
+    weak var host: UIView?
+    var point = CGPoint.zero, speed: CGFloat = 0
+    private var fakeState = UIGestureRecognizer.State.possible, fakeScale: CGFloat = 1
+    override var state: UIGestureRecognizer.State { get { fakeState } set { fakeState = newValue } }
+    override var scale: CGFloat { get { fakeScale } set { fakeScale = newValue } }
+    override var velocity: CGFloat { speed }
+    override var view: UIView? { host }
+    override var numberOfTouches: Int { 2 }
+    override func location(in view: UIView?) -> CGPoint { point }
+    override func location(ofTouch i: Int, in view: UIView?) -> CGPoint { CGPoint(x: point.x, y: point.y + (i == 0 ? -60 : 60)) }
 }

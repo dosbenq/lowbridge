@@ -165,7 +165,7 @@ struct MapView: UIViewRepresentable {
             if fullyRendered && pinch == nil && PinchBench.enabled {  // after the graph load at launch has settled
                 let b = PinchBench(map: mapView, look: key)
                 pinch = b
-                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { b.start() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + PinchBench.delay) { b.start() }
             }
         }
 
