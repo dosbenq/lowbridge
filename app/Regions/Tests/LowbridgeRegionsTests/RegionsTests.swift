@@ -96,4 +96,112 @@ final class RegionsTests: XCTestCase {
         let f = tmp().appending(path: "f"); try Data("abc".utf8).write(to: f)
         XCTAssertEqual(try sha256Hex(of: f), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
     }
+
+    // MARK: rejecting corrupt downloads (#131)
+
+    func sha(of d: String) throws -> String { let f = tmp().appending(path: "x"); try Data(d.utf8).write(to: f); return try sha256Hex(of: f) }
+
+    /// A region whose one file is "good-data" (9 bytes); `staged` seeds staging with that file's content.
+    func fixture(staged: String? = nil, installedV1: Bool = false) throws -> (RegionPaths, Region, URL) {
+        let docs = tmp(), p = RegionPaths(documents: docs), fm = FileManager.default
+        let good = "good-data"
+        let r = Region(id: "nc", name: "NC", bbox: [0, 0, 1, 1], dataVersion: "2", files: [
+            RegionFile(role: .graph, name: "g.graph", url: "g.graph", size: Int64(good.utf8.count), sha256: try sha(of: good))])
+        if installedV1 {
+            try fm.createDirectory(at: p.staging("nc"), withIntermediateDirectories: true)
+            try Data("old".utf8).write(to: p.staging("nc").appending(path: "g.graph"))
+            var v1 = r; v1.dataVersion = "1"
+            try p.install(v1)
+        }
+        try fm.createDirectory(at: p.staging("nc"), withIntermediateDirectories: true)
+        if let staged { try Data(staged.utf8).write(to: p.staging("nc").appending(path: "g.graph")) }
+        return (p, r, docs)
+    }
+
+    func assertOldInstallUntouched(_ p: RegionPaths) throws {
+        XCTAssertEqual(try String(contentsOf: p.dir("nc").appending(path: "g.graph")), "old")
+        XCTAssertEqual(p.installed("nc")?.dataVersion, "1")
+        XCTAssertEqual(p.installedIDs(), ["nc"])
+    }
+
+    func testVerifyAcceptsMatchAndNamesTheFailure() throws {
+        let (_, r, _) = try fixture()
+        let f = tmp().appending(path: "f")
+        try Data("good-data".utf8).write(to: f)
+        XCTAssertNoThrow(try verify(f, against: r.files[0]))
+        try Data("good-dat!".utf8).write(to: f)  // same size, wrong sha256
+        XCTAssertThrowsError(try verify(f, against: r.files[0])) { XCTAssertEqual($0 as? VerifyFailure, .checksum("g.graph")) }
+        try Data("good".utf8).write(to: f)  // wrong size
+        XCTAssertThrowsError(try verify(f, against: r.files[0])) { XCTAssertEqual($0 as? VerifyFailure, .size("g.graph")) }
+        XCTAssertThrowsError(try verify(tmp().appending(path: "none"), against: r.files[0])) { XCTAssertEqual($0 as? VerifyFailure, .missing("g.graph")) }
+    }
+
+    func testDownloadedFileWithWrongSha256IsRejectedAndNotKept() throws {
+        let (p, r, _) = try fixture(installedV1: true)
+        let part = p.staging("nc").appending(path: "g.graph.part")
+        try Data("good-dat!".utf8).write(to: part)  // right size, wrong content
+        XCTAssertThrowsError(try p.accept(part: part, as: r.files[0], region: "nc")) { XCTAssertEqual($0 as? VerifyFailure, .checksum("g.graph")) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: part.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: p.staging("nc").appending(path: "g.graph").path))  // never kept
+        try assertOldInstallUntouched(p)
+    }
+
+    func testDownloadedFileWithWrongSizeIsRejectedAndNotKept() throws {
+        let (p, r, _) = try fixture(installedV1: true)
+        let part = p.staging("nc").appending(path: "g.graph.part")
+        try Data("truncated".prefix(4).utf8).write(to: part)
+        XCTAssertThrowsError(try p.accept(part: part, as: r.files[0], region: "nc")) { XCTAssertEqual($0 as? VerifyFailure, .size("g.graph")) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: part.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: p.staging("nc").appending(path: "g.graph").path))
+        try assertOldInstallUntouched(p)
+    }
+
+    func testGoodDownloadIsAcceptedThenCommitted() throws {
+        let (p, r, _) = try fixture(installedV1: true)
+        let part = p.staging("nc").appending(path: "g.graph.part")
+        try Data("good-data".utf8).write(to: part)
+        try p.accept(part: part, as: r.files[0], region: "nc")
+        try p.commit(r)
+        XCTAssertEqual(try String(contentsOf: p.dir("nc").appending(path: "g.graph")), "good-data")
+        XCTAssertEqual(p.installed("nc")?.dataVersion, "2")
+        XCTAssertEqual(p.stagedIDs(), [])
+    }
+
+    /// The real bug this found: a file already in staging (left by an earlier manifest) was installed unchecked.
+    func testCommitRejectsStaleStagedFileAndLeavesInstalledRegionAlone() throws {
+        for bad in ["good-dat!", "short"] {  // wrong sha256, wrong size
+            let (p, r, _) = try fixture(staged: bad, installedV1: true)
+            try Data("x".utf8).write(to: p.staging("nc").appending(path: "g.graph.resume"))
+            XCTAssertThrowsError(try p.commit(r)) { XCTAssertTrue($0 is VerifyFailure) }
+            XCTAssertEqual(p.stagedIDs(), [], "staging is cleaned up")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: p.staging("nc").path))
+            try assertOldInstallUntouched(p)
+        }
+    }
+
+    func testCommitRejectsMissingFileAndNothingIsInstalledOnFirstInstall() throws {
+        let (p, r, _) = try fixture()  // staging exists but is empty
+        XCTAssertThrowsError(try p.commit(r)) { XCTAssertEqual($0 as? VerifyFailure, .missing("g.graph")) }
+        XCTAssertEqual(p.stagedIDs(), [])
+        XCTAssertEqual(p.installedIDs(), [])
+        XCTAssertNil(p.installed("nc"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: p.dir("nc").path))
+    }
+
+    func testCommitDropsStrayStagingFiles() throws {
+        let (p, r, _) = try fixture(staged: "good-data")
+        try Data("junk".utf8).write(to: p.staging("nc").appending(path: "other.resume"))
+        try p.commit(r)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: p.dir("nc").path).sorted(), ["g.graph", "installed.json"])
+    }
+
+    func testStatusShowsTheErrorAfterARejectedDownload() throws {
+        let (p, r, _) = try fixture(staged: "good-dat!", installedV1: true)
+        let err = try XCTUnwrap({ () -> Error? in do { try p.commit(r) } catch { return error }; return nil }())
+        let t = Transfer.failed(err, done: 9, total: r.size)
+        XCTAssertEqual(t.phase, .failed("g.graph: size or checksum does not match the manifest"))
+        XCTAssertEqual(RegionStatus.of(available: r, installed: p.installed("nc"), transfer: t), .transfer(t))
+        // Once the failed transfer is dismissed the old install is still what the list shows.
+        XCTAssertEqual(RegionStatus.of(available: r, installed: p.installed("nc"), transfer: nil), .updateAvailable(installed: "1"))
+    }
 }
