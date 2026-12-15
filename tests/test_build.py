@@ -1,0 +1,146 @@
+import shutil
+import struct
+from pathlib import Path
+
+import pytest
+
+from engine.build.__main__ import main
+from tests.graphfile import NONE, Graph
+
+FIX = Path(__file__).parent / "fixtures" / "mini.osm"
+
+
+@pytest.fixture(scope="module")
+def g(tmp_path_factory):
+    out = tmp_path_factory.mktemp("g") / "mini.graph"
+    main([str(FIX), str(out)])
+    return Graph(out)
+
+
+def test_fixture_small():
+    assert FIX.stat().st_size < 100_000
+
+
+def test_header_and_counts(g):
+    assert (g.magic, g.major, g.minor, g.flags) == (b"LBGR", 1, 0, 1)
+    # 6 junction nodes + 1 bollard copy on the main side; island, footway, private service dropped
+    assert (g.n, g.m) == (7, 13)
+    assert len(g.sec) == 18 and g.meta["format"] == "lowbridge-graph" and g.meta["version"] == "1.0"
+    assert g.meta["counts"]["unparsed_limits"] == 2    # maxheight=tall, both directions
+    assert g.meta["timezones"] == ["America/New_York"]
+    assert len(g.u32s("FWD_FIRST_OUT")) == g.n + 1 == len(g.u32s("REV_FIRST_IN"))
+
+
+def test_edges_and_csr(g):
+    E = g.edges()
+    ways = {e["way"] for e in E}
+    assert ways == {101, 102, 104, 105, 106, 108}      # 109 island, 110 footway, 111 private service gone
+    assert sorted(e["way"] for e in E).count(101) == 4 and [e["way"] for e in E].count(102) == 2
+    oneway = [e for e in E if e["way"] in (102, 106)]
+    assert all(e["flags"] & (1 << 10) for e in oneway) and not any(e["flags"] & (1 << 10) for e in E if e["way"] == 101)
+    # reverse CSR agrees with forward edges
+    rev_first, rev = g.u32s("REV_FIRST_IN"), g.rows("REV_EDGES", "<II")
+    for v in range(g.n):
+        for src, eid in rev[rev_first[v]:rev_first[v + 1]]:
+            assert E[eid]["target"] == v and E[eid]["source"] == src
+    # oneway=-1 way 106 is drawn b->e but travelled e->b
+    e106 = next(e for e in E if e["way"] == 106)
+    assert e106["flags"] & 1 and e106["road_class"] == 6
+    # weight = length / speed: way 101 tagged 30 mph, way 105 default residential 25 mph
+    e101 = [e for e in E if e["way"] == 101]
+    assert all(e["flags"] & (1 << 7) for e in e101) and all(e["speed"] == 48 for e in e101)
+    for e in e101:
+        assert abs(e["weight"] - e["length_dm"] / 10 / (30 * 1.609344 / 3.6) * 1000) < 10  # length rounded to dm
+    assert all(e["speed"] == 40 and not e["flags"] & (1 << 7) for e in E if e["way"] == 105)
+    # shape point: way 101 first piece has one, stored once, second direction reads it reversed
+    first = [e for e in e101 if e["geom_count"]]
+    assert len(first) == 2 and first[0]["geom_first"] == first[1]["geom_first"]
+    assert sorted(e["flags"] & 1 for e in first) == [0, 1]
+    assert len(g.rows("GEOMETRY", "<ii")) == 2   # + node 8 on the spur
+
+
+def test_attributes(g):
+    E = g.edges()
+    a101 = g.attr(next(e for e in E if e["way"] == 101)["attr"])
+    assert a101["h"] == 375 and a101["lanes"] == 2 and a101["cond_count"] == 1
+    e = next(e for e in E if e["way"] == 101)
+    assert e["flags"] & (1 << 8) and e["flags"] & (1 << 9)
+    cond = g.rows("CONDITIONALS", "<BBBBIIIII")[a101["cond_first"]]
+    assert cond[:4] == (1, 0, 0, 0) and cond[4] == 0                 # hgv = no, fully parsed
+    mask = g.rows("WEEK_MASKS", "<84s")[cond[6]][0]
+    assert int.from_bytes(mask, "little") >> 28 & 1 and not int.from_bytes(mask, "little") >> 27 & 1
+    assert g.string(cond[7]) == "no @ (Mo-Fr 07:00-09:00)"
+    a102 = g.attr(next(e for e in E if e["way"] == 102)["attr"])
+    assert a102["wt"] == 907 and a102["lanes"] == 3 and a102["tl_count"] == 3
+    lanes = g.rows("LANES", "<H")
+    assert [x for (x,) in lanes[a102["tl_first"]:a102["tl_first"] + 3]] == [0b10, 0b1, 0b10001]
+    a105 = g.attr(next(e for e in E if e["way"] == 105)["attr"])
+    assert (a105["w"], a105["l"], a105["h"], a105["access"]) == (250, 1500, 0, 1)
+    assert g.attr(next(e for e in E if e["way"] == 106)["attr"]) == g.attr(0)   # no restrictions: record 0
+    lab = g.rows("LABELS", "<4I")[next(e for e in E if e["way"] == 101)["label"]]
+    assert (g.string(lab[0]), g.string(lab[1])) == ("Main St", "US 1")
+    dest = {g.string(g.rows("LABELS", "<4I")[e["label"]][2]) for e in E if e["way"] == 104}
+    assert dest == {"North St", ""}                                          # destination:forward only
+
+
+def test_node_flags_and_barrier(g):
+    flags = [x for (x,) in g.rows("NODE_FLAGS", "<H")]
+    assert sum(f & 1 for f in flags) == 1 and sum(f & 16 for f in flags) // 16 == 1   # signal at c, bollard copy
+    osm_ids = [x for (x,) in g.rows("NODE_OSM_IDS", "<Q")]
+    assert 9 not in osm_ids and osm_ids.count(10) == 1                   # dead side of the bollard cut away
+
+
+def test_turn_restrictions(g):
+    E = g.edges()
+    tr, re_ = g.rows("TURN_RESTRICTIONS", "<IBBHI"), g.u32s("RESTRICTION_EDGES")
+    seqs = [(re_[f:f + c], ap, exc, cond) for f, c, ap, exc, cond in tr]
+    assert [s[0][0] for s in seqs] == sorted(s[0][0] for s in seqs)
+    ways = lambda s: [E[e]["way"] for e in s]
+    no_left = [s for s in seqs if ways(s[0]) == [101, 104]]
+    assert len(no_left) == 1 and no_left[0][1:] == (0, 1, NONE)             # except=hgv bit 0
+    only = [s for s in seqs if ways(s[0]) == [102, 106]]                     # only_straight_on -> ban e->b
+    assert len(only) == 1 and E[only[0][0][0]]["target"] == E[only[0][0][1]]["source"]
+    via = [s for s in seqs if len(s[0]) > 2]
+    assert len(via) == 1 and ways(via[0][0]) == [105, 102, 102, 104] and via[0][1] == 1   # restriction:hgv
+    for s in seqs:
+        assert all(E[a]["target"] == E[b]["source"] for a, b in zip(s[0], s[0][1:]))
+
+
+@pytest.mark.parametrize("name,country,tz,want", [
+    # way -> (speed km/h, tagged?)
+    ("de", "DE", "Europe/Berlin", {100: (70, 1), 101: (50, 1), 102: (48, 1), 103: (19, 1), 104: (130, 0),
+                                   105: (30, 0), 106: (80, 0), 107: (50, 0)}),
+    ("in", "IN", "Asia/Kolkata", {100: (60, 1), 101: (70, 1), 102: (120, 1), 103: (70, 0), 104: (50, 0),
+                                  105: (40, 0), 106: (40, 1)}),
+    ("mini", "US", "America/New_York", {101: (48, 1), 105: (40, 0)}),
+])
+def test_country_speeds(tmp_path, name, country, tz, want):
+    out = tmp_path / f"{name}.graph"
+    main([str(FIX.parent / f"{name}.osm"), str(out)])     # country auto-detected from the header bbox
+    g = Graph(out)
+    assert g.meta["country"] == country and g.meta["timezones"] == [tz]
+    E = {e["way"]: e for e in g.edges()}
+    for way, (kmh, tagged) in want.items():
+        assert (E[way]["speed"], E[way]["flags"] >> 7 & 1) == (kmh, tagged), way
+
+
+def test_country_override_and_bare_speed(tmp_path):
+    de = FIX.parent / "de.osm"
+    out = tmp_path / "x.graph"
+    main([str(de), str(out), "--country", "US"])         # forced US: bare 70 is mph, US defaults
+    E = {e["way"]: e for e in Graph(out).edges()}
+    assert E[100]["speed"] == 113 and E[104]["speed"] == 105
+    main([str(de), str(out), "--bare-speed", "mph"])     # unit override only
+    E = {e["way"]: e for e in Graph(out).edges()}
+    assert E[100]["speed"] == 113 and E[104]["speed"] == 130
+
+
+def test_detect_needs_whole_bbox_inside_one_country():
+    from engine.build.country import detect, detect_bbox
+    assert detect_bbox((-84.32, 32.56, -73.74, 36.59)) == "US"           # NC header
+    assert detect_bbox((7.37, 47.19, 10.51, 49.79)) == "DE"              # Baden-Wuerttemberg header
+    assert detect_bbox((70.0, 5.94, 95.56, 19.92)) == "IN"               # southern-zone header
+    for b in [(-141, 41.7, -52.6, 83.1), (-118.4, 14.5, -86.7, 32.7),      # Canada, Mexico: not US
+              (-10.7, 51.3, -5.9, 55.5), (9.5, 46.4, 17.2, 49.0)]:        # Ireland not GB, Austria not DE
+        with pytest.raises(ValueError, match="--country"):
+            detect_bbox(b)

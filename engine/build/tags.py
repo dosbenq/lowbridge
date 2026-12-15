@@ -1,0 +1,167 @@
+"""Tag value parsers: limits, speeds, lanes, access, conditionals. Pure functions."""
+import math
+import re
+
+NUM = r"(\d+(?:\.\d+)?)"
+NONE_WORDS = {"none", "default", "below_default", "no", "unsigned", "unknown", "legal"}
+ACCESS_VALUE = {"no": 0, "private": 0, "destination": 1, "delivery": 1, "customers": 1,
+                "permit": 1, "yes": 2, "designated": 2, "permissive": 2}
+DAYS = {d: i for i, d in enumerate(["mo", "tu", "we", "th", "fr", "sa", "su"])}
+MPH = 1.609344
+
+
+def _floor(x):
+    return int(math.floor(x + 1e-6))
+
+
+def parse_len(s):
+    """Length/height/width tag -> whole cm rounded down; 0 for none/default; None if unparseable."""
+    s = s.strip().lower()
+    if s in NONE_WORDS:
+        return 0
+    m = re.fullmatch(NUM + r"\s*(m|meters?|metres?)?", s)
+    if m:
+        return min(65535, _floor(float(m[1]) * 100))
+    m = re.fullmatch(NUM + r"\s*(?:'|ft|feet)\s*(?:" + NUM + r"\s*(?:\"|in|inch|inches)?)?", s)
+    if m:
+        return min(65535, _floor(float(m[1]) * 30.48 + float(m[2] or 0) * 2.54))
+    return None
+
+
+def parse_weight(s):
+    """Weight tag -> units of 10 kg rounded down; default unit is tonnes; short tons for st/ton(s)."""
+    s = s.strip().lower()
+    if s in NONE_WORDS:
+        return 0
+    m = re.fullmatch(NUM + r"\s*(t|tonnes?|kg|lbs?|st|tons?)?", s)
+    if not m:
+        return None
+    t = {"kg": 0.001, "lb": 0.00045359237, "lbs": 0.00045359237, "st": 0.90718474,
+         "ton": 0.90718474, "tons": 0.90718474}.get(m[2], 1.0)
+    return min(65535, _floor(float(m[1]) * t * 100))
+
+
+KNOT = 1.852
+
+
+def parse_speed(s, bare_mph=False, zones=None):
+    """maxspeed -> km/h float, or None (missing, 'none', 'walk', signals, out of range).
+    Units: km/h (default for bare numbers unless bare_mph), mph, knots; `zones` maps 'DE:urban'-style values."""
+    s = (s or "").strip().lower()
+    if zones and s in zones:
+        return float(zones[s])
+    m = re.fullmatch(NUM + r"\s*(mph|knots?|kn|km/h|kmh|kph)?", s)
+    if not m:
+        return None
+    u = m[2] or ("mph" if bare_mph else "kmh")
+    v = float(m[1]) * (MPH if u == "mph" else KNOT if u.startswith("kn") else 1.0)
+    return v if 5 <= v <= 150 else None
+
+
+def parse_int(s):
+    m = re.match(r"\s*(\d+)", s or "")
+    return min(255, int(m[1])) if m else 0
+
+
+LANE_BITS = {"through": 0, "left": 1, "slight_left": 2, "sharp_left": 3, "right": 4, "slight_right": 5,
+             "sharp_right": 6, "reverse": 7, "merge_to_left": 8, "merge_to_right": 9, "none": 10, "": 10}
+
+
+def parse_turn_lanes(s):
+    """'left|through;right' -> tuple of u16 masks, left to right."""
+    out = []
+    for lane in s.strip().lower().split("|"):
+        mask = 0
+        for v in lane.split(";"):
+            b = LANE_BITS.get(v.strip())
+            mask |= (1 << b) if b is not None else (1 << 15)
+        out.append(mask)
+    return tuple(out)
+
+
+# ---- conditionals -------------------------------------------------------------------------
+def split_rules(s):
+    """Split 'a @ (x); b @ (y)' on ';' outside parentheses."""
+    out, depth, cur = [], 0, ""
+    for ch in s:
+        depth += (ch == "(") - (ch == ")")
+        if ch == ";" and depth == 0:
+            out.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    return [r.strip() for r in out + [cur] if r.strip()]
+
+
+def _days(tok):
+    days = set()
+    for part in tok.split(","):
+        a, _, b = part.partition("-")
+        if a not in DAYS or (b and b not in DAYS):
+            return None
+        i, j = DAYS[a], DAYS[b or a]
+        days.update(range(i, j + 1) if j >= i else list(range(i, 7)) + list(range(0, j + 1)))
+    return days
+
+
+def parse_time_window(s):
+    """'Mo-Fr 07:00-09:00,16:00-18:00' -> 672-bit int mask (quarter hours, outward rounding), or None."""
+    s = s.strip().lower()
+    if s == "24/7":
+        return (1 << 672) - 1
+    days, spans = set(range(7)), [(0, 96)]
+    toks = s.split()
+    if not toks or len(toks) > 2:
+        return None
+    for tok in toks:
+        if re.fullmatch(r"\d{1,2}:\d{2}-\d{1,2}:\d{2}(,\d{1,2}:\d{2}-\d{1,2}:\d{2})*", tok):
+            spans = []
+            for part in tok.split(","):
+                (h1, m1), (h2, m2) = [map(int, p.split(":")) for p in part.split("-")]
+                if h1 > 24 or h2 > 24 or m1 > 59 or m2 > 59:
+                    return None
+                spans.append(((h1 * 60 + m1) // 15, -(-(h2 * 60 + m2) // 15)))
+        else:
+            d = _days(tok)
+            if d is None:
+                return None
+            days = d
+    mask = 0
+    for day in days:
+        for a, b in spans:
+            if b <= a:  # overnight (or equal): runs into the next day
+                segs = [(day, a, 96), ((day + 1) % 7, 0, b)]
+            else:
+                segs = [(day, a, b)]
+            for dd, qa, qb in segs:
+                mask |= ((1 << (qb - qa)) - 1) << (dd * 96 + qa)
+    return mask
+
+
+VEHICLE = {"weight": 1, "maxweight": 1, "length": 2, "maxlength": 2, "width": 3, "maxwidth": 3,
+           "height": 4, "maxheight": 4, "axles": 5}
+
+
+def parse_condition(cond):
+    """-> (vehicle_cond, threshold, mask|None, parse_flag). parse_flag 1 if any part was not understood."""
+    vc, thr, mask, bad = 0, 0, None, 0
+    cond = cond.strip()
+    if cond.startswith("(") and cond.endswith(")"):
+        cond = cond[1:-1]
+    for part in re.split(r"\s+and\s+", cond, flags=re.I):
+        part = part.strip().strip("()")
+        m = re.fullmatch(r"(\w+)\s*>=?\s*(.+)", part)
+        if m and m[1].lower() in VEHICLE and not vc:
+            k = VEHICLE[m[1].lower()]
+            v = parse_weight(m[2]) if k == 1 else parse_int(m[2]) if k == 5 else parse_len(m[2])
+            if v:
+                vc, thr = k, v
+                continue
+        w = parse_time_window(part) if mask is None else None
+        if w is None:
+            bad = 1
+        else:
+            mask = w
+    if bad:
+        mask = None  # treated as always applying
+    return vc, thr, mask, bad

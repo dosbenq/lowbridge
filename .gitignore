@@ -18,3 +18,5 @@ checkpoints/
 # Swift
 .build/
 .swiftpm/
+# Xcode
+xcuserdata/

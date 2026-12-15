@@ -1,0 +1,265 @@
+{
+ "version": 1,
+ "source": "LB-015, Porto taxi trips Jul 2013 - May 2014 (train split only)",
+ "apply": "edge_time_s = (len_m / (speed_limit_kmh / 3.6)) * factor[band][class]; trip_eta_s = sum(edge_time_s) + trip_constant_s + signal_penalty_s * n_traffic_signal_nodes",
+ "note": "Effective factors fitted on O-D shortest speed-limit routes (not map-matched), so they absorb route choice, turns and stops. Speed-limit defaults as in LB-004 build_graph.py.",
+ "classes": {
+  "motorway": [
+   "motorway",
+   "motorway_link"
+  ],
+  "trunk": [
+   "trunk",
+   "trunk_link"
+  ],
+  "primary": [
+   "primary",
+   "primary_link"
+  ],
+  "secondary": [
+   "secondary",
+   "secondary_link"
+  ],
+  "tertiary": [
+   "tertiary",
+   "tertiary_link"
+  ],
+  "local": [
+   "unclassified",
+   "residential",
+   "road"
+  ],
+  "minor": [
+   "living_street",
+   "service"
+  ]
+ },
+ "bands_local_time": {
+  "tz": "Europe/Lisbon",
+  "weekday": "Mon-Fri",
+  "weekend": "Sat-Sun",
+  "hours": {
+   "night": [
+    0,
+    7
+   ],
+   "am_peak": [
+    7,
+    10
+   ],
+   "midday": [
+    10,
+    16
+   ],
+   "pm_peak": [
+    16,
+    20
+   ],
+   "evening": [
+    20,
+    24
+   ]
+  }
+ },
+ "all_day": {
+  "trip_constant_s": 156.7,
+  "signal_penalty_s": 3.0,
+  "factor": {
+   "motorway": 1.106,
+   "trunk": 0.767,
+   "primary": 0.979,
+   "secondary": 1.208,
+   "tertiary": 1.475,
+   "local": 1.696,
+   "minor": 0.861
+  }
+ },
+ "by_band": {
+  "trip_constant_s": 139.7,
+  "signal_penalty_s": 2.8,
+  "factor": {
+   "weekday_night": {
+    "motorway": 1.101,
+    "trunk": 0.715,
+    "primary": 0.691,
+    "secondary": 0.836,
+    "tertiary": 1.124,
+    "local": 1.298,
+    "minor": 0.829
+   },
+   "weekday_am_peak": {
+    "motorway": 1.202,
+    "trunk": 0.577,
+    "primary": 1.107,
+    "secondary": 1.54,
+    "tertiary": 1.58,
+    "local": 1.97,
+    "minor": 1.162
+   },
+   "weekday_midday": {
+    "motorway": 1.058,
+    "trunk": 0.674,
+    "primary": 1.137,
+    "secondary": 1.585,
+    "tertiary": 1.695,
+    "local": 1.945,
+    "minor": 0.93
+   },
+   "weekday_pm_peak": {
+    "motorway": 1.322,
+    "trunk": 0.83,
+    "primary": 1.405,
+    "secondary": 1.95,
+    "tertiary": 1.963,
+    "local": 2.176,
+    "minor": 1.026
+   },
+   "weekday_evening": {
+    "motorway": 1.187,
+    "trunk": 0.887,
+    "primary": 0.978,
+    "secondary": 1.071,
+    "tertiary": 1.34,
+    "local": 1.576,
+    "minor": 0.269
+   },
+   "weekend_night": {
+    "motorway": 1.106,
+    "trunk": 0.804,
+    "primary": 0.739,
+    "secondary": 0.879,
+    "tertiary": 1.196,
+    "local": 1.446,
+    "minor": 0.366
+   },
+   "weekend_am_peak": {
+    "motorway": 1.073,
+    "trunk": 0.799,
+    "primary": 0.772,
+    "secondary": 0.947,
+    "tertiary": 1.339,
+    "local": 1.397,
+    "minor": 0.409
+   },
+   "weekend_midday": {
+    "motorway": 1.013,
+    "trunk": 1.152,
+    "primary": 1.033,
+    "secondary": 1.292,
+    "tertiary": 1.588,
+    "local": 1.553,
+    "minor": 0.651
+   },
+   "weekend_pm_peak": {
+    "motorway": 1.053,
+    "trunk": 0.826,
+    "primary": 1.271,
+    "secondary": 1.37,
+    "tertiary": 1.499,
+    "local": 1.571,
+    "minor": 0.842
+   },
+   "weekend_evening": {
+    "motorway": 1.174,
+    "trunk": 0.454,
+    "primary": 1.016,
+    "secondary": 1.103,
+    "tertiary": 1.217,
+    "local": 1.524,
+    "minor": 0.383
+   }
+  },
+  "train_trips_with_30s_on_class": {
+   "weekday_night": {
+    "motorway": 3965,
+    "trunk": 102,
+    "primary": 6159,
+    "secondary": 12535,
+    "tertiary": 6255,
+    "local": 7759,
+    "minor": 1023
+   },
+   "weekday_am_peak": {
+    "motorway": 4517,
+    "trunk": 163,
+    "primary": 6788,
+    "secondary": 13598,
+    "tertiary": 7630,
+    "local": 8852,
+    "minor": 1766
+   },
+   "weekday_midday": {
+    "motorway": 7992,
+    "trunk": 287,
+    "primary": 15544,
+    "secondary": 31662,
+    "tertiary": 17286,
+    "local": 19993,
+    "minor": 3015
+   },
+   "weekday_pm_peak": {
+    "motorway": 4742,
+    "trunk": 149,
+    "primary": 10001,
+    "secondary": 18955,
+    "tertiary": 10312,
+    "local": 12477,
+    "minor": 1557
+   },
+   "weekday_evening": {
+    "motorway": 2405,
+    "trunk": 102,
+    "primary": 6627,
+    "secondary": 11966,
+    "tertiary": 5871,
+    "local": 7776,
+    "minor": 1060
+   },
+   "weekend_night": {
+    "motorway": 3091,
+    "trunk": 111,
+    "primary": 6854,
+    "secondary": 15189,
+    "tertiary": 7505,
+    "local": 9483,
+    "minor": 1365
+   },
+   "weekend_am_peak": {
+    "motorway": 1135,
+    "trunk": 33,
+    "primary": 1822,
+    "secondary": 3580,
+    "tertiary": 1807,
+    "local": 2242,
+    "minor": 335
+   },
+   "weekend_midday": {
+    "motorway": 2048,
+    "trunk": 56,
+    "primary": 4053,
+    "secondary": 7286,
+    "tertiary": 3874,
+    "local": 4682,
+    "minor": 672
+   },
+   "weekend_pm_peak": {
+    "motorway": 1247,
+    "trunk": 36,
+    "primary": 2930,
+    "secondary": 5027,
+    "tertiary": 2709,
+    "local": 3216,
+    "minor": 461
+   },
+   "weekend_evening": {
+    "motorway": 1009,
+    "trunk": 21,
+    "primary": 3018,
+    "secondary": 5402,
+    "tertiary": 2573,
+    "local": 3486,
+    "minor": 446
+   }
+  }
+ }
+}

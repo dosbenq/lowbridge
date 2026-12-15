@@ -7,4 +7,15 @@ dependencies = [
     "osmium>=4.4.0",
     "pandas>=3.1.2",
     "pyarrow>=26.0.1",
+    "scikit-learn>=1.10.0",
+    "scipy>=1.18.1",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

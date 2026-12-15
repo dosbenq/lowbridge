@@ -1,0 +1,16 @@
+{
+  "note": "Expected OSM elements were chosen from the NC PBF (tags checked with pyosmium) before running any search; see results/m2/LB-014.md.",
+  "focus": {"lat": 35.9940, "lon": -78.8986},
+  "queries": [
+    {"text": "durham",                         "kind": "place",   "osm": "n158605665",  "expect": "Durham (place=city)"},
+    {"text": "durham performing arts",         "kind": "poi",     "osm": "w99027985",   "expect": "Durham Performing Arts Center"},
+    {"text": "museum of life",                 "kind": "poi",     "osm": "w28788263",   "expect": "Museum of Life and Science"},
+    {"text": "duke chapel",                    "kind": "poi",     "osm": "w626679838",  "expect": "Duke Chapel"},
+    {"text": "duke university hosp",           "kind": "poi",     "osm": "w305879102",  "expect": "Duke University Hospital"},
+    {"text": "500 w main st",                  "kind": "address", "osm": "w30886281",   "expect": "500 West Main Street, Durham 27701"},
+    {"text": "117 w main st",                  "kind": "address", "osm": "n452070540",  "expect": "117 West Main Street, Durham 27701"},
+    {"text": "durham station",                 "kind": "poi",     "osm": "n5844548329", "expect": "Durham Station (bus station)"},
+    {"text": "durham city hall",               "kind": "poi",     "osm": "w32695858",   "expect": "Durham City Hall"},
+    {"text": "foster st",                      "kind": "street",  "osm": "w16525258",   "expect": "Foster Street, Durham 27701"}
+  ]
+}

@@ -1,0 +1,59 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="hand">
+  <bounds minlat="34.99" minlon="-80.01" maxlat="35.02" maxlon="-79.89"/>
+  <!-- a(1) b(2) c(3) on lat 35.000; d(4) e(5) f(6) on lat 35.002; lon -80.000, -79.998, -79.996 -->
+  <node id="1" version="1" lat="35.000" lon="-80.000"/>
+  <node id="7" version="1" lat="35.0000" lon="-79.999"/>
+  <node id="2" version="1" lat="35.000" lon="-79.998"/>
+  <node id="3" version="1" lat="35.000" lon="-79.996"><tag k="highway" v="traffic_signals"/></node>
+  <node id="4" version="1" lat="35.002" lon="-80.000"/>
+  <node id="5" version="1" lat="35.002" lon="-79.998"/>
+  <node id="6" version="1" lat="35.002" lon="-79.996"/>
+  <node id="8" version="1" lat="35.000" lon="-79.994"/>
+  <node id="9" version="1" lat="35.000" lon="-79.992"/>
+  <node id="10" version="1" lat="35.000" lon="-79.993"><tag k="barrier" v="bollard"/></node>
+  <node id="20" version="1" lat="35.010" lon="-79.900"/>
+  <node id="21" version="1" lat="35.010" lon="-79.899"/>
+  <node id="22" version="1" lat="35.011" lon="-79.899"/>
+  <node id="23" version="1" lat="35.011" lon="-79.900"/>
+  <!-- W1 Main St: a, shape point 7, b, c. Two-way, 12'4" clearance, no trucks Mo-Fr 07:00-09:00 -->
+  <way id="101" version="1"><nd ref="1"/><nd ref="7"/><nd ref="2"/><nd ref="3"/>
+    <tag k="highway" v="primary"/><tag k="name" v="Main St"/><tag k="ref" v="US 1"/><tag k="maxspeed" v="30 mph"/>
+    <tag k="lanes" v="4"/><tag k="maxheight" v="12'4&quot;"/>
+    <tag k="hgv:conditional" v="no @ (Mo-Fr 07:00-09:00)"/></way>
+  <!-- W2 North St: one-way d -> e -> f, 3 lanes with turn lanes, 10 short tons -->
+  <way id="102" version="1"><nd ref="4"/><nd ref="5"/><nd ref="6"/>
+    <tag k="highway" v="secondary"/><tag k="oneway" v="yes"/><tag k="lanes" v="3"/>
+    <tag k="turn:lanes" v="left|through|through;right"/><tag k="maxweight" v="10 st"/></way>
+  <!-- W4 east side c-f -->
+  <way id="104" version="1"><nd ref="3"/><nd ref="6"/>
+    <tag k="highway" v="tertiary"/><tag k="maxspeed" v="35 mph"/><tag k="destination:forward" v="North St"/></way>
+  <!-- W5 west side a-d: no trucks, 2.5 m wide, 15 m long, unparseable height -->
+  <way id="105" version="1"><nd ref="1"/><nd ref="4"/>
+    <tag k="highway" v="residential"/><tag k="hgv" v="no"/><tag k="maxwidth" v="2.5"/><tag k="maxlength" v="15 m"/>
+    <tag k="maxheight" v="tall"/></way>
+  <!-- W6 drawn b -> e but oneway=-1: travel e -> b -->
+  <way id="106" version="1"><nd ref="2"/><nd ref="5"/>
+    <tag k="highway" v="residential"/><tag k="oneway" v="-1"/></way>
+  <!-- W8 spur c - bollard(10) - 9 : the bollard cuts it; node 9 side is a dead island -->
+  <way id="108" version="1"><nd ref="3"/><nd ref="8"/><nd ref="10"/><nd ref="9"/>
+    <tag k="highway" v="residential"/></way>
+  <!-- W9 disconnected square (dropped as a separate component) -->
+  <way id="109" version="1"><nd ref="20"/><nd ref="21"/><nd ref="22"/><nd ref="23"/><nd ref="20"/>
+    <tag k="highway" v="residential"/></way>
+  <!-- not drivable / not allowed -->
+  <way id="110" version="1"><nd ref="1"/><nd ref="2"/><tag k="highway" v="footway"/></way>
+  <way id="111" version="1"><nd ref="4"/><nd ref="5"/><tag k="highway" v="service"/><tag k="access" v="private"/></way>
+  <!-- no left turn c: from W1 to W4, except hgv -->
+  <relation id="1000" version="1">
+    <member type="way" ref="101" role="from"/><member type="node" ref="3" role="via"/><member type="way" ref="104" role="to"/>
+    <tag k="type" v="restriction"/><tag k="restriction" v="no_left_turn"/><tag k="except" v="hgv"/></relation>
+  <!-- only straight on at e: from W2 to W2 (bans e -> b) -->
+  <relation id="1001" version="1">
+    <member type="way" ref="102" role="from"/><member type="node" ref="5" role="via"/><member type="way" ref="102" role="to"/>
+    <tag k="type" v="restriction"/><tag k="restriction" v="only_straight_on"/></relation>
+  <!-- via way: W5 then W2 (two pieces) then W4 -->
+  <relation id="1002" version="1">
+    <member type="way" ref="105" role="from"/><member type="way" ref="102" role="via"/><member type="way" ref="104" role="to"/>
+    <tag k="type" v="restriction"/><tag k="restriction:hgv" v="no_right_turn"/></relation>
+</osm>
