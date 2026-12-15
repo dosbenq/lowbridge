@@ -80,7 +80,7 @@ road, unreachable or over the limit. It takes the engine's request lock like `ro
 
 ## Performance
 
-Release build on the Mac (Apple silicon, NC graph and search index, 100 candidates at most), see `results/m7/LB-063.md`: Durham to
-Raleigh (39 km), N = 5, max detour 10 min, all categories: medians from 20 ms (brand) to 190 ms (coffee, restaurant), p95 below 300 ms.
-This is the Mac, not the phone; the phone's CPU is slower, so re-measure there. The one-time snap index build of the engine (about 2.4 s on
+Release build on the Mac (Apple silicon, NC graph and search index, 100 candidates at most), see `results/m7/LB-063.md`: four 34 to 54 km
+Triangle routes, N = 5, max detour 10 min, five queries each: medians 6 to 90 ms (coffee and restaurant slowest), worst call 112 ms.
+This is the Mac, not the phone; the phone's CPU is slower, so re-measure there. The one-time snap index build of the engine (1.2 to 2.4 s on
 this Mac, `Engine.prepare()`) is not part of a call.
