@@ -59,7 +59,7 @@ class Table:
         return i
 
 
-EMPTY_ATTR = (0, 0, 0, 0, 0, 0, 0, 0, (), ())  # h w l wt wt_hgv axle access lanes turn_lanes conds
+EMPTY_ATTR = (0, 0, 0, 0, 0, 0, 0, 0, (), (), 0)  # h w l wt wt_hgv axle access lanes turn_lanes conds both_ways
 
 
 class Raw:
@@ -213,17 +213,15 @@ class Raw:
             "destination", "delivery", "customers") else 0
         acc |= (8 if g("hgv_articulated") == "no" else 0) | (16 if g("hazmat") == "no" else 0) \
             | (32 if hgv == "designated" else 0)
-        lv = t.get(f"lanes:{dn}") or t.get("lanes")
-        lanes = T.parse_int(lv)
-        if lv and not t.get(f"lanes:{dn}") and not oneway:
-            lanes = lanes // 2 if lanes % 2 == 0 else 0  # two-way total split evenly, else unknown
+        lanes = T.parse_int(t.get(f"lanes:{dn}") or t.get("lanes")) if oneway else T.split_lanes(t)[dn == "backward"]
         tl = t.get(f"turn:lanes:{dn}") or (t.get("turn:lanes") if oneway else None)
         conds = []
         for key, code in COND_KEYS.items():
             cv = g(key, ":conditional")
             if cv:
                 conds += self._conditionals(cv, code)
-        return (h, wd, ln, wt, wh, ax, acc, lanes, T.parse_turn_lanes(tl) if tl else (), tuple(conds))
+        return (h, wd, ln, wt, wh, ax, acc, lanes, T.parse_turn_lanes(tl) if tl else (), tuple(conds),
+                T.parse_int(t.get("lanes:both_ways")) if not oneway else 0)
 
     def _conditionals(self, s, key):
         """-> list of rule tuples (key, vehicle_cond, parse, value, threshold, mask|None, raw)."""

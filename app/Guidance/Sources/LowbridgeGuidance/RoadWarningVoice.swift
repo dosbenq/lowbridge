@@ -1,0 +1,105 @@
+import Foundation
+
+/// Spoken road warnings (LB-041), apart from the turn prompts of `VoicePrompter`: a warning never talks over a turn
+/// instruction. It is held while a turn prompt is due within `clearBefore_s` or was crossed less than `clearAfter_s` ago
+/// (the turn thresholds of `VoicePrompt.thresholds`), and while anything is being spoken (the app passes `busy`). A held
+/// warning is tried again on later fixes until it is less than `latest_s` ahead; then it is dropped, never spoken late.
+/// A turn prompt that falls due while a warning plays cuts it (the turn path replaces what is speaking).
+public struct RoadWarningAnnouncer {
+    public var enabled = true                  // the "Spoken road warnings" setting
+    public var muted = false                   // the voice mute switch: consumed and logged, not audible
+    private var said = Set<String>()           // `placeKey`s already spoken: survives reroutes, so a place is said once
+    public static let clearBefore_s = 8.0, clearAfter_s = 5.0, latest_s = 4.0
+    /// Kinds worth a spoken alert. Signals, stop and give-way signs and speed humps are too frequent in town to speak.
+    public static let spoken: Set<RoadWarning.Kind> = [.railCrossing, .hazard, .speedCamera, .schoolZone, .height, .width, .length, .weight, .axleLoad]
+
+    public init() {}
+
+    /// Once per fix with what is in view (`Selection.inView`; nothing in the lane stage but a tight limit). `toStep_m`,
+    /// `legSpeed`: the turn prompt schedule; `speed_mps`: how fast the car closes on both. Returns the alert to say now, if any:
+    /// the nearest warning worth saying that was not said yet.
+    public mutating func update(_ sel: RoadWarnings.Selection, traveled_m t: Double, toStep_m d: Double, legSpeed: Double, speed_mps: Double,
+                                busy: Bool, metric: Bool = false) -> SpokenPrompt? {
+        guard enabled else { return nil }
+        let v = max(speed_mps, 3)
+        let todo = sel.inView.filter { (Self.spoken.contains($0.kind) || $0.emphasis != .normal) && !said.contains($0.placeKey) }
+        for w in todo where (w.at_m - t) / v < Self.latest_s { said.insert(w.placeKey) }  // too late to be useful: dropped
+        guard let w = todo.first(where: { !said.contains($0.placeKey) }), !busy, Self.turnQuiet(toStep_m: d, legSpeed: legSpeed, speed_mps: v) else { return nil }
+        said.insert(w.placeKey)
+        return SpokenPrompt(text: Self.text(w, distance_m: max(w.at_m - t, 0), metric: metric), audible: !muted)
+    }
+
+    /// No turn prompt due in the next `clearBefore_s`, none crossed in the last `clearAfter_s`, and the car is not in the turn itself.
+    public static func turnQuiet(toStep_m d: Double, legSpeed: Double, speed_mps v: Double) -> Bool {
+        let ts = VoicePrompt.thresholds(legSpeed: legSpeed)  // farthest first
+        if let atTurn = ts.last, d < atTurn { return false }  // in the turn: the next maneuver's first prompt follows at once
+        if let next = ts.first(where: { $0 < d }), (d - next) / v < clearBefore_s { return false }
+        if let last = ts.last(where: { $0 >= d }), (last - d) / v < clearAfter_s { return false }
+        return true
+    }
+
+    /// Navigation ended: forget what was said.
+    public mutating func reset() { said = [] }
+
+    /// "Railroad crossing in 800 feet"; "Low clearance, 12 feet, in a quarter mile"; "Route avoids a 12 foot clearance on West Chapel Hill Street".
+    public static func text(_ w: RoadWarning, distance_m: Double, metric: Bool = false) -> String {
+        let when = distance_m < 30 ? "ahead" : "in " + VoicePrompt.distance(distance_m)
+        if w.emphasis == .avoided { return "Route avoids a \(name(w.kind).lowercased()) on \(VoicePrompt.speakable(w.road))" }
+        var s = name(w.kind)
+        if w.kind == .hazard, !w.detail.isEmpty { s = "Hazard, " + w.detail.replacingOccurrences(of: "_", with: " ") }
+        if w.kind.isLimit, let v = w.value { s += ", " + RoadWarningFormat.spokenValue(w.kind, v, metric: metric) + "," }
+        return s + " " + when
+    }
+
+    static func name(_ k: RoadWarning.Kind) -> String {
+        switch k {
+        case .railCrossing: "Railroad crossing"
+        case .hazard: "Hazard"
+        case .speedCamera: "Speed camera"
+        case .schoolZone: "School zone"
+        case .height: "Low clearance"
+        case .width: "Width limit"
+        case .length: "Length limit"
+        case .weight: "Weight limit"
+        case .axleLoad: "Axle weight limit"
+        case .stop: "Stop sign"
+        case .giveWay: "Yield sign"
+        case .signals: "Traffic signals"
+        case .calming: "Speed bump"
+        }
+    }
+}
+
+/// Limit values as signs and voices put them: US signs in feet and inches and short tons, elsewhere metres and tonnes.
+public enum RoadWarningFormat {
+    public static func sign(_ k: RoadWarning.Kind, _ v: Double, metric: Bool) -> String {
+        switch k {
+        case .weight, .axleLoad: return metric ? trim(v / 1000) + " t" : trim(v / 907.18474) + " T"
+        default:
+            if metric { return metres(v) + " m" }
+            let inches = Int((v / 0.0254).rounded())  // nearest inch: the graph keeps whole cm, cut down from the posted feet and inches
+            return "\(inches / 12)′\(inches % 12)″"
+        }
+    }
+
+    public static func spokenValue(_ k: RoadWarning.Kind, _ v: Double, metric: Bool) -> String {
+        switch k {
+        case .weight, .axleLoad: return metric ? trim(v / 1000) + " tonnes" : trim(v / 907.18474) + " tons"
+        default:
+            if metric { return metres(v) + " meters" }
+            let inches = Int((v / 0.0254).rounded()), ft = inches / 12, inch = inches % 12
+            return "\(ft) feet" + (inch > 0 ? " \(inch) inches" : "")
+        }
+    }
+
+    /// Centimetres, rounded down (a clearance is never shown higher than posted): 3.65, 4.1, 4.
+    static func metres(_ x: Double) -> String {
+        let cm = Int((x * 100 + 1e-6).rounded(.down))
+        return cm % 100 == 0 ? "\(cm / 100)" : cm % 10 == 0 ? String(format: "%.1f", Double(cm) / 100) : String(format: "%.2f", Double(cm) / 100)
+    }
+
+    static func trim(_ x: Double) -> String {
+        let r = (x * 10).rounded() / 10
+        return r.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(r))" : "\(r)"
+    }
+}

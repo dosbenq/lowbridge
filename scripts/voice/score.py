@@ -1,7 +1,7 @@
 """Score a model's TripRequest / TripEdit outputs against tests/voice/requests.jsonl (LB-060).
 
     uv run scripts/voice/score.py outputs.jsonl [--requests tests/voice/requests.jsonl]
-        [--time-tol 5] [--min-field-accuracy 0.9] [--json]
+        [--time-tol 5] [--min-field-accuracy 0.9] [--json] [--fields destination,stops,times]
 
 `outputs.jsonl` has one object per line: {"id": "vr-001", "output": {...}}. `output` is the
 model's JSON (an object, or a string holding one). Schema: docs/interfaces/trip_request.md.
@@ -542,6 +542,204 @@ def format_report(r):
     return "\n".join(lines)
 
 
+# ------------------------------------------------------- narrow mode (LB-080)
+
+NARROW = {"destination": ("destination",), "stops": ("stops",), "times": TIMES + MINUTES}
+NARROW_EDIT_KEYS = {"destination": ("destination",), "stops": ("remove_stops", "add_stops"), "times": TIMES + MINUTES}
+
+
+def narrow_fields(groups):
+    """Field names for a list of groups (destination, stops, times) or single time fields."""
+    out = []
+    for g in groups:
+        if g in NARROW:
+            out += [f for f in NARROW[g] if f not in out]
+        elif g in TIMES + MINUTES:
+            out.append(g)
+        else:
+            raise ValueError(f"unknown field {g!r}; use {', '.join(NARROW)} or one of {TIMES + MINUTES}")
+    return tuple(out)
+
+
+def _project_stop(s):
+    return {k: s[k] for k in ("kind", "query", "where") if k in s} if isinstance(s, dict) else s
+
+
+def project(o, is_edit):
+    """Only the narrow keys of a raw output (stops lose `before` and `within_mi`)."""
+    if not isinstance(o, dict):
+        return o
+    keys = ("destination", "remove_stops", "add_stops") + TIMES + MINUTES if is_edit else \
+        ("destination", "stops") + TIMES + MINUTES
+    p = {k: o[k] for k in keys if k in o}
+    for k in ("stops", "add_stops"):
+        if isinstance(p.get(k), list):
+            p[k] = [_project_stop(s) for s in p[k]]
+    return p
+
+
+def _stop_key(s):
+    return {"kind": s["kind"], "query": s["query"], "where": s.get("where") or "on_the_way"}
+
+
+def stops_match(cmp, exp, got):
+    """Multiset equality of stops on (query, kind, where); queries compared by `cmp`."""
+    if len(exp) != len(got):
+        return False
+    left = [_stop_key(g) for g in got]
+    for e in map(_stop_key, exp):
+        hit = next((i for i, g in enumerate(left) if g["kind"] == e["kind"] and g["where"] == e["where"]
+                    and cmp.query(e["query"], g["query"])), None)
+        if hit is None:
+            return False
+        left.pop(hit)
+    return True
+
+
+def _narrow_cmp(cmp, name, exp, got):
+    if name in ("stops", "add_stops"):
+        return stops_match(cmp, exp, got)
+    if name == "remove_stops":
+        return sorted(exp) == sorted(got)
+    return cmp.field(name, exp, got)
+
+
+def score_narrow(cases, outputs, fields, time_tol=5):
+    """Score only `fields` (from narrow_fields) of request cases; edits are a separate reference."""
+    by_id = {}
+    bad_lines = 0
+    for row in outputs:
+        i = row.get("id") if isinstance(row, dict) else None
+        if i is None:
+            bad_lines += 1
+            continue
+        by_id[i] = row
+    edit_fields = tuple(dict.fromkeys(
+        k for g, keys in NARROW_EDIT_KEYS.items() for k in keys
+        if any(f in NARROW[g] for f in fields)))
+    stat = {"request": defaultdict(lambda: defaultdict(int)), "edit": defaultdict(lambda: defaultdict(int))}
+    whole = {k: defaultdict(int) for k in ("request", "edit")}
+    problems, failures = [], []
+    for case in cases:
+        is_edit = case.get("context") is not None
+        kind = "edit" if is_edit else "request"
+        names = edit_fields if is_edit else fields
+        defaults = EDIT_DEFAULTS if is_edit else REQUEST_DEFAULTS
+        exp = (canon_edit if is_edit else canon_request)(project(case["expected"], is_edit))
+        row = by_id.get(case["id"])
+        got, why = None, "missing"
+        if row is not None:
+            if not isinstance(row, dict) or "output" not in row:
+                why = "no output field"
+            else:
+                out = row["output"]
+                if isinstance(out, str):
+                    try:
+                        out = json.loads(out)
+                    except json.JSONDecodeError:
+                        out = None
+                if out is None and row.get("output") is not None:
+                    why = "output is not JSON"
+                elif out is None:
+                    why = "no output (generation failed)"
+                else:
+                    p = project(out, is_edit)
+                    errs = validate_edit(p, case["context"]) if is_edit else validate_request(p)
+                    if errs:
+                        why = "invalid: " + "; ".join(errs[:3])
+                    else:
+                        got, why = (canon_edit(p) if is_edit else canon_request(p)), None
+                        if is_edit:
+                            got = drop_noops(got, case["context"])
+        w = whole[kind]
+        w["cases"] += 1
+        w["with_output"] += row is not None
+        if why:
+            w["malformed"] += 1
+            problems.append({"id": case["id"], "problem": why, "edit": is_edit})
+        modes = {"exact": Cmp(False, time_tol), "normalized": Cmp(True, time_tol, case.get("accept_queries", ()))}
+        all_ok = {m: not why for m in modes}
+        wrong = []
+        for name in names:
+            e = exp[name]
+            g = got[name] if got else defaults.get(name)
+            ok = {m: bool(got) and _narrow_cmp(c, name, e, g) for m, c in modes.items()}
+            f = stat[kind][name]
+            f["cases"] += 1
+            for m in modes:
+                f[m + "_all"] += ok[m]
+                all_ok[m] = all_ok[m] and ok[m]
+            if is_active(name, e, g, defaults):
+                f["active"] += 1
+                for m in modes:
+                    f[m] += ok[m]
+            if not ok["normalized"] and not why:
+                wrong.append({"field": name, "expected": e, "got": g})
+        for m in modes:
+            w[m] += all_ok[m]
+        if wrong:
+            failures.append({"id": case["id"], "text": case.get("text"), "wrong": wrong})
+
+    def rate(a, b):
+        return round(a / b, 4) if b else None
+
+    report = {"mode": "narrow", "fields": list(fields), "cases": len(cases), "problems": problems,
+              "failures": failures, "unusable_lines": bad_lines}
+    for kind in ("request", "edit"):
+        w = whole[kind]
+        tot = defaultdict(int)
+        for f in stat[kind].values():
+            for k in ("active", "exact", "normalized"):
+                tot[k] += f[k]
+        report[kind] = {
+            "cases": w["cases"], "with_output": w["with_output"], "malformed": w["malformed"],
+            "run": w["with_output"] > 0,
+            "field_accuracy_exact": rate(tot["exact"], tot["active"]),
+            "field_accuracy_normalized": rate(tot["normalized"], tot["active"]),
+            "active_fields": tot["active"],
+            "whole_exact": rate(w["exact"], w["cases"]), "whole_normalized": rate(w["normalized"], w["cases"]),
+            "fields": {
+                n: {"active": f["active"], "exact": rate(f["exact"], f["active"]),
+                    "normalized": rate(f["normalized"], f["active"]),
+                    "exact_all_cases": rate(f["exact_all"], f["cases"]),
+                    "normalized_all_cases": rate(f["normalized_all"], f["cases"])}
+                for n, f in stat[kind].items()
+            },
+        }
+    r = report["request"]
+    report["overall"] = {k: r[k] for k in ("active_fields", "field_accuracy_exact", "field_accuracy_normalized",
+                                           "whole_exact", "whole_normalized")}
+    return report
+
+
+def format_narrow(r):
+    lines = [f"narrow mode: fields {', '.join(r['fields'])}; gate = request cases, normalized active-field accuracy"]
+    for kind in ("request", "edit"):
+        k = r[kind]
+        lines.append("")
+        if kind == "edit" and not k["run"]:
+            lines.append(f"edit cases: {k['cases']} not run (not in the gate)")
+            continue
+        label = "request cases (gate metric)" if kind == "request" else "edit cases (reference, not in the gate)"
+        lines.append(f"{label}: {k['cases']}, malformed or missing {k['malformed']}")
+        lines.append(f"  active-field accuracy (exact / normalized): {_pct(k['field_accuracy_exact'])} / "
+                     f"{_pct(k['field_accuracy_normalized'])}  over {k['active_fields']} fields")
+        lines.append(f"  whole-case accuracy (exact / normalized):   {_pct(k['whole_exact'])} / "
+                     f"{_pct(k['whole_normalized'])}")
+        lines.append(f"  {'field':<16}{'active':>7}{'exact%':>8}{'norm%':>8}{'all-cases norm%':>17}")
+        for n, f in k["fields"].items():
+            lines.append(f"  {n:<16}{f['active']:>7}{_pct(f['exact']):>8}{_pct(f['normalized']):>8}"
+                         f"{_pct(f['normalized_all_cases']):>17}")
+    edits_run = r["edit"]["run"]
+    for p in r["problems"]:
+        if edits_run or not p.get("edit"):
+            lines.append(f"  ! {p['id']}: {p['problem']}")
+    for f in r["failures"]:
+        for w in f["wrong"]:
+            lines.append(f"  x {f['id']} {w['field']}: expected {json.dumps(w['expected'])} got {json.dumps(w['got'])}")
+    return "\n".join(lines)
+
+
 def main(argv=None):
     here = Path(__file__).resolve().parent
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -550,8 +748,15 @@ def main(argv=None):
     ap.add_argument("--time-tol", type=int, default=5, help="minutes of slack for normalized times (default 5)")
     ap.add_argument("--min-field-accuracy", type=float, help="exit 1 if exact active-field accuracy is below this (0-1)")
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
+    ap.add_argument("--fields", help="narrow mode (LB-080): score only these, e.g. destination,stops,times")
     a = ap.parse_args(argv)
-    report = score(load_jsonl(a.requests), load_jsonl(a.outputs, strict=False), a.time_tol)
+    cases, outputs = load_jsonl(a.requests), load_jsonl(a.outputs, strict=False)
+    if a.fields:
+        report = score_narrow(cases, outputs, narrow_fields(a.fields.split(",")), a.time_tol)
+        print(json.dumps(report, indent=2) if a.json else format_narrow(report))
+        gate = a.min_field_accuracy
+        return 1 if gate is not None and (report["overall"]["field_accuracy_normalized"] or 0) < gate else 0
+    report = score(cases, outputs, a.time_tol)
     print(json.dumps(report, indent=2) if a.json else format_report(report))
     gate = a.min_field_accuracy
     if gate is not None and (report["overall"]["field_accuracy_exact"] or 0) < gate:

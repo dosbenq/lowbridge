@@ -64,7 +64,7 @@ jobs:
               - '.github/workflows/ci.yml'
 
   swift-linux:
-    # Foundation-only packages (LowbridgeEngine, Guidance, Places) plus the route regression and weird-route checks.
+    # Foundation-only packages (LowbridgeEngine, Guidance, Places, ParserSpike voice rules) plus the route regression and weird-route checks.
     name: Swift packages (Linux)
     runs-on: ubuntu-latest
     container: swift:6.2.3
@@ -87,7 +87,7 @@ jobs:
 
       - name: Test Linux-capable packages
         run: |
-          for pkg in engine/swift/LowbridgeEngine app/Guidance app/Places; do
+          for pkg in engine/swift/LowbridgeEngine app/Guidance app/Places app/ParserSpike; do
             echo "::group::$pkg"
             (cd "$pkg" && swift test)
             echo "::endgroup::"

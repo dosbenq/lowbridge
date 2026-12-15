@@ -1,6 +1,7 @@
 # On-device search (addresses and places)
 
-**Status: v1.2** (I-168 adds the `tourism` column and the atm, parking and hotel categories; v1.1 is LB-062, stop categories and brands, both additive; a v1.0 index and v1.0 client calls keep working). Contract between the search index builder (Python, `scripts/`), the Swift
+**Status: v1.2** (LB-079 changes only the query side: typed names, food words and ranking, below; the index format and every
+v1.0-v1.2 file are unchanged. I-168 adds the `tourism` column and the atm, parking and hotel categories; v1.1 is LB-062, stop categories and brands, both additive; a v1.0 index and v1.0 client calls keep working). Contract between the search index builder (Python, `scripts/`), the Swift
 module `LowbridgeSearch` and the app. Search runs fully offline on the phone against one
 SQLite FTS5 file per region, as prototyped in LB-006 (`scripts/stage0/lb-006/build_fts.py`).
 
@@ -73,12 +74,35 @@ on the query side (see below), so the index stays small.
 | `category` | string | no | v1.1. A stop category id (below). When set, `text` is ignored for matching. |
 
 Query handling:
-1. Lowercase, strip diacritics and punctuation, split on whitespace.
+1. Lowercase, strip diacritics and punctuation, split on whitespace. Apostrophes (straight or curly) do not split a word.
 2. Expand street-type abbreviations to an OR group, e.g. `st` -> `(st OR street)`,
    `rd`, `ave`, `blvd`, `dr`, `hwy`, `n/s/e/w`.
 3. Every token must match (AND). The **last** token is a prefix match (`tok*`) unless the
    text ends with a space, so results update while typing.
 4. Fetch up to 200 FTS candidates, score in Swift, return the top `limit`.
+
+### Typed names (LB-079)
+
+The index splits names at apostrophes and hyphens ("Wendy's" is `wendy s`, "Chick-fil-A" is `chick fil a`), and people type
+them without ("wendys"), joined ("cookout", "chickfila"), split ("mc donalds") or with a typo ("chipolte"). On the query side:
+
+- A word typed with an apostrophe matches its joined form or its pieces in a row (`mcdonald's` -> `"mcdonalds"* OR "mcdonald s"`);
+  a word of 3+ letters ending in `s` typed without one also matches `"<stem> s"` (`wendys` -> `"wendys"* OR "wendy s"`). A
+  1-letter piece is never a prefix term (`s*` would scan every term starting with s).
+- "and" is left out when there are other words: names spell it "&", which the tokenizer drops ("noodles and company").
+- When the words as typed match nothing, or fewer than 20 places and none within 25 km of `focus`, other readings are
+  searched too, in names only, built from the index's own terms (an `fts5vocab` table in the connection's `temp` schema; the
+  file stays read-only): adjacent words joined; a 2-3 letter word as initials ("pf changs" -> `"p f" changs`); a word split
+  into 2 or 3 terms in a row (the 2 splits whose rarest piece is most used); a word that is no term replaced by the 2 most
+  used terms with the same first two letters one edit away (two from 8 letters; adjacent swaps count as one edit; for the
+  word being typed, a term that starts one edit away); and the name without trailing words that describe it, category words
+  or grill / kitchen / express / restaurant / cafe / eatery / company / co ("popeyes chicken", "chipotle mexican grill").
+  That last reading leaves typed words out, so its text score is multiplied by 0.6.
+- A POI whose name is the query also brings the other branches of its `brand` when the brand's words differ from the query
+  and one starts with the other ("dunkin donuts" also finds the nearer branches named "Dunkin'"; a post office named
+  "Greensboro" brings no post offices); they count as full text matches.
+- Places with the same name (ignoring case and apostrophes) get the same text score, the best of theirs, so distance alone
+  orders the branches of a chain.
 
 ### Stop categories and brands (v1.1)
 
@@ -98,10 +122,21 @@ in a growing box around `focus`, so the nearest hit is never cut off. `bbox` and
 `poi` disables the category. If fewer than `limit` places match, ordinary text results fill the list. Without a
 `poi_tag` table the text is searched as plain words (v1.0 behaviour).
 
+Food words (LB-079): kinds of food are search-only categories, `StopCategories.food` (thai, chinese, mexican, japanese,
+sushi, ramen, indian, italian, bbq, burger, sandwich, chicken, seafood, breakfast, bagel, steak, vietnamese, korean,
+mediterranean, bubble_tea, hot_dog, smoothie). They are not in `StopCategories.all`, the trip planner's closed list (trip_request.md), but
+`resolve` and `category(id:)` know them. A place is in one when it is a food place with a listed cuisine **or** whose name has
+one of the category's name words ("M Sushi", "Thai Cafe" without a `cuisine` tag). A one-word plural ("burgers",
+"restaurants", "sandwiches") resolves like the singular, and a generic word after a kind of food ("thai food", "mexican
+restaurant", "pizza place") is dropped. "burger" and "burgers" moved from `fast_food` to `burger`, "breakfast" from
+`restaurant` to `breakfast`.
+
 Brands need no vocabulary: the brand name is matched like a name, in `place.name` and in `brand_fts`, so "Shell"
 finds a station named "Family Fare" tagged `brand=Shell`. A brand-only match counts as a full text match. Two
 refinements apply to all text queries: a name that equals the query words counts as a full text match (bm25
-also counts the context column, so equal names scored differently), and when the name-only matches fill the
+also counts the context column, so equal names scored differently; LB-079: also when the last word is still being typed,
+"chipot" -> "Chipotle", ignoring apostrophes, "mcdonald" -> "McDonald's", "and", and street-type abbreviations, "500 w main
+st" -> "500 West Main Street", or, for one typed word, ignoring spaces, "cookout" -> "Cook Out"), and when the name-only matches fill the
 200 candidates and there is a `focus`, the 200 nearest name matches are added to the candidates.
 
 Score (higher is better), all terms in 0..1:
@@ -146,6 +181,7 @@ The Swift API throws; the JSON form is `{"error": {"code", "message"}}`.
 | `index_missing` | no index file for the region |
 | `index_version` | `meta.format` / `meta.version` not supported |
 | `invalid_query` | `limit` out of range, malformed `bbox` or `focus` |
+| `invalid_query` | SQLite failed while reading results (LB-079; it used to end the list early and look like no matches) |
 
 Empty or whitespace-only `text` is **not** an error: it returns `results: []`.
 

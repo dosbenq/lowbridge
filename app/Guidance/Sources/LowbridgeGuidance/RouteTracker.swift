@@ -96,14 +96,33 @@ public struct RouteTracker {
 }
 
 /// Reroute trigger: `fixes` fixes in a row more than `threshold_m` from the route line.
+///
+/// With movement info (LB-081) a fix only counts while the phone is moving, so GPS drift on a parked or very slow phone
+/// cannot reroute it over and over. Moving means a known speed of at least `minSpeed_mps`; when the speed is unknown
+/// (CoreLocation reports a negative one) it means the fix is farther from the last on-route fix than `minDisplacement_m`
+/// and twice its horizontal accuracy. Before any on-route fix (and no `anchor`), a start far from the road is not gated.
 public struct OffRouteDetector {
     public var threshold_m = 40.0, fixes = 2
+    public var minSpeed_mps = 2.0, minDisplacement_m = 100.0
     private var count = 0
+    private var anchor: GeoPoint?  // the last fix on the route, or where the last reroute started
     public init() {}
-    /// Feed each fix's offset; true when it is time to reroute.
+    /// Feed each fix's offset; true when it is time to reroute. Movement is not considered.
     public mutating func record(offset_m: Double) -> Bool {
         count = offset_m > threshold_m ? count + 1 : 0
         return count >= fixes
     }
-    public mutating func reset() { count = 0 }
+    /// As `record(offset_m:)`, but a fix off the route counts only when the phone is moving (see above).
+    /// `speed_mps` and `accuracy_m` are nil or negative when unknown.
+    public mutating func record(offset_m: Double, at fix: GeoPoint, speed_mps: Double?, accuracy_m: Double?) -> Bool {
+        if offset_m <= threshold_m { anchor = fix; return record(offset_m: offset_m) }
+        let moving: Bool
+        if let v = speed_mps, v >= 0 { moving = v >= minSpeed_mps }
+        else if let a = anchor { moving = RouteTracker.meters(a, fix) > max(minDisplacement_m, 2 * max(accuracy_m ?? 0, 0)) }
+        else { moving = true }
+        if !moving && anchor != nil { count = 0; return false }
+        return record(offset_m: offset_m)
+    }
+    /// Clears the count; `anchor` is where the car is after a reroute, so drift from there is judged by movement too.
+    public mutating func reset(anchor: GeoPoint? = nil) { count = 0; self.anchor = anchor }
 }

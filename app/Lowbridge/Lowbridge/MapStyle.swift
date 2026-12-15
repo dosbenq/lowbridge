@@ -25,6 +25,13 @@ enum MapStyle {
     static func json(_ p: Palette) -> [String: Any] {
         // Build file URLs by hand: URL.absoluteString would percent-encode the {fontstack}/{range} tokens.
         let assets = "file://" + Bundle.main.bundlePath + "/MapAssets"
+        let tiles = "pmtiles://file://" + TileAlias.url(for: tilesURL).path
+        var sources: [String: Any] = ["pm": ["type": "vector", "url": tiles, "maxzoom": 14, "attribution": Credits.html]]
+        // LB-078 underlay: the same file read only to z5. The region's tiles end at its bounding box (36.6 N for NC at
+        // z6-z14), so a view zoomed out past about z8.5 showed bare background (the water colour) beyond them; the z5
+        // tiles reach far past it. Two plain fills draw that coarse land and water under the real layers at every
+        // zoom, also under any tile still loading. `-mapfix NO` leaves them out (before/after runs).
+        if MapPerf.enabled { sources["pm_low"] = ["type": "vector", "url": tiles, "maxzoom": 5] }
         return [
             "version": 8,
             "glyphs": assets + "/glyphs/{fontstack}/{range}.pbf",
@@ -33,8 +40,7 @@ enum MapStyle {
             "sprite": assets + "/sprites/light",
             // The tiles stop at z14 (get_nc_tiles.sh default). Without maxzoom, MapLibre asks for z15+ tiles
             // that are not in the file and leaves gaps; with it, MapLibre stretches the z14 tiles past z14.
-            "sources": ["pm": ["type": "vector", "url": "pmtiles://file://" + TileAlias.url(for: tilesURL).path,
-                                 "maxzoom": 14, "attribution": Credits.html]],
+            "sources": sources,
             "layers": layers(p),
         ]
     }
@@ -89,6 +95,13 @@ enum MapStyle {
 
         var out: [[String: Any]] = [
             layer("water_bg", "background", nil, paint: ["background-color": p.water]),
+        ]
+        if MapPerf.enabled {
+            out += [["id": "earth_low", "type": "fill", "source": "pm_low", "source-layer": "earth", "paint": ["fill-color": p.land]],
+                    ["id": "water_low", "type": "fill", "source": "pm_low", "source-layer": "water",
+                     "filter": ["==", ["geometry-type"], "Polygon"], "paint": ["fill-color": p.water]]]
+        }
+        out += [
             layer("earth", "fill", "earth", paint: ["fill-color": p.land]),
             layer("wood", "fill", "landcover", filter: kind("forest"), paint: ["fill-color": p.wood]),
             layer("park", "fill", "landuse",

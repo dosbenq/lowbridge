@@ -133,6 +133,7 @@ final class RouteModel {
     @ObservationIgnored private var estimator = ArrivalEstimator()  // LB-053
     @ObservationIgnored private(set) var ahead: AheadGuidance?  // LB-047: what's ahead, read from the horizon; no view reads it yet (#71, #72)
     private(set) var arrival: Date?  // smoothed arrival time, updated every fix
+    private(set) var speedBadge: SpeedBadge?  // LB-040: the limit in force and the GPS speed; nil where the limit is unknown or not navigating
     @ObservationIgnored private var offRoute = OffRouteDetector()  // two fixes over 40 m off the line
 
     var origin: CLLocationCoordinate2D? { start ?? here }
@@ -243,12 +244,18 @@ final class RouteModel {
         progress = p
         arrival = estimate(p)
         onProgress?(p)
+        announceRoadWarning(speed_mps: loc.speed)  // LB-041: spoken road warnings, never over a turn prompt
         if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
             ahead = ahead ?? AheadGuidance(graph: g)
             ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road,
                            history: DrivingHistoryStore.shared.history)  // #171: the learned turns, empty after Clear
+            let l = ahead?.state.speedLimit, country = g.metadata["country"] as? String ?? "US"
+            let b = SpeedBadge.make(value: l?.value, unit: l?.unit, conditional: l?.conditional ?? false, country: country,
+                                    speed_mps: loc.speed, margin: SpeedBadge.margin)
+            if b != speedBadge { speedBadge = b }
         }
-        let confirmed = offRoute.record(offset_m: m.offRouteOffset_m)  // LB-049: on another road, or far off the line
+        let confirmed = offRoute.record(offset_m: m.offRouteOffset_m, at: GeoPoint(loc.coordinate), speed_mps: loc.speed,
+                                        accuracy_m: loc.horizontalAccuracy)  // LB-049: on another road, or far off the line; LB-081: only while moving
         if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
         if m.offRouteOffset_m <= offRoute.threshold_m { speak(p) }  // no new prompt on a fix that may be the first off-route one
         if confirmed && !rerouting { Task { await reroute(from: loc, road: m.road, since: t0) } }
@@ -278,7 +285,7 @@ final class RouteModel {
 
     func stopNavigation() {
         DrivingHistoryStore.shared.endTrip()
-        navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; voice.stop(); overlayVersion += 1
+        navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; voice.stop(); overlayVersion += 1
         if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
     }
 
@@ -304,7 +311,7 @@ final class RouteModel {
         estimator.reset()  // new route: its own estimate, no smoothing from the old one
         progress = tracker?.update(GPSFix(loc))?.progress
         if let p = progress { arrival = estimate(p); speak(p) }
-        offRoute.reset()
+        offRoute.reset(anchor: GeoPoint(loc.coordinate))  // LB-081: drift from here is judged by movement
         timing = String(format: "reroute %.0f ms (engine %.0f ms)", (CACurrentMediaTime() - t0) * 1000, resp.meta.compute_ms)
         print("REROUTE", timing!, "from", loc.coordinate.latitude, loc.coordinate.longitude)
     }

@@ -8,7 +8,7 @@ import SwiftUI
 /// On-device place search (LowbridgeSearch), on its own serial queue. `nil` result: no index in Documents.
 final class PlaceSearch: @unchecked Sendable {
     static var url: URL { DataFiles.url(.search) }
-    struct Hit: Identifiable { var id: Int, name: String, context: String, line: String, coord: CLLocationCoordinate2D; var onRoute = false }
+    struct Hit: Identifiable { var id: Int, name: String, context: String, line: String, coord: CLLocationCoordinate2D; var onRoute = false; var failed = false }
     /// The current route for "coffee on my route" (LB-063): the route, the request it was made with and the metres already driven.
     struct Along { var route: Route, request: RouteRequest, from_m: Double, engine: Engine }
     private let queue = DispatchQueue(label: "app.lowbridge.search", qos: .userInitiated)
@@ -38,7 +38,12 @@ final class PlaceSearch: @unchecked Sendable {
                     })
                 }
                 let q = SearchQuery(text: text, focus: near.map { LowbridgeSearch.Coordinate(lat: $0.latitude, lon: $0.longitude) }, limit: 6)
-                let hits = (try? index.search(q).results) ?? []
+                let hits: [LowbridgeSearch.SearchResult]
+                do { hits = try index.search(q).results } catch {
+                    // LB-079: a failing query used to look like "No matches"; log it and show it as an error.
+                    NSLog("SEARCH_ERROR %@: %@", text, "\(error)")
+                    return c.resume(returning: [Hit(id: -1, name: "Search failed", context: "", line: "\(error)", coord: .init(), failed: true)])
+                }
                 let lines = ResultLines.secondaryLines(for: hits)  // town / nearest place; duplicates always differ
                 c.resume(returning: zip(hits, lines).map { h, line in
                     Hit(id: h.id, name: h.name, context: h.context, line: line, coord: .init(latitude: h.location.lat, longitude: h.location.lon))
@@ -104,6 +109,7 @@ struct SearchBar: View {
             let a = model.alongRoute, e = model.engine
             let r = await Self.places.search(text, near: model.origin, along: a.flatMap { x in e.map { .init(route: x.route, request: x.request, from_m: x.from_m, engine: $0) } })
             guard !Task.isCancelled else { return }
+            if let f = r?.first(where: \.failed) { hits = []; note = "\(f.name): \(f.line)"; return }
             hits = r ?? []
             note = r == nil ? "Search index missing: run app/scripts/sim_data.sh" : (r!.isEmpty ? (AlongRouteQuery.parse(text) != nil ? (model.route == nil ? "No route yet" : "Nothing on your route") : "No matches") : nil)
         }

@@ -26,6 +26,7 @@ struct RoutePanel: View {
                 ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
                     Label(w.message, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum).foregroundStyle(Theme.act.color)
                 }
+                RouteWarningSummary(model: model)  // LB-041: signs, crossings and vehicle limits on this route
                 if !model.searching {
                     ViewThatFits(in: .vertical) {  // short lists show whole; long ones scroll
                         sheetList(r)
