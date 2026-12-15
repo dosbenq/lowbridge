@@ -15,6 +15,7 @@ struct Fixture {
     var edges: [FxEdge] = []
     var restrictions: [[Int]] = []      // sequences of indices into `edges`
     var hgvOnly: Set<Int> = []
+    var signals: Set<Int> = []          // nodes with highway=traffic_signals
     var rawEdges: Data? = nil           // replaces the EDGES section verbatim
     var magic = "LBGR", major: UInt16 = 1
     var dropSection: UInt32? = nil
@@ -82,7 +83,7 @@ struct Fixture {
             "format": "lowbridge-graph", "version": "1.0", "region": "test", "osm_timestamp": "2026-12-14T00:00:00Z",
             "built_at": "2026-12-14T00:00:00Z", "bbox": bbox, "timezones": ["America/New_York"]])
         var secs: [(UInt32, UInt32, Data)] = [
-            (1, 8, nodes.reduce(Data()) { $0 + pt($1) }), (2, 2, Data(count: 2 * n)),
+            (1, 8, nodes.reduce(Data()) { $0 + pt($1) }), (2, 2, (0..<n).reduce(Data()) { $0 + le(UInt16(signals.contains($1) ? 1 : 0)) }),
             (3, 4, first.reduce(Data()) { $0 + le($1) }), (4, 32, rawEdges ?? edgesD),
             (5, 4, revFirst.reduce(Data()) { $0 + le($1) }), (6, 8, rev), (7, 32, Data(count: 32)), (8, 16, labels),
             (9, 2, Data()), (10, 8, geometry), (11, 24, Data()), (12, 84, Data()), (13, 12, tr), (14, 4, re),

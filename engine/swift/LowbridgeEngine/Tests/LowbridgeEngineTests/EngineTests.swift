@@ -247,7 +247,7 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(code(Coordinate(lat: 40, lon: -78.9)), "out_of_region")
         XCTAssertEqual(code(Coordinate(lat: 36.5, lon: -78.9)), "no_road_nearby")
         XCTAssertEqual(code(Coordinate(lat: 35.5, lon: -78.5)), "no_route")
-        XCTAssertEqual(code(o) { $0.options = RouteOptions(cost_model: "learned") }, "unsupported_option")
+        XCTAssertEqual(code(o) { $0.options = RouteOptions(cost_model: "traffic") }, "unsupported_option")
         XCTAssertEqual(code(o) { $0.departure_time = "tomorrow" }, "invalid_request")
         XCTAssertNil(code(o) { $0.departure_time = "2026-12-15T07:30:00-05:00" })
         let bad = e.route(json: Data("{\"origin\":1}".utf8))

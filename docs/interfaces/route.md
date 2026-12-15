@@ -35,7 +35,7 @@ Renaming or removing a field, or changing a unit, needs `2.0`.
 | `vehicle.hazmat` | bool | no | default `false` |
 | `options.avoid_tolls` | bool | no | default `false` |
 | `options.avoid_ferries` | bool | no | default `false` |
-| `options.cost_model` | string | no | `"base"` (default). `"traffic"` and `"learned"` are reserved; v1 returns `unsupported_option`. |
+| `options.cost_model` | string | no | `"base"` (default; `"speed_limit"` is an accepted alias): edge time from the graph `weight_ms`. `"learned"`: edge time from the learned speed factors, chosen by `departure_time` (see [speeds.md](speeds.md)); if the engine has no valid speeds file it falls back to `"base"`, sets `meta.cost_model` to `"base"` and adds a `cost_model_fallback` warning. `"traffic"` is reserved and returns `unsupported_option`. |
 | `options.units` | string | no | `"imperial"` (default) or `"metric"`: units in `instruction` text only |
 | `options.language` | string | no | BCP 47; v1 supports `"en-US"` only |
 
@@ -49,7 +49,7 @@ A road whose limit is below the vehicle's value is closed to it. Destination-onl
 | `status` | string | `"ok"` or `"error"` |
 | `route` | object | present when `status` is `"ok"` |
 | `route.distance_m` | number | |
-| `route.duration_s` | number | sum of edge times under `cost_model`, plus turn costs |
+| `route.duration_s` | number | sum of edge times under `cost_model`, plus turn costs; under `"learned"` it also includes the per-trip constant, which is not in any maneuver's `duration_s` |
 | `route.geometry` | GeoJSON LineString | from snapped origin to snapped destination |
 | `route.snapped_origin`, `route.snapped_destination` | coordinate | points on the road actually used |
 | `route.maneuvers` | list of maneuver | in order; first is `depart`, last is `arrive` |
@@ -57,7 +57,7 @@ A road whose limit is below the vehicle's value is closed to it. Destination-onl
 | `error` | object | present when `status` is `"error"`, see "Errors" |
 | `meta.engine_version` | string | |
 | `meta.graph` | object | `region`, `osm_timestamp`, `built_at` from the graph `METADATA` |
-| `meta.cost_model` | string | the model actually used |
+| `meta.cost_model` | string | the model actually used: `"base"` or `"learned"` |
 | `meta.compute_ms` | number | engine time, excluding JSON encoding |
 
 ### Maneuver
