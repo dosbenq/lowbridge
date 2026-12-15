@@ -39,7 +39,11 @@ Renaming or removing a field, or changing a unit, needs `2.0`.
 | `options.units` | string | no | `"imperial"` (default) or `"metric"`: units in `instruction` text only |
 | `options.language` | string | no | BCP 47; v1 supports `"en-US"` only |
 
-A road whose limit is below the vehicle's value is closed to it. Destination-only roads
+A road whose limit is below the vehicle's value is closed to it.
+
+**Missing dimensions.** When `vehicle.hgv` is true and `height_m`, `width_m`, `length_m` or `weight_kg` is omitted, the engine does not guess: it **avoids by default** every road whose limit depends on a missing dimension (a posted `maxheight`, `maxwidth`, `maxlength`, `maxweight`, `maxweight:hgv`, or a conditional rule whose vehicle condition uses it; the condition is assumed to hold). Each such road the unrestricted route would have used gets an `unverified_limits` warning naming the road and the missing field, and if no legal route remains the result is `no_legal_route` (`vehicle_value` null). There is no opt-out: the way to lift it is to send the dimension. Requests that are not hgv are unchanged (an omitted dimension is not checked). `axle_load_kg` is not covered here.
+
+**The app's vehicle profile must require `height_m` and `weight_kg` (and should collect `width_m` and `length_m`) whenever `hgv` is set.** Destination-only roads
 (`access` bit 2, and bit 1 when `vehicle.hgv` is true, in [graph.md](graph.md)) may be used only at the start or end of a route.
 
 ## Response
@@ -110,7 +114,7 @@ Describes the lanes on the approach to the maneuver, **left to right as seen by 
 | `conditional_window` | the route uses a road with a time-conditional ban that starts within 60 minutes of `departure_time` |
 | `destination_only` | origin or destination is on a destination-only road for this vehicle |
 | `far_snap` | origin or destination snapped more than 100 m away |
-| `unverified_limits` | `vehicle` was given but the route uses an edge whose limit tag could not be parsed |
+| `unverified_limits` | an hgv request omitted a dimension, and the route avoids a road whose limit depends on it (see Missing dimensions). Message names the road and the field, e.g. `"Avoids Row 0: 12 ft 4 in clearance, vehicle height_m not given"`. |
 
 ## Errors
 

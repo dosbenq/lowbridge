@@ -80,6 +80,29 @@ final class VehicleTests: XCTestCase {
         XCTAssertGreaterThan(route(e, Vehicle(weight_kg: 9000)).route?.duration_s ?? 0, 30)
     }
 
+    /// LB-024: an hgv that omits a dimension must not pass a limit it cannot check.
+    func testHgvMissingDimensionsAreAvoided() throws {
+        // hgv:conditional=no @ (weight > 7.5 t), the case from the PR 43 review.
+        let e = try eng(fx(attrRecord(condFirst: 0, condCount: 1), flags: 0x200, conds: [condRecord(key: 1, vehicleCond: 1, value: 0, threshold: 750)]))
+        let silent = route(e, Vehicle(hgv: true))
+        XCTAssertGreaterThan(silent.route?.duration_s ?? 0, 30)
+        let w = try XCTUnwrap(silent.route?.warnings.first)
+        XCTAssertEqual(w.code, "unverified_limits")
+        XCTAssertEqual(w.message, "Avoids Row 0: no trucks at this time (weight_kg not given)")
+        XCTAssertEqual(route(e, Vehicle(weight_kg: 7000, hgv: true)).route?.duration_s ?? -1, 18, accuracy: 0.1)  // verified under the threshold
+        XCTAssertEqual(route(e, Vehicle(weight_kg: 9000, hgv: true)).route?.warnings.first?.code, "restriction_detour")
+        XCTAssertEqual(route(e, Vehicle(height_m: 3, weight_kg: 5000)).route?.duration_s ?? -1, 18, accuracy: 0.1)  // not hgv: unchanged
+    }
+
+    func testHgvMissingHeightOnPostedLimit() throws {
+        let e = try eng(fx(attrRecord(height: 375), flags: 0x100))
+        let w = try XCTUnwrap(route(e, Vehicle(weight_kg: 9000, hgv: true)).route?.warnings.first)
+        XCTAssertEqual(w.code, "unverified_limits")
+        XCTAssertEqual(w.message, "Avoids Row 0: 12 ft 4 in clearance, vehicle height_m not given")
+        XCTAssertEqual(route(e, Vehicle(height_m: 3.5, weight_kg: 9000, hgv: true)).route?.duration_s ?? -1, 18, accuracy: 0.1)
+        XCTAssertEqual(route(e, Vehicle(weight_kg: 9000)).route?.duration_s ?? -1, 18, accuracy: 0.1)  // not hgv
+    }
+
     func testConditionalTurnBan() throws {
         var f = grid()
         f.edges[12].w = 15_000
