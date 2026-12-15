@@ -72,10 +72,21 @@ final class RouteModel {
     private var nextPressIsStart = true
     private var seq = 0
     private let service = RouteService()
+    // Live guidance (LB-027): `progress` changes on every fix while navigating.
+    private(set) var navigating = false
+    private(set) var progress: GuidanceProgress?
+    private(set) var rerouting = false
+    private(set) var routeID = 0                                 // bumped whenever `route` is replaced
+    @ObservationIgnored var onProgress: ((GuidanceProgress) -> Void)?  // CarPlay: called once per fix
+    @ObservationIgnored private var tracker: RouteTracker?
+    @ObservationIgnored private var offFixes = 0
 
     var origin: CLLocationCoordinate2D? { start ?? here }
-    /// Geometry index of the upcoming maneuver. No live position yet, so it is the first one after `depart`.
-    var nextManeuverIndex: Int? { route.flatMap { $0.maneuvers.count > 2 ? $0.maneuvers[1].geometry_index : nil } }
+    /// Geometry index of the upcoming maneuver: from the live position while navigating, else the first after `depart`.
+    var nextManeuverIndex: Int? {
+        guard let r = route, r.maneuvers.count > 2 else { return nil }
+        return r.maneuvers[min(progress?.step ?? 1, r.maneuvers.count - 1)].geometry_index
+    }
 
     func load() async {
         guard FileManager.default.fileExists(atPath: RouteService.graphURL.path) else { engineState = .missing; return }
@@ -91,6 +102,7 @@ final class RouteModel {
                 nextPressIsStart = true; overlayVersion += 1
             }
             if destination != nil { await compute() }
+            if args.bool(forKey: "navigate") { startNavigation() }
             if args.double(forKey: "fly") > 0 { await flyTest(seconds: args.double(forKey: "fly"), routing: false) }
             if args.double(forKey: "routeloop") > 0 { await flyTest(seconds: args.double(forKey: "routeloop"), routing: true) }
         }
@@ -112,7 +124,55 @@ final class RouteModel {
     func setHere(_ c: CLLocationCoordinate2D) {
         if let h = here, abs(h.latitude - c.latitude) + abs(h.longitude - c.longitude) < 0.00005 { return }
         here = c
-        if start == nil { overlayVersion += 1 }
+        if start == nil && !navigating { overlayVersion += 1 }
+    }
+
+    /// Every fix: while navigating, snap it to the route, publish progress, and reroute after two fixes
+    /// in a row more than 40 m off the line.
+    func fix(_ loc: CLLocation) {
+        let t0 = CACurrentMediaTime()
+        setHere(loc.coordinate)
+        guard navigating, let p = tracker?.update(loc.coordinate) else { return }
+        if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
+        progress = p
+        onProgress?(p)
+        offFixes = p.offset_m > 40 ? offFixes + 1 : 0
+        if offFixes >= 2 && !rerouting { Task { await reroute(from: loc, since: t0) } }
+    }
+
+    /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.
+    func startNavigation() {
+        guard let r = route else { return }
+        start = nil; navigating = true; offFixes = 0; overlayVersion += 1
+        tracker = RouteTracker(route: r, line: line)
+    }
+
+    func stopNavigation() {
+        navigating = false; tracker = nil; progress = nil; overlayVersion += 1
+        if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
+    }
+
+    /// Routes again from the fix that went off the route. `since`: when that fix arrived; the logged time runs
+    /// from then until the new route and its first progress are published.
+    private func reroute(from loc: CLLocation, since t0: Double) async {
+        guard let d = destination else { return }
+        rerouting = true
+        defer { rerouting = false }
+        let (resp, _) = await service.route(loc.coordinate, d, vehicle: vehicle.request)
+        guard navigating, let resp, let r = resp.route else { return }
+        seq += 1  // a route still being computed for the old origin must not replace this one
+        setRoute(r)
+        progress = tracker?.update(loc.coordinate)
+        offFixes = 0
+        timing = String(format: "reroute %.0f ms (engine %.0f ms)", (CACurrentMediaTime() - t0) * 1000, resp.meta.compute_ms)
+        print("REROUTE", timing!)
+    }
+
+    private func setRoute(_ r: Route) {
+        route = r
+        line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
+        routeID += 1; overlayVersion += 1
+        if navigating { tracker = RouteTracker(route: r, line: line) }
     }
 
     func setDestination(_ c: CLLocationCoordinate2D, name: String?) {
@@ -128,7 +188,10 @@ final class RouteModel {
         camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: [.init(latitude: m.location.lat, longitude: m.location.lon)])
     }
 
-    private func clearRoute() { seq += 1; overlayVersion += 1; route = nil; line = []; error = nil; timing = nil; busy = false }
+    private func clearRoute() {
+        seq += 1; overlayVersion += 1; route = nil; line = []; error = nil; timing = nil; busy = false
+        if navigating { stopNavigation() }
+    }
 
     func compute() async {
         guard let o = origin, let d = destination else {
@@ -149,9 +212,8 @@ final class RouteModel {
         busy = false
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
         if let r = resp.route {
-            route = r
-            line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
-            camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line)
+            setRoute(r)
+            if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
         } else {
             route = nil; line = []
             error = Self.message(resp.error)

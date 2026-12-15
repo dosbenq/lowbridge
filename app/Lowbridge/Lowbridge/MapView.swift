@@ -13,8 +13,9 @@ struct MapView: UIViewRepresentable {
         var next: Int?  // geometry index of the upcoming maneuver
         var version = 0
         var camera: CameraCommand?
+        var follow: GuidanceProgress?  // navigating: the camera follows this snapped position, heading up
         var onLongPress: (CLLocationCoordinate2D) -> Void = { _ in }
-        var onLocation: (CLLocationCoordinate2D) -> Void = { _ in }
+        var onLocation: (CLLocation) -> Void = { _ in }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -53,7 +54,8 @@ struct MapView: UIViewRepresentable {
         let old = c.route
         c.route = route
         if old.version != route.version, let style = map.style { c.drawRoute(style) }
-        if let cam = route.camera, cam != old.camera { c.move(map, cam) }
+        if let p = route.follow { if p != old.follow { c.follow(map, p) } } else if old.follow != nil { c.unfollow(map) }
+        if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
         if c.key != "\(look)\(dark)" {  // swap style only when the look or color scheme actually changes
             c.key = "\(look)\(dark)"
             map.styleURL = look.url(dark: dark)  // the route is drawn again in didFinishLoading
@@ -71,6 +73,7 @@ struct MapView: UIViewRepresentable {
         var route = RouteOverlay()
         private var meter = FrameMeter()
         private var phase = "", benchStarted = false
+        private var puck: UIView?, lastFix = 0.0
 
         @objc func longPress(_ g: UILongPressGestureRecognizer) {
             guard g.state == .began, let map = g.view as? MLNMapView else { return }
@@ -85,7 +88,36 @@ struct MapView: UIViewRepresentable {
         }
 
         func mapView(_ map: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
-            if let c = userLocation?.location?.coordinate { route.onLocation(c) }
+            if let l = userLocation?.location { route.onLocation(l) }
+        }
+
+        /// Guidance camera: heading up, tilted, the snapped position in the lower third under a fixed puck (MapLibre's
+        /// own dot still marks the raw fix, which shows a deviation). Each fix
+        /// animates linearly over the time since the last one, so the map moves continuously between fixes.
+        func follow(_ map: MLNMapView, _ p: GuidanceProgress) {
+            let now = CACurrentMediaTime()
+            let dt = puck == nil ? 0.8 : min(max(now - lastFix, 0.3), 2)
+            lastFix = now
+            if puck == nil {
+                let v = UIView(frame: CGRect(x: 0, y: 0, width: 22, height: 22))
+                v.backgroundColor = .systemBlue
+                v.layer.cornerRadius = 11; v.layer.borderWidth = 4; v.layer.borderColor = UIColor.white.cgColor
+                v.layer.shadowOpacity = 0.3; v.layer.shadowRadius = 3
+                map.addSubview(v)
+                puck = v
+                map.userTrackingMode = .none
+                map.setContentInset(UIEdgeInsets(top: map.bounds.height * 0.35, left: 0, bottom: 0, right: 0), animated: false, completionHandler: nil)
+            }
+            puck?.center = CGPoint(x: map.bounds.midX, y: map.bounds.height * 0.35 + map.bounds.height * 0.65 / 2)
+            let cam = MLNMapCamera(lookingAtCenter: p.snapped, acrossDistance: 700, pitch: 55, heading: p.bearing)
+            map.setCamera(cam, withDuration: dt * 1.05, animationTimingFunction: CAMediaTimingFunction(name: .linear))
+        }
+
+        func unfollow(_ map: MLNMapView) {
+            puck?.removeFromSuperview(); puck = nil
+            map.setContentInset(.zero, animated: false, completionHandler: nil)
+            let cam = map.camera; cam.pitch = 0; cam.heading = 0
+            map.setCamera(cam, animated: false)
         }
 
         /// Fits the coordinates between the search bar and the route panel (one coordinate: zooms in on it).

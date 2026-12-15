@@ -25,12 +25,15 @@ struct MapScreen: View {
             MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text) } : nil, route: overlay)
                 .ignoresSafeArea()
                 .overlay(alignment: .top) {
+                    if model.navigating {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ManeuverCard(model: model)
+                            if showFPS { fpsButton }
+                        }
+                        .padding(.horizontal, 12)
+                    } else {
                     HStack(alignment: .top, spacing: 8) {
-                        Button(showFPS ? fps.text : "fps") { showFPS.toggle() }
-                            .font(.caption.monospacedDigit())
-                            .frame(maxWidth: showFPS ? 70 : nil)
-                            .padding(6)
-                            .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
+                        fpsButton
                         SearchBar(model: model)
                         VStack(alignment: .trailing, spacing: 8) {
                             Button { showAbout = true } label: { Image(systemName: "info.circle") }
@@ -46,6 +49,7 @@ struct MapScreen: View {
                         }
                     }
                     .padding(.horizontal, 12)
+                    }
                 }
                 .overlay(alignment: .bottom) {
                     VStack(alignment: .trailing, spacing: 6) {
@@ -66,10 +70,19 @@ struct MapScreen: View {
 }
 
 extension MapScreen {
+    private var fpsButton: some View {
+        Button(showFPS ? fps.text : "fps") { showFPS.toggle() }
+            .font(.caption.monospacedDigit())
+            .frame(maxWidth: showFPS ? 70 : nil)
+            .padding(6)
+            .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
+    }
+
     private var overlay: MapView.RouteOverlay {
-        .init(line: model.line, start: model.origin, end: model.destination, next: model.nextManeuverIndex, version: model.overlayVersion, camera: model.camera,
+        .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, next: model.nextManeuverIndex,
+              version: model.overlayVersion, camera: model.camera, follow: model.progress,
               onLongPress: { model.longPress($0) },
-              onLocation: { model.setHere($0) })
+              onLocation: { model.fix($0) })
     }
 }
 
