@@ -45,6 +45,9 @@ struct SearchBar: View {
                 TextField(model.addingStop ? "Search for a stop" : "Search destination", text: $text)
                     .focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
                 if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary) }
+                if focused, model.addingStop {  // the card is folded while searching, so its Add stop / cancel button is hidden
+                    Button("Cancel") { text = ""; hits = []; note = nil; model.addingStop = false; focused = false }
+                }
             }
             .padding(10)
             if focused, text.isEmpty { PlacesList { p in pick(p.name, p.coord) } }
