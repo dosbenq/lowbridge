@@ -78,9 +78,17 @@ public struct PlacesFile {
         (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Places.self, from: $0) } ?? Places()
     }
 
+    /// Writes the file and marks it excluded from iCloud and computer backups (#147): saved places are location data,
+    /// so they stay on this device. The flag is set after every write because an atomic write replaces the file
+    /// and a new file starts without it.
     @discardableResult
     public func save(_ places: Places) -> Bool {
-        (try? JSONEncoder().encode(places).write(to: url, options: .atomic)) != nil
+        guard (try? JSONEncoder().encode(places).write(to: url, options: .atomic)) != nil else { return false }
+        var v = URLResourceValues()
+        v.isExcludedFromBackup = true
+        var u = url
+        try? u.setResourceValues(v)
+        return true
     }
 }
 

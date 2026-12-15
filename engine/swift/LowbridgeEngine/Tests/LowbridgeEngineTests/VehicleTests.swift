@@ -109,7 +109,7 @@ final class VehicleTests: XCTestCase {
         f.restrictions = [[0, 16]]  // no turn 0->1->4, Mo-Fr 07:00-09:00
         f.conds = [condRecord(weekMask: 0)]; f.weekMasks = [weekdayMask(28, 36)]; f.restrCond = [0: 0]
         let g = try loadFx(f), r = Router(graph: g)
-        func cost(_ t: String, _ v: Vehicle? = nil) -> Int32? {
+        func cost(_ t: String, _ v: Vehicle? = nil) -> Int64? {
             var o = SearchOptions(); o.inactiveRestrictions = VehicleFilter(g, v, at: ISO8601DateFormatter().date(from: t)!).inactiveRestrictions()
             return r.route(from: 0, to: 4, o)?.costMs
         }
@@ -118,7 +118,7 @@ final class VehicleTests: XCTestCase {
         XCTAssertEqual(cost("2026-12-19T07:30:00-05:00"), 20_000)
         f.exceptHgv = [0]  // `except=hgv`: trucks are exempt even inside the window
         let g2 = try loadFx(f), r2 = Router(graph: g2)
-        func cost2(_ v: Vehicle?) -> Int32? {
+        func cost2(_ v: Vehicle?) -> Int64? {
             var o = SearchOptions(); o.hgv = v?.hgv ?? false
             o.inactiveRestrictions = VehicleFilter(g2, v, at: ISO8601DateFormatter().date(from: tue730)!).inactiveRestrictions()
             return r2.route(from: 0, to: 4, o)?.costMs

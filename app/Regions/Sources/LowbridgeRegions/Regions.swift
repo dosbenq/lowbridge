@@ -144,9 +144,20 @@ public struct RegionPaths: Sendable {
         return documents.appending(path: role.legacyName)
     }
 
+    /// Creates `Documents/regions` and marks it excluded from iCloud and computer backups (#147). Regions are
+    /// large and can be downloaded again, and the flag on the folder covers everything inside it, staging included.
+    public func prepareRoot() throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var v = URLResourceValues()
+        v.isExcludedFromBackup = true
+        var u = root
+        try u.setResourceValues(v)
+    }
+
     /// Writes installed.json into the staging folder and swaps it in for the region's folder (replacing an older version).
     public func install(_ region: Region) throws {
         let fm = FileManager.default
+        try? prepareRoot()
         try JSONEncoder().encode(region).write(to: staging(region.id).appending(path: "installed.json"))
         if fm.fileExists(atPath: dir(region.id).path) {
             _ = try fm.replaceItemAt(dir(region.id), withItemAt: staging(region.id))

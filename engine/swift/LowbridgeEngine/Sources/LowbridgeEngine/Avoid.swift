@@ -7,7 +7,7 @@ struct Avoid {
     var tolls = false, highways = false, ferries = false
     var any: Bool { tolls || highways || ferries }
     var key: String { "\(tolls)\(highways)\(ferries)" }
-    static let capMs = 50_000_000  // per edge, so a path of penalised edges stays inside Int32
+    static let capMs = 50_000_000  // per edge (weights are UInt32); search keys are Int64, so a long path of penalised edges cannot overflow
 
     func tolls(_ g: Graph, _ e: Int) -> Bool { tolls && g.flags(e) & EdgeFlag.toll != 0 }
     func highways(_ g: Graph, _ e: Int) -> Bool { highways && g.roadClass(e) == 0 }  // motorways and their links

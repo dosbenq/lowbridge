@@ -91,6 +91,24 @@ final class SearchTests: XCTestCase {
         XCTAssertEqual(r.route(from: 1, to: 1)?.costMs, 0)
     }
 
+    /// #102: costs past Int32.max (596 h), as a long penalised trip on a multi-region graph can reach, must not wrap.
+    func testCostsPastInt32() throws {
+        var f = Fixture()
+        f.nodes = Array(repeating: (36, -79), count: 5)
+        let big: UInt32 = 1_500_000_000  // 417 h per edge
+        f.edge(0, 1, big); f.edge(1, 2, big); f.edge(2, 3, big)  // 4.5e9 ms along the chain
+        f.edge(0, 4, 2_000_000_000); f.edge(4, 3, 2_000_000_000)  // 4.0e9 ms: the true best, and each leg is near Int32.max
+        let r = Router(graph: try loadFx(f))
+        XCTAssertGreaterThan(4_000_000_000, Int64(Int32.max))
+        let res = r.route(from: 0, to: 3)
+        XCTAssertEqual(res?.costMs, 4_000_000_000)
+        XCTAssertEqual(res?.edges.count, 2)
+        XCTAssertNil(r.route(from: 3, to: 0))
+        // Seed costs (start-heading penalty) add on top of a path already beyond Int32.max.
+        let seeded = r.search(fwd: [(0, NONE, uTurnPenaltyMs)], bwd: [(3, NONE, 0)], SearchOptions())
+        XCTAssertEqual(seeded?.costMs, 4_000_000_000 + uTurnPenaltyMs)
+    }
+
     func testNoRoute() throws {
         var f = Fixture()
         f.nodes = Array(repeating: (36, -79), count: 4)
