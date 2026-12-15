@@ -19,6 +19,10 @@ POI_RANK = {"amenity": 30, "tourism": 35, "healthcare": 30, "shop": 25, "leisure
 addr_rows, place_rows, poi_rows, streets = [], [], [], []   # tuples; context filled after parse
 grid = collections.defaultdict(collections.Counter)         # 0.01 deg cell -> Counter of "City 27701"
 cell = lambda lat, lon: (round(lat / 0.01), round(lon / 0.01))
+# Named settlements for the nearest-place fallback (LB-128); 0.05 deg cells (~5 km).
+SETTLEMENTS = ("city", "town", "village", "suburb", "hamlet")
+settle = collections.defaultdict(list)                      # cell -> [(name, lat, lon)]
+scell = lambda lat, lon: (round(lat / 0.05), round(lon / 0.05))
 
 class H(osmium.SimpleHandler):
     def handle(self, o, ot, lat, lon):
@@ -34,6 +38,7 @@ class H(osmium.SimpleHandler):
             pop = t.get("population", "")
             rank = PLACE_RANK.get(t["place"], 10) + (5 if pop.isdigit() and int(pop) > 100000 else 0)
             place_rows.append((2, nm, "", t["place"], lat, lon, min(rank, 100), ot, o.id))
+            if t["place"] in SETTLEMENTS: settle[scell(lat, lon)].append((nm, lat, lon))
         elif "highway" in t and not hn:
             streets.append((1, nm, ctx, t["highway"], lat, lon, HIGHWAY_RANK.get(t["highway"], 15), ot, o.id))
         else:
@@ -52,13 +57,22 @@ t0 = time.time()
 H().apply_file(src, locations=True, idx="flex_mem")
 print(f"parsed in {time.time()-t0:.0f}s: addr={len(addr_rows)} street_ways={len(streets)} place={len(place_rows)} poi={len(poi_rows)}")
 
-def fill(row):  # fill an empty context from the most common address context in the surrounding cells
+def nearest_place(lat, lon, rings=3):  # name of the closest city/town/village/suburb/hamlet within ~15 km, or ""
+    cy, cx = scell(lat, lon); best, bd = "", float("inf")
+    for dy in range(-rings, rings + 1):
+        for dx in range(-rings, rings + 1):
+            for nm, la, lo in settle.get((cy + dy, cx + dx), ()):
+                d = (la - lat) ** 2 + ((lo - lon) * 0.82) ** 2   # cos(36 deg) for NC
+                if d < bd: best, bd = nm, d
+    return best if bd <= (rings * 0.05) ** 2 else ""
+
+def fill(row):  # fill an empty context from the most common address context nearby, else the nearest place name
     if row[2]: return row
     cy, cx = cell(row[4], row[5]); c = collections.Counter()
     for dy in (0, -1, 1):
         for dx in (0, -1, 1): c.update(grid.get((cy + dy, cx + dx), {}))
         if c: break
-    return row[:2] + (c.most_common(1)[0][0] if c else "",) + row[3:]
+    return row[:2] + (c.most_common(1)[0][0] if c else nearest_place(row[4], row[5]),) + row[3:]
 
 seen, rows = set(), addr_rows + place_rows
 for r in poi_rows: rows.append(fill(r))
