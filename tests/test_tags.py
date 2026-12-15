@@ -10,6 +10,11 @@ def test_limits_round_down():
     assert T.parse_weight("5000 kg") == 500 and T.parse_weight("lots") is None
 
 
+def test_duration():
+    assert [T.parse_duration(x) for x in ("1:30", "00:20:30", "PT1H30M", "PT45M", "45", "0:00", "soon", "")] == \
+        [5400, 1230, 5400, 2700, 2700, None, None, None]
+
+
 def test_turn_lanes():
     assert T.parse_turn_lanes("left;through|through|") == (0b11, 0b1, 1 << 10)
     assert T.parse_turn_lanes("weird") == (1 << 15,)
