@@ -18,6 +18,10 @@ struct ManeuverCard: View {
                         if !m.road.isEmpty && !p.arrived { Text(m.road).font(.subheadline).foregroundStyle(.secondary) }
                     }
                     Spacer(minLength: 0)
+                    Button { model.voice.muted.toggle() } label: {
+                        Image(systemName: model.voice.muted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.title3).frame(width: 36, height: 36)
+                    }
+                    .accessibilityLabel(model.voice.muted ? "Unmute voice prompts" : "Mute voice prompts")
                     if !m.exit_ref.isEmpty && !p.arrived {
                         Text("EXIT \(m.exit_ref)").font(.caption.bold()).padding(5).background(.green, in: .rect(cornerRadius: 4)).foregroundStyle(.white)
                     }
