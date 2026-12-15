@@ -10,6 +10,9 @@ public struct Coordinate: Codable, Equatable {
 public struct Vehicle: Codable {
     public var height_m, width_m, length_m, weight_kg, axle_load_kg: Double?
     public var hgv, articulated, hazmat: Bool?
+    public init(height_m: Double? = nil, width_m: Double? = nil, length_m: Double? = nil, weight_kg: Double? = nil, hgv: Bool? = nil) {
+        self.height_m = height_m; self.width_m = width_m; self.length_m = length_m; self.weight_kg = weight_kg; self.hgv = hgv
+    }
 }
 
 public struct RouteOptions: Codable {
@@ -55,7 +58,9 @@ public struct Route: Codable {
     public var warnings: [Warning]
 }
 
-public struct RouteError: Codable, Error { public var code: String, message: String }
+public struct Blocking: Codable { public var osm_way_id: UInt64, limit: String, value: Double, vehicle_value: Double? }
+
+public struct RouteError: Codable, Error { public var code: String, message: String; public var blocking: [Blocking]? }
 
 public struct GraphInfo: Codable { public var region: String, osm_timestamp: String, built_at: String }
 

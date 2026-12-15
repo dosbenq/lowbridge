@@ -14,6 +14,8 @@
 public struct SearchOptions {
     public var turnRestrictions = true, hgv = false, avoidTolls = false, avoidFerries = false
     public var costs: EdgeCosts? = nil  // nil: graph weight_ms (speed limits)
+    /// Vehicle filter (VehicleFilter.swift): edges closed to the vehicle, turn restrictions that do not apply.
+    public var blocked = Set<UInt32>(), inactiveRestrictions = Set<Int>()
     public init() {}
 }
 
@@ -57,7 +59,7 @@ public final class Router {
     // Raw buffers: no bounds checks or copy-on-write in the hot loop.
     let df, db: UnsafeMutablePointer<Int32>
     let pfS, pfE, pbS, pbE: UnsafeMutablePointer<UInt32>
-    let skip: UnsafeMutablePointer<Bool>
+    let skip, inactive: UnsafeMutablePointer<Bool>  // closed edges; turn restrictions that do not apply (VehicleFilter)
     var touched: [UInt32] = []
     var hf = MinHeap(), hb = MinHeap()
 
@@ -67,9 +69,9 @@ public final class Router {
         func buf<T>(_ v: T, _ c: Int) -> UnsafeMutablePointer<T> { let p = UnsafeMutablePointer<T>.allocate(capacity: c); p.initialize(repeating: v, count: c); return p }
         df = buf(INF, s); db = buf(INF, s)
         pfS = buf(NONE, s); pfE = buf(NONE, s); pbS = buf(NONE, s); pbE = buf(NONE, s)
-        skip = buf(false, m)
+        skip = buf(false, m); inactive = buf(false, max(graph.restrictionStats.total, 1))
     }
-    deinit { [df, db].forEach { $0.deallocate() }; [pfS, pfE, pbS, pbE].forEach { $0.deallocate() }; skip.deallocate() }
+    deinit { [df, db].forEach { $0.deallocate() }; [pfS, pfE, pbS, pbE].forEach { $0.deallocate() }; skip.deallocate(); inactive.deallocate() }
 
     /// Forward state for arriving over edge e; backward state for leaving over edge e.
     @inline(__always) func fState(_ e: Int, _ r: Bool) -> Int { r && g.restricted[Int(g.tgt[e])] ? n + Int(g.inSlot[e]) : Int(g.tgt[e]) }
@@ -89,13 +91,15 @@ public final class Router {
     }
 
     func search(fwd: [(Int, UInt32, Int32)], bwd: [(Int, UInt32, Int32)], _ o: SearchOptions) -> SearchResult? {
-        let n = n, m = g.edgeCount, useR = o.turnRestrictions && !g.restrPairs.isEmpty
-        let useSkip = o.avoidTolls || o.avoidFerries
+        let n = n, m = g.edgeCount, hgv = o.hgv, useR = o.turnRestrictions && !g.restrPairs.isEmpty
+        let useSkip = o.avoidTolls || o.avoidFerries || !o.blocked.isEmpty
         let wts = o.costs?.wt ?? g.wt, rws = o.costs?.revW ?? g.revW  // the one cost hook
-        if useSkip {
+        if o.avoidTolls || o.avoidFerries {
             let mask = (o.avoidTolls ? EdgeFlag.toll : 0) | (o.avoidFerries ? EdgeFlag.ferry : 0)
             for e in 0..<m { skip[e] = g.flags(e) & mask != 0 }
         }
+        for e in o.blocked { skip[Int(e)] = true }
+        for r in o.inactiveRestrictions { inactive[r] = true }
         var hf = MinHeap(), hb = MinHeap(), touched: [UInt32] = []
         swap(&hf, &self.hf); swap(&hb, &self.hb); swap(&touched, &self.touched)
         let df = df, db = db, pfS = pfS, pfE = pfE, pbS = pbS, pbE = pbE, skip = skip
@@ -111,14 +115,14 @@ public final class Router {
             if db[v] != INF { cand(c &+ db[v], x, v) }  // backward seed on the node itself
             for b in g.outEdges(v) {
                 let y = n + Int(g.outSlot[b])
-                if db[y] != INF && (x < n || !banned(Int(pfE[x]), b, x, y, o)) { cand(c &+ db[y], x, y) }
+                if db[y] != INF && (x < n || !banned(Int(pfE[x]), b, x, y, hgv)) { cand(c &+ db[y], x, y) }
             }
         }
         func meetB(_ y: Int, _ u: Int, _ c: Int32) {
             if df[u] != INF { cand(df[u] &+ c, u, y) }
             for j in Int(g.revFirst[u])..<Int(g.revFirst[u + 1]) {
                 let a = Int(g.revEdge[j]), x = n + Int(g.inSlot[a])
-                if df[x] != INF && (y < n || !banned(a, Int(pbE[y]), x, y, o)) { cand(df[x] &+ c, x, y) }
+                if df[x] != INF && (y < n || !banned(a, Int(pbE[y]), x, y, hgv)) { cand(df[x] &+ c, x, y) }
             }
         }
         for (x, e, c) in fwd where c < df[x] && (e == NONE || !useSkip || !skip[Int(e)]) {
@@ -147,7 +151,7 @@ public final class Router {
                     let v = slot ? Int(tg[a]) : x
                     for k in Int(ff[v])..<Int(ff[v + 1]) {
                         if useSkip && skip[k] { continue }
-                        if slot && banned(a, k, x, nil, o) { continue }
+                        if slot && banned(a, k, x, nil, hgv) { continue }
                         let t = Int(tg[k]), r = useR && isR[t]
                         let y = r ? n + Int(inS[k]) : t
                         let nd = d &+ Int32(w[k])
@@ -167,7 +171,7 @@ public final class Router {
                     for j in Int(rf[u])..<Int(rf[u + 1]) {
                         let p = Int(re[j])
                         if useSkip && skip[p] { continue }
-                        if slot && banned(p, b, nil, y, o) { continue }
+                        if slot && banned(p, b, nil, y, hgv) { continue }
                         let z = Int(rs[j]), r = useR && isR[z]
                         let x = r ? n + Int(outS[p]) : z
                         let nd = d &+ Int32(rw[j])
@@ -186,7 +190,9 @@ public final class Router {
             touched.removeAll(keepingCapacity: true)
             hf.a.removeAll(keepingCapacity: true); hb.a.removeAll(keepingCapacity: true)
             swap(&hf, &self.hf); swap(&hb, &self.hb); swap(&touched, &self.touched)
-            if useSkip { for e in 0..<m { skip[e] = false } }
+            if o.avoidTolls || o.avoidFerries { for e in 0..<m { skip[e] = false } }
+            for e in o.blocked { skip[Int(e)] = false }
+            for r in o.inactiveRestrictions { inactive[r] = false }
         }
         guard meet.f >= 0 else { return nil }
         var path: [Int] = []
@@ -201,11 +207,11 @@ public final class Router {
     /// Is the turn a->b banned? `x`: forward state reached over a (walk its parents back);
     /// `y`: backward state leaving over b (walk forward). A restriction bans only when its whole
     /// edge sequence is matched; a side that is not given cannot be matched.
-    func banned(_ a: Int, _ b: Int, _ x: Int?, _ y: Int?, _ o: SearchOptions) -> Bool {
+    func banned(_ a: Int, _ b: Int, _ x: Int?, _ y: Int?, _ hgv: Bool) -> Bool {
         guard let list = g.restrPairs[UInt64(a) << 32 | UInt64(b)] else { return false }
         outer: for (r, i) in list {
             let (seq, hgvOnly) = g.restriction(r)
-            if hgvOnly && !o.hgv { continue }
+            if (hgvOnly && !hgv) || inactive[r] { continue }
             var s = x.map(UInt32.init) ?? NONE
             for j in stride(from: i - 1, through: 0, by: -1) {
                 guard s != NONE else { continue outer }
