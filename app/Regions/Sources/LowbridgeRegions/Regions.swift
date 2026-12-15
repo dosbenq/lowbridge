@@ -155,6 +155,35 @@ public struct RegionPaths: Sendable {
         }
     }
 
+    /// Checks a downloaded file against its manifest entry (size, then sha256) and, only if it matches, keeps it
+    /// in staging under its name. A mismatch deletes the file and throws; nothing else is touched, so files already
+    /// verified stay for a resume.
+    public func accept(part: URL, as file: RegionFile, region id: String) throws {
+        let fm = FileManager.default
+        do { try verify(part, against: file) } catch { try? fm.removeItem(at: part); throw error }
+        let dest = staging(id).appending(path: file.name)
+        try? fm.removeItem(at: dest)
+        try fm.moveItem(at: part, to: dest)
+    }
+
+    /// Installs a fully downloaded region. Every file in staging is checked again against `region` (a staged file
+    /// can be left over from an older manifest) and stray files are dropped. If any check fails the whole staging
+    /// folder is removed and the error thrown; the installed copy, if any, is never touched.
+    public func commit(_ region: Region) throws {
+        let fm = FileManager.default
+        do {
+            for file in region.files { try verify(staging(region.id).appending(path: file.name), against: file) }
+            let names = Set(region.files.map(\.name))
+            for n in (try? fm.contentsOfDirectory(atPath: staging(region.id).path)) ?? [] where !names.contains(n) {
+                try fm.removeItem(at: staging(region.id).appending(path: n))
+            }
+        } catch {
+            try? fm.removeItem(at: staging(region.id))
+            throw error
+        }
+        try install(region)
+    }
+
     public func delete(_ id: String) throws {
         for u in [dir(id), staging(id)] where FileManager.default.fileExists(atPath: u.path) { try FileManager.default.removeItem(at: u) }
     }
@@ -167,4 +196,29 @@ public func sha256Hex(of url: URL) throws -> String {
     var hash = SHA256()
     while let d = try h.read(upToCount: 4 << 20), !d.isEmpty { hash.update(data: d) }
     return hash.finalize().map { String(format: "%02x", $0) }.joined()
+}
+
+/// Why a downloaded file was refused.
+public enum VerifyFailure: Error, Equatable, LocalizedError {
+    case missing(String), size(String), checksum(String)
+    public var errorDescription: String? {
+        switch self {
+        case .missing(let n): "\(n): file is missing"
+        case .size(let n), .checksum(let n): "\(n): size or checksum does not match the manifest"
+        }
+    }
+}
+
+/// Throws unless the file at `url` has exactly the size and sha256 the manifest entry promises.
+public func verify(_ url: URL, against file: RegionFile) throws {
+    guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int else { throw VerifyFailure.missing(file.name) }
+    guard Int64(size) == file.size else { throw VerifyFailure.size(file.name) }
+    guard (try? sha256Hex(of: url)) == file.sha256 else { throw VerifyFailure.checksum(file.name) }
+}
+
+extension Transfer {
+    /// The transfer as the list shows it after an error (resumable by downloading again).
+    public static func failed(_ error: Error, done: Int64 = 0, total: Int64) -> Transfer {
+        Transfer(.failed(error.localizedDescription), done: done, total: total)
+    }
 }
