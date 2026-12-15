@@ -9,7 +9,9 @@ import QuartzCore
 final class RouteService: @unchecked Sendable {
     static let graphURL = URL.documentsDirectory.appending(path: "north-carolina.graph")
     private let queue = DispatchQueue(label: "app.lowbridge.route", qos: .userInitiated)
+    static let speedsURL = URL.documentsDirectory.appending(path: "speed_factors.json")  // LB-023: learned costs when present
     private var engine: Engine?
+    private var learned: RouteOptions?
 
     private func run<T>(_ work: @escaping () -> T) async -> T {
         await withCheckedContinuation { c in queue.async { c.resume(returning: work()) } }
@@ -20,7 +22,9 @@ final class RouteService: @unchecked Sendable {
         await run { [self] in
             do {
                 let t0 = CACurrentMediaTime()
-                let e = try Engine(graphPath: Self.graphURL.path)
+                let hasSpeeds = FileManager.default.fileExists(atPath: Self.speedsURL.path)
+                let e = try Engine(graphPath: Self.graphURL.path, speedsPath: hasSpeeds ? Self.speedsURL.path : nil)
+                learned = hasSpeeds ? try? JSONDecoder().decode(RouteOptions.self, from: Data(#"{"cost_model":"learned"}"#.utf8)) : nil
                 let t1 = CACurrentMediaTime()
                 e.prepare()
                 engine = e
@@ -37,6 +41,7 @@ final class RouteService: @unchecked Sendable {
                                    destination: Coordinate(lat: b.latitude, lon: b.longitude))
             req.vehicle = vehicle
             req.start_heading_deg = heading
+            req.options = learned
             let resp = engine?.route(req)
             return (resp, (CACurrentMediaTime() - t0) * 1000)
         }
@@ -81,6 +86,8 @@ final class RouteModel {
     let voice = VoiceGuide()                                     // spoken prompts (LB-028)
     @ObservationIgnored var onProgress: ((GuidanceProgress) -> Void)?  // CarPlay: called once per fix
     @ObservationIgnored private var tracker: RouteTracker?
+    @ObservationIgnored private var estimator = ArrivalEstimator()  // LB-053
+    private(set) var arrival: Date?  // smoothed arrival time, updated every fix
     @ObservationIgnored private var offRoute = OffRouteDetector()  // two fixes over 40 m off the line
 
     var origin: CLLocationCoordinate2D? { start ?? here }
@@ -137,9 +144,16 @@ final class RouteModel {
         guard navigating, let p = tracker?.update(loc.coordinate) else { return }
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
+        arrival = estimate(p)
         onProgress?(p)
         speak(p)
         if offRoute.record(offset_m: p.offset_m) && !rerouting { Task { await reroute(from: loc, since: t0) } }
+    }
+
+    private func estimate(_ p: GuidanceProgress) -> Date {
+        let now = Date.now.timeIntervalSinceReferenceDate
+        estimator.update(remaining_s: p.arrived ? 0 : p.remaining_s, at: now)
+        return Date(timeIntervalSinceReferenceDate: estimator.arrival ?? now)
     }
 
     /// Hands the upcoming maneuver to the voice. Leg speed: the previous maneuver's distance over its duration.
@@ -153,12 +167,12 @@ final class RouteModel {
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.
     func startNavigation() {
         guard let r = route else { return }
-        start = nil; navigating = true; offRoute.reset(); overlayVersion += 1
+        start = nil; navigating = true; offRoute.reset(); estimator.reset(); overlayVersion += 1
         tracker = RouteTracker(route: r, line: line)
     }
 
     func stopNavigation() {
-        navigating = false; tracker = nil; progress = nil; voice.stop(); overlayVersion += 1
+        navigating = false; tracker = nil; progress = nil; arrival = nil; voice.stop(); overlayVersion += 1
         if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
     }
 
@@ -173,8 +187,9 @@ final class RouteModel {
         guard navigating, let resp, let r = resp.route else { return }
         seq += 1  // a route still being computed for the old origin must not replace this one
         setRoute(r)
+        estimator.reset()  // new route: its own estimate, no smoothing from the old one
         progress = tracker?.update(loc.coordinate)
-        if let p = progress { speak(p) }
+        if let p = progress { arrival = estimate(p); speak(p) }
         offRoute.reset()
         timing = String(format: "reroute %.0f ms (engine %.0f ms)", (CACurrentMediaTime() - t0) * 1000, resp.meta.compute_ms)
         print("REROUTE", timing!, "from", loc.coordinate.latitude, loc.coordinate.longitude)
