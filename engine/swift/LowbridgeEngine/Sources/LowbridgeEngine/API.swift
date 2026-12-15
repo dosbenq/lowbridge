@@ -84,6 +84,7 @@ public struct Route: Codable {
     public var road_features: [RoadFeature]? = nil // route.md 1.2: signs, signals, hazards, vehicle limits
     public var edge_ids: [Int]? = nil              // route.md 1.6: graph edges driven, in order (LB-047)
     public var start_offset_m: Double? = nil       // route.md 1.6: where the route starts on edge_ids[0]
+    public var lane_moments: [LaneMoment]? = nil   // route.md 1.8: where to be in which lane before exits and forks (LB-067)
 }
 
 /// One stretch between two stops; `arrive_maneuver_index` is the `arrive_waypoint` (or final `arrive`) maneuver that ends it.
