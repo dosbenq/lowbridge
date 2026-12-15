@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import LowbridgeEngine
+import LowbridgePlaces
 import Observation
 import QuartzCore
 

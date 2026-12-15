@@ -1,3 +1,4 @@
+import LowbridgePlaces
 import SwiftUI
 
 /// Home, Work, favourites, then recents: shown at the top of search while the field is focused and empty (LB-054).
@@ -6,7 +7,7 @@ struct PlacesList: View {
     var onPick: (Place) -> Void
     private let store = PlacesStore.shared
 
-    private var rows: [Places.Entry] { Array(store.places.entries.prefix(8)) }  // the rest stay reachable by typing
+    private var rows: [Places.Entry] { store.places.displayEntries }  // max 8, no repeats; the rest stay reachable by typing
 
     var body: some View {
         VStack(spacing: 0) {
