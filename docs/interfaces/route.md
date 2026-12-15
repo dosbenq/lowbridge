@@ -1,6 +1,6 @@
 # Route request / response
 
-**Status: v1.7** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
+**Status: v1.8** (1.8 adds `route.lane_moments` and lookahead `preferred` lanes, LB-067; 1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
 `route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051; 1.5 adds `options.alternatives` and `routes`, LB-050; 1.6 adds `route.edge_ids` and `route.start_offset_m`, LB-047; 1.7 adds `waypoints[i].number` and the `waypoint_index`, `waypoint_number`, `waypoint_label` response fields, #121). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
@@ -73,6 +73,7 @@ A preference, not a ban. In the search an avoided edge costs 10 times its time p
 | `route.speed_limits` | list of speed limit | (1.2) posted limits along the route, see "Speed limits"; empty on graphs before 1.2 that have no tagged `maxspeed` |
 | `route.edge_ids` | list of int | (1.6) graph edge ids the route drives over, in order, one per edge (graph.md `EDGES`). Present on every route the engine returns; omitted by older engines, and the list holds a repeated edge if the route does. It lets the horizon (`horizon.md`) follow the route as its main path: `HorizonRoute(edges: edge_ids, start_offset_m: start_offset_m)`. With `waypoints` the legs' lists are joined (the edge a leg ends on is not repeated by the next). Ids are only valid for the graph build named in `meta.graph`. |
 | `route.start_offset_m` | number | (1.6) metres from the start of `edge_ids[0]` to `snapped_origin`, 0.01 m; present with `edge_ids`. Route distance 0 (`speed_limits.from_m`, `road_features.distance_m`) is at this offset on the first edge. |
+| `route.lane_moments` | list of lane moment | (1.8) where to be in which lane before freeway exits and forks, in route order; see "Lane moments". `[]` when no maneuver has lane data. |
 | `route.road_features` | list of road feature | (1.2) signs, signals, hazards and vehicle limits ahead, in order of `distance_m`; see "Road features" |
 | `routes` | list of route | (1.5) only when `options.alternatives` > 0 and `status` is `"ok"`: the best route first (the same as `route`), then up to `options.alternatives` alternatives, fastest first; may hold just the best route |
 | `error` | object | present when `status` is `"error"`, see "Errors" |
@@ -142,7 +143,7 @@ Describes the lanes on the approach to the maneuver, **left to right as seen by 
 | `lanes` | list | one entry per lane |
 | `lanes[].indications` | list of string | values from [graph.md](graph.md) `LANES`: `through`, `left`, `slight_left`, `sharp_left`, `right`, `slight_right`, `sharp_right`, `reverse`, `merge_to_left`, `merge_to_right`, `none` |
 | `lanes[].valid` | bool | this lane allows the maneuver |
-| `lanes[].preferred` | bool | among valid lanes, the one(s) that also set up the next maneuver; at least one valid lane is preferred. The Swift engine (LB-029) sets it equal to `valid` |
+| `lanes[].preferred` | bool | among valid lanes, the one(s) that also set up the next maneuver; at least one valid lane is preferred. The Swift engine sets it equal to `valid`, then narrows it by looking at the next maneuver (LB-067, "Lane moments") |
 | `lanes[].active_indication` | string | the indication used by this maneuver, or `null` if not valid |
 | `starts_at_m` | number | distance before `location` where these lanes begin (start of the tagged way on the route, at most `distance_before_m`); `0` if unknown |
 | `source` | string | `"osm_turn_lanes"` in v1 |
@@ -167,6 +168,32 @@ How the Swift engine fills it (LB-029):
   - there are no tags;
   - the maneuver is `depart`, `arrive` or `roundabout`;
   - the maneuver is an on- or off-ramp with modifier `straight` (no side to match).
+
+### Lane moments (1.8, LB-067)
+
+A lane moment is a stretch before a freeway exit (`off_ramp`) or fork (`fork`, `keep`) where the driver should be in
+particular lane(s). City turn bays are not listed yet. One entry per such maneuver that has `lane_guidance`, in route order.
+
+| Field | Type | Notes |
+|---|---|---|
+| `maneuver_index` | int | the exit or fork in `maneuvers` |
+| `kind` | string | `"exit"` or `"fork"` |
+| `location`, `road`, `exit_ref` | | copied from the maneuver |
+| `lane_count` | int | lanes in `lane_guidance` |
+| `target_lanes` | list of int | 0-based from the left: the lanes with `preferred` true |
+| `side` | string | `"left"`, `"right"` or `"middle"` |
+| `start_before_m` | number | metres before `location` where the driver should start moving: 805 m (0.5 mi), cut short by the start of the tagged lanes (`starts_at_m`) and by the previous maneuver (`distance_before_m`); rounded to 10 m |
+| `chained_to_previous` | bool | the previous maneuver is closer than 805 m (back to back) |
+| `phrase` | string | en-US, e.g. `"right lane from 0.5 mi"`, `"two left lanes from 0.3 mi"`, `"left lane from 1000 ft"` (miles from 0.2 mi, else feet to 100) |
+
+- **Preferred lanes (lookahead).** If the next maneuver is within 805 m and has `lane_guidance` that needs one side of
+  its road (valid lanes are all nearer the left edge, or all nearer the right edge), the leftmost (rightmost) valid lane
+  of this maneuver is the only one `preferred`. If the next maneuver needs no side (all lanes valid, or the middle), or
+  has no lane data, every valid lane stays preferred. `valid` is never changed.
+- **No moment** when there is no `lane_guidance` (nothing is guessed), or every lane is preferred (nothing to say).
+- **Estimate below 80%.** The engine does not know the driver's lane. The app decides with the lane estimate (LB-069):
+  at 0.8 or more draw the lanes; below that (or unknown) draw none, ease back to normal navigation and still say
+  `phrase`. `laneDisplay(_:confidence:)` in `LaneMoments.swift` is that rule.
 
 ### Speed limits (1.2)
 
