@@ -62,6 +62,7 @@ final class RegionManager: NSObject {
 
     func download(_ r: Region) {
         guard tasks[r.id] == nil, transfers[r.id]?.phase != .verifying else { return }
+        try? paths.prepareRoot()
         try? FileManager.default.createDirectory(at: paths.staging(r.id), withIntermediateDirectories: true)
         transfers[r.id] = Transfer(.downloading, done: stagedBytes(r.id), total: r.size)
         next(r)

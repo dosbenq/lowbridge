@@ -2,12 +2,12 @@
 import Foundation
 
 /// Added (ms) to a starting edge that runs against the heading; large, so a U-turn wins only when nothing else reaches the destination.
-let uTurnPenaltyMs: Int32 = 6 * 3_600_000
+let uTurnPenaltyMs: Int64 = 6 * 3_600_000
 
 extension Engine {
     /// Penalty per starting edge whose direction at `p` differs from `heading` (degrees from true north) by more than 90 degrees.
-    func startPenalties(_ edges: [Int], at p: LL, heading: Double) -> [Int: Int32] {
-        var out: [Int: Int32] = [:]
+    func startPenalties(_ edges: [Int], at p: LL, heading: Double) -> [Int: Int64] {
+        var out: [Int: Int64] = [:]
         let h = heading.truncatingRemainder(dividingBy: 360)
         for e in edges {
             let pts = graph.shape(e)
