@@ -69,6 +69,15 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertEqual(spoken, ["You have arrived at stop 1, Duke Chapel"])
     }
 
+    /// LB-058: "You have arrived" was spoken at every threshold (2 mi, half a mile, 200 m) and again as GPS jittered near the end.
+    func testArrivalAnnouncedOnce() {
+        var p = VoicePrompter()
+        let say = { (d: Double) in
+            p.update(route: 1, step: 3, type: "arrive", instruction: "You have arrived", legSpeed: 25, toStep_m: d)?.text }
+        let spoken = [4000.0, 3000, 2000, 800, 700, 190, 150, 210, 120, 30, 60, 25].compactMap { say($0) }
+        XCTAssertEqual(spoken, ["You have arrived"])
+    }
+
     func testRerouteStartsOver() {
         var p = VoicePrompter()
         XCTAssertNotNil(say(&p, route: 1, d: 240, speed: 7))
