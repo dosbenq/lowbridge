@@ -10,7 +10,7 @@ import QuartzCore
 final class RouteService: @unchecked Sendable {
     static var graphURL: URL { DataFiles.url(.graph) }
     private let queue = DispatchQueue(label: "app.lowbridge.route", qos: .userInitiated)
-    static let speedsURL = URL.documentsDirectory.appending(path: "speed_factors.json")  // LB-023: learned costs when present
+    static var speedsURL: URL { DataFiles.url(.speeds) }  // LB-023: learned costs when present
     private var engine: Engine?
     private var learned: RouteOptions?
 
