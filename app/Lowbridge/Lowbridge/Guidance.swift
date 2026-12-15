@@ -14,12 +14,12 @@ extension GuidanceProgress {
 }
 
 extension RouteTracker {
-    init(route: Route, line: [CLLocationCoordinate2D], stopOffset: Int = 0) { self.init(route: route, line: line.map(GeoPoint.init), stopOffset: stopOffset) }
+    init(route: Route, line: [CLLocationCoordinate2D]) { self.init(route: route, line: line.map(GeoPoint.init)) }
     mutating func update(_ fix: CLLocationCoordinate2D) -> GuidanceProgress? { update(GeoPoint(fix)) }
 }
 
 extension MatchedRouteTracker {  // LB-049: guidance on the map-matched road
-    init(route: Route, line: [CLLocationCoordinate2D], matcher: MapMatcher?, stopOffset: Int = 0) { self.init(route: route, line: line.map(GeoPoint.init), matcher: matcher, stopOffset: stopOffset) }
+    init(route: Route, line: [CLLocationCoordinate2D], matcher: MapMatcher?) { self.init(route: route, line: line.map(GeoPoint.init), matcher: matcher) }
 }
 
 extension GPSFix {

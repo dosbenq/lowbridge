@@ -30,11 +30,9 @@ public struct RouteTracker {
     private let along: [Double]  // distance along the line to each vertex, m
     private var seg = 0          // segment (line[seg] to line[seg + 1]) of the last snap
 
-    private let stopOffset: Int  // stops already reached before this route (a reroute), so numbers stay the trip's own (LB-105)
 
-    public init(route: Route, line: [GeoPoint], stopOffset: Int = 0) {
+    public init(route: Route, line: [GeoPoint]) {
         self.route = route
-        self.stopOffset = stopOffset
         self.line = line
         var d = [0.0]
         for i in line.indices.dropFirst() { d.append(d[i - 1] + Self.meters(line[i - 1], line[i])) }
@@ -72,7 +70,7 @@ public struct RouteTracker {
         var p = GuidanceProgress(snappedPoint: snapped, bearing: Self.bearing(a, b), offset_m: best.d, step: step,
                                  toStep_m: max(toStep, 0), toStep_s: toStep_s, remaining_m: along[along.count - 1] - at,
                                  remaining_s: toStep_s + later)
-        if ms[step].type == "arrive_waypoint" && toStep < 20 { p.stopArrival = stopOffset + ms[...step].filter { $0.type == "arrive_waypoint" }.count }
+        if ms[step].type == "arrive_waypoint" && toStep < 20 { p.stopArrival = ms[step].waypoint_number ?? ms[...step].filter { $0.type == "arrive_waypoint" }.count }  // the engine's trip number (#121)
         return p
     }
 

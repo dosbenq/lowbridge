@@ -72,7 +72,7 @@ struct Stop: Identifiable, Equatable {
     let id = UUID()
     var coord: CLLocationCoordinate2D, name: String
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
-    var waypoint: Coordinate { Coordinate(lat: coord.latitude, lon: coord.longitude, name: name) }
+    func waypoint(number: Int? = nil) -> Coordinate { Coordinate(lat: coord.latitude, lon: coord.longitude, name: name, number: number) }
 }
 
 /// Camera request for the map: fit these coordinates (one coordinate zooms in on it).
@@ -219,7 +219,7 @@ final class RouteModel {
     func startNavigation() {
         guard let r = route else { return }
         start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); overlayVersion += 1
-        tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher, stopOffset: stopsReached)
+        tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
     }
 
     func stopNavigation() {
@@ -239,7 +239,7 @@ final class RouteModel {
         let (resp, _) = await service.route(road.map { .init(latitude: $0.lat, longitude: $0.lon) } ?? loc.coordinate, d,
                                             vehicle: vehicle.request, options: avoid.request,
                                             heading: road?.bearing_deg ?? (loc.course >= 0 && loc.speed > 1 ? loc.course : nil),  // LB-034: no U-turn after a missed turn
-                                            via: stops.dropFirst(passed).map(\.waypoint))
+                                            via: stops.dropFirst(passed).enumerated().map { $1.waypoint(number: stopsReached + passed + $0 + 1) })  // original stop numbers (#121)
         guard navigating, let resp, let r = resp.route else { return }
         seq += 1  // a route still being computed for the old origin must not replace this one
         stops.removeFirst(min(passed, stops.count))
@@ -254,11 +254,10 @@ final class RouteModel {
     }
 
     private func setRoute(_ r: Route) {
-        let r = r.numberingStops(from: stopsReached)
         route = r
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
         routeID += 1; overlayVersion += 1
-        if navigating { tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher, stopOffset: stopsReached) }
+        if navigating { tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher) }
     }
 
     func addStop(_ c: CLLocationCoordinate2D, name: String?) {
@@ -321,7 +320,7 @@ final class RouteModel {
         altsCancel?.cancel(); altsCancel = nil  // #145: alternatives for the old request are no longer wanted
         busy = true; error = nil
         // #145: the best route first, without alternatives; they follow in the background.
-        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, via: stops.map(\.waypoint))
+        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, via: stops.map { $0.waypoint() })
         guard mine == seq, let resp else { return }  // a newer request replaced this one
         busy = false
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)

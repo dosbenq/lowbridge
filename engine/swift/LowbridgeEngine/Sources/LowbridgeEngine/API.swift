@@ -4,9 +4,10 @@ import Foundation
 public struct Coordinate: Codable, Equatable {
     public var lat: Double, lon: Double
     public var heading_deg: Double?
-    public var name: String?  // waypoints only: shown in "You have arrived at stop 1, <name>" (LB-051)
-    public init(lat: Double, lon: Double, heading_deg: Double? = nil, name: String? = nil) {
-        self.lat = lat; self.lon = lon; self.heading_deg = heading_deg; self.name = name
+    public var name: String?  // waypoints only: shown in "You have arrived at stop 1, <name>" (LB-051); echoed as waypoint_label
+    public var number: Int?   // waypoints only: the stop's number in the whole trip (>= 1), default its 1-based position here; a reroute sends the original one (#121)
+    public init(lat: Double, lon: Double, heading_deg: Double? = nil, name: String? = nil, number: Int? = nil) {
+        self.lat = lat; self.lon = lon; self.heading_deg = heading_deg; self.name = name; self.number = number
     }
 }
 
@@ -58,6 +59,11 @@ public struct Maneuver: Codable {
     public var road: String               // display name of the road taken, e.g. "I-40 E" (route.md 1.1)
     public var distance_before_m: Double  // from the previous maneuver to this one
     public var lane_guidance: LaneGuidance?  // null when the approach has no usable turn:lanes (LB-029)
+    /// `arrive_waypoint` only (#121): which stop this is. `waypoint_index` is the 0-based position in the request's `waypoints`,
+    /// `waypoint_number` the stop's number in the trip (the request's `number`, default index + 1), `waypoint_label` its `name`.
+    public var waypoint_index: Int? = nil
+    public var waypoint_number: Int? = nil
+    public var waypoint_label: String? = nil
 }
 
 public struct Warning: Codable {
@@ -79,7 +85,11 @@ public struct Route: Codable {
 }
 
 /// One stretch between two stops; `arrive_maneuver_index` is the `arrive_waypoint` (or final `arrive`) maneuver that ends it.
-public struct RouteLeg: Codable, Equatable { public var distance_m: Double, duration_s: Double, arrive_maneuver_index: Int }
+public struct RouteLeg: Codable, Equatable {
+    public var distance_m: Double, duration_s: Double, arrive_maneuver_index: Int
+    /// The stop that ends this leg (not on the last leg), as on its `arrive_waypoint` maneuver (#121).
+    public var waypoint_index: Int? = nil, waypoint_number: Int? = nil, waypoint_label: String? = nil
+}
 
 public struct Blocking: Codable { public var osm_way_id: UInt64, limit: String, value: Double, vehicle_value: Double? }
 

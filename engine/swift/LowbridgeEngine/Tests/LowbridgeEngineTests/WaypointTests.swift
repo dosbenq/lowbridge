@@ -50,6 +50,43 @@ final class WaypointTests: XCTestCase {
                        ["You have arrived at stop 1, Duke Chapel", "You have arrived at stop 2"])
     }
 
+    /// #121: the stop's number and label are echoed as structured fields, so callers need not parse the English instruction.
+    func testStopNumberAndLabelAreEchoed() throws {
+        var req = RouteRequest(origin: a, destination: b)
+        req.waypoints = [stop]
+        var r = try XCTUnwrap(try engine().route(req).route)
+        var m = r.maneuvers[try XCTUnwrap(r.legs?[0].arrive_maneuver_index)]
+        XCTAssertEqual([m.waypoint_index, m.waypoint_number], [0, 1])  // no number sent: position + 1
+        XCTAssertEqual(m.waypoint_label, "Duke Chapel")
+        XCTAssertNil(r.maneuvers.last?.waypoint_number)
+        XCTAssertNil(r.legs?[1].waypoint_index)
+
+        // A reroute after stop 1: the remaining stop is sent as number 2.
+        req.waypoints = [Coordinate(lat: 35.992, lon: -78.900, name: "Duke Chapel", number: 2)]
+        r = try XCTUnwrap(try engine().route(req).route)
+        m = r.maneuvers[try XCTUnwrap(r.legs?[0].arrive_maneuver_index)]
+        XCTAssertEqual(m.instruction, "You have arrived at stop 2, Duke Chapel")
+        XCTAssertEqual([m.waypoint_index, m.waypoint_number], [0, 2])
+        XCTAssertEqual([r.legs?[0].waypoint_index, r.legs?[0].waypoint_number], [0, 2])
+        XCTAssertEqual(r.legs?[0].waypoint_label, "Duke Chapel")
+
+        // An unnamed stop has no label; two stops keep their own numbers; JSON carries the fields only on stops.
+        req.waypoints = [Coordinate(lat: 35.992, lon: -78.900, number: 3), Coordinate(lat: 35.992, lon: -78.898, number: 4)]
+        r = try XCTUnwrap(try engine().route(req).route)
+        XCTAssertEqual(r.maneuvers.filter { $0.type == "arrive_waypoint" }.map { $0.instruction }, ["You have arrived at stop 3", "You have arrived at stop 4"])
+        XCTAssertEqual(r.maneuvers.compactMap { $0.waypoint_number }, [3, 4])
+        let json = String(decoding: try engine().route(json: Data(#"{"origin":{"lat":35.99,"lon":-78.9},"destination":{"lat":35.99,"lon":-78.898},"waypoints":[{"lat":35.992,"lon":-78.9,"name":"X","number":5}]}"#.utf8)), as: UTF8.self)
+        XCTAssertTrue(json.contains(#""waypoint_number":5"#) && json.contains(#""waypoint_label":"X""#))
+        let plain = String(decoding: try engine().route(json: Data(#"{"origin":{"lat":35.99,"lon":-78.9},"destination":{"lat":35.99,"lon":-78.898}}"#.utf8)), as: UTF8.self)
+        XCTAssertFalse(plain.contains("waypoint_"))
+    }
+
+    func testStopNumberBelowOneIsRejected() throws {
+        var req = RouteRequest(origin: a, destination: b)
+        req.waypoints = [Coordinate(lat: 35.992, lon: -78.900, number: 0)]
+        XCTAssertEqual(try engine().route(req).error?.code, "invalid_request")
+    }
+
     func testStartHeadingOnlyFirstLegAndOptionsKept() throws {
         var req = RouteRequest(origin: Coordinate(lat: 35.991, lon: -78.8992), destination: Coordinate(lat: 35.99, lon: -78.90))
         req.waypoints = [Coordinate(lat: 35.991, lon: -78.898)]
