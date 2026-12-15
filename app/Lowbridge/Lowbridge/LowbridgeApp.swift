@@ -138,7 +138,7 @@ struct AboutView: View {
                     NavigationLink("Regions") { RegionsView() }
                 }
                 Section("Privacy") {
-                    NavigationLink("Privacy") { PrivacyView() }
+                    NavigationLink("What is stored and sent") { PrivacyView() }
                 }
                 Section("Saved places") {
                     Text("Recent, home, work and favourite destinations are kept only on this device.")
