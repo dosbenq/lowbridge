@@ -52,7 +52,7 @@ struct MapScreen: View {
         if !mapData.open {
             ProgressView("Updating map data").controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if FileManager.default.fileExists(atPath: tiles.path) {
-            MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text) } : nil, route: overlay,
+            MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text, model.laneStage.map { $0.showLanes ? "lanestage" : "lanestage-nolanes" } ?? "", String(format: "t=%.1f", CACurrentMediaTime())) } : nil, route: overlay,
                     landmarkStage: landmarkStage)
                 .ignoresSafeArea()
                 .overlay(alignment: .top) {
@@ -112,16 +112,15 @@ extension MapScreen {
             .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
     }
 
-    /// LB-074: the lane stage starts where the lane strip shows (lane data, within about 0.5 mi); landmarks hide there.
+    /// LB-074: landmarks hide in the lane stage, which is LB-068's: lanes drawn for an exit or fork (estimate at least 80%).
     private var landmarkStage: Landmarks.Stage {
-        guard model.navigating, let r = model.route, let p = model.progress, !r.maneuvers.isEmpty else { return .overview }
-        let m = r.maneuvers[min(p.step, r.maneuvers.count - 1)]
-        return m.lane_guidance != nil && p.toStep_m <= LaneStrip.showWithin_m ? .lane : .cruise
+        guard model.navigating, model.progress != nil else { return .overview }
+        return model.laneStage?.showLanes == true ? .lane : .cruise
     }
 
     private var overlay: MapView.RouteOverlay {
         .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
-              next: model.nextManeuverIndex, version: model.overlayVersion, camera: model.camera, follow: model.progress,
+              next: model.nextManeuverIndex, version: model.overlayVersion, camera: model.camera, follow: model.progress, lanes: model.laneStageOverlay,
               onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
               onLocation: { model.fix($0) })
     }

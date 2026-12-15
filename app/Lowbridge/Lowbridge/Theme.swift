@@ -48,6 +48,17 @@ enum Theme {
     static let lanePanel = Token(light: "#E6E9EF", dark: "#10151F")
     static let laneArrow = Token(light: "#0B1220", dark: "#FFFFFF")
 
+    /// Lane stage on the map (LB-068): the road drawn as lanes. Dark values are the design canvas's lane stage
+    /// (slate asphalt, white markings, one blue for where to be); Light ones are the day palette's equivalents.
+    static let laneAsphalt = Token(light: "#9AA2AF", dark: "#222937")
+    static let laneMarking = Token(light: "#FFFFFF", dark: "#C9D2DE")
+    static let laneDash = Token(light: "#FFFFFF", dark: "#AAB3C2")
+    static let laneYellow = Token(light: "#F2C230", dark: "#D9B45A")
+    static let laneTarget = Token(light: "#1F62E0", dark: "#4C8DFF")
+    static let laneChevron = Token(light: "#FFFFFF", dark: "#BFD6FF")
+    static let laneSignArrow = Token(light: "#FFFFFF", dark: "#E8EEF5")
+    static let laneGore = Token(light: "#C9CED6", dark: "#151A24")
+
     /// The position puck and its ring.
     static let puck = go
     static let puckRing = Token(light: "#FFFFFF", dark: "#0B1220")

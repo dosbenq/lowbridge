@@ -27,6 +27,9 @@ struct ManeuverCard: View {
                     }
                 }
                 if !p.arrived { LaneStrip(guidance: m.lane_guidance, distance_m: p.toStep_m) }  // lane slot (LB-029)
+                if let s = model.laneStage, s.maneuverIndex == p.step {  // LB-068: said with or without lanes drawn (80% rule)
+                    Text(s.phrase.prefix(1).uppercased() + s.phrase.dropFirst()).font(Theme.Text.cue)
+                }
                 if model.rerouting { Label("Rerouting…", systemImage: "arrow.triangle.2.circlepath").font(Theme.Text.secondary) }
             }
             .padding(14)
