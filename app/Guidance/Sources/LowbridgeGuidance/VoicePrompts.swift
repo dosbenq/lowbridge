@@ -61,6 +61,7 @@ public struct SpokenPrompt: Equatable {
 /// The once-only and mute state around `VoicePrompt`. The app-side `VoiceGuide` only speaks what this returns.
 public struct VoicePrompter {
     public var muted = false
+    private var halted = false                  // off-route detected: silent until the reroute's `reset(for:)`
     private var route = -1                      // the route `spoken` belongs to
     private var spoken: [Int: Set<Double>] = [:]  // thresholds used, by maneuver (the snap can step back across a corner)
 
@@ -69,14 +70,16 @@ public struct VoicePrompter {
     /// Once per fix. A new route (a reroute) starts with nothing spoken. Returns the prompt due now, if any.
     public mutating func update(route: Int, step: Int, type: String, instruction: String, legSpeed: Double, toStep_m d: Double) -> SpokenPrompt? {
         if self.route != route { reset(for: route) }
+        if halted { return nil }
         let ts = VoicePrompt.thresholds(legSpeed: legSpeed)
         guard let t = VoicePrompt.due(thresholds: ts, spoken: &spoken[step, default: []], d: d) else { return nil }
         return SpokenPrompt(text: VoicePrompt.text(instruction: instruction, type: type, threshold: t, last: t == ts.last, d: d), audible: !muted)
     }
 
-    /// Starts over for `route` (a reroute, or the first route): nothing spoken yet. LB-036 hooks in here.
-    public mutating func reset(for route: Int = -1) { self.route = route; spoken = [:] }
+    /// Starts over for `route` (a reroute, or the first route): nothing spoken yet, and prompts are allowed again.
+    public mutating func reset(for route: Int = -1) { self.route = route; spoken = [:]; halted = false }
 
-    /// Off-route detected. LB-036 (#66) cancels pending prompts here, so the first prompt after the reroute is for the new route.
-    public mutating func onOffRoute() {}
+    /// Off-route detected (LB-036): no more prompts for the old route, so none is stale when the reroute lands.
+    /// The first prompt after `reset(for: newRoute)` (or an update with a new route id) is for the new route.
+    public mutating func onOffRoute() { halted = true }
 }
