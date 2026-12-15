@@ -1,0 +1,222 @@
+{
+  "region": "india-southern-zone",
+  "file": "southern-zone-latest.osm.pbf",
+  "file_bytes": 561553834,
+  "scopes": [
+    {
+      "scope": "full",
+      "bbox_minlon_minlat_maxlon_maxlat": null,
+      "highway_ways_in_scope": 3433964,
+      "major_road": {
+        "ways": 311469,
+        "ways_with_maxspeed": 32199,
+        "way_share_with_maxspeed_pct": 10.338,
+        "length_km": 413078.938,
+        "maxspeed_length_km": 27029.807,
+        "length_share_with_maxspeed_pct": 6.543,
+        "ways_with_crossing_tag": 2
+      },
+      "point_and_way_tags": {
+        "any key/value mentioning school": {
+          "node": 15082,
+          "way": 53956,
+          "total": 69038
+        },
+        "hazard=*": {
+          "node": 26,
+          "way": 63,
+          "total": 89
+        },
+        "hazard=school_zone": {
+          "node": 1,
+          "way": 37,
+          "total": 38
+        },
+        "highway=crossing": {
+          "node": 10646,
+          "way": 1,
+          "total": 10647
+        },
+        "highway=give_way": {
+          "node": 12,
+          "way": 0,
+          "total": 12
+        },
+        "highway=speed_camera": {
+          "node": 375,
+          "way": 0,
+          "total": 375
+        },
+        "highway=stop": {
+          "node": 44,
+          "way": 0,
+          "total": 44
+        },
+        "highway=traffic_signals": {
+          "node": 3286,
+          "way": 0,
+          "total": 3286
+        },
+        "maxspeed:conditional with clock time": {
+          "node": 2,
+          "way": 7,
+          "total": 9
+        },
+        "maxspeed:conditional=*": {
+          "node": 2,
+          "way": 7,
+          "total": 9
+        },
+        "railway=level_crossing": {
+          "node": 9511,
+          "way": 0,
+          "total": 9511
+        },
+        "traffic_calming=*": {
+          "node": 7588,
+          "way": 205,
+          "total": 7793
+        }
+      },
+      "stop_give_way_direction": {
+        "stop": {
+          "nodes": 44,
+          "nodes_with_direction": 21,
+          "direction_share_pct": 47.727
+        },
+        "give_way": {
+          "nodes": 12,
+          "nodes_with_direction": 10,
+          "direction_share_pct": 83.333
+        }
+      },
+      "size_limits": {
+        "all_highway_ways": {
+          "maxheight": {
+            "ways": 738,
+            "share_of_highway_ways_pct": 0.021
+          },
+          "maxweight": {
+            "ways": 16,
+            "share_of_highway_ways_pct": 0.0
+          },
+          "maxwidth": {
+            "ways": 12,
+            "share_of_highway_ways_pct": 0.0
+          }
+        },
+        "major_ways": {
+          "maxheight": {
+            "ways": 525,
+            "share_of_major_ways_pct": 0.169
+          },
+          "maxweight": {
+            "ways": 10,
+            "share_of_major_ways_pct": 0.003
+          },
+          "maxwidth": {
+            "ways": 4,
+            "share_of_major_ways_pct": 0.001
+          }
+        }
+      },
+      "hazard_values_top20": [
+        [
+          "school_zone",
+          38
+        ],
+        [
+          "animal_crossing",
+          8
+        ],
+        [
+          "road_narrows",
+          7
+        ],
+        [
+          "nuclear",
+          7
+        ],
+        [
+          "contamination",
+          6
+        ],
+        [
+          "mound",
+          4
+        ],
+        [
+          "falling_rocks",
+          4
+        ],
+        [
+          "curves",
+          2
+        ],
+        [
+          "roadworks",
+          2
+        ],
+        [
+          "dangerous_junction",
+          2
+        ],
+        [
+          "landslide",
+          2
+        ],
+        [
+          "children",
+          1
+        ],
+        [
+          "dip",
+          1
+        ],
+        [
+          "slippery_road",
+          1
+        ],
+        [
+          "curve",
+          1
+        ],
+        [
+          "turns",
+          1
+        ],
+        [
+          "yes",
+          1
+        ],
+        [
+          "obstacle",
+          1
+        ]
+      ],
+      "maxspeed_conditional_top20": [
+        [
+          "50 @ Mo-Fr 19:00-31:00,Sa,Su",
+          6
+        ],
+        [
+          "30 @ Mo-Fr 19:00-31:00,Sa,Su",
+          2
+        ],
+        [
+          "50 @ Mo-Fr 19:00-21:00,Sa,Su",
+          1
+        ]
+      ],
+      "maxspeed_conditional_distinct": 3,
+      "enforcement_relations_in_scope": null,
+      "enforcement_relations_whole_extract": 20,
+      "enforcement_member_types": {
+        "w": 15,
+        "n": 58
+      }
+    }
+  ],
+  "script": "scripts/m4/lb-038/count_signs.py",
+  "generated_utc": "2026-12-15T04:23:55.316904+00:00"
+}

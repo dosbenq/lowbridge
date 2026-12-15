@@ -38,3 +38,9 @@ def test_parse_speed_units():
     assert round(T.parse_speed("10 knots"), 1) == 18.5
     assert T.parse_speed("DE:urban", zones=z) == 50 and T.parse_speed("DE:urban") is None
     assert T.parse_speed("none") is None and T.parse_speed("DE:motorway", zones=z) is None
+
+
+def test_school_zone_condition_with_holidays_off():
+    from engine.build.tags import parse_condition, parse_time_window
+    vc, thr, mask, bad = parse_condition("(Mo-Fr 07:30-08:30, 14:30-15:30; PH off; SH off)")
+    assert (vc, bad) == (0, 0) and mask == parse_time_window("Mo-Fr 07:30-08:30,14:30-15:30")

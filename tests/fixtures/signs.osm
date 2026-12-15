@@ -1,0 +1,22 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="hand">
+  <bounds minlat="34.99" minlon="-80.01" maxlat="35.01" maxlon="-79.99"/>
+  <!-- W1 primary 1 - 2 - 3 - 4 - 5 eastward; W2 residential 3 - 8 - 6 northward -->
+  <node id="1" version="1" lat="35.000" lon="-80.000"/>
+  <node id="2" version="1" lat="35.000" lon="-79.999"><tag k="highway" v="stop"/><tag k="direction" v="forward"/></node>
+  <node id="3" version="1" lat="35.000" lon="-79.998"><tag k="highway" v="give_way"/></node>
+  <node id="4" version="1" lat="35.000" lon="-79.997"><tag k="railway" v="level_crossing"/><tag k="crossing:barrier" v="full"/>
+    <tag k="traffic_calming" v="hump"/></node>
+  <node id="5" version="1" lat="35.000" lon="-79.996"/>
+  <node id="6" version="1" lat="35.002" lon="-79.998"><tag k="hazard" v="animal_crossing"/></node>
+  <node id="7" version="1" lat="35.0001" lon="-79.9971"><tag k="highway" v="speed_camera"/><tag k="maxspeed" v="35 mph"/></node>
+  <node id="8" version="1" lat="35.001" lon="-79.998"><tag k="highway" v="traffic_signals"/>
+    <tag k="traffic_signals:direction" v="backward"/></node>
+  <way id="1" version="1"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="5"/>
+    <tag k="highway" v="primary"/><tag k="maxspeed" v="35 mph"/>
+    <tag k="maxspeed:conditional" v="25 mph @ (Mo-Fr 07:00-08:00)"/></way>
+  <way id="2" version="1"><nd ref="3"/><nd ref="8"/><nd ref="6"/>
+    <tag k="highway" v="residential"/><tag k="maxspeed" v="40"/></way>
+  <relation id="1" version="1"><member type="node" ref="7" role="device"/><member type="node" ref="4" role="from"/>
+    <tag k="type" v="enforcement"/><tag k="enforcement" v="maxspeed"/><tag k="maxspeed" v="35 mph"/></relation>
+</osm>

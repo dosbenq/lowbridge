@@ -259,7 +259,7 @@ public final class Engine {
         }
         var found = r
         if let e = r.edges.first, let p = pen[e] { found.costMs -= p }  // a U-turn start was chosen: report the real time
-        var route = build(found, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs)
+        var route = build(found, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs, vf: vf)
         if let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
         let dest = [(so, "origin", req.origin), (sd, "destination", req.destination)].filter { vf.destinationOnly($0.0.edge) }.map {
             Warning(code: "destination_only", message: "Your \($0.1) is on a destination-only road", location: $0.2, maneuver_index: nil, osm_way_id: graph.wayId($0.0.edge)) }
@@ -269,7 +269,7 @@ public final class Engine {
 
     // MARK: response
 
-    func build(_ r: SearchResult, _ sf: [Int: Double], _ ef: [Int: Double], _ so: Snap, _ sd: Snap, units: String, costs: EdgeCosts?) -> Route {
+    func build(_ r: SearchResult, _ sf: [Int: Double], _ ef: [Int: Double], _ so: Snap, _ sd: Snap, units: String, costs: EdgeCosts?, vf: VehicleFilter) -> Route {
         let g = graph
         // Pieces: (edge, polyline, fraction of the edge used).
         var pieces: [(e: Int, pts: [LL], part: Double)] = []
@@ -292,8 +292,10 @@ public final class Engine {
                                     location: C(s.point), maneuver_index: nil, osm_way_id: g.wayId(s.edge)))
         }
         let dist = pieces.reduce(0.0) { $0 + g.lengthM($1.e) * $1.part }
+        let (limits, feats) = roadInfo(pieces, pieces[0].e == r.edges.first ? sf[pieces[0].e] ?? 0 : 0, vf)
         return Route(distance_m: (dist * 10).rounded() / 10, duration_s: Double(r.costMs) / 1000,
                      geometry: LineString(coordinates: coords.map { [($0.lon * 1e6).rounded() / 1e6, ($0.lat * 1e6).rounded() / 1e6] }),
-                     snapped_origin: C(so.point), snapped_destination: C(sd.point), maneuvers: mans, warnings: warnings)
+                     snapped_origin: C(so.point), snapped_destination: C(sd.point), maneuvers: mans, warnings: warnings,
+                     speed_limits: limits, road_features: feats)
     }
 }

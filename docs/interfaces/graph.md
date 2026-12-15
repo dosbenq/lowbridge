@@ -1,6 +1,8 @@
 # Road graph file format (`.graph`)
 
-**Status: v1.1** (1.1 adds the optional `LABEL_SIGNS` section, LB-026). Contract between the graph builder (Python, LB-010) and the route engine
+**Status: v1.2** (1.1 adds the optional `LABEL_SIGNS` section, LB-026; 1.2 adds the optional `FEATURES` section,
+the mph flag on edges and the unit of conditional speed limits, LB-039. 1.2 is the "graph v2" of LB-039: every change is
+additive, so no major bump was needed and 1.0 / 1.1 readers load 1.2 files unchanged). Contract between the graph builder (Python, LB-010) and the route engine
 (Swift, LB-011 onward). The stage 0 prototype `graph.bin` (`"LBG1"`, LB-003) is a different,
 throwaway format; readers must reject it.
 
@@ -44,7 +46,7 @@ throwaway format; readers must reject it.
 |---|---|---|---|---|
 | 0 | 4 | `char[4]` | magic | `"LBGR"` (`4C 42 47 52`) |
 | 4 | 2 | `u16` | version_major | `1`. Bumped when any existing layout changes; readers reject a different major. |
-| 6 | 2 | `u16` | version_minor | `1` (`0` before LB-026). Bumped when sections or enum values are added; readers accept any minor. |
+| 6 | 2 | `u16` | version_minor | `2` (`1` from LB-026, `0` before). Bumped when sections or enum values are added; readers accept any minor. |
 | 8 | 4 | `u32` | section_count | entries in the section table |
 | 12 | 4 | `u32` | node_count | `n` |
 | 16 | 4 | `u32` | edge_count | `m`, directed edges |
@@ -87,6 +89,7 @@ Readers ignore unknown section ids. A file missing a **required** section is inv
 | 17 | `NODE_OSM_IDS` | no | 8 | n | OSM node id per node (`u64`) |
 | 18 | `METADATA` | yes | 0 | blob | UTF-8 JSON, see "Metadata" |
 | 19 | `LABEL_SIGNS` | no (1.1) | 8 | same as `LABELS` | more signpost text, parallel to `LABELS` |
+| 20 | `FEATURES` | no (1.2) | 12 | any | signs, signals and hazards along edges, sorted by edge |
 
 Empty sections are still listed, with `length` 0.
 
@@ -153,7 +156,8 @@ Edge `flags`:
 | 8 | `attr` has any vehicle restriction (fast check: when 0, skip the restriction filter) |
 | 9 | `attr` has conditionals |
 | 10 | way has an `oneway` tag or implied one-way (no edge exists the other way) |
-| 11-15 | reserved, 0 |
+| 11 | (1.2) the `maxspeed` behind bit 7 is in mph: explicit `mph`, or a bare number in a country whose bare numbers are mph. The posted value is `round(speed_kmh / 1.609344)`, exact for every whole mph from 5 to 93. Files before 1.2 leave it 0: readers then take the unit from `METADATA.country` (mph in US, GB, LR, MM) |
+| 12-15 | reserved, 0 |
 
 `road_class`: `0` motorway, `1` trunk, `2` primary, `3` secondary, `4` tertiary,
 `5` unclassified, `6` residential, `7` living_street, `8` service, `9` track, `255` other.
@@ -246,6 +250,47 @@ Record `i` extends `LABELS[i]`; the section has exactly as many records as `LABE
 A reader that finds no `LABEL_SIGNS`, or one whose count differs from `LABELS`, treats both fields as empty
 (a 1.0 file). Writers from 1.1 on always write it.
 
+### `FEATURES` (12 bytes, optional, v1.2)
+
+Point features from OSM nodes, placed on the directed edges they affect. Records are sorted by `edge`, then `frac`,
+so a reader binary-searches an edge's run. A 1.0 / 1.1 file has no such section: no features.
+
+| Offset | Size | Type | Field | Notes |
+|---|---|---|---|---|
+| 0 | 4 | `u32` | edge | edge id |
+| 4 | 4 | `u32` | detail | string offset: the tag value worth showing (below), or `0` |
+| 8 | 2 | `u16` | frac | position along the edge in its direction of travel, `0..65535` = start..end |
+| 10 | 1 | `u8` | type | enum below |
+| 11 | 1 | `u8` | dir | `0` direction not tagged, `1` tagged for this direction, `2` all directions |
+
+| `type` | Name | Tags | `detail` | `dir` when untagged |
+|---|---|---|---|---|
+| 1 | stop | `highway=stop`, direction from `direction` | `stop` (`all` = all-way stop, `dir` 2; `minor`) | 0 |
+| 2 | give_way | `highway=give_way`, `direction` | | 0 |
+| 3 | traffic_signals | `highway=traffic_signals`, `traffic_signals:direction` | `traffic_signals` value | 2 |
+| 4 | level_crossing | `railway=level_crossing` | `crossing:barrier` | 2 |
+| 5 | traffic_calming | `traffic_calming=*` (not `no`) | its value, e.g. `hump`, `table` | 2 |
+| 6 | hazard | `hazard=*`, `direction` | its value, e.g. `animal_crossing` | 0 |
+| 7 | speed_camera | `highway=speed_camera` on the road, `direction`; or the `from` (else `device`) node of a `type=enforcement` relation with `enforcement=maxspeed/average_speed` | `maxspeed` tag as written | 0 |
+
+Placement:
+
+- A node **inside** an edge (a shape point) is recorded on both directed edges of that road piece (one if one-way), at
+  its fraction along each.
+- A node that **is** a graph node (a junction or a way end) is recorded at `frac` 65535 on every edge that **enters**
+  it, never on the edges leaving it, so a route meets it once.
+- `direction=forward` / `backward` (or `traffic_signals:direction`) is relative to the way the node is on: the record
+  is written only on edges that travel that way along their own way (`dir` 1). `both` / `all` give `dir` 2. Compass
+  values (`N`, `45`) are not used and count as untagged.
+- Off-road nodes (a `highway=speed_camera` beside the road) lie on no edge and are dropped. Ways tagged
+  `traffic_calming` or `hazard` are not read.
+- `METADATA.counts` has `feature_<type>` (nodes read) and `feature_stop|give_way_direction_<f|b|all|untagged>`.
+
+How the engine reads `dir` 0 is route.md's ("Road features"); the file does not guess.
+
+Vehicle limits (height, width, length, weight, axle load) are edge attributes already (`EDGE_ATTRS`, per direction),
+and posted speed limits are `speed_kmh` with flag bits 7 and 11 plus `CONDITIONALS` key 7; neither is repeated here.
+
 ### `GEOMETRY` (8 bytes)
 
 Same layout as `NODES`: `i32 lat_e7, i32 lon_e7`.
@@ -267,7 +312,8 @@ vehicle condition (if any) holds. When it applies, its value replaces the base v
 | 8 | 4 | `u32` | vehicle_threshold | same units as `vehicle_cond`; axles as a count |
 | 12 | 4 | `u32` | week_mask | index into `WEEK_MASKS`, or `NONE` for "any time" |
 | 16 | 4 | `u32` | raw | string offset of the original tag value, for warnings and debugging |
-| 20 | 4 | `u32` | reserved | 0 |
+| 20 | 1 | `u8` | unit | (1.2) key `7` only: `1` when the rule's speed was given in mph (display in mph), else `0`. `value` stays km/h |
+| 21 | 3 | | reserved | 0 |
 
 `key`: `0` access (all motor vehicles), `1` hgv, `2` hgv_articulated, `3` maxweight,
 `4` maxweight_hgv, `5` maxheight, `6` maxlength, `7` maxspeed.
@@ -312,7 +358,7 @@ UTF-8 JSON object. Required keys:
 ```json
 {
   "format": "lowbridge-graph",
-  "version": "1.1",
+  "version": "1.2",
   "region": "north-carolina",
   "source": "north-carolina-latest.osm.pbf",
   "source_md5": "7d0015fe650e7b8afb6d10fb4a720734",
