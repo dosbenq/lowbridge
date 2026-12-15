@@ -3,8 +3,8 @@
 # Documents/regions/north-carolina/ of the Lowbridge app in an iOS Simulator. With --build it first builds, installs
 # and allows location for the app; it always (re)launches the app at the end.
 #   app/scripts/sim_data.sh [--build] [launch args...]     e.g. app/scripts/sim_data.sh --build -fps
-#   env: SEARCH (search index file, default data/m6/...), SIM (simulator name or UDID, default "iPhone 17e"), CONFIG (Release (default) or Debug), DD (DerivedData path)
-# Inputs (git-ignored, under data/): m4/north-carolina.graph (graph 1.2: exit numbers, sign text, speed limits, road features), m6/north-carolina.search.sqlite, lb013/nc-z14.pmtiles.
+#   env: SEARCH (search index file, default data/m7/...), SIM (simulator name or UDID, default "iPhone 17e"), CONFIG (Release (default) or Debug), DD (DerivedData path)
+# Inputs (git-ignored, under data/): m5/north-carolina.graph (graph 1.3), m7/north-carolina.search.sqlite (search 1.1: town lines, stop categories and brands), lb013/nc-z14.pmtiles.
 set -euo pipefail
 ROOT=${0:A:h:h:h}
 BUNDLE=app.lowbridge.Lowbridge
@@ -37,7 +37,7 @@ copy() {  # clonefile on APFS (instant, no extra space), plain copy otherwise
 }
 copy $ROOT/data/m5/north-carolina.graph north-carolina.graph
 copy $ROOT/ml/traveltime/speed_factors.json speed_factors.json  # learned costs (LB-023, placeholder Porto fit)
-copy ${SEARCH:-$ROOT/data/m6/north-carolina.search.sqlite} north-carolina.search.sqlite  # SEARCH: alternative index file
+copy ${SEARCH:-$ROOT/data/m7/north-carolina.search.sqlite} north-carolina.search.sqlite  # SEARCH: alternative index file
 [[ -f $REGION/nc.pmtiles ]] || copy $ROOT/data/lb013/nc-z14.pmtiles nc.pmtiles
 [[ -f $REGION/terrain.pmtiles ]] || { [[ -f $ROOT/data/lb021/terrain.pmtiles ]] && copy $ROOT/data/lb021/terrain.pmtiles terrain.pmtiles || true; }
 # installed.json: the region entry the list shows (sizes from disk; data_version "local" so a manifest offers an update).
