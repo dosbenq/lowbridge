@@ -34,7 +34,7 @@ final class PinchBench {
     private var phase = Phase.idle
     private enum Phase { case idle, settle, zoom, hold }
     private var phaseStart = 0.0, zoomEnd = 0.0, lastProbe = 0.0, idleAt: Double?
-    private var frames: [Double] = [], ticks: [Double] = [], probes: [(t: Double, blank: Int)] = [], probeCost: [Double] = []
+    private var frames: [Double] = [], ticks: [Double] = [], probes: [Probe.Sample] = [], probeCost: [Double] = []
     private var results: [[String: Any]] = []
     private var interval: OSSignpostIntervalState?
     private let fake = FakePinch()
@@ -141,17 +141,11 @@ final class PinchBench {
         interval = Self.signposter.beginInterval("pinch", "\(town)")
     }
 
-    /// Five points (centre and four quarter points): a point is blank when no land or water polygon is drawn there,
-    /// so the screen shows only the background color. At most every 50 ms; its cost is recorded and excluded.
+    /// At most every 50 ms; its cost is recorded (and is not inside any frame gap the map measures).
     private func probe(_ now: Double) {
         guard let map, now - lastProbe >= 0.05 else { return }
         lastProbe = now
-        let b = map.bounds
-        let pts = [CGPoint(x: b.midX, y: b.midY)] + [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)]
-            .map { CGPoint(x: b.width * $0.0, y: b.height * $0.1) }
-        let ids: Set<String> = ["earth", "water"]
-        let blank = pts.filter { map.visibleFeatures(in: CGRect(origin: $0, size: CGSize(width: 1, height: 1)), styleLayerIdentifiers: ids).isEmpty }.count
-        probes.append((now, blank))
+        probes.append(Probe.sample(map, now))
         probeCost.append((CACurrentMediaTime() - now) * 1000)
     }
 
@@ -163,15 +157,6 @@ final class PinchBench {
         let zoomFrames = frames.filter { $0 <= zoomEnd + 0.05 }
         let gaps = zip(zoomFrames.dropFirst(), zoomFrames).map { ($0 - $1) * 1000 }
         let tickGaps = zip(ticks.dropFirst(), ticks).map { ($0 - $1) * 1000 }
-        // Longest run with at least one blank probe point, and with all five blank.
-        func longest(_ minBlank: Int) -> Double {
-            var best = 0.0, runStart: Double?
-            for s in probes {
-                if s.blank >= minBlank { runStart = runStart ?? s.t } else if let r = runStart { best = max(best, s.t - r); runStart = nil }
-            }
-            if let r = runStart { best = max(best, now - r) }
-            return best * 1000
-        }
         let parse = tiles.withLock { $0.parse }
         let r: [String: Any] = [
             "pass": index + 1, "town": p.town, "zoom_seconds": p.seconds, "mode": p.pinch ? "pinch" : "jump",
@@ -181,7 +166,8 @@ final class PinchBench {
             "main_thread_gap_ms_max": tickGaps.max() ?? 0,
             "stalls_over_250ms": (gaps + tickGaps).filter { $0 > 250 }.count,
             "worst_stall_ms": max(gaps.max() ?? 0, tickGaps.max() ?? 0),
-            "blank_any_ms_longest": longest(1), "blank_all_ms_longest": longest(5),
+            "blank_any_ms_longest": Probe.longest(probes, \.blank, 1, now), "blank_all_ms_longest": Probe.longest(probes, \.blank, 5, now),
+            "no_detail_any_ms_longest": Probe.longest(probes, \.noDetail, 1, now),
             "blank_probe_points": probes.reduce(0) { $0 + $1.blank }, "probes": probes.count,
             "probe_ms_median": Self.pct(probeCost, 0.5),
             "tiles_done_after_zoom_ms": idle.map { ($0 - zoomEnd) * 1000 } ?? -1,
@@ -247,4 +233,130 @@ private final class FakePinch: UIPinchGestureRecognizer {
     override var numberOfTouches: Int { 2 }
     override func location(in view: UIView?) -> CGPoint { point }
     override func location(ofTouch i: Int, in view: UIView?) -> CGPoint { CGPoint(x: point.x, y: point.y + (i == 0 ? -60 : 60)) }
+}
+
+/// Five points (centre and four quarter points) of the map. `blank`: no land or water polygon is drawn there, so the
+/// screen shows only the background color. `noDetail`: only the LB-078 underlay is drawn there (the real tile is
+/// still loading); equal to `blank` without the underlay.
+enum Probe {
+    struct Sample { var t: Double, blank: Int, noDetail: Int }
+
+    static func sample(_ map: MLNMapView, _ now: Double) -> Sample {
+        let b = map.bounds
+        let pts = [CGPoint(x: b.midX, y: b.midY)] + [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)]
+            .map { CGPoint(x: b.width * $0.0, y: b.height * $0.1) }
+        var s = Sample(t: now, blank: 0, noDetail: 0)
+        for p in pts {
+            let r = CGRect(origin: p, size: CGSize(width: 1, height: 1))
+            let detail = !map.visibleFeatures(in: r, styleLayerIdentifiers: ["earth", "water"]).isEmpty
+            let any = detail || !map.visibleFeatures(in: r, styleLayerIdentifiers: ["earth_low", "water_low"]).isEmpty
+            if !detail { s.noDetail += 1 }
+            if !any { s.blank += 1 }
+        }
+        return s
+    }
+
+    /// Longest run (ms) of samples with at least `min` points matching.
+    static func longest(_ samples: [Sample], _ key: KeyPath<Sample, Int>, _ min: Int, _ end: Double) -> Double {
+        var best = 0.0, start: Double?
+        for s in samples {
+            if s[keyPath: key] >= min { start = start ?? s.t } else if let r = start { best = max(best, s.t - r); start = nil }
+        }
+        if let r = start { best = max(best, end - r) }
+        return best * 1000
+    }
+}
+
+/// `-reloadbench 1` (LB-078): what the map shows after a style change or a memory warning, over Durham at z12 and z9.
+/// Steps: the double appearance flip iOS makes when the app goes to the background, Dark and back, a switch to Depth,
+/// Terrain and back, and a memory warning. For each: time until every tile is drawn again, and the longest stretch
+/// where probe points show only the background (`blank`) or no real tile (`no_detail`). Writes Documents/bench/reload-*.json.
+final class ReloadBench {
+    static let enabled = UserDefaults.standard.integer(forKey: "reloadbench") > 0
+    private weak var map: MLNMapView?
+    private let restyle: (Look, Bool) -> Void
+    private let look: Look, dark: Bool
+    private var steps: [(String, () -> Void)] = []
+    private var link: CADisplayLink?
+    private var stepStart = 0.0, lastProbe = 0.0, idleAt: Double?, waiting = false
+    private var samples: [Probe.Sample] = [], results: [[String: Any]] = []
+    private var stepName = ""
+
+    init(map: MLNMapView, look: Look, dark: Bool, restyle: @escaping (Look, Bool) -> Void) {
+        self.map = map; self.look = look; self.dark = dark; self.restyle = restyle
+    }
+
+    func start() {
+        UIApplication.shared.isIdleTimerDisabled = true
+        let other: Look = look == .depth ? .classic : .depth
+        for z in [12.0, 9.0] {
+            // `-benchcenter lat,lon` moves it (e.g. off the tiles' edge, where the probe must report blank)
+            let c = UserDefaults.standard.string(forKey: "benchcenter")?.split(separator: ",").compactMap { Double($0) } ?? [35.9940, -78.8986]
+            steps.append(("goto z\(Int(z))", { [weak self] in
+                self?.map?.setCenter(CLLocationCoordinate2D(latitude: c[0], longitude: c[1]), zoomLevel: z, animated: false)
+            }))
+            steps += [
+                ("app to background (appearance flips twice)", { [self] in
+                    restyle(look, !dark)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [self] in restyle(look, dark) }
+                }),
+                (dark ? "to Light" : "to Dark", { [self] in restyle(look, !dark) }),
+                (dark ? "back to Dark" : "back to Light", { [self] in restyle(look, dark) }),
+                ("look \(other.rawValue)", { [self] in restyle(other, dark) }),
+                ("look terrain", { [self] in restyle(.terrain, dark) }),
+                ("look \(look.rawValue)", { [self] in restyle(look, dark) }),
+                ("memory warning", { NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: UIApplication.shared) }),
+            ]
+        }
+        let l = CADisplayLink(target: self, selector: #selector(tick))
+        l.add(to: .main, forMode: .common)
+        link = l
+        next()
+    }
+
+    func idle() { idleAt = CACurrentMediaTime() }
+
+    private func next() {
+        guard !steps.isEmpty else { return finish() }
+        let (name, action) = steps.removeFirst()
+        stepName = name; samples = []; idleAt = nil; waiting = true
+        stepStart = CACurrentMediaTime(); lastProbe = 0
+        action()
+    }
+
+    @objc private func tick() {
+        guard waiting, let map else { return }
+        let now = CACurrentMediaTime()
+        if now - lastProbe >= 0.05 { lastProbe = now; samples.append(Probe.sample(map, now)) }
+        // done once the map has gone idle after the step (the appearance flip needs its second change first), or 15 s
+        let minWait = stepName.hasPrefix("app to background") ? 0.3 : 0.1
+        guard let i = idleAt, i > stepStart + minWait || now - stepStart > 15 else { if now - stepStart > 15 { end(now, nil) }; return }
+        end(now, i)
+    }
+
+    private func end(_ now: Double, _ idle: Double?) {
+        waiting = false
+        let r: [String: Any] = [
+            "step": stepName, "zoom": map?.zoomLevel ?? 0,
+            "tiles_done_ms": idle.map { ($0 - stepStart) * 1000 } ?? -1,
+            "blank_any_ms_longest": Probe.longest(samples, \.blank, 1, now), "blank_all_ms_longest": Probe.longest(samples, \.blank, 5, now),
+            "no_detail_any_ms_longest": Probe.longest(samples, \.noDetail, 1, now),
+            "no_detail_all_ms_longest": Probe.longest(samples, \.noDetail, 5, now),
+        ]
+        if !stepName.hasPrefix("goto") { results.append(r) }
+        print("RELOAD \(stepName): tiles done \(Int((r["tiles_done_ms"] as? Double) ?? 0)) ms, blank any \(Int(r["blank_any_ms_longest"] as! Double)) all \(Int(r["blank_all_ms_longest"] as! Double)) ms, no detail any \(Int(r["no_detail_any_ms_longest"] as! Double)) all \(Int(r["no_detail_all_ms_longest"] as! Double)) ms")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.next() }
+    }
+
+    private func finish() {
+        link?.invalidate(); link = nil
+        UIApplication.shared.isIdleTimerDisabled = false
+        let out: [String: Any] = ["look": look.rawValue, "dark": dark, "fix": MapPerf.enabled, "ios": UIDevice.current.systemVersion, "steps": results]
+        let dir = URL.documentsDirectory.appending(path: "bench")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
+        let file = dir.appending(path: "reload-\(f.string(from: .now))-\(MapPerf.enabled ? "fix" : "nofix").json")
+        if let d = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: file) }
+        print("RELOAD done \(file.lastPathComponent)")
+    }
 }
