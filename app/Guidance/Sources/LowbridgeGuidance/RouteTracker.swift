@@ -1,0 +1,94 @@
+import Foundation
+import LowbridgeEngine
+
+/// A latitude/longitude pair; no CoreLocation, so the package builds everywhere.
+public struct GeoPoint: Equatable {
+    public var latitude: Double, longitude: Double
+    public init(latitude: Double, longitude: Double) { self.latitude = latitude; self.longitude = longitude }
+}
+
+/// Where the car is on the route after one GPS fix.
+public struct GuidanceProgress: Equatable {
+    public var snappedPoint: GeoPoint  // the fix moved onto the route line
+    public var bearing: Double         // route direction there, degrees from north
+    public var offset_m: Double        // raw fix to the line
+    public var step: Int               // index of the upcoming maneuver
+    public var toStep_m: Double, toStep_s: Double
+    public var remaining_m: Double, remaining_s: Double
+    public var arrived: Bool { toStep_m < 20 && remaining_m < 20 }
+    public static func == (a: Self, b: Self) -> Bool {
+        a.snappedPoint == b.snappedPoint && a.step == b.step && a.offset_m == b.offset_m
+    }
+}
+
+/// Snaps fixes to a route line and finds the upcoming maneuver. The search runs forward from the last snap
+/// (a window of about 600 m), so a fix never jumps to a parallel or later stretch of the same route.
+public struct RouteTracker {
+    public let route: Route
+    public let line: [GeoPoint]
+    private let along: [Double]  // distance along the line to each vertex, m
+    private var seg = 0          // segment (line[seg] to line[seg + 1]) of the last snap
+
+    public init(route: Route, line: [GeoPoint]) {
+        self.route = route
+        self.line = line
+        var d = [0.0]
+        for i in line.indices.dropFirst() { d.append(d[i - 1] + Self.meters(line[i - 1], line[i])) }
+        along = d
+    }
+
+    public mutating func update(_ fix: GeoPoint) -> GuidanceProgress? {
+        guard line.count > 1, !route.maneuvers.isEmpty else { return nil }
+        let k = cos(fix.latitude * .pi / 180) * 111_195
+        func xy(_ c: GeoPoint) -> (Double, Double) { ((c.longitude - fix.longitude) * k, (c.latitude - fix.latitude) * 111_195) }
+        var best = (d: Double.infinity, i: seg, t: 0.0)
+        var i = max(seg - 2, 0)
+        while i < line.count - 1 && (i <= seg || along[i] - along[seg] < 600) {
+            let (ax, ay) = xy(line[i]), (bx, by) = xy(line[i + 1])
+            let (dx, dy) = (bx - ax, by - ay), len2 = dx * dx + dy * dy
+            let t = len2 > 0 ? min(max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
+            let d = hypot(ax + t * dx, ay + t * dy)
+            if d < best.d { best = (d, i, t) }
+            i += 1
+        }
+        seg = best.i
+        let (a, b) = (line[seg], line[seg + 1])
+        let at = along[seg] + best.t * (along[seg + 1] - along[seg])
+        let snapped = GeoPoint(latitude: a.latitude + best.t * (b.latitude - a.latitude),
+                               longitude: a.longitude + best.t * (b.longitude - a.longitude))
+        // Upcoming maneuver: the first whose point lies ahead of the snap (the last one, `arrive`, at worst).
+        let ms = route.maneuvers
+        let step = ms.indices.first { along[min(ms[$0].geometry_index, along.count - 1)] > at + 1 } ?? ms.count - 1
+        let toStep = along[min(ms[step].geometry_index, along.count - 1)] - at
+        // Time: the current step's duration scaled by what is left of it, plus every later step.
+        let cur = max(step - 1, 0)
+        let stepLen = along[min(ms[step].geometry_index, along.count - 1)] - along[min(ms[cur].geometry_index, along.count - 1)]
+        let toStep_s = stepLen > 0 ? ms[cur].duration_s * toStep / stepLen : 0
+        let later = ms[step...].reduce(0) { $0 + $1.duration_s }
+        return GuidanceProgress(snappedPoint: snapped, bearing: Self.bearing(a, b), offset_m: best.d, step: step,
+                                toStep_m: max(toStep, 0), toStep_s: toStep_s, remaining_m: along[along.count - 1] - at,
+                                remaining_s: toStep_s + later)
+    }
+
+    public static func meters(_ a: GeoPoint, _ b: GeoPoint) -> Double {
+        111_195 * hypot(a.latitude - b.latitude, (a.longitude - b.longitude) * cos(a.latitude * .pi / 180))
+    }
+
+    public static func bearing(_ a: GeoPoint, _ b: GeoPoint) -> Double {
+        let d = atan2((b.longitude - a.longitude) * cos(a.latitude * .pi / 180), b.latitude - a.latitude) * 180 / .pi
+        return (d + 360).truncatingRemainder(dividingBy: 360)
+    }
+}
+
+/// Reroute trigger: `fixes` fixes in a row more than `threshold_m` from the route line.
+public struct OffRouteDetector {
+    public var threshold_m = 40.0, fixes = 2
+    private var count = 0
+    public init() {}
+    /// Feed each fix's offset; true when it is time to reroute.
+    public mutating func record(offset_m: Double) -> Bool {
+        count = offset_m > threshold_m ? count + 1 : 0
+        return count >= fixes
+    }
+    public mutating func reset() { count = 0 }
+}
