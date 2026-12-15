@@ -19,7 +19,8 @@ final class RouteService: @unchecked Sendable {
     }
 
     /// Opens the graph and builds the snap index. Returns (load ms, snap index ms).
-    func load() async -> Result<(Double, Double), Error> {
+    /// `progress` gets the fraction of the snap index built, from the engine queue (#182).
+    func load(progress: @escaping @Sendable (Double) -> Void) async -> Result<(Double, Double), Error> {
         await run { [self] in
             do {
                 let t0 = CACurrentMediaTime()
@@ -28,7 +29,7 @@ final class RouteService: @unchecked Sendable {
                 // Opt-in only (`-learned YES`): the speeds file is a placeholder and changes route choice.
                 learned = hasSpeeds && UserDefaults.standard.bool(forKey: "learned") ? try? JSONDecoder().decode(RouteOptions.self, from: Data(#"{"cost_model":"learned"}"#.utf8)) : nil
                 let t1 = CACurrentMediaTime()
-                e.prepare()
+                e.prepare(progress: progress)
                 engine = e
                 return .success(((t1 - t0) * 1000, (CACurrentMediaTime() - t1) * 1000))
             } catch { return .failure(error) }
@@ -83,8 +84,14 @@ struct CameraCommand: Equatable {
 
 @MainActor @Observable
 final class RouteModel {
-    enum EngineState: Equatable { case loading, missing, failed(String), ready(String) }
+    /// `preparing`: the graph is open and the snap index is being built, `fraction` of it done (#182). Until the first
+    /// progress report (`loading`, `preparing(0)`) and after a region reload the app shows "Preparing map"; the map itself renders meanwhile.
+    enum EngineState: Equatable { case loading, preparing(Double), missing, failed(String), ready(String) }
     var engineState = EngineState.loading
+    /// True from launch (or a region reload) until the engine can route.
+    var isPreparing: Bool { if case .loading = engineState { return true }; if case .preparing = engineState { return true }; return false }
+    /// A route was asked for while the map was still preparing; it is computed as soon as the engine is ready.
+    private(set) var routeWaiting = false
     private(set) var here: CLLocationCoordinate2D?  // current (simulated) location: the default start
     var start: CLLocationCoordinate2D?            // placed by long-press
     var destination: CLLocationCoordinate2D?
@@ -148,15 +155,24 @@ final class RouteModel {
     /// Opens the active region's graph and builds the snap index. False: nothing to route on (`engineState` says why).
     private func openEngine() async -> Bool {
         guard FileManager.default.fileExists(atPath: RouteService.graphURL.path) else { engineState = .missing; return false }
-        engineState = .loading
-        switch await service.load() {
-        case .failure(let e): engineState = .failed("\(e)"); return false
+        engineState = .preparing(0)
+        let t0 = CACurrentMediaTime()
+        let result = await service.load { [weak self] f in Task { @MainActor in self?.preparingProgress(f) } }
+        switch result {
+        case .failure(let e): engineState = .failed("\(e)"); routeWaiting = false; return false
         case .success(let (loadMs, indexMs)):
             engineState = .ready(String(format: "graph %.0f ms · snap index %.0f ms", loadMs, indexMs))
+            NSLog("ENGINE_PREPARE graph %.0f ms, prepare %.0f ms, total %.0f ms", loadMs, indexMs, (CACurrentMediaTime() - t0) * 1000)
             matcher = await service.matcher()
             matcher?.vehicle = vehicle.request  // #162: truck-only turn bans apply while matching
+            if routeWaiting { routeWaiting = false; Task { await compute() } }  // asked for while preparing (#182)
             return true
         }
+    }
+
+    /// Progress of the snap index build. Reports can arrive after the engine is ready; those are ignored.
+    fileprivate func preparingProgress(_ f: Double) {
+        if isPreparing { engineState = .preparing(f) }
     }
 
     /// A region is about to be replaced or deleted (#133): clear the route and navigation (a route on the old graph is
@@ -166,7 +182,7 @@ final class RouteModel {
         reset()
         tracker = nil; matcher = nil; ahead = nil
         DrivingHistoryStore.shared.endTrip()  // the recorder follows edge ids of the graph being closed
-        engineState = .loading
+        engineState = .loading; routeWaiting = false
         await service.close()
     }
 
@@ -355,7 +371,10 @@ final class RouteModel {
             error = "No start yet: long-press the map to set one, or set a simulated location."
             return
         }
-        guard case .ready = engineState else { return }  // load() routes once the engine is ready
+        guard case .ready = engineState else {  // the engine is still preparing (or a region reloads): route as soon as it is ready (#182)
+            if isPreparing { routeWaiting = true; error = nil }
+            return
+        }
         if !vehicle.missing.isEmpty {
             seq += 1; route = nil; line = []; routes = []; overlayVersion += 1
             error = "Vehicle profile needs its \(vehicle.missing.joined(separator: " and ")) before routing."

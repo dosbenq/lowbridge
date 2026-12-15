@@ -21,7 +21,8 @@ struct SnapIndex {
     let minLat: Double, minLon: Double, rows: Int, cols: Int
     let first: [UInt32], items: [UInt32]
 
-    init(_ g: Graph) {
+    /// `progress` gets the fraction done (0...1) about a hundred times while the two edge passes run.
+    init(_ g: Graph, progress: ((Double) -> Void)? = nil) {
         var la0 = 90.0, lo0 = 180.0, la1 = -90.0, lo1 = -180.0
         for u in 0..<g.nodeCount { let p = g.coord(node: u); la0 = min(la0, p.lat); lo0 = min(lo0, p.lon); la1 = max(la1, p.lat); lo1 = max(lo1, p.lon) }
         minLat = la0 - Self.cell; minLon = lo0 - Self.cell
@@ -43,10 +44,11 @@ struct SnapIndex {
                 for s in 1...steps { let t = Double(s) / Double(steps); add(a.lat + t * (b.lat - a.lat), a.lon + t * (b.lon - a.lon)) }
             }
         }
-        for e in 0..<g.edgeCount { cells(e); for k in cellsOf { f[k + 1] += 1 } }
+        let n = g.edgeCount, step = max(n / 100, 1)
+        for e in 0..<n { cells(e); for k in cellsOf { f[k + 1] += 1 }; if e % step == 0 { progress?(Double(e) / Double(n) * 0.5) } }
         for i in 0..<(rows * cols) { f[i + 1] += f[i] }
         var fill = f, it = [UInt32](repeating: 0, count: Int(f.last!))
-        for e in 0..<g.edgeCount { cells(e); for k in cellsOf { it[Int(fill[k])] = UInt32(e); fill[k] += 1 } }
+        for e in 0..<n { cells(e); for k in cellsOf { it[Int(fill[k])] = UInt32(e); fill[k] += 1 }; if e % step == 0 { progress?(0.5 + Double(e) / Double(n) * 0.5) } }
         first = f; items = it
     }
     static func key(_ p: LL, _ la: Double, _ lo: Double, _ cols: Int) -> Int {
@@ -88,7 +90,8 @@ func cut(_ pts: [LL], _ a: Double, _ b: Double) -> [LL] {
 public final class Engine {
     public let graph: Graph
     let router: Router
-    lazy var snapIndex = SnapIndex(graph)
+    lazy var snapIndex: SnapIndex = { snapBuilt = true; return SnapIndex(graph) }()
+    private var snapBuilt = false
     let info: GraphInfo
     let bbox: [Double]?
     public internal(set) var model: CostModel?     // nil when no (valid) speeds file: "learned" falls back to speed limits
@@ -111,8 +114,16 @@ public final class Engine {
         bbox = (m["bbox"] as? [NSNumber])?.map { $0.doubleValue }
     }
 
-    /// Build the snap index now instead of on the first request.
-    public func prepare() { requestLock.withLock { _ = snapIndex; _ = condEdges } }
+    /// Build the snap index now instead of on the first request. `progress` gets the fraction done (0...1) from the calling
+    /// thread, so a UI can show "Preparing map" (#182); it is not called for the index when it already exists.
+    public func prepare(progress: ((Double) -> Void)? = nil) {
+        requestLock.withLock {
+            if !snapBuilt { snapBuilt = true; snapIndex = SnapIndex(graph) { progress?($0 * 0.9) } }  // the index is nearly all of the work
+            progress?(0.9)
+            _ = condEdges
+            progress?(1)
+        }
+    }
 
     func snap(_ c: Coordinate, _ o: SearchOptions) -> Snap? {
         let p: LL = (c.lat, c.lon)
