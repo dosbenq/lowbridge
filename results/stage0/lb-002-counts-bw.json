@@ -1,0 +1,114 @@
+{
+  "script": "scripts/stage0/lb-002/count_tags.py",
+  "generated_utc": "2026-12-15T00:18:41.962628+00:00",
+  "notes": {
+    "share_pct": "ways with tag / total highway ways in same region * 100",
+    "hgv_keys": "hgv:conditional is also counted under conditional; maxweight:hgv and maxaxleload reported separately",
+    "conditional": "ways having at least one key ending in ':conditional'",
+    "metric_number": "digits with optional decimal and optional m/meters",
+    "imperial_number": "feet/inches forms such as 12'4\", 13 ft, 13 ft 6 in",
+    "other_with_digit": "contains a digit but matches neither form, e.g. 3,5",
+    "keyword": "no digit, e.g. default, none, below_default"
+  },
+  "regions": [
+    {
+      "region": "Baden-Wuerttemberg",
+      "file": "data/osm/baden-wuerttemberg-latest.osm.pbf",
+      "file_bytes": 656320412,
+      "total_highway_ways": 2422733,
+      "tags": {
+        "maxheight": {
+          "ways": 11887,
+          "share_pct": 0.4906
+        },
+        "maxweight": {
+          "ways": 13238,
+          "share_pct": 0.5464
+        },
+        "maxwidth": {
+          "ways": 765,
+          "share_pct": 0.0316
+        },
+        "maxlength": {
+          "ways": 472,
+          "share_pct": 0.0195
+        },
+        "hgv": {
+          "ways": 12393,
+          "share_pct": 0.5115
+        },
+        "hgv:conditional": {
+          "ways": 1102,
+          "share_pct": 0.0455
+        },
+        "maxweight:hgv": {
+          "ways": 236,
+          "share_pct": 0.0097
+        },
+        "maxaxleload": {
+          "ways": 178,
+          "share_pct": 0.0073
+        }
+      },
+      "conditional": {
+        "ways_with_any_conditional_key": 14364,
+        "share_pct": 0.5929,
+        "distinct_conditional_keys": 127,
+        "top5_keys": [
+          {
+            "key": "maxspeed:conditional",
+            "ways": 3845,
+            "share_pct": 0.1587
+          },
+          {
+            "key": "maxweight:conditional",
+            "ways": 2356,
+            "share_pct": 0.0972
+          },
+          {
+            "key": "motor_vehicle:conditional",
+            "ways": 1544,
+            "share_pct": 0.0637
+          },
+          {
+            "key": "overtaking:hgv:conditional",
+            "ways": 1192,
+            "share_pct": 0.0492
+          },
+          {
+            "key": "hgv:conditional",
+            "ways": 1102,
+            "share_pct": 0.0455
+          }
+        ]
+      },
+      "maxheight_classification": {
+        "ways_by_class": {
+          "metric_number": 6131,
+          "imperial_number": 0,
+          "other_with_digit": 4,
+          "keyword": 5752
+        },
+        "distinct_values_by_class": {
+          "metric_number": 150,
+          "imperial_number": 0,
+          "other_with_digit": 4,
+          "keyword": 6
+        }
+      },
+      "maxheight_non_numeric_distinct_values": 10,
+      "maxheight_non_numeric_values": {
+        "default": 4760,
+        "none": 518,
+        "below_default": 450,
+        "unsigned": 15,
+        "restricted": 8,
+        "1,85m": 1,
+        "2,5": 1,
+        "3,8m": 1,
+        "FIXME": 1,
+        "ca. 3": 1
+      }
+    }
+  ]
+}

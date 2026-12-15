@@ -1,0 +1,203 @@
+// Memory-mapped reader for the `.graph` format (docs/interfaces/graph.md, v1).
+import Foundation
+
+public let NONE: UInt32 = 0xFFFF_FFFF
+
+public enum GraphError: Error, Equatable {
+    case io(String), badMagic, badVersion(UInt16), truncated, missingSection(UInt32)
+    case badSection(UInt32, String), crcMismatch(UInt32)
+}
+
+/// Edge flag bits (graph.md, "Edge flags").
+public enum EdgeFlag {
+    public static let reversedShape: UInt16 = 1 << 0, link: UInt16 = 1 << 1, roundabout: UInt16 = 1 << 2
+    public static let toll: UInt16 = 1 << 3, ferry: UInt16 = 1 << 4
+}
+
+public final class Graph {
+    public let nodeCount: Int, edgeCount: Int
+    public let metadata: [String: Any]
+    private let base: UnsafeRawPointer, mapLen: Int
+    private let sec: [UInt32: (off: Int, len: Int)]
+    private let offs: [Int]  // section offset by id, for field access
+    // Hot-path copies (compact, cache friendly): forward CSR targets/weights, source per edge,
+    // reverse CSR as (edge id, source, weight).
+    let fwdFirst: [UInt32], tgt: [UInt32], wt: [UInt32], src: [UInt32]
+    let revFirst: [UInt32], revEdge: [UInt32], revSrc: [UInt32], revW: [UInt32]
+    // Turn restrictions: pair (a,b) -> [(restriction, position of a)].
+    let restrPairs: [UInt64: [(r: Int, i: Int)]]
+    // Junctions where some banned pair turns ("restricted nodes"). The search keeps one state per
+    // incoming edge (inSlot) / outgoing edge (outSlot) there, and one state per node elsewhere.
+    let restricted: [Bool], inSlot: [UInt32], outSlot: [UInt32], slotCount: Int
+    public let restrictionStats: (total: Int, viaWay: Int, hgvOnly: Int, conditional: Int)
+
+    static let required: [UInt32: Int] = [1: 8, 2: 2, 3: 4, 4: 32, 5: 4, 6: 8, 7: 32, 8: 16, 9: 2,
+                                          10: 8, 11: 24, 12: 84, 13: 12, 14: 4, 15: 0, 16: 8, 18: 0]
+
+    public init(path: String, verifyCRC: Bool = false) throws {
+        let fd = open(path, O_RDONLY)
+        guard fd >= 0 else { throw GraphError.io("cannot open \(path)") }
+        defer { close(fd) }
+        var st = stat()
+        guard fstat(fd, &st) == 0, st.st_size >= 32 else { throw GraphError.truncated }
+        mapLen = Int(st.st_size)
+        guard let p = mmap(nil, mapLen, PROT_READ, MAP_PRIVATE, fd, 0), p != MAP_FAILED else {
+            throw GraphError.io("mmap failed")
+        }
+        let base = UnsafeRawPointer(p)
+        self.base = base
+        var sec: [UInt32: (off: Int, len: Int)] = [:]
+        func u16(_ o: Int) -> UInt16 { base.loadUnaligned(fromByteOffset: o, as: UInt16.self) }
+        func u32(_ o: Int) -> UInt32 { base.loadUnaligned(fromByteOffset: o, as: UInt32.self) }
+        func u64(_ o: Int) -> UInt64 { base.loadUnaligned(fromByteOffset: o, as: UInt64.self) }
+        guard u32(0) == 0x5247_424C else { munmap(p, mapLen); throw GraphError.badMagic }  // "LBGR"
+        let major = u16(4)
+        guard major == 1 else { munmap(p, mapLen); throw GraphError.badVersion(major) }
+        let count = Int(u32(8))
+        nodeCount = Int(u32(12)); edgeCount = Int(u32(16))
+        guard u64(24) == UInt64(mapLen), 32 + 32 * count <= mapLen else { munmap(p, mapLen); throw GraphError.truncated }
+        let n = nodeCount, m = edgeCount
+        let expected: [UInt32: Int] = [1: n, 2: n, 3: n + 1, 4: m, 5: n + 1, 6: m, 16: m]
+        do {
+            for k in 0..<count {
+                let e = 32 + 32 * k
+                let id = u32(e), rs = Int(u32(e + 4)), off = Int(u64(e + 8)), len = Int(u64(e + 16))
+                guard let want = Graph.required[id] ?? (id == 17 ? 8 : nil) else { continue }  // unknown: ignore
+                guard rs == want, off % 16 == 0, off + len <= mapLen, want == 0 || len % want == 0 else {
+                    throw GraphError.badSection(id, "layout")
+                }
+                if let c = expected[id], len != c * want { throw GraphError.badSection(id, "count") }
+                if verifyCRC, crc32(UnsafeRawBufferPointer(start: base + off, count: len)) != u32(e + 24) {
+                    throw GraphError.crcMismatch(id)
+                }
+                sec[id] = (off, len)
+            }
+            for id in Graph.required.keys where sec[id] == nil { throw GraphError.missingSection(id) }
+        } catch { munmap(p, mapLen); throw error }
+        let s = sec
+        self.sec = sec
+        offs = (0...18).map { sec[UInt32($0)]?.off ?? 0 }
+        func arr(_ id: UInt32, _ count: Int, stride: Int = 4, at f: Int = 0) -> [UInt32] {
+            let o = s[id]!.off
+            return (0..<count).map { base.loadUnaligned(fromByteOffset: o + $0 * stride + f, as: UInt32.self) }
+        }
+        fwdFirst = arr(3, n + 1); revFirst = arr(5, n + 1)
+        let tgtA = arr(4, m, stride: 32), wtA = arr(4, m, stride: 32, at: 4)
+        tgt = tgtA; wt = wtA
+        guard tgtA.allSatisfy({ Int($0) < n }), fwdFirst.last == UInt32(m), revFirst.last == UInt32(m) else {
+            munmap(p, mapLen); throw GraphError.badSection(4, "edge target or CSR offset out of range")
+        }
+        revEdge = arr(6, m, stride: 8, at: 4); revSrc = arr(6, m, stride: 8)
+        let w = wtA; revW = revEdge.map { w[Int($0)] }
+        var src = [UInt32](repeating: 0, count: m)
+        for u in 0..<n { for k in Int(fwdFirst[u])..<Int(fwdFirst[u + 1]) { src[k] = UInt32(u) } }
+        self.src = src
+        let md = s[18]!
+        metadata = (try? JSONSerialization.jsonObject(with: Data(bytes: base + md.off, count: md.len))) as? [String: Any] ?? [:]
+        // Turn restriction index.
+        let tr = s[13]!, re = s[14]!.off
+        var pairs: [UInt64: [(r: Int, i: Int)]] = [:]
+        var isR = [Bool](repeating: false, count: n)
+        var viaWay = 0, hgv = 0, cond = 0
+        for r in 0..<(tr.len / 12) {
+            let o = tr.off + 12 * r
+            let first = Int(u32(o)), c = Int(base.load(fromByteOffset: o + 4, as: UInt8.self))
+            if c >= 3 { viaWay += 1 }
+            if base.load(fromByteOffset: o + 5, as: UInt8.self) == 1 { hgv += 1 }
+            if u32(o + 8) != NONE { cond += 1 }
+            for i in 0..<(c - 1) {
+                let a = UInt64(u32(re + 4 * (first + i))), b = UInt64(u32(re + 4 * (first + i + 1)))
+                pairs[a << 32 | b, default: []].append((r, i))
+                isR[Int(tgtA[Int(a)])] = true
+            }
+        }
+        restrPairs = pairs; restricted = isR
+        var ins = [UInt32](repeating: NONE, count: m), outs = ins, ni: UInt32 = 0, no: UInt32 = 0
+        for e in 0..<m {
+            if isR[Int(tgtA[e])] { ins[e] = ni; ni += 1 }
+            if isR[Int(src[e])] { outs[e] = no; no += 1 }
+        }
+        inSlot = ins; outSlot = outs; slotCount = Int(max(ni, no))
+        restrictionStats = (tr.len / 12, viaWay, hgv, cond)
+    }
+
+    deinit { munmap(UnsafeMutableRawPointer(mutating: base), mapLen) }
+
+    // MARK: field access
+    @inline(__always) func rec(_ id: UInt32, _ i: Int, _ size: Int, _ f: Int) -> Int { offs[Int(id)] + i * size + f }
+    @inline(__always) func ld<T>(_ o: Int, _: T.Type) -> T { base.loadUnaligned(fromByteOffset: o, as: T.self) }
+
+    public func coord(node: Int) -> (lat: Double, lon: Double) { point(rec(1, node, 8, 0)) }
+    func point(_ o: Int) -> (lat: Double, lon: Double) {
+        (Double(ld(o, Int32.self)) * 1e-7, Double(ld(o + 4, Int32.self)) * 1e-7)
+    }
+    public func lengthM(_ e: Int) -> Double { Double(ld(rec(4, e, 32, 8), UInt32.self)) / 10 }
+    public func flags(_ e: Int) -> UInt16 { ld(rec(4, e, 32, 26), UInt16.self) }
+    public func roadClass(_ e: Int) -> UInt8 { ld(rec(4, e, 32, 28), UInt8.self) }
+    public func wayId(_ e: Int) -> UInt64 { ld(rec(16, e, 8, 0), UInt64.self) }
+    public func source(_ e: Int) -> Int { Int(src[e]) }
+    public func target(_ e: Int) -> Int { Int(tgt[e]) }
+    public func weightMs(_ e: Int) -> UInt32 { wt[e] }
+    public func outEdges(_ u: Int) -> Range<Int> { Int(fwdFirst[u])..<Int(fwdFirst[u + 1]) }
+
+    /// Full polyline of edge e: source node, shape points (reversed if flagged), target node.
+    public func shape(_ e: Int) -> [(lat: Double, lon: Double)] {
+        let first = ld(rec(4, e, 32, 12), UInt32.self), cnt = Int(ld(rec(4, e, 32, 24), UInt16.self))
+        var pts = [coord(node: source(e))]
+        if first != NONE && cnt > 0 {
+            var mid = (0..<cnt).map { point(rec(10, Int(first) + $0, 8, 0)) }
+            if flags(e) & EdgeFlag.reversedShape != 0 { mid.reverse() }
+            pts += mid
+        }
+        pts.append(coord(node: target(e)))
+        return pts
+    }
+
+    /// Visit both end nodes and the shape points of e (storage order, no allocation).
+    func forEachPoint(_ e: Int, _ body: (Double, Double) -> Void) {
+        let o = rec(4, e, 32, 0), first = ld(o + 12, UInt32.self), cnt = Int(ld(o + 24, UInt16.self))
+        let a = coord(node: Int(src[e])), b = coord(node: Int(tgt[e]))
+        body(a.lat, a.lon); body(b.lat, b.lon)
+        if first != NONE { for i in 0..<cnt { let p = point(rec(10, Int(first) + i, 8, 0)); body(p.lat, p.lon) } }
+    }
+
+    public func string(_ off: UInt32) -> String {
+        let o = offs[15] + Int(off)
+        let len = Int(ld(o, UInt16.self))
+        return String(decoding: UnsafeRawBufferPointer(start: base + o + 2, count: len), as: UTF8.self)
+    }
+    /// (name, ref, destination, exit_ref) of edge e.
+    public func label(_ e: Int) -> (name: String, ref: String, destination: String, exitRef: String) {
+        let l = Int(ld(rec(4, e, 32, 20), UInt32.self))
+        let o = rec(8, l, 16, 0)
+        return (string(ld(o, UInt32.self)), string(ld(o + 4, UInt32.self)),
+                string(ld(o + 8, UInt32.self)), string(ld(o + 12, UInt32.self)))
+    }
+    /// Edge sequence of turn restriction r.
+    public func restriction(_ r: Int) -> (edges: [UInt32], hgvOnly: Bool) {
+        let o = rec(13, r, 12, 0)
+        let first = Int(ld(o, UInt32.self)), c = Int(ld(o + 4, UInt8.self))
+        return ((0..<c).map { ld(rec(14, first + $0, 4, 0), UInt32.self) }, ld(o + 5, UInt8.self) == 1)
+    }
+
+    /// Twin of e: the edge on the same road piece in the opposite direction, if any.
+    public func twin(_ e: Int) -> Int? {
+        let geom = ld(rec(4, e, 32, 12), UInt32.self)
+        return outEdges(target(e)).first {
+            target($0) == source(e) && ld(rec(4, $0, 32, 12), UInt32.self) == geom && lengthM($0) == lengthM(e)
+        }
+    }
+}
+
+/// CRC-32 (IEEE, as zlib).
+public func crc32(_ buf: UnsafeRawBufferPointer) -> UInt32 {
+    var table = [UInt32](repeating: 0, count: 256)
+    for i in 0..<256 {
+        var c = UInt32(i)
+        for _ in 0..<8 { c = c & 1 != 0 ? 0xEDB8_8320 ^ (c >> 1) : c >> 1 }
+        table[i] = c
+    }
+    var c: UInt32 = 0xFFFF_FFFF
+    for b in buf { c = table[Int((c ^ UInt32(b)) & 0xFF)] ^ (c >> 8) }
+    return c ^ 0xFFFF_FFFF
+}

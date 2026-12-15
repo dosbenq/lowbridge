@@ -1,0 +1,111 @@
+{
+  "script": "scripts/stage0/lb-002/count_tags.py",
+  "generated_utc": "2026-12-15T00:42:56.846004+00:00",
+  "notes": {
+    "share_pct": "ways with tag / total highway ways in same region * 100",
+    "hgv_keys": "hgv:conditional is also counted under conditional; maxweight:hgv and maxaxleload reported separately",
+    "conditional": "ways having at least one key ending in ':conditional'",
+    "metric_number": "digits with optional decimal and optional m/meters",
+    "imperial_number": "feet/inches forms such as 12'4\", 13 ft, 13 ft 6 in",
+    "other_with_digit": "contains a digit but matches neither form, e.g. 3,5",
+    "keyword": "no digit, e.g. default, none, below_default"
+  },
+  "regions": [
+    {
+      "region": "India southern-zone (contains Karnataka)",
+      "file": "data/osm/southern-zone-latest.osm.pbf",
+      "file_bytes": 561553834,
+      "total_highway_ways": 3433964,
+      "tags": {
+        "maxheight": {
+          "ways": 738,
+          "share_pct": 0.0215
+        },
+        "maxweight": {
+          "ways": 16,
+          "share_pct": 0.0005
+        },
+        "maxwidth": {
+          "ways": 12,
+          "share_pct": 0.0003
+        },
+        "maxlength": {
+          "ways": 2,
+          "share_pct": 0.0001
+        },
+        "hgv": {
+          "ways": 214,
+          "share_pct": 0.0062
+        },
+        "hgv:conditional": {
+          "ways": 2,
+          "share_pct": 0.0001
+        },
+        "maxweight:hgv": {
+          "ways": 0,
+          "share_pct": 0.0
+        },
+        "maxaxleload": {
+          "ways": 10,
+          "share_pct": 0.0003
+        }
+      },
+      "conditional": {
+        "ways_with_any_conditional_key": 401,
+        "share_pct": 0.0117,
+        "distinct_conditional_keys": 11,
+        "top5_keys": [
+          {
+            "key": "motorcycle:conditional",
+            "ways": 315,
+            "share_pct": 0.0092
+          },
+          {
+            "key": "access:conditional",
+            "ways": 33,
+            "share_pct": 0.001
+          },
+          {
+            "key": "auto_rickshaw:conditional",
+            "ways": 33,
+            "share_pct": 0.001
+          },
+          {
+            "key": "motor_vehicle:conditional",
+            "ways": 33,
+            "share_pct": 0.001
+          },
+          {
+            "key": "bicycle:conditional",
+            "ways": 19,
+            "share_pct": 0.0006
+          }
+        ]
+      },
+      "maxheight_classification": {
+        "ways_by_class": {
+          "metric_number": 361,
+          "imperial_number": 4,
+          "other_with_digit": 0,
+          "keyword": 373
+        },
+        "distinct_values_by_class": {
+          "metric_number": 35,
+          "imperial_number": 4,
+          "other_with_digit": 0,
+          "keyword": 3
+        }
+      },
+      "maxheight_non_numeric_distinct_values": 7,
+      "maxheight_non_numeric_values": {
+        "default": 245,
+        "none": 120,
+        "below_default": 8,
+        "10'": 1,
+        "12.5'": 1,
+        "25'": 1,
+        "8'": 1
+      }
+    }
+  ]
+}

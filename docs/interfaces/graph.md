@@ -307,6 +307,7 @@ UTF-8 JSON object. Required keys:
   "built_at": "2026-12-15T10:00:00Z",
   "builder": "engine.build 0.1.0",
   "bbox": [-84.33, 33.84, -75.46, 36.59],
+  "country": "US",
   "timezones": ["America/New_York"],
   "default_speeds_kmh": {"motorway": 105, "residential": 40},
   "counts": {"unparsed_limits": 71, "unparsed_conditionals": 12}
@@ -314,6 +315,44 @@ UTF-8 JSON object. Required keys:
 ```
 
 `bbox` is `[min_lon, min_lat, max_lon, max_lat]`.
+
+### Speed units and country defaults (builder policy, LB-019)
+
+The builder works per country (`--country US|DE|IN|GB`, else detected when the **whole** header bbox lies
+inside one coarse country box in `engine/build/country.py`; anything else, such as Canada, Mexico, Ireland or
+Austria, or no header bbox, is an error asking for `--country`). The detected country is logged to stderr and
+stored in `METADATA.country`; the default conditional-time zone follows it (`--timezone` overrides). `maxspeed` is parsed as follows:
+
+- Explicit units win: `km/h`, `mph`, `knots` (1.852 km/h). Values outside 5-150 km/h are treated as untagged.
+- A bare number is km/h ([Key:maxspeed](https://wiki.openstreetmap.org/wiki/Key:maxspeed): "By default,
+  values will be interpreted as kilometers per hour"), except in US, GB, Liberia and Myanmar where it is read as
+  mph (the wiki's [Default speed limits](https://wiki.openstreetmap.org/wiki/Default_speed_limits) lists those
+  countries in mph; reading bare US numbers as mph is the long-standing mapping convention, not a wiki rule).
+  `--bare-speed mph|kmh` overrides this.
+- Implicit zone values are resolved only where the wiki gives a number: `DE:urban` 50, `DE:rural` 100,
+  `IN:urban` 70, `IN:rural` 70, `IN:motorway` 120. Zones the wiki documents as `none` or `walk` (`DE:motorway`,
+  `DE:living_street`) and any other `XX:zone` value count as untagged and get the class default.
+
+Defaults for untagged roads, by road class (speed in the country's own unit; the bit-7 flag stays 0):
+
+| Class | US (mph) | GB (mph) | DE (km/h) | IN (km/h) |
+|---|---|---|---|---|
+| motorway | 65 | 70 | 130 | 120 |
+| trunk | 55 | 60 | 100 | 70 |
+| primary | 45 | 50 | 80 | 70 |
+| secondary | 45 | 40 | 70 | 60 |
+| tertiary | 35 | 30 | 60 | 50 |
+| unclassified | 35 | 30 | 50 | 40 |
+| residential | 25 | 30 | 30 | 30 |
+| living_street | 10 | 10 | 7 | 10 |
+| service | 15 | 15 | 20 | 15 |
+| `_link` motorway / trunk / primary / secondary / tertiary | 45/35/30/30/25 | 40/40/30/30/30 | 60/50/50/50/40 | 50/40/40/40/30 |
+
+Sources: the DE motorway (advisory 130), DE rural 100 and urban 50 anchors, IN motorway 120 and urban/rural 70,
+and GB motorway 70 / restricted 30 are from the OSM wiki [Default speed limits](https://wiki.openstreetmap.org/wiki/Default_speed_limits)
+and Key:maxspeed. The wiki gives only urban/rural/motorway columns, so the per-class values are the builder's
+estimate of typical free-flow limits (a blend of urban and rural) and are not authoritative. The US column is
+unchanged from LB-010. `METADATA.default_speeds_kmh` records the table used, rounded to km/h.
 
 ## Cost overlays (not in this file)
 

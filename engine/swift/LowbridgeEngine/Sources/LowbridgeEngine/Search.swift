@@ -1,0 +1,225 @@
+// Bidirectional Dijkstra with one-ways (by construction of the graph) and turn restrictions.
+//
+// Hybrid state space: one state per node, except at restricted junctions (graph.restricted),
+// where the forward search keeps one state per incoming edge and the backward search one state
+// per outgoing edge, so bans can be checked on the turn. With restrictions off (or a graph
+// without them) this is exactly the LB-003 node-based search: same algorithm, same stop rule
+// (topF + topB >= mu). Via-node bans are exact. Via-way bans also check the parent chain; a
+// label is path independent, so they can make a route longer than optimal but never illegal.
+// U-turns are allowed unless a restriction bans them (OSM no_u_turn / only_* relations).
+//
+// Forward label of a state = cost from the origin to its node; backward label = cost from
+// its node to the destination. pfE/pbE: the edge into / out of the state's node on its path.
+
+public struct SearchOptions {
+    public var turnRestrictions = true, hgv = false, avoidTolls = false, avoidFerries = false
+    public var costs: EdgeCosts? = nil  // nil: graph weight_ms (speed limits)
+    public init() {}
+}
+
+public struct SearchResult { public var costMs: Int32; public var edges: [Int]; public var settled: Int }
+
+struct Entry { var key: Int32; var state: UInt32 }
+
+struct MinHeap {
+    var a: [Entry] = []
+    var isEmpty: Bool { a.isEmpty }
+    var topKey: Int32 { a[0].key }
+    mutating func push(_ e: Entry) {
+        a.append(e)
+        var i = a.count - 1
+        while i > 0 { let p = (i - 1) >> 1; if a[p].key <= e.key { break }; a[i] = a[p]; i = p }
+        a[i] = e
+    }
+    mutating func pop() -> Entry {
+        let top = a[0], last = a.removeLast(), n = a.count
+        if n > 0 {
+            var i = 0
+            while true {
+                var c = 2 * i + 1
+                if c >= n { break }
+                if c + 1 < n && a[c + 1].key < a[c].key { c += 1 }
+                if a[c].key >= last.key { break }
+                a[i] = a[c]; i = c
+            }
+            a[i] = last
+        }
+        return top
+    }
+}
+
+let INF = Int32.max
+
+/// Reusable search state for one graph (not thread safe; use one per thread).
+public final class Router {
+    public let g: Graph
+    let n: Int
+    // Raw buffers: no bounds checks or copy-on-write in the hot loop.
+    let df, db: UnsafeMutablePointer<Int32>
+    let pfS, pfE, pbS, pbE: UnsafeMutablePointer<UInt32>
+    let skip: UnsafeMutablePointer<Bool>
+    var touched: [UInt32] = []
+    var hf = MinHeap(), hb = MinHeap()
+
+    public init(graph: Graph) {
+        g = graph; n = graph.nodeCount
+        let s = n + graph.slotCount, m = max(graph.edgeCount, 1)
+        func buf<T>(_ v: T, _ c: Int) -> UnsafeMutablePointer<T> { let p = UnsafeMutablePointer<T>.allocate(capacity: c); p.initialize(repeating: v, count: c); return p }
+        df = buf(INF, s); db = buf(INF, s)
+        pfS = buf(NONE, s); pfE = buf(NONE, s); pbS = buf(NONE, s); pbE = buf(NONE, s)
+        skip = buf(false, m)
+    }
+    deinit { [df, db].forEach { $0.deallocate() }; [pfS, pfE, pbS, pbE].forEach { $0.deallocate() }; skip.deallocate() }
+
+    /// Forward state for arriving over edge e; backward state for leaving over edge e.
+    @inline(__always) func fState(_ e: Int, _ r: Bool) -> Int { r && g.restricted[Int(g.tgt[e])] ? n + Int(g.inSlot[e]) : Int(g.tgt[e]) }
+    @inline(__always) func bState(_ e: Int, _ r: Bool) -> Int { r && g.restricted[Int(g.src[e])] ? n + Int(g.outSlot[e]) : Int(g.src[e]) }
+
+    /// Node-to-node search (benchmarks and the agreement check).
+    public func route(from s: Int, to t: Int, _ o: SearchOptions = .init()) -> SearchResult? {
+        search(fwd: [(s, NONE, 0)], bwd: [(t, NONE, 0)], o)
+    }
+
+    /// Edge seeds: forward (edge, cost to reach its end), backward (edge, cost from its start).
+    /// Nodes seed with cost 0 (a point exactly on a junction).
+    public func search(fromEdges f: [(Int, Int32)], toEdges b: [(Int, Int32)], fromNodes fn: [Int] = [], toNodes tn: [Int] = [],
+                       _ o: SearchOptions) -> SearchResult? {
+        search(fwd: f.map { (fState($0.0, o.turnRestrictions), UInt32($0.0), $0.1) } + fn.map { ($0, NONE, 0) },
+               bwd: b.map { (bState($0.0, o.turnRestrictions), UInt32($0.0), $0.1) } + tn.map { ($0, NONE, 0) }, o)
+    }
+
+    func search(fwd: [(Int, UInt32, Int32)], bwd: [(Int, UInt32, Int32)], _ o: SearchOptions) -> SearchResult? {
+        let n = n, m = g.edgeCount, useR = o.turnRestrictions && !g.restrPairs.isEmpty
+        let useSkip = o.avoidTolls || o.avoidFerries
+        let wts = o.costs?.wt ?? g.wt, rws = o.costs?.revW ?? g.revW  // the one cost hook
+        if useSkip {
+            let mask = (o.avoidTolls ? EdgeFlag.toll : 0) | (o.avoidFerries ? EdgeFlag.ferry : 0)
+            for e in 0..<m { skip[e] = g.flags(e) & mask != 0 }
+        }
+        var hf = MinHeap(), hb = MinHeap(), touched: [UInt32] = []
+        swap(&hf, &self.hf); swap(&hb, &self.hb); swap(&touched, &self.touched)
+        let df = df, db = db, pfS = pfS, pfE = pfE, pbS = pbS, pbE = pbE, skip = skip
+        // Best meeting: forward state, backward state, and their parent links at that moment
+        // (labels may improve later through another parent).
+        var mu = INF, meet = (f: -1, b: -1, fS: NONE, fE: NONE, bS: NONE, bE: NONE), settled = 0
+        @inline(__always) func cand(_ c: Int32, _ x: Int, _ y: Int) {
+            if c < mu { mu = c; meet = (x, y, pfS[x], pfE[x], pbS[y], pbE[y]) }
+        }
+        @inline(__always) func mark(_ x: Int) { if df[x] == INF && db[x] == INF { touched.append(UInt32(x)) } }
+        /// Meeting checks at restricted node v after forward state x (cost c) is labelled.
+        func meetF(_ x: Int, _ v: Int, _ c: Int32) {
+            if db[v] != INF { cand(c &+ db[v], x, v) }  // backward seed on the node itself
+            for b in g.outEdges(v) {
+                let y = n + Int(g.outSlot[b])
+                if db[y] != INF && (x < n || !banned(Int(pfE[x]), b, x, y, o)) { cand(c &+ db[y], x, y) }
+            }
+        }
+        func meetB(_ y: Int, _ u: Int, _ c: Int32) {
+            if df[u] != INF { cand(df[u] &+ c, u, y) }
+            for j in Int(g.revFirst[u])..<Int(g.revFirst[u + 1]) {
+                let a = Int(g.revEdge[j]), x = n + Int(g.inSlot[a])
+                if df[x] != INF && (y < n || !banned(a, Int(pbE[y]), x, y, o)) { cand(df[x] &+ c, x, y) }
+            }
+        }
+        for (x, e, c) in fwd where c < df[x] && (e == NONE || !useSkip || !skip[Int(e)]) {
+            mark(x); df[x] = c; pfE[x] = e; hf.push(Entry(key: c, state: UInt32(x)))
+        }
+        for (y, e, c) in bwd where c < db[y] && (e == NONE || !useSkip || !skip[Int(e)]) {
+            mark(y); db[y] = c; pbE[y] = e; hb.push(Entry(key: c, state: UInt32(y)))
+        }
+        for (x, e, _) in fwd where df[x] != INF {
+            if useR && (x >= n || g.restricted[x]) { meetF(x, x < n ? x : Int(g.tgt[Int(e)]), df[x]) }
+            else if db[x] != INF { cand(df[x] &+ db[x], x, x) }
+        }
+        g.fwdFirst.withUnsafeBufferPointer { ff in g.tgt.withUnsafeBufferPointer { tg in
+        wts.withUnsafeBufferPointer { w in g.revFirst.withUnsafeBufferPointer { rf in
+        g.revSrc.withUnsafeBufferPointer { rs in rws.withUnsafeBufferPointer { rw in
+        g.revEdge.withUnsafeBufferPointer { re in g.restricted.withUnsafeBufferPointer { isR in
+        g.inSlot.withUnsafeBufferPointer { inS in g.outSlot.withUnsafeBufferPointer { outS in
+            while !hf.isEmpty && !hb.isEmpty {
+                let kf = hf.topKey, kb = hb.topKey
+                if Int64(kf) + Int64(kb) >= Int64(mu) { break }
+                if kf <= kb {
+                    let top = hf.pop(); let x = Int(top.state), d = top.key
+                    if d > df[x] { continue }
+                    settled += 1
+                    let slot = x >= n, a = Int(pfE[x])
+                    let v = slot ? Int(tg[a]) : x
+                    for k in Int(ff[v])..<Int(ff[v + 1]) {
+                        if useSkip && skip[k] { continue }
+                        if slot && banned(a, k, x, nil, o) { continue }
+                        let t = Int(tg[k]), r = useR && isR[t]
+                        let y = r ? n + Int(inS[k]) : t
+                        let nd = d &+ Int32(w[k])
+                        if nd < df[y] {
+                            if df[y] == INF && db[y] == INF { touched.append(UInt32(y)) }
+                            df[y] = nd; pfS[y] = UInt32(x); pfE[y] = UInt32(k)
+                            hf.push(Entry(key: nd, state: UInt32(y)))
+                            if r { meetF(y, t, nd) } else if db[y] != INF { cand(nd &+ db[y], y, y) }
+                        }
+                    }
+                } else {
+                    let top = hb.pop(); let y = Int(top.state), d = top.key
+                    if d > db[y] { continue }
+                    settled += 1
+                    let slot = y >= n, b = Int(pbE[y])
+                    let u = slot ? Int(g.src[b]) : y
+                    for j in Int(rf[u])..<Int(rf[u + 1]) {
+                        let p = Int(re[j])
+                        if useSkip && skip[p] { continue }
+                        if slot && banned(p, b, nil, y, o) { continue }
+                        let z = Int(rs[j]), r = useR && isR[z]
+                        let x = r ? n + Int(outS[p]) : z
+                        let nd = d &+ Int32(rw[j])
+                        if nd < db[x] {
+                            if df[x] == INF && db[x] == INF { touched.append(UInt32(x)) }
+                            db[x] = nd; pbS[x] = UInt32(y); pbE[x] = UInt32(p)
+                            hb.push(Entry(key: nd, state: UInt32(x)))
+                            if r { meetB(x, z, nd) } else if df[x] != INF { cand(df[x] &+ nd, x, x) }
+                        }
+                    }
+                }
+            }
+        }}}}}}}}}}
+        defer {
+            for s in touched { let i = Int(s); df[i] = INF; db[i] = INF; pfS[i] = NONE; pfE[i] = NONE; pbS[i] = NONE; pbE[i] = NONE }
+            touched.removeAll(keepingCapacity: true)
+            hf.a.removeAll(keepingCapacity: true); hb.a.removeAll(keepingCapacity: true)
+            swap(&hf, &self.hf); swap(&hb, &self.hb); swap(&touched, &self.touched)
+            if useSkip { for e in 0..<m { skip[e] = false } }
+        }
+        guard meet.f >= 0 else { return nil }
+        var path: [Int] = []
+        var e = meet.fE, x = meet.fS
+        while e != NONE { path.append(Int(e)); if x == NONE { break }; e = pfE[Int(x)]; x = pfS[Int(x)] }
+        path.reverse()
+        e = meet.bE; x = meet.bS
+        while e != NONE { path.append(Int(e)); if x == NONE { break }; e = pbE[Int(x)]; x = pbS[Int(x)] }
+        return SearchResult(costMs: mu, edges: path, settled: settled)
+    }
+
+    /// Is the turn a->b banned? `x`: forward state reached over a (walk its parents back);
+    /// `y`: backward state leaving over b (walk forward). A restriction bans only when its whole
+    /// edge sequence is matched; a side that is not given cannot be matched.
+    func banned(_ a: Int, _ b: Int, _ x: Int?, _ y: Int?, _ o: SearchOptions) -> Bool {
+        guard let list = g.restrPairs[UInt64(a) << 32 | UInt64(b)] else { return false }
+        outer: for (r, i) in list {
+            let (seq, hgvOnly) = g.restriction(r)
+            if hgvOnly && !o.hgv { continue }
+            var s = x.map(UInt32.init) ?? NONE
+            for j in stride(from: i - 1, through: 0, by: -1) {
+                guard s != NONE else { continue outer }
+                s = pfS[Int(s)]
+                guard s != NONE, pfE[Int(s)] == seq[j] else { continue outer }
+            }
+            s = y.map(UInt32.init) ?? NONE
+            for j in (i + 2)..<max(i + 2, seq.count) {
+                guard s != NONE else { continue outer }
+                s = pbS[Int(s)]
+                guard s != NONE, pbE[Int(s)] == seq[j] else { continue outer }
+            }
+            return true
+        }
+        return false
+    }
+}

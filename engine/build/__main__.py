@@ -4,22 +4,27 @@ import hashlib
 import json
 import os
 import resource
+import sys
 import time
 from datetime import datetime, timezone
 
-from . import graph, osm, restrict, write
+from . import country, graph, osm, restrict, write
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="engine.build", description="OSM extract -> .graph (docs/interfaces/graph.md)")
     ap.add_argument("pbf")
     ap.add_argument("out")
-    ap.add_argument("--timezone", default="America/New_York", help="IANA zone of the region (conditional times)")
-    ap.add_argument("--bare-speed", choices=["mph", "kmh"], default="mph",
-                    help="unit of unitless maxspeed values (US extracts: mph)")
+    ap.add_argument("--country", choices=sorted(country.COUNTRIES),
+                    help="ISO code selecting speed units and defaults (default: detect from the extract's header bbox)")
+    ap.add_argument("--timezone", help="IANA zone of the region for conditional times (default: the country's)")
+    ap.add_argument("--bare-speed", choices=["mph", "kmh"],
+                    help="override the unit of unitless maxspeed values (default: mph in US/GB/LR/MM, else km/h)")
     a = ap.parse_args(argv)
     t0 = time.perf_counter()
-    raw = osm.read(a.pbf, a.bare_speed == "mph")
+    cc = a.country or country.detect(a.pbf)
+    print(f"country: {cc} ({'--country' if a.country else 'detected from header bbox'})", file=sys.stderr)
+    raw = osm.read(a.pbf, cc, None if a.bare_speed is None else a.bare_speed == "mph")
     t1 = time.perf_counter()
     g = graph.assemble(raw)
     t2 = time.perf_counter()
@@ -28,8 +33,8 @@ def main(argv=None):
     meta = dict(
         region=os.path.basename(a.out).removesuffix(".graph"), source=os.path.basename(a.pbf), source_md5=md5,
         osm_timestamp=raw.timestamp, built_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        builder="engine.build 0.1.0", timezones=[a.timezone],
-        default_speeds_kmh={k: round(v * 1.609344) for k, v in osm.DEFAULT_MPH.items()})
+        builder="engine.build 0.1.0", timezones=[a.timezone or country.COUNTRIES[cc]["tz"]], country=cc,
+        default_speeds_kmh={k: round(v) for k, v in raw.road_kmh.items()})
     raw.cnt.update({f"restrictions_{k}": v for k, v in rst.items()})
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     size = write.write(a.out, raw, g, restr, meta)

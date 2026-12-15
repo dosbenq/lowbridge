@@ -6,15 +6,13 @@ from collections import Counter
 
 import osmium
 
+from . import country as C
 from . import tags as T
 
 # class code per graph.md; service is kept except parking aisles and driveways.
 CLASS = {"motorway": 0, "trunk": 1, "primary": 2, "secondary": 3, "tertiary": 4, "unclassified": 5,
          "residential": 6, "living_street": 7, "service": 8}
 CLASS_NAMES = {v: k for k, v in CLASS.items()}
-DEFAULT_MPH = {"motorway": 65, "trunk": 55, "primary": 45, "secondary": 45, "tertiary": 35,
-               "unclassified": 35, "residential": 25, "living_street": 10, "service": 15}
-LINK_MPH = {"motorway": 45, "trunk": 35, "primary": 30, "secondary": 30, "tertiary": 25}
 SKIP_SERVICE = {"parking_aisle", "driveway", "drive-through", "emergency_access"}
 NO_ACCESS = {"no", "private", "agricultural", "forestry"}
 BLOCKING = {"bollard", "block", "jersey_barrier", "cycle_barrier", "chain", "debris", "log"}
@@ -59,8 +57,10 @@ EMPTY_ATTR = (0, 0, 0, 0, 0, 0, 0, 0, (), ())  # h w l wt wt_hgv axle access lan
 
 
 class Raw:
-    def __init__(self, bare_mph=True):
-        self.bare_mph = bare_mph
+    def __init__(self, country="US", bare_mph=None):
+        self.country = country
+        self.bare_mph = country in C.MPH_COUNTRIES if bare_mph is None else bare_mph
+        self.road_kmh, self.link_kmh = C.defaults_kmh(country)
         self.pool, self.cnt = Pool(), Counter()
         self.attrs, self.labels = Table(EMPTY_ATTR), Table((0, 0, 0, 0))
         self.refs, self.xs, self.ys = array("q"), array("i"), array("i")
@@ -122,13 +122,12 @@ class Raw:
         per = []
         for dn in ("forward", "backward"):
             ms = self._dtag(t, "maxspeed", dn)
-            kmh = T.parse_speed(ms, self.bare_mph)
+            kmh = T.parse_speed(ms, self.bare_mph, C.ZONES)
             if ms and kmh is None and ms.strip().lower() not in ("none", "signals", "walk", "variable"):
                 self.cnt["unparsed_maxspeed"] += 1
             tagged = kmh is not None
             if kmh is None:
-                mph = (LINK_MPH.get(base, DEFAULT_MPH[base]) if link else DEFAULT_MPH[base])
-                kmh = mph * T.MPH
+                kmh = self.link_kmh.get(base, self.road_kmh[base]) if link else self.road_kmh[base]
             fl = wflags | (F_SPEEDTAG if tagged else 0) | (F_ONEWAY if d else 0)
             lab = (self.pool.add(t.get("name", "")), self.pool.add(t.get("ref", "")),
                    self.pool.add(self._dtag(t, "destination", dn) or ""), 0)
@@ -195,7 +194,7 @@ class Raw:
             if key in ACCESS_COND_KEYS:
                 v = T.ACCESS_VALUE.get(val)
             else:
-                v = T.parse_speed(val, self.bare_mph) if key == 7 else \
+                v = T.parse_speed(val, self.bare_mph, C.ZONES) if key == 7 else \
                     T.parse_weight(val) if key in (3, 4) else T.parse_len(val)
                 v = None if v in (None, 0) else int(round(v))
             if v is None:  # unknown value: skip rather than guess (never open a road)
@@ -213,8 +212,8 @@ class Raw:
             self.restrictions.append((r.id, t, [(m.type, m.ref, m.role) for m in r.members]))
 
 
-def read(path, bare_mph=True):
-    raw = Raw(bare_mph)
+def read(path, country, bare_mph=None):
+    raw = Raw(country, bare_mph)
     fp = osmium.FileProcessor(path, osmium.osm.NODE | osmium.osm.WAY | osmium.osm.RELATION).with_locations("flex_mem")
     fp = fp.with_filter(osmium.filter.KeyFilter("highway", "barrier", "maxheight", "junction:ref", "type"))
     for o in fp:
