@@ -64,21 +64,35 @@ public struct VoicePrompter {
     private var halted = false                  // off-route detected: silent until the reroute's `reset(for:)`
     private var route = -1                      // the route `spoken` belongs to
     private var spoken: [Int: Set<Double>] = [:]  // thresholds used, by maneuver (the snap can step back across a corner)
+    private var said: [String: (route: Int, at: GeoPoint)] = [:]  // each sentence used up, by text: the route and where it was said (LB-077)
+    /// A reroute that says a sentence again within this distance of where it was said is a stationary reroute loop
+    /// (a parked phone drifts tens of meters, and each reroute starts from a different drifted fix).
+    public static let repeatRadius_m = 150.0
 
     public init() {}
 
     /// Once per fix. A new route (a reroute) starts with nothing spoken. Returns the prompt due now, if any.
-    public mutating func update(route: Int, step: Int, type: String, instruction: String, legSpeed: Double, toStep_m d: Double) -> SpokenPrompt? {
+    public mutating func update(route: Int, step: Int, type: String, instruction: String, legSpeed: Double, toStep_m d: Double, at: GeoPoint? = nil) -> SpokenPrompt? {
         if self.route != route { reset(for: route) }
         if halted { return nil }
         let ts = VoicePrompt.thresholds(legSpeed: legSpeed)
         guard let t = VoicePrompt.due(thresholds: ts, spoken: &spoken[step, default: []], d: d) else { return nil }
         if (type == "arrive" || type == "arrive_waypoint") && t != ts.last { return nil }  // the destination and each stop are announced once, on arrival (LB-058, LB-051)
-        return SpokenPrompt(text: VoicePrompt.text(instruction: instruction, type: type, threshold: t, last: t == ts.last, d: d), audible: !muted)
+        let text = VoicePrompt.text(instruction: instruction, type: type, threshold: t, last: t == ts.last, d: d)
+        // LB-077: parked with GPS drift, the car goes off the route, reroutes and is told the same thing again, over and over
+        // (each new route starts with nothing spoken). The same sentence on a new route, with the car still where it was said, is not new.
+        if let at {
+            if let l = said[text], l.route != route, RouteTracker.meters(l.at, at) < Self.repeatRadius_m { return nil }
+            said[text] = (route, at)
+        }
+        return SpokenPrompt(text: text, audible: !muted)
     }
 
     /// Starts over for `route` (a reroute, or the first route): nothing spoken yet, and prompts are allowed again.
     public mutating func reset(for route: Int = -1) { self.route = route; spoken = [:]; halted = false }
+
+    /// Navigation ended: forget everything, what was said too.
+    public mutating func stop() { reset(); said = [:] }
 
     /// Off-route detected (LB-036): no more prompts for the old route, so none is stale when the reroute lands.
     /// The first prompt after `reset(for: newRoute)` (or an update with a new route id) is for the new route.

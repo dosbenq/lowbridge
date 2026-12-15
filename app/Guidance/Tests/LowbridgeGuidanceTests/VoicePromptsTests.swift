@@ -116,6 +116,52 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertEqual(say(&p, d: 55, speed: 7)?.audible, true)
     }
 
+    /// LB-077: parked at the start with GPS drift, the car "leaves" the route, a reroute follows, and every new route
+    /// said "Turn left" again. The same sentence on a new route, with the car still where it was said, is spoken once.
+    func testStationaryRerouteLoopSpeaksOnce() {
+        var p = VoicePrompter()
+        let start = GeoPoint(latitude: 35.9940, longitude: -78.8986)
+        let jitter = (0..<8).map { GeoPoint(latitude: start.latitude + Double($0 % 3) * 0.0001, longitude: start.longitude + Double($0 % 2) * 0.0001) }
+        var spoken: [String] = []
+        for (i, at) in jitter.enumerated() {  // a reroute (new route id) on every other fix
+            let r = p.update(route: 1 + i / 2, step: 1, type: "turn", instruction: "Turn left", legSpeed: 7, toStep_m: 40, at: at)
+            if let r { spoken.append(r.text) }
+        }
+        XCTAssertEqual(spoken, ["Turn left"])
+    }
+
+    /// The same, when the reroutes alternate between sentences: each is spoken once, not once per alternation.
+    func testAlternatingRerouteSentencesSpeakOnce() {
+        var p = VoicePrompter()
+        let at = GeoPoint(latitude: 35.9940, longitude: -78.8986)
+        let said = (0..<8).compactMap { i in
+            p.update(route: i + 1, step: 1, type: "turn", instruction: i % 2 == 0 ? "Turn left" : "Make a U-turn", legSpeed: 7, toStep_m: 40, at: at)?.text
+        }
+        XCTAssertEqual(said, ["Turn left", "Make a U-turn"])
+    }
+
+    /// The loop guard must not swallow real changes: the car has driven on, or the new route says something else.
+    func testRerouteStillSpeaksAfterMovingOrWithNewInstruction() {
+        var p = VoicePrompter()
+        let a = GeoPoint(latitude: 35.9940, longitude: -78.8986)
+        let far = GeoPoint(latitude: 35.9960, longitude: -78.8986)  // about 220 m north
+        func say(_ route: Int, _ text: String, _ at: GeoPoint?) -> String? {
+            p.update(route: route, step: 1, type: "turn", instruction: text, legSpeed: 7, toStep_m: 40, at: at)?.text
+        }
+        XCTAssertEqual(say(1, "Turn left", a), "Turn left")
+        XCTAssertNil(say(2, "Turn left", a))
+        XCTAssertEqual(say(3, "Turn right", a), "Turn right")   // different instruction
+        XCTAssertEqual(say(4, "Turn right", far), "Turn right")  // drove on
+        XCTAssertEqual(say(5, "Turn right", nil), "Turn right")  // no position: the old behaviour
+    }
+
+    /// Jittering fixes around a threshold, speed about 0, on one route: each cue once.
+    func testJitterOnOneRouteSpeaksEachCueOnce() {
+        var p = VoicePrompter()
+        let said = [262.0, 249, 251, 248, 252, 247, 61, 59, 62, 58, 61].compactMap { say(&p, d: $0, speed: 7)?.text }
+        XCTAssertEqual(said, ["In 800 feet, take exit 4A", "Take exit 4A"])
+    }
+
     private func say(_ p: inout VoicePrompter, route: Int = 1, step: Int = 1, d: Double, speed: Double) -> SpokenPrompt? {
         p.update(route: route, step: step, type: "off_ramp", instruction: "Take exit 4A", legSpeed: speed, toStep_m: d)
     }

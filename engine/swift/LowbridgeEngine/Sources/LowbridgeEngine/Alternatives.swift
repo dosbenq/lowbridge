@@ -21,9 +21,10 @@ extension Engine {
         guard best.edges.count > 1 else { return [] }
         let sc = o.searchCosts ?? o.costs, w = sc?.wt ?? g.wt  // what the search minimises: travel time plus any avoid penalty
         let first = Dictionary(fs, uniquingKeysWith: min), last = Dictionary(bs, uniquingKeysWith: min)
-        /// Real cost per edge of a path, the way the search counts it.
+        /// Real cost per edge of a path, the way the search counts it (with turn costs: the turn into each edge counts in it).
         func costs(_ p: [Int]) -> [Int64] {
-            p.indices.map { i in i == 0 ? first[p[0]] ?? Int64(w[p[0]]) : i == p.count - 1 ? last[p[i]] ?? Int64(w[p[i]]) : Int64(w[p[i]]) }
+            let tc = o.turns?.pathTurns(p)
+            return p.indices.map { i in (i == 0 ? first[p[0]] ?? Int64(w[p[0]]) : i == p.count - 1 ? last[p[i]] ?? Int64(w[p[i]]) : Int64(w[p[i]])) + (tc?[i] ?? 0) }
         }
         func length(_ p: [Int]) -> Double { p.reduce(0) { $0 + g.lengthM($1) } }
         let bestCost = costs(best.edges), bestTotal = bestCost.reduce(0, +)

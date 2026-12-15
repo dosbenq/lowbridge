@@ -29,6 +29,7 @@ public struct RouteTracker {
     public let line: [GeoPoint]
     private let along: [Double]  // distance along the line to each vertex, m
     private var seg = 0          // segment (line[seg] to line[seg + 1]) of the last snap
+    static let window_m = 600.0, nearAhead_m = 150.0, nearAccept_m = 40.0
 
 
     public init(route: Route, line: [GeoPoint]) {
@@ -43,16 +44,26 @@ public struct RouteTracker {
         guard line.count > 1, !route.maneuvers.isEmpty else { return nil }
         let k = cos(fix.latitude * .pi / 180) * 111_195
         func xy(_ c: GeoPoint) -> (Double, Double) { ((c.longitude - fix.longitude) * k, (c.latitude - fix.latitude) * 111_195) }
-        var best = (d: Double.infinity, i: seg, t: 0.0)
-        var i = max(seg - 2, 0)
-        while i < line.count - 1 && (i <= seg + 1 || along[i] - along[seg] < 600) {
-            let (ax, ay) = xy(line[i]), (bx, by) = xy(line[i + 1])
-            let (dx, dy) = (bx - ax, by - ay), len2 = dx * dx + dy * dy
-            let t = len2 > 0 ? min(max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
-            let d = hypot(ax + t * dx, ay + t * dy)
-            if d < best.d { best = (d, i, t) }
-            i += 1
+        // Search forward in two tiers. Where the route crosses or doubles back on itself (an exit ramp that loops over the
+        // mainline), a segment hundreds of metres ahead can lie nearer the fix than the road the car is on, and snapping
+        // there skips the car ahead onto the ramp. So the segments within `nearAhead_m` of the last snap win whenever one
+        // of them is within `nearAccept_m` (the off-route threshold); only a fix farther than that from all of them,
+        // which is off the route there anyway, looks on to the full window.
+        func nearest(_ limit: Double) -> (d: Double, i: Int, t: Double) {
+            var best = (d: Double.infinity, i: seg, t: 0.0)
+            var i = max(seg - 2, 0)
+            while i < line.count - 1 && (i <= seg + 1 || along[i] - along[seg] < limit) {
+                let (ax, ay) = xy(line[i]), (bx, by) = xy(line[i + 1])
+                let (dx, dy) = (bx - ax, by - ay), len2 = dx * dx + dy * dy
+                let t = len2 > 0 ? min(max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
+                let d = hypot(ax + t * dx, ay + t * dy)
+                if d < best.d { best = (d, i, t) }
+                i += 1
+            }
+            return best
         }
+        var best = nearest(Self.nearAhead_m)
+        if best.d > Self.nearAccept_m { best = nearest(Self.window_m) }
         seg = best.i
         let (a, b) = (line[seg], line[seg + 1])
         let at = along[seg] + best.t * (along[seg + 1] - along[seg])
