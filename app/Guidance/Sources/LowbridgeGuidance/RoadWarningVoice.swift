@@ -15,16 +15,18 @@ public struct RoadWarningAnnouncer {
 
     public init() {}
 
-    /// Once per fix with the chip's warning. `toStep_m`, `legSpeed`: the turn prompt schedule; `speed_mps`: how fast the car
-    /// closes on both. Returns the alert to say now, if any.
-    public mutating func update(_ sel: RoadWarnings.Selection, toStep_m d: Double, legSpeed: Double, speed_mps: Double,
+    /// Once per fix with what is in view (`Selection.inView`; nothing in the lane stage but a tight limit). `toStep_m`,
+    /// `legSpeed`: the turn prompt schedule; `speed_mps`: how fast the car closes on both. Returns the alert to say now, if any:
+    /// the nearest warning worth saying that was not said yet.
+    public mutating func update(_ sel: RoadWarnings.Selection, traveled_m t: Double, toStep_m d: Double, legSpeed: Double, speed_mps: Double,
                                 busy: Bool, metric: Bool = false) -> SpokenPrompt? {
-        guard enabled, let w = sel.chip, Self.spoken.contains(w.kind) || w.emphasis != .normal, !said.contains(w.placeKey) else { return nil }
+        guard enabled else { return nil }
         let v = max(speed_mps, 3)
-        if sel.distance_m / v < Self.latest_s { said.insert(w.placeKey); return nil }  // too late to be useful: dropped
-        guard !busy, Self.turnQuiet(toStep_m: d, legSpeed: legSpeed, speed_mps: v) else { return nil }
+        let todo = sel.inView.filter { (Self.spoken.contains($0.kind) || $0.emphasis != .normal) && !said.contains($0.placeKey) }
+        for w in todo where (w.at_m - t) / v < Self.latest_s { said.insert(w.placeKey) }  // too late to be useful: dropped
+        guard let w = todo.first(where: { !said.contains($0.placeKey) }), !busy, Self.turnQuiet(toStep_m: d, legSpeed: legSpeed, speed_mps: v) else { return nil }
         said.insert(w.placeKey)
-        return SpokenPrompt(text: Self.text(w, distance_m: sel.distance_m, metric: metric), audible: !muted)
+        return SpokenPrompt(text: Self.text(w, distance_m: max(w.at_m - t, 0), metric: metric), audible: !muted)
     }
 
     /// No turn prompt due in the next `clearBefore_s`, none crossed in the last `clearAfter_s`, and the car is not in the turn itself.

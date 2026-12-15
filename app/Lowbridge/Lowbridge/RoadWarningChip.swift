@@ -65,7 +65,8 @@ extension RouteModel {
     /// prompt is near (`RoadWarningAnnouncer`).
     func announceRoadWarning(speed_mps: Double) {
         guard let s = roadWarnings, let p = progress, let ms = route?.maneuvers, p.step > 0, p.step < ms.count, !rerouting else { return }
-        voice.announce(s, route: routeID, step: p.step, type: ms[p.step].type, instruction: ms[p.step].instruction, toStep_m: p.toStep_m,
+        let traveled = max((route?.distance_m ?? 0) - p.remaining_m, 0)
+        voice.announce(s, traveled_m: traveled, route: routeID, step: p.step, type: ms[p.step].type, instruction: ms[p.step].instruction, toStep_m: p.toStep_m,
                        legSpeed: legSpeed, speed_mps: speed_mps >= 0 ? speed_mps : legSpeed,
                        enabled: RoadWarningSettings.spoken, metric: !RoadWarningSettings.imperial(country))
     }

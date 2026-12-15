@@ -120,46 +120,57 @@ final class RoadWarningsTests: XCTestCase {
         var s = RoadWarnings.Selection()
         s.chip = RoadWarning(kind: k, at_m: at + d, location: GeoPoint(latitude: 35.99, longitude: -78.9))
         s.distance_m = d
+        s.inView = [s.chip!]
         return s
+    }
+
+    /// The chip shows the nearest (a signal), but the rail crossing just past it is still said.
+    func testSpeaksTheRailCrossingBehindASignal() {
+        let g = GeoPoint(latitude: 35.99, longitude: -78.9)
+        let ws = [RoadWarning(kind: .signals, at_m: 706, location: g), RoadWarning(kind: .railCrossing, at_m: 741.7, location: GeoPoint(latitude: 35.98, longitude: -78.9))]
+        let s = RoadWarnings.select(ws, traveled_m: 500, speed_mps: 13.4, laneStage: false, toStep_m: 699)
+        XCTAssertEqual(s.chip?.kind, .signals)
+        var a = RoadWarningAnnouncer()
+        XCTAssertEqual(a.update(s, traveled_m: 500, toStep_m: 699, legSpeed: 13.4, speed_mps: 13.4, busy: false)?.text, "Railroad crossing in 800 feet")
     }
 
     func testAlertSpokenOnceWhenNoTurnIsNear() {
         var a = RoadWarningAnnouncer()
-        let p = a.update(sel(.railCrossing, 250), toStep_m: 1500, legSpeed: 13, speed_mps: 13, busy: false)
+        let p = a.update(sel(.railCrossing, 250), traveled_m: 0, toStep_m: 1500, legSpeed: 13, speed_mps: 13, busy: false)
         XCTAssertEqual(p?.text, "Railroad crossing in 800 feet")
-        XCTAssertNil(a.update(sel(.railCrossing, 200), toStep_m: 1450, legSpeed: 13, speed_mps: 13, busy: false))
+        XCTAssertNil(a.update(sel(.railCrossing, 200), traveled_m: 0, toStep_m: 1450, legSpeed: 13, speed_mps: 13, busy: false))
         // A reroute: same place, new route distance. Still said once.
-        XCTAssertNil(a.update(sel(.railCrossing, 190, at: 999), toStep_m: 900, legSpeed: 13, speed_mps: 13, busy: false))
+        XCTAssertNil(a.update(sel(.railCrossing, 190, at: 999), traveled_m: 999, toStep_m: 900, legSpeed: 13, speed_mps: 13, busy: false))
     }
 
     func testAlertNeverTalksOverATurn() {
         var a = RoadWarningAnnouncer()
         // City street (leg 7 m/s): turn prompts at 250 m and 60 m. At 290 m the 250 m prompt is 40 m (under 8 s) away: hold.
-        XCTAssertNil(a.update(sel(.railCrossing, 200), toStep_m: 290, legSpeed: 7, speed_mps: 7, busy: false))
+        XCTAssertNil(a.update(sel(.railCrossing, 200), traveled_m: 0, toStep_m: 290, legSpeed: 7, speed_mps: 7, busy: false))
         // The 250 m prompt was just crossed: hold.
-        XCTAssertNil(a.update(sel(.railCrossing, 180), toStep_m: 240, legSpeed: 7, speed_mps: 7, busy: false))
+        XCTAssertNil(a.update(sel(.railCrossing, 180), traveled_m: 0, toStep_m: 240, legSpeed: 7, speed_mps: 7, busy: false))
         // Something is being spoken: hold.
-        XCTAssertNil(a.update(sel(.railCrossing, 150), toStep_m: 180, legSpeed: 7, speed_mps: 7, busy: true))
+        XCTAssertNil(a.update(sel(.railCrossing, 150), traveled_m: 0, toStep_m: 180, legSpeed: 7, speed_mps: 7, busy: true))
         // In the turn (under the last, "at the turn" threshold): the next maneuver's prompt comes right after. Hold.
         XCTAssertFalse(RoadWarningAnnouncer.turnQuiet(toStep_m: 46, legSpeed: 7, speed_mps: 13))
         // Clear of both prompts and quiet: speak.
-        XCTAssertNotNil(a.update(sel(.railCrossing, 120), toStep_m: 170, legSpeed: 7, speed_mps: 7, busy: false))
+        XCTAssertNotNil(a.update(sel(.railCrossing, 120), traveled_m: 0, toStep_m: 170, legSpeed: 7, speed_mps: 7, busy: false))
     }
 
     func testHeldAlertIsDroppedWhenTooLate() {
         var a = RoadWarningAnnouncer()
-        XCTAssertNil(a.update(sel(.railCrossing, 20), toStep_m: 2000, legSpeed: 13, speed_mps: 13, busy: false))  // 1.5 s away
-        XCTAssertNil(a.update(sel(.railCrossing, 200), toStep_m: 2000, legSpeed: 13, speed_mps: 13, busy: false))  // used up
+        XCTAssertNil(a.update(sel(.railCrossing, 20), traveled_m: 0, toStep_m: 2000, legSpeed: 13, speed_mps: 13, busy: false))  // 1.5 s away
+        XCTAssertNil(a.update(sel(.railCrossing, 200), traveled_m: 0, toStep_m: 2000, legSpeed: 13, speed_mps: 13, busy: false))  // used up
     }
 
     func testOnlyImportantKindsAreSpokenAndSettingsApply() {
         var a = RoadWarningAnnouncer()
-        XCTAssertNil(a.update(sel(.signals, 250), toStep_m: 2000, legSpeed: 13, speed_mps: 13, busy: false))
-        XCTAssertNil(a.update(sel(.stop, 250), toStep_m: 2000, legSpeed: 13, speed_mps: 13, busy: false))
+        XCTAssertNil(a.update(sel(.signals, 250), traveled_m: 0, toStep_m: 2000, legSpeed: 13, speed_mps: 13, busy: false))
+        XCTAssertNil(a.update(sel(.stop, 250), traveled_m: 0, toStep_m: 2000, legSpeed: 13, speed_mps: 13, busy: false))
         a.enabled = false
-        XCTAssertNil(a.update(sel(.speedCamera, 250), toStep_m: 2000, legSpeed: 13, speed_mps: 13, busy: false))
+        XCTAssertNil(a.update(sel(.speedCamera, 250), traveled_m: 0, toStep_m: 2000, legSpeed: 13, speed_mps: 13, busy: false))
         a.enabled = true; a.muted = true
-        XCTAssertEqual(a.update(sel(.speedCamera, 250), toStep_m: 2000, legSpeed: 13, speed_mps: 13, busy: false)?.audible, false)
+        XCTAssertEqual(a.update(sel(.speedCamera, 250), traveled_m: 0, toStep_m: 2000, legSpeed: 13, speed_mps: 13, busy: false)?.audible, false)
     }
 
     func testTexts() {

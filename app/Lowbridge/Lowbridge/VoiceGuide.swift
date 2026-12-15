@@ -64,7 +64,7 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     @ObservationIgnored private var lastTurnDue = Date.distantPast
 
     /// Once per fix, before the turn prompt of the same fix. `route`...`instruction`: the upcoming maneuver, as given to `update`.
-    func announce(_ sel: RoadWarnings.Selection, route: Int, step: Int, type: String, instruction: String, toStep_m d: Double,
+    func announce(_ sel: RoadWarnings.Selection, traveled_m t: Double, route: Int, step: Int, type: String, instruction: String, toStep_m d: Double,
                   legSpeed: Double, speed_mps: Double, enabled: Bool, metric: Bool) {
         if Date().timeIntervalSince(lastWarnCall) > 60 { warner.reset() }  // no fix for a minute: a new drive, say each place again
         lastWarnCall = Date()
@@ -74,8 +74,8 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         if peek.update(route: route, step: step, type: type, instruction: instruction, legSpeed: legSpeed, toStep_m: d) != nil { lastTurnDue = Date() }
         let busy = synth.isSpeaking || Date().timeIntervalSince(lastTurnDue) < RoadWarningAnnouncer.clearAfter_s
         warner.enabled = enabled; warner.muted = muted
-        guard let p = warner.update(sel, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: busy, metric: metric) else { return }
-        print(String(format: "VOICE_WARN t=%.1fs d=%.0f m toStep=%.0f m muted=%d: %@", Date().timeIntervalSince(t0), sel.distance_m, d, p.audible ? 0 : 1, p.text))
+        guard let p = warner.update(sel, traveled_m: t, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: busy, metric: metric) else { return }
+        print(String(format: "VOICE_WARN t=%.1fs toStep=%.0f m muted=%d: %@", Date().timeIntervalSince(t0), d, p.audible ? 0 : 1, p.text))
         fflush(stdout)
         guard p.audible else { return }
         let u = AVSpeechUtterance(string: p.text)

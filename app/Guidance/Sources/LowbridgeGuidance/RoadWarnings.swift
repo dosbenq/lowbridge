@@ -173,6 +173,9 @@ public enum RoadWarnings {
         /// Lane stage: the other warnings due now, held until the maneuver is done.
         public var held: [RoadWarning] = []
         public var laneStage = false
+        /// Everything in view that may be spoken, nearest first: what the chip could show (a rail crossing just past a
+        /// signal is in here while the chip shows the signal). In the lane stage, only a tight limit.
+        public var inView: [RoadWarning] = []
         public init() {}
     }
 
@@ -195,8 +198,10 @@ public enum RoadWarnings {
             guard let tight = due.first(where: { $0.emphasis == .tight }) else { return s }
             s.chip = tight
             s.distance_m = max(tight.at_m - t, 0)
+            s.inView = [tight]
             return s
         }
+        s.inView = due
         // A tight or avoided limit comes first (it is why this vehicle is on this road); else the nearest.
         let pick = due.first { $0.emphasis != .normal } ?? due.first
         s.chip = pick
