@@ -20,6 +20,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         self.interface = interface
         self.window = window
         window.rootViewController = mapVC
+        mapVC.loadViewIfNeeded()  // the map must exist before the first route is shown
         template.mapDelegate = self
         template.mapButtons = [button("plus.magnifyingglass") { $0.mapVC.zoom(by: 1) },
                                button("minus.magnifyingglass") { $0.mapVC.zoom(by: -1) }]
