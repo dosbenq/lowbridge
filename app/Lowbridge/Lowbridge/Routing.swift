@@ -289,6 +289,7 @@ final class RouteModel {
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
         if let r = resp.route {
             setRoute(r)
+            if let n = destinationName { PlacesStore.shared.addRecent(Place(name: n, coord: d)) }  // LB-054: recents
             if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
         } else {
             route = nil; line = []
