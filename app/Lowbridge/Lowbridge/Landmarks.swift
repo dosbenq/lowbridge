@@ -8,6 +8,8 @@ import simd
 enum Landmarks {
     static var enabled: Bool { UserDefaults.standard.bool(forKey: "landmarks") }
     static let layerID = "lb074_landmarks"
+    /// `-landmarkStage lane` pins the stage (screenshots); otherwise it follows guidance.
+    static let pinnedStage = Stage(rawValue: UserDefaults.standard.string(forKey: "landmarkStage") ?? "")
 
     /// Overview and Cruise show the models; the lane stage hides them so memory and attention go to the lanes.
     enum Stage: String { case overview, cruise, lane }

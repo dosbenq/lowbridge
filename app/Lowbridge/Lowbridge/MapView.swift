@@ -57,7 +57,7 @@ struct MapView: UIViewRepresentable {
         let c = context.coordinator
         c.onFrame = onFrame
         c.night = look == .night || dark
-        if c.bench == nil { c.landmarks?.stage = landmarkStage }
+        if c.bench == nil { c.landmarks?.stage = Landmarks.pinnedStage ?? landmarkStage }
         c.landmarks?.dark = c.night
         let old = c.route
         c.route = route
@@ -113,6 +113,7 @@ struct MapView: UIViewRepresentable {
             if let l = landmarks { return l }
             let l = LandmarkLayer(identifier: Landmarks.layerID)
             l.dark = night
+            if bench == nil, let pinned = Landmarks.pinnedStage { l.stage = pinned }
             if let labels = style.layer(withIdentifier: "water_label") { style.insertLayer(l, below: labels) } else { style.addLayer(l) }
             landmarks = l
             return l
