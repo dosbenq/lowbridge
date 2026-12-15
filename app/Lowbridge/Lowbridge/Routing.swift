@@ -247,8 +247,7 @@ final class RouteModel {
                                             via: remainingStops(passed: passed))  // original stop numbers (#121)
         guard navigating, let resp, let r = resp.route else { return }
         seq += 1  // a route still being computed for the old origin must not replace this one
-        stops.removeFirst(min(passed, stops.count))
-        stopsReached += passed
+        StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)
         setRoute(r)
         estimator.reset()  // new route: its own estimate, no smoothing from the old one
         progress = tracker?.update(GPSFix(loc))?.progress
@@ -328,18 +327,20 @@ final class RouteModel {
         }
         seq += 1
         let mine = seq
+        let passed = navigating ? StopNumbering.passed(route: route, step: progress?.step ?? 0) : 0  // before the await: the route and step it reads are the ones the request was made for
         altsCancel?.cancel(); altsCancel = nil  // #145: alternatives for the old request are no longer wanted
         busy = true; error = nil
         // #145: the best route first, without alternatives; they follow in the background.
         // #161: while navigating, stops already reached are not routed again and the rest keep their original numbers.
         let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request,
-                                                 via: remainingStops(passed: navigating ? StopNumbering.passed(route: route, step: progress?.step ?? 0) : 0))
+                                                 via: remainingStops(passed: passed))
         guard mine == seq, let resp else { return }  // a newer request replaced this one
         busy = false
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
         print("ROUTE_FIRST", timing!)
         if let r = resp.route {
             routes = [r]; selected = 0
+            StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)  // reached stops are not routed again
             setRoute(r)
             if let n = destinationName { PlacesStore.shared.addRecent(Place(name: n, coord: d)) }  // LB-054: recents
             if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }

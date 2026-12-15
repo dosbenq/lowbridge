@@ -12,4 +12,12 @@ public enum StopNumbering {
     public static func numbers(reached: Int, count: Int) -> [Int] {
         count > 0 ? (0..<count).map { reached + $0 + 1 } : []
     }
+
+    /// Bookkeeping once a route through the remaining stops was accepted: drops the `passed` stops reached and counts them,
+    /// so the next request neither routes them again nor renumbers the rest. One path for reroute and recompute (#161).
+    public static func commit<S>(passed: Int, stops: inout [S], reached: inout Int) {
+        let n = min(max(passed, 0), stops.count)
+        stops.removeFirst(n)
+        reached += n
+    }
 }

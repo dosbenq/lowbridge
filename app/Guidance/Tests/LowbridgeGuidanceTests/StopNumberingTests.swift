@@ -73,3 +73,29 @@ final class RecomputeNumberingTests: XCTestCase {
         XCTAssertEqual(StopNumbering.passed(route: nil, step: 5), 0)
     }
 }
+
+/// #161 follow-up: stop A reached, stop D added, then B reached: numbers stay the trip's and A is not routed again.
+final class RecomputeBookkeepingTests: XCTestCase {
+    func testReachedThenAddedThenNextReached() {
+        var stops = ["A", "B", "C"], reached = 0
+        // Stop A reached, then D is added: the request goes through B, C, D numbered 2, 3, 4.
+        stops.append("D")
+        let passed1 = 1
+        XCTAssertEqual(Array(stops.dropFirst(passed1)), ["B", "C", "D"])
+        XCTAssertEqual(StopNumbering.numbers(reached: reached + passed1, count: 3), [2, 3, 4])
+        StopNumbering.commit(passed: passed1, stops: &stops, reached: &reached)
+        XCTAssertEqual(stops, ["B", "C", "D"]); XCTAssertEqual(reached, 1)
+        // Next recompute after B was reached (the new route's step is past one arrival): C, D numbered 3, 4; A and B are gone.
+        let passed2 = 1
+        XCTAssertEqual(Array(stops.dropFirst(passed2)), ["C", "D"])
+        XCTAssertEqual(StopNumbering.numbers(reached: reached + passed2, count: 2), [3, 4])
+        StopNumbering.commit(passed: passed2, stops: &stops, reached: &reached)
+        XCTAssertEqual(stops, ["C", "D"]); XCTAssertEqual(reached, 2)
+    }
+
+    func testCommitClampsToTheStopsLeft() {
+        var stops = ["A"], reached = 0
+        StopNumbering.commit(passed: 3, stops: &stops, reached: &reached)
+        XCTAssertEqual(stops, []); XCTAssertEqual(reached, 1)
+    }
+}
