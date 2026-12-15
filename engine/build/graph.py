@@ -10,6 +10,7 @@ from . import profile
 
 NONE = 0xFFFFFFFF
 R = 6371008.8
+FERRY_BOARD_S = 20 * 60  # waiting for the next sailing plus loading, added once per boarding (graph.md, ferry edges)
 
 
 def _spread(x):
@@ -58,6 +59,8 @@ def assemble(raw, elevation=None, fetch=False):
     seg[way_of[:-1] != way_of[1:]] = 0.0
     cum = np.concatenate([[0.0], np.cumsum(seg)])
     plen = cum[pb] - cum[pa]
+    wlen = cum[wend - 1] - cum[wstart]  # a ferry's tagged duration (negative speed, osm.py) -> average km/h over the way
+    spd_f, spd_b = (np.where(s < 0, np.clip(wlen / np.maximum(-s, 1) * 3.6, 2, 60), s) for s in (spd_f, spd_b))
 
     # node ids: one per OSM node, except every piece end at a blocking barrier gets a private copy
     ua, ub = inv[pa].copy(), inv[pb].copy()
@@ -120,6 +123,8 @@ def assemble(raw, elevation=None, fetch=False):
     w = pw[e_p]
     spd = np.where(e_b, spd_b[w], spd_f[w])
     weight = np.maximum(1, np.rint(plen[e_p] / (spd / 3.6) * 1000)).astype(np.int64)
+    boards = (wcls[w] == 255) & np.where(e_b, pb[e_p] == wend[w] - 1, pa[e_p] == wstart[w])  # piece where a ferry is entered
+    weight += boards * FERRY_BOARD_S * 1000
     length_dm = np.rint(plen[e_p] * 10).astype(np.int64)
     attr = np.where(e_b, at_b[w], at_f[w])
     label = np.where(e_b, lb_b[w], lb_f[w])

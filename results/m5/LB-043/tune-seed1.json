@@ -1,0 +1,206 @@
+{
+  "accuracy" : {
+    "free" : {
+      "all" : {
+        "junctions" : 5232,
+        "main_path_taken" : 0.91246177370030579,
+        "mean_log_p_taken" : -0.24625369100946934,
+        "path_built_for_taken" : 0.96387614678899081,
+        "seen_on_main_path" : 0.99923547400611623
+      },
+      "class:motorway\/trunk" : {
+        "junctions" : 687,
+        "main_path_taken" : 0.91120815138282385,
+        "mean_log_p_taken" : -0.27196921785685491,
+        "path_built_for_taken" : 0.95050946142649195,
+        "seen_on_main_path" : 0.99708879184861721
+      },
+      "class:primary\/secondary" : {
+        "junctions" : 2243,
+        "main_path_taken" : 0.94516272848863125,
+        "mean_log_p_taken" : -0.17841813196893344,
+        "path_built_for_taken" : 0.96032099866250553,
+        "seen_on_main_path" : 0.99955416852429779
+      },
+      "class:residential\/service" : {
+        "junctions" : 805,
+        "main_path_taken" : 0.81739130434782614,
+        "mean_log_p_taken" : -0.40441320632250477,
+        "path_built_for_taken" : 0.98012422360248452,
+        "seen_on_main_path" : 0.99875776397515525
+      },
+      "class:tertiary\/unclassified" : {
+        "junctions" : 1497,
+        "main_path_taken" : 0.91516366065464261,
+        "mean_log_p_taken" : -0.25104339184899654,
+        "path_built_for_taken" : 0.9665998663994656,
+        "seen_on_main_path" : 1
+      },
+      "taken:other_road" : {
+        "junctions" : 632,
+        "main_path_taken" : 0.30537974683544306,
+        "mean_log_p_taken" : -1.604442369456893,
+        "path_built_for_taken" : 0.70411392405063289,
+        "seen_on_main_path" : 0.99683544303797467
+      },
+      "taken:same_road" : {
+        "junctions" : 4600,
+        "main_path_taken" : 0.99586956521739134,
+        "mean_log_p_taken" : -0.059650376927125881,
+        "path_built_for_taken" : 0.99956521739130433,
+        "seen_on_main_path" : 0.99956521739130433
+      },
+      "taken:straight" : {
+        "junctions" : 4667,
+        "main_path_taken" : 0.99078637240197132,
+        "mean_log_p_taken" : -0.071046166223497784,
+        "path_built_for_taken" : 0.99871437754446113,
+        "seen_on_main_path" : 0.99957145918148704
+      },
+      "taken:turn" : {
+        "junctions" : 565,
+        "main_path_taken" : 0.26548672566371684,
+        "mean_log_p_taken" : -1.6934988559229489,
+        "path_built_for_taken" : 0.67610619469026545,
+        "seen_on_main_path" : 0.99646017699115041
+      }
+    },
+    "route" : {
+      "all" : {
+        "junctions" : 5232,
+        "main_path_taken" : 1,
+        "mean_log_p_taken" : -0.052918980455779883,
+        "path_built_for_taken" : 1,
+        "seen_on_main_path" : 1
+      },
+      "class:motorway\/trunk" : {
+        "junctions" : 687,
+        "main_path_taken" : 1,
+        "mean_log_p_taken" : -0.047821674777956201,
+        "path_built_for_taken" : 1,
+        "seen_on_main_path" : 1
+      },
+      "class:primary\/secondary" : {
+        "junctions" : 2243,
+        "main_path_taken" : 1,
+        "mean_log_p_taken" : -0.04192734499581665,
+        "path_built_for_taken" : 1,
+        "seen_on_main_path" : 1
+      },
+      "class:residential\/service" : {
+        "junctions" : 805,
+        "main_path_taken" : 1,
+        "mean_log_p_taken" : -0.081155750440778482,
+        "path_built_for_taken" : 1,
+        "seen_on_main_path" : 1
+      },
+      "class:tertiary\/unclassified" : {
+        "junctions" : 1497,
+        "main_path_taken" : 1,
+        "mean_log_p_taken" : -0.056543220602362304,
+        "path_built_for_taken" : 1,
+        "seen_on_main_path" : 1
+      },
+      "taken:other_road" : {
+        "junctions" : 632,
+        "main_path_taken" : 1,
+        "mean_log_p_taken" : -0.10477213283582762,
+        "path_built_for_taken" : 1,
+        "seen_on_main_path" : 1
+      },
+      "taken:same_road" : {
+        "junctions" : 4600,
+        "main_path_taken" : 1,
+        "mean_log_p_taken" : -0.045794808215739058,
+        "path_built_for_taken" : 1,
+        "seen_on_main_path" : 1
+      },
+      "taken:straight" : {
+        "junctions" : 4667,
+        "main_path_taken" : 1,
+        "mean_log_p_taken" : -0.046589498048058064,
+        "path_built_for_taken" : 1,
+        "seen_on_main_path" : 1
+      },
+      "taken:turn" : {
+        "junctions" : 565,
+        "main_path_taken" : 1,
+        "mean_log_p_taken" : -0.10520162540594011,
+        "path_built_for_taken" : 1,
+        "seen_on_main_path" : 1
+      }
+    }
+  },
+  "cost_reset" : {
+    "free" : {
+      "max_ms" : 7.6619159999999997,
+      "mean_ms" : 0.16943990877192983,
+      "n" : 285,
+      "p50_ms" : 0.063042000000000001,
+      "p95_ms" : 0.48341600000000001,
+      "p99_ms" : 1.5093749999999999
+    },
+    "route" : {
+      "max_ms" : 1.4003749999999999,
+      "mean_ms" : 0.15624962000000001,
+      "n" : 100,
+      "p50_ms" : 0.081667000000000003,
+      "p95_ms" : 0.69208400000000003,
+      "p99_ms" : 1.4003749999999999
+    }
+  },
+  "cost_steady" : {
+    "free" : {
+      "max_ms" : 5.3275829999999997,
+      "mean_ms" : 0.0078516965502555373,
+      "n" : 103312,
+      "p50_ms" : 0.0047080000000000004,
+      "p95_ms" : 0.021833000000000002,
+      "p99_ms" : 0.060333999999999999
+    },
+    "route" : {
+      "max_ms" : 3.4704160000000002,
+      "mean_ms" : 0.0069399580664173833,
+      "n" : 103497,
+      "p50_ms" : 0.0046670000000000001,
+      "p95_ms" : 0.016209000000000001,
+      "p99_ms" : 0.048000000000000001
+    }
+  },
+  "drives" : 100,
+  "fixes" : 103597,
+  "km" : 1866.8,
+  "messages" : {
+    "free.branch_switch" : 270,
+    "free.extend" : 6722,
+    "free.meta" : 285,
+    "free.path" : 2822,
+    "free.position" : 103597,
+    "free.reset" : 285,
+    "free.trim" : 5765,
+    "free.update" : 163,
+    "route.extend" : 5375,
+    "route.meta" : 100,
+    "route.path" : 1498,
+    "route.position" : 103597,
+    "route.reset" : 100,
+    "route.trim" : 6122
+  },
+  "outcome_at_junction" : {
+    "free" : {
+      "hit.reset_off_horizon" : 3,
+      "hit.stayed_on_main" : 4771,
+      "miss.branch_switch" : 271,
+      "miss.reset_off_horizon" : 184,
+      "miss.stayed_on_main" : 3
+    },
+    "route" : {
+      "hit.stayed_on_main" : 5232
+    }
+  },
+  "seed" : "1",
+  "weights" : [
+    "sameRoad=3",
+    "angle=20:1,45:.6,120:.35,160:.15,180:.05"
+  ]
+}

@@ -81,6 +81,7 @@ final class RouteModel {
     var destinationName: String?
     private var stopsReached = 0                  // stops dropped by reroutes: the spoken and shown numbers stay the trip's own (LB-105)
     var stops: [Stop] = []                        // in driving order
+    var searching = false                         // the search field has focus: the route panel folds away so results show
     var addingStop = false                        // the next search result or long-press adds a stop
     var route: Route?
     var line: [CLLocationCoordinate2D] = []

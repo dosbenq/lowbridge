@@ -14,6 +14,20 @@ def _floor(x):
     return int(math.floor(x + 1e-6))
 
 
+def parse_duration(s):
+    """OSM `duration` -> seconds: `HH:MM[:SS]`, ISO `PT1H30M`, or a bare number of minutes. None if unparseable or 0."""
+    s = (s or "").strip().upper()
+    if m := re.fullmatch(r"(\d+):(\d\d)(?::(\d\d))?", s):
+        v = int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3] or 0)
+    elif m := re.fullmatch(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", s):
+        v = sum(int(x or 0) * k for x, k in zip(m.groups(), (86400, 3600, 60, 1)))
+    elif re.fullmatch(r"\d+(?:\.\d+)?", s):
+        v = float(s) * 60
+    else:
+        return None
+    return v or None
+
+
 def parse_len(s):
     """Length/height/width tag -> whole cm rounded down; 0 for none/default; None if unparseable."""
     s = s.strip().lower()
