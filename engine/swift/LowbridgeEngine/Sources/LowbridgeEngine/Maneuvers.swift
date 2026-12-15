@@ -2,7 +2,8 @@
 import Foundation
 
 /// Path pieces: (edge, polyline, fraction of the edge used); startIdx: index of each piece's first point in coords.
-func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ startIdx: [Int], _ coords: [LL], costs: EdgeCosts?) -> [Maneuver] {
+func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ startIdx: [Int], _ coords: [LL], costs: EdgeCosts?,
+               turnMs: [Int64]? = nil) -> [Maneuver] {
     func lastBearing(_ pts: [LL]) -> Double { pts.count > 1 ? bearing(pts[pts.count - 2], pts[pts.count - 1]) : 0 }
     func firstBearing(_ pts: [LL]) -> Double { pts.count > 1 ? bearing(pts[0], pts[1]) : 0 }
     var cls: [UInt8] = []  // road class after each maneuver (255: none)
@@ -82,7 +83,7 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
         }
         let part = pieces[i].part
         mans[mans.count - 1].distance_m += g.lengthM(e) * part
-        mans[mans.count - 1].duration_s += Double(costs?.wt[e] ?? g.weightMs(e)) * part / 1000
+        mans[mans.count - 1].duration_s += (Double(costs?.wt[e] ?? g.weightMs(e)) * part + Double(turnMs?[i] ?? 0)) / 1000  // a turn counts in the maneuver it starts
     }
     mans.append(mk("arrive", nil, pieces.count, lastBearing(pieces.last!.pts), 0, nil))
     collapseTiny(&mans, &cls)

@@ -32,6 +32,7 @@ extension RouteError {
 /// What one request carries through `compute`: its cost model (reported in `meta.cost_model`) and its token. Local to the request.
 final class RequestContext {
     var model = "base"
+    var intersections = false  // turn and intersection costs applied (meta.intersection_costs)
     let cancel: CancelToken?
     init(cancel: CancelToken?) { self.cancel = cancel }
     var cancelled: Bool { cancel?.isCancelled == true }

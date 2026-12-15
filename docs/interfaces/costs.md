@@ -1,0 +1,90 @@
+# Turn and intersection costs (`options.intersection_costs`)
+
+**Status: v1** (LB-197). The base cost model's time lost at turns, traffic signals, stop and give-way signs and on town
+streets, on top of the graph's speed-limit `weight_ms` ([graph.md](graph.md)). Requested per route with
+`options.intersection_costs: true` ([route.md](route.md) 1.9); default `false` until the regression suite is re-recorded
+under it (#198), when it becomes the default. Code: `engine/swift/LowbridgeEngine/Sources/LowbridgeEngine/TurnCosts.swift`
+(model) and `SearchTurns.swift` (search). No graph format change: everything comes from graph 1.2+ sections that exist
+already (`FEATURES`, `NODE_FLAGS`, `EDGES`, `METADATA.country`).
+
+## Model
+
+```
+edge_ms  = weight_ms x urban_factor[class]          (urban edges only, else x 1)
+         + traffic_signals_s                         (a signal on this approach)
+         + stop_s | all_way_stop_s | give_way_s      (a sign on this approach; the largest if several)
+turn_ms  = angle cost(bearing change, side of road)  (at a junction: 3 or more neighbouring nodes)
+         + u_turn_s                                  (turning back along the piece just driven)
+         + service_penalty_s                         (from another class onto a service road)
+duration = sum(edge_ms) + sum(turn_ms)
+```
+
+Both parts count in the search and in `route.duration_s`, `routes[*].duration_s` and each maneuver's `duration_s` (a
+turn counts in the maneuver it starts). A partial first or last edge pays an end-of-edge delay in full when it reaches the
+junction, and not at all when it stops before it.
+
+**Turns.** The angle is the change in bearing from the last 10 m of the edge driven to the first 10 m of the next.
+The cost is OSRM's sigmoid (`car.lua` `process_turn`): `turn_penalty_s / (1 + exp(-(13/b) a/180 + 6.5 b))` for a turn
+away from oncoming traffic, `turn_penalty_s / (1 + exp(-(13 b) |a|/180 + 6.5/b))` for one across it, `b = turn_bias`,
+plus `oncoming_penalty_s` tapered by `1 / (1 + exp(-(13 |a|/180 - 3.25)))` across oncoming traffic (not on roundabouts).
+So straight on is about 0, a right turn costs less than a left turn in a right-hand-traffic country, and a U-turn most.
+**Driving side** comes from the graph's `METADATA.country` (left in GB, IE, IN, AU, NZ, JP, ZA and 35 more, see
+`leftHandCountries`; everything else right) and can be forced with `driving_side`; a left-hand country mirrors the table.
+A node with 2 neighbours is a bend in one road: going on costs nothing and turning round there is not allowed (origin and
+destination already seed both directions of their road, so no route needs it). U-turns are allowed at junctions and dead
+ends at `u_turn_s` plus the angle cost.
+
+**Junction controls** (graph.md `FEATURES`, v1.2; `NODE_FLAGS` on older graphs):
+
+- `traffic_signals` on an approach (`dir` 1 or 2) delays that edge once. A signal at the end of an edge under 30 m long
+  that starts at another signal is the second half of one junction (a dual carriageway crossing mapped as two or four
+  signal nodes) and is not charged again.
+- `stop` and `give_way` tagged for the direction (`direction=forward/backward`, `dir` 1) or all directions (`dir` 2) delay
+  that approach; `stop=all` uses `all_way_stop_s`. An **untagged** sign is placed as route.md "Road features" places it: on
+  the half of the edge nearer the end the route drives to, and at a junction node only on the approaches of the least
+  important roads (`minorApproach`). OSRM uses the same "a stop sign is near the junction it controls" heuristic.
+- Level crossings, traffic calming and hazards are not costed.
+
+**Urban slowdown.** An edge is urban when the 0.01 degree cell (about 1 km2) of its start node has at least
+`urban_junctions_per_km2` junctions per km2; its time is multiplied by `urban_time_factor` of its class.
+
+## Constants
+
+Defaults in `IntersectionParams` (tuned in LB-197 on the even-numbered half of the 500 LB-192 trips against Valhalla, and
+reported on the odd half: [results/rq/LB-197.md](../../results/rq/LB-197.md)). An engine can be started with other values
+(`Engine(graphPath:intersectionParams:)`, CLI `--intersection-costs <json>`, any subset of the keys).
+
+<!-- constants:start -->
+| Constant | Value | Starting point and why |
+|---|---|---|
+| `turn_penalty_s` | 10 | OSRM 7.5. The sigmoid's maximum: about 0 straight on, 2.8 s for a 90 degree right, 7.2 s for a 90 degree left before the oncoming term |
+| `turn_bias` | 1.075 | OSRM, unchanged |
+| `oncoming_penalty_s` | 4 | OSRM 2; a left across oncoming traffic at a junction (90 degrees: +3.9 s, so a left is about 11 s against 2.8 s for a right) |
+| `u_turn_s` | 40 | OSRM and Valhalla 20; "U-turn heavy": a U-turn at a junction costs 50 to 54 s with the angle cost. Turning round mid-road (a bend node) is not allowed at all |
+| `service_penalty_s` | 15 | Valhalla `kDefaultServicePenalty` 15 s; entering a service road from another class |
+| `traffic_signals_s` | 2 | OSRM and Valhalla 2 s. 3, 5 and 8 s were tried: each lowered route agreement with both references (share of trips at >=80% overlap fell about 2 to 6 points) for little time gain; the urban factor closes the city gap instead |
+| `stop_s` / `all_way_stop_s` / `give_way_s` | 3 / 4 / 1 | OSRM 2 / 2 / 1 |
+| `urban_junctions_per_km2` | 25 | 40 marked too few town streets (city ratio 0.96) |
+| `urban_time_factor` | tertiary and unclassified 1.15, residential, living_street and service 1.25 | LB-192: Lowbridge's median city speed was 59 km/h against Valhalla's 51 (factor 1.16); 1.1 / 1.15 left city at 0.96 |
+| driving side | from `METADATA.country`; NC: right | |
+<!-- constants:end -->
+
+## Learned costs on top
+
+With `cost_model: "learned"` ([speeds.md](speeds.md)) the learned edge weights replace the speed-limit time, the urban
+slowdown and the signal delay, because the learned factors and `signal_penalty_s` were fitted to stand in for them; the
+stop and give-way delays (which the learned model has no term for) and every turn cost are added on top. The learned
+per-trip constant is unchanged.
+
+## Search
+
+Edge-based: one search state per directed edge ("arrived over e" forward, "leaving over e" backward), so a turn's cost is
+exact and the search stays a shortest path on the edge-expanded graph. Turn restrictions (via node and via way) are
+checked as in the search without the option. It is goal-directed (bidirectional A* with the average of the straight-line
+potentials to both ends, divided by the fastest straight-line speed any edge allows, so the reduced costs stay
+non-negative and the optimum is the same as plain Dijkstra's). `IntersectionCostTests` checks it against an independent
+one-directional edge-based Dijkstra on the Durham graph. Ties break the same way on every run: the result is
+deterministic.
+
+What does not use turn costs: the fuel-stop detour search (`Engine.detours`) uses the edge weights above (delays and urban
+slowdown) but not turn costs; the horizon and the arrival-time estimator in the app use edge times as before.
