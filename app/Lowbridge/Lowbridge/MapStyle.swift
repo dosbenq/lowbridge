@@ -41,7 +41,8 @@ enum MapStyle {
             "sprite": assets + "/sprites/light",
             // The tiles stop at z14 (get_nc_tiles.sh default). Without maxzoom, MapLibre asks for z15+ tiles
             // that are not in the file and leaves gaps; with it, MapLibre stretches the z14 tiles past z14.
-            "sources": ["pm": ["type": "vector", "url": "pmtiles://file://" + tilesURL.path, "maxzoom": 14]],
+            "sources": ["pm": ["type": "vector", "url": "pmtiles://file://" + tilesURL.path,
+                                 "maxzoom": 14, "attribution": Credits.html]],
             "layers": layers(p),
         ]
     }
