@@ -1,6 +1,7 @@
 import Foundation
 import LowbridgeEngine
 import XCTest
+@testable import LowbridgeEngine  // RoadMatch's memberwise init
 @testable import LowbridgeGuidance
 
 /// LB-047 in the guidance loop: a drive on the committed Durham graph, matched like the app does, with and without the route.
@@ -36,6 +37,60 @@ final class AheadGuidanceTests: XCTestCase {
         XCTAssertGreaterThan(Double(agree) / Double(n), 0.97, "the feed's limit follows route.speed_limits (matched position, so a fix near a boundary may differ)")
         XCTAssertTrue(sawFeature)
         XCTAssertEqual(withRoute.horizon.storeErrors, 0)
+    }
+
+    /// #171: the learned history reaches the horizon. A free drive on a road whose next junction goes straight on by the rules: with
+    /// the driver's counts for another branch of that junction the feed's turn hint is that branch; once the history is cleared
+    /// (the app passes an empty one) the horizon is rebuilt and the hint falls back to the rules. Without history nothing changes.
+    func testLearnedHistoryDrivesTheJunctionHintAndClearFallsBack() throws {
+        let graph = (0..<5).reduce(URL(fileURLWithPath: #filePath)) { u, _ in u.deletingLastPathComponent() }.appendingPathComponent("tests/regression/durham.graph")
+        let engine = try Engine(graphPath: graph.path), g = engine.graph
+        let r = try XCTUnwrap(engine.route(RouteRequest(origin: Coordinate(lat: 36.031, lon: -78.91), destination: Coordinate(lat: 35.955, lon: -78.899))).route)
+        let t0 = 1e8
+        // Find, along the route's roads, a junction that goes straight on by the rules but has a turn the driver could learn.
+        var found: (approach: Int, alt: HorizonBranch, junction: HorizonJunction)?
+        for e in (r.edge_ids ?? []) where found == nil {
+            let probe = Horizon(graph: g)
+            _ = probe.update(fix: MatchedFix(edge: e, edge_offset_m: 0, speed_mps: 10, time: Date(timeIntervalSinceReferenceDate: t0)))
+            guard let p = probe.store.mainPath else { continue }
+            for j in p.junctions where j.offset_m < 300 {
+                guard let cont = j.branches.first(where: { $0.continuation }), abs(cont.turn_angle_deg) < 15,
+                      let a = p.edges.last(where: { $0.start_m < j.offset_m }),
+                      let alt = j.branches.first(where: { !$0.continuation && $0.allowed && abs($0.turn_angle_deg) >= 60 && g.junctionChoice(from: a.edge, to: $0.edge) != nil })
+                else { continue }
+                found = (a.edge, alt, j); break
+            }
+        }
+        let f = try XCTUnwrap(found, "no suitable junction on the Durham route")
+        let approach = f.approach, len = g.lengthM(approach), frac = max(len - 25, 0) / len  // 25 m before the junction
+        let p = g.shape(approach).first!  // placeholder point; the horizon reads the edge and offset, not the coordinates
+        func road() -> RoadMatch { RoadMatch(edge: approach, frac: frac, lat: p.lat, lon: p.lon, bearing_deg: 0, distance_m: 0) }
+        var n = 0
+        func fix() -> GPSFix { n += 1; return GPSFix(lat: p.lat, lon: p.lon, course_deg: nil, speed_mps: 10, time_s: t0 + Double(n)) }
+        var learned = DrivingHistory()
+        let choice = try XCTUnwrap(g.junctionChoice(from: approach, to: f.alt.edge))
+        for _ in 0..<10 { learned.record(choice) }
+
+        let rules = AheadGuidance(graph: g), none = AheadGuidance(graph: g), learner = AheadGuidance(graph: g)
+        rules.update(route: nil, routeID: 1, vehicle: nil, fix: fix(), road: road())
+        none.update(route: nil, routeID: 1, vehicle: nil, fix: fix(), road: road(), history: DrivingHistory())
+        XCTAssertEqual(rules.state, none.state, "an empty history changes nothing")
+        let ruleHint = rules.state.maneuver
+        XCTAssertFalse(ruleHint?.distance_m == f.junction.offset_m - 25 && ruleHint?.turn_angle_deg == f.alt.turn_angle_deg)
+
+        learner.update(route: nil, routeID: 1, vehicle: nil, fix: fix(), road: road(), history: learned)
+        let hint = try XCTUnwrap(learner.state.maneuver, "the learned turn is the continuation: a hint")
+        XCTAssertEqual(hint.turn_angle_deg, f.alt.turn_angle_deg, accuracy: 1e-6)
+        XCTAssertEqual(hint.distance_m, f.junction.offset_m - frac * len, accuracy: 1)
+        XCTAssertGreaterThan(hint.probability, 0.5)
+
+        // The driver clears the history: the next fix is given none, and the hint is the rules' again.
+        learner.update(route: nil, routeID: 1, vehicle: nil, fix: fix(), road: road(), history: DrivingHistory())
+        XCTAssertEqual(learner.state.maneuver, rules.state.maneuver)
+        XCTAssertEqual(learner.horizon.storeErrors, 0)
+        // ... and nil (no history at all) is the same.
+        learner.update(route: nil, routeID: 1, vehicle: nil, fix: fix(), road: road(), history: nil)
+        XCTAssertEqual(learner.state.maneuver, rules.state.maneuver)
     }
 
     /// Per-fix cost on a Mac, opt-in: LOWBRIDGE_BENCH=1 swift test -c release -Xswiftc -enable-testing --filter testPerFixCost (from app/Guidance).
