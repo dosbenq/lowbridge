@@ -16,8 +16,23 @@ public struct SearchQuery: Codable {
     public var bbox: [Double]?        // [min_lon, min_lat, max_lon, max_lat]
     public var kinds: [Kind]?
     public var limit: Int?
-    public init(text: String, focus: Coordinate? = nil, bbox: [Double]? = nil, kinds: [Kind]? = nil, limit: Int? = nil) {
-        self.text = text; self.focus = focus; self.bbox = bbox; self.kinds = kinds; self.limit = limit
+    /// Stop category id (`StopCategories.all`, search.md v1.1). When set, `text` is ignored and the nearest places of
+    /// that category are returned. When nil, a `text` that is exactly a category phrase ("gas station") is resolved.
+    public var category: String?
+    public init(text: String, focus: Coordinate? = nil, bbox: [Double]? = nil, kinds: [Kind]? = nil, limit: Int? = nil,
+                category: String? = nil) {
+        self.text = text; self.focus = focus; self.bbox = bbox; self.kinds = kinds; self.limit = limit; self.category = category
+    }
+}
+
+/// Raw OSM tags of a POI (search.md v1.1); empty strings are left out of the JSON as null.
+public struct PoiTags: Codable, Equatable {
+    public var amenity: String?, shop: String?, cuisine: String?, brand: String?, brandWikidata: String?
+    enum CodingKeys: String, CodingKey { case amenity, shop, cuisine, brand, brandWikidata = "brand_wikidata" }
+    public func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(amenity, forKey: .amenity); try c.encode(shop, forKey: .shop); try c.encode(cuisine, forKey: .cuisine)
+        try c.encode(brand, forKey: .brand); try c.encode(brandWikidata, forKey: .brandWikidata)
     }
 }
 
@@ -30,13 +45,16 @@ public struct SearchResult: Codable {
     public var distanceM: Double?     // nil without focus; encoded as JSON null
     public var score: Double
     public var osm: String            // "w123456"
+    public var category: String? = nil  // id of the stop category this result was matched through (v1.1)
+    public var poi: PoiTags? = nil      // POI tags; nil for non-POIs and for indexes without poi_tag (v1.1)
 
-    enum CodingKeys: String, CodingKey { case id, kind, name, context, location, distanceM = "distance_m", score, osm }
+    enum CodingKeys: String, CodingKey { case id, kind, name, context, location, distanceM = "distance_m", score, osm, category, poi }
     public func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id); try c.encode(kind, forKey: .kind); try c.encode(name, forKey: .name)
         try c.encode(context, forKey: .context); try c.encode(location, forKey: .location)
         try c.encode(distanceM, forKey: .distanceM); try c.encode(score, forKey: .score); try c.encode(osm, forKey: .osm)
+        try c.encode(category, forKey: .category); try c.encode(poi, forKey: .poi)
     }
 }
 
