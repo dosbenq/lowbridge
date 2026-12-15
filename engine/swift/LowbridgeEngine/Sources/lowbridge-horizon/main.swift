@@ -11,6 +11,17 @@ import Foundation
 import LowbridgeEngine
 import LowbridgeHorizon
 
+/// Thread CPU time in ns. `clock_gettime_nsec_np` is Apple-only; Linux uses `clock_gettime`.
+func threadCPUNanos() -> UInt64 {
+    #if canImport(Darwin)
+    return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+    #else
+    var ts = timespec()
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts)
+    return UInt64(ts.tv_sec) * 1_000_000_000 + UInt64(ts.tv_nsec)
+    #endif
+}
+
 struct Rng: RandomNumberGenerator { var s: UInt64; mutating func next() -> UInt64 { s &+= 0x9E37_79B9_7F4A_7C15; var z = s
     z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9; z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB; return z ^ (z >> 31) }
     mutating func int(_ n: Int) -> Int { Int(next() % UInt64(n)) } }
@@ -105,9 +116,9 @@ while done < drives && tries < drives * 50 {
         defer { violations["store errors", default: 0] += h.storeErrors }
         for (n, f) in fx.enumerated() {
             let carDm = startDm[f.i] + Int((f.off * 10).rounded())
-            let s = DispatchTime.now().uptimeNanoseconds, c = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            let s = DispatchTime.now().uptimeNanoseconds, c = threadCPUNanos()
             let msgs = h.update(fix: MatchedFix(edge: f.e, edge_offset_m: f.off, speed_mps: 0, time: t0.addingTimeInterval(Double(n))))
-            let ns = Double(DispatchTime.now().uptimeNanoseconds - s), cpu = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - c)
+            let ns = Double(DispatchTime.now().uptimeNanoseconds - s), cpu = Double(threadCPUNanos() - c)
             // Replay into a separate store, and check the spec invariants on every reset or switch and every 10th fix.
             for m in msgs { do { try replay.apply(m) } catch { violations["replay: \(error)", default: 0] += 1 } }
             if msgs.count > 2 || n % 10 == 0 {
