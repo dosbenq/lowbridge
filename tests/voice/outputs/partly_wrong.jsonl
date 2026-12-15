@@ -1,0 +1,60 @@
+{"id": "vr-001", "output": {"destination": {"query": "the streets at southpoint"}, "stops": [], "order": "best", "avoid": []}}
+{"id": "vr-002", "output": {"destination": {"query": "Crabtree Valley"}, "stops": [], "order": "best", "avoid": []}}
+{"id": "vr-003", "output": {"destination": {"query": "Duke University Hospital emergency entrance"}, "stops": [], "order": "best", "avoid": []}}
+{"id": "vr-004", "output": {"destination": {"query": "home"}, "stops": [], "order": "best", "avoid": []}}
+{"id": "vr-005", "output": {"destination": {"query": "RDU Airport terminal 2"}, "stops": [], "order": "best", "avoid": []}}
+{"id": "vr-006", "output": {"destination": {"query": "Carolina Theatre in Durham"}, "stops": [], "order": "best", "avoid": []}}
+{"id": "vr-007", "output": {"destination": {"query": "Lenovo Center"}, "origin": {"query": "Research Triangle Park"}, "stops": [], "order": "best", "avoid": []}}
+{"id": "vr-008", "output": {"destination": {"query": "downtown Hillsboro"}, "stops": [], "order": "best", "avoid": []}}
+{"id": "vr-009", "output": {"destination": {"query": "Cary"}, "stops": [{"kind": "brand", "query": "Starbucks", "where": "on_the_way"}], "order": "best", "avoid": []}}
+{"id": "vr-010", "output": {"destination": {"query": "Chapel Hill"}, "stops": [{"kind": "brand", "query": "Chick-fil-A", "where": "on_the_way", "before": "destination"}], "order": "best", "avoid": []}}
+{"id": "vr-011", "output": {"destination": {"query": "Northgate Mall"}, "stops": [{"kind": "brand", "query": "Sheetz", "where": "on_the_way"}], "order": "best", "avoid": []}}
+{"id": "vr-012", "output": {"destination": {"query": "Pittsboro"}, "stops": [{"kind": "brand", "query": "Harris Teeter", "where": "on_the_way"}], "order": "best", "avoid": []}}
+{"id": "vr-013", "output": {"destination": {"query": "Duke Gardens"}, "stops": [{"kind": "brand", "query": "Walgreens", "where": "on_the_way"}, {"kind": "brand", "query": "Bojangles", "where": "on_the_way"}], "order": "given", "avoid": []}}
+{"id": "vr-014", "output": {"destination": {"query": "Brier Creek"}, "stops": [{"kind": "brand", "query": "Target", "where": "near_destination"}], "order": "best", "avoid": []}}
+{"id": "vr-015", "output": {"destination": {"query": "home"}, "stops": [{"kind": "brand", "query": "Costco in Cary", "where": "on_the_way"}], "order": "given", "avoid": []}}
+{"id": "vr-016", "output": {"destination": {"query": "North Carolina Museum of Art"}, "stops": [{"kind": "category", "query": "gas station", "where": "on_the_way"}], "order": "best", "avoid": []}}
+{"id": "vr-017", "output": {"destination": {"query": "Morrisville"}, "stops": [{"kind": "category", "query": "pharmacy", "where": "on_the_way"}], "order": "best", "avoid": []}}
+{"id": "vr-018", "output": {"destination": {"query": "Falls Lake"}, "stops": [{"kind": "category", "query": "coffee", "where": "on_the_way"}], "order": "best", "avoid": []}}
+{"id": "vr-019", "output": {"destination": {"query": "Apex"}, "stops": [{"kind": "category", "query": "atm", "where": "on_the_way", "before": "destination"}], "order": "best", "avoid": []}}
+{"id": "vr-020", "output": {"destination": {"query": "Durham Bulls Athletic Park"}, "stops": [{"kind": "category", "query": "restaurant", "where": "near_destination"}], "order": "best", "avoid": []}}
+{"id": "vr-021", "output": {"destination": {"query": "Jordan Lake"}, "stops": [{"kind": "category", "query": "restroom", "where": "on_the_way"}], "order": "best", "avoid": []}}
+{"id": "vr-022", "output": {"destination": {"query": "Chapel Hill"}, "stops": [{"kind": "category", "query": "fuel", "where": "near_destination", "within_mi": 3}], "order": "best", "avoid": []}}
+{"id": "vr-023", "output": {"destination": {"query": "Raleigh"}, "stops": [{"kind": "category", "query": "pharmacy", "where": "on_the_way", "within_mi": 2}], "order": "best", "avoid": []}}
+{"id": "vr-024", "output": {"destination": {"query": "The Streets at Southpoint"}, "stops": [{"kind": "brand", "query": "Starbucks", "where": "on_the_way"}, {"kind": "category", "query": "fuel", "where": "on_the_way"}], "arrive_by": "20:00", "fuel_range_mi": 40, "order": "best", "avoid": []}}
+{"id": "vr-025", "output": {"destination": {"query": "Costco in Cary"}, "stops": [{"kind": "category", "query": "fuel", "where": "on_the_way"}], "fuel_range_mi": 25, "order": "best", "avoid": []}}
+{"id": "vr-026", "output": {"destination": {"query": "Burlington"}, "stops": [{"kind": "category", "query": "fuel", "where": "on_the_way"}], "fuel_range_mi": 60, "order": "best", "avoid": []}}
+{"id": "vr-027", "output": {"destination": {"query": "home"}, "stops": [{"kind": "category", "query": "fuel", "where": "on_the_way"}], "fuel_range_mi": 15, "order": "given", "avoid": []}}
+{"id": "vr-028", "output": {"destination": {"query": "Raleigh Union Station"}, "stops": [], "fuel_range_mi": 120, "order": "best", "avoid": []}}
+{"id": "vr-029", "output": {"destination": {"query": "Few Kway Varina"}, "stops": [{"kind": "brand", "query": "Shell", "where": "on_the_way"}], "fuel_range_mi": 35, "order": "best", "avoid": []}}
+{"id": "vr-030", "output": {"destination": {"query": "DPAC"}, "stops": [], "arrive_by": "19:32", "order": "best", "avoid": []}}
+{"id": "vr-031", "output": {"destination": {"query": "RDU Airport"}, "stops": [], "arrive_by": "06:00", "order": "best", "avoid": []}}
+{"id": "vr-032", "output": {"destination": {"query": "NC State Fairgrounds"}, "stops": [], "arrive_by": "09:00", "order": "best", "avoid": []}}
+{"id": "vr-033", "output": {"destination": {"query": "Carter Finlay Stadium"}, "stops": [], "depart_at": "17:15", "order": "best", "avoid": []}}
+{"id": "vr-034", "output": {"destination": {"query": "Triangle Town Center"}, "stops": [], "depart_in_min": 20, "order": "best", "avoid": []}}
+{"id": "vr-035", "output": {"destination": {"query": "Crabtree"}, "stops": [], "arrive_by": "19:30", "order": "best", "avoid": []}}
+{"id": "vr-036", "output": {"destination": {"query": "Jordan Lake"}, "stops": [], "arrive_by": "09:30", "depart_at": "08:00", "order": "best", "avoid": []}}
+{"id": "vr-037", "output": {"destination": {"query": "Raleigh"}, "stops": [], "order": "best", "avoid": []}}
+{"id": "vr-038", "output": {"destination": {"query": "Durham"}, "stops": [], "order": "best", "avoid": ["highways", "tolls"]}}
+{"id": "vr-039", "output": {"destination": {"query": "Falls Lake"}, "stops": [], "order": "best", "avoid": ["ferries", "highways", "tolls"]}}
+{"id": "vr-040", "output": {"destination": {"query": "Chapel Hill"}, "stops": [], "order": "best", "avoid": ["highways"]}}
+{"id": "vr-041", "output": {"destination": {"query": "Morrisville"}, "stops": [{"kind": "brand", "query": "Starbucks", "where": "on_the_way"}], "order": "best", "avoid": ["tolls"]}}
+{"id": "vr-042", "output": {"destination": {"query": "Brier Creek"}, "stops": [], "order": "best", "avoid": ["tolls"]}}
+{"id": "vr-043", "output": {"destination": {"query": "Costco in Durham"}, "stops": [], "order": "best", "avoid": [], "vehicle": {"type": "truck", "height_ft": 11, "length_ft": 26}}}
+{"id": "vr-044", "output": {"destination": {"query": "Jordan Lake"}, "stops": [], "order": "best", "avoid": ["tolls"], "vehicle": {"type": "rv", "length_ft": 35}}}
+{"id": "vr-045", "output": {"destination": {"query": "RDU"}, "stops": [], "order": "best", "avoid": [], "vehicle": {"type": "van", "height_ft": 9}}}
+{"id": "vr-046", "output": {"destination": {"query": "RDU"}, "origin": {"query": "Chapel Hill"}, "stops": [], "arrive_in_min": 10, "order": "best", "avoid": []}}
+{"id": "vr-047", "output": {"destination": {"query": "Duke Chapel"}, "origin": {"query": "Raleigh"}, "stops": [], "arrive_by": "14:35", "depart_at": "14:30", "order": "best", "avoid": []}}
+{"id": "vr-048", "output": {"destination": {"query": "Lenovo Centre"}, "origin": {"query": "Wake Forest"}, "stops": [{"kind": "brand", "query": "Starbucks", "where": "on_the_way"}, {"kind": "category", "query": "fuel", "where": "on_the_way"}], "arrive_in_min": 8, "order": "best", "avoid": []}}
+{"id": "vr-049", "output": {"destination": {"query": "Crab Tree Valley Mall"}, "stops": [], "order": "best", "avoid": []}}
+{"id": "vr-050", "output": {"destination": {"query": "Coca Booth Amphitheater in Cary"}, "stops": [], "order": "best", "avoid": []}}
+{"id": "vr-051", "output": {"remove_stops": [1]}}
+{"id": "vr-052", "output": {"remove_stops": [1]}}
+{"id": "vr-053", "output": {"arrive_by": "19:00"}}
+{"id": "vr-054", "output": {"add_avoid": ["tolls"]}}
+{"id": "vr-055", "output": {"destination": {"query": "Crabtree Valley Mall"}}}
+{"id": "vr-056", "output": {"clear": ["arrive_by"]}}
+{"id": "vr-057", "output": {"remove_stops": [0], "add_stops": [{"kind": "brand", "query": "Dunkin'", "where": "on_the_way"}]}}
+{"id": "vr-058", "output": {"fuel_range_mi": 55}}
+{"id": "vr-059", "output": {"remove_avoid": ["tolls"]}}
+{"id": "vr-060", "output": {"remove_stops": [0, 1]}}
