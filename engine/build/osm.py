@@ -62,7 +62,7 @@ class Raw:
         self.bare_mph = country in C.MPH_COUNTRIES if bare_mph is None else bare_mph
         self.road_kmh, self.link_kmh = C.defaults_kmh(country)
         self.pool, self.cnt = Pool(), Counter()
-        self.attrs, self.labels = Table(EMPTY_ATTR), Table((0, 0, 0, 0))
+        self.attrs, self.labels = Table(EMPTY_ATTR), Table((0,) * 6)  # LABELS 4 + LABEL_SIGNS 2
         self.refs, self.xs, self.ys = array("q"), array("i"), array("i")
         self.ways = []          # (id, nrefs, dir, cls, fl_f, fl_b, spd_f, spd_b, attr_f, attr_b, lab_f, lab_b)
         self.way_nodeh = {}     # way index -> [(global ref position, cm)]
@@ -84,8 +84,9 @@ class Raw:
             self.nflags[n.id] = flags
         if "maxheight" in t:
             self.nheight[n.id] = t["maxheight"]
-        if "junction:ref" in t:
-            self.njref[n.id] = t["junction:ref"]
+        jr = t.get("junction:ref") or (t.get("ref") if hw == "motorway_junction" else None)  # exit number
+        if jr:
+            self.njref[n.id] = jr
 
     # ---- ways -----------------------------------------------------------------------------
     def way(self, w):
@@ -130,7 +131,9 @@ class Raw:
                 kmh = self.link_kmh.get(base, self.road_kmh[base]) if link else self.road_kmh[base]
             fl = wflags | (F_SPEEDTAG if tagged else 0) | (F_ONEWAY if d else 0)
             lab = (self.pool.add(t.get("name", "")), self.pool.add(t.get("ref", "")),
-                   self.pool.add(self._dtag(t, "destination", dn) or ""), 0)
+                   self.pool.add(self._dtag(t, "destination", dn) or ""), 0,
+                   self.pool.add(self._dtag(t, "destination:ref", dn) or ""),
+                   self.pool.add(self._dtag(t, "destination:street", dn) or ""))
             per.append((fl, kmh, self.attrs.add(self._attr(t, dn, d != 0)), self.labels.add(lab)))
         pos0 = len(self.refs)
         nh = [(pos0 + i, c) for i, r in enumerate(refs) if r in self.nheight

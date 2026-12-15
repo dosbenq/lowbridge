@@ -37,9 +37,11 @@ public struct Maneuver: Codable {
     public var geometry_index: Int
     public var bearing_before_deg: Double, bearing_after_deg: Double
     public var distance_m: Double, duration_s: Double
-    public var street_name: String, ref: String, destination: String, exit_ref: String
+    public var street_name: String, ref: String, destination: String, destination_ref: String, exit_ref: String
     public var roundabout_exit: Int?
     public var instruction: String
+    public var road: String               // display name of the road taken, e.g. "I-40 E" (route.md 1.1)
+    public var distance_before_m: Double  // from the previous maneuver to this one
     public var lane_guidance: String?  // always null until lane guidance lands
 }
 

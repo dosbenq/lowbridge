@@ -1,6 +1,6 @@
 # Road graph file format (`.graph`)
 
-**Status: v1.** Contract between the graph builder (Python, LB-010) and the route engine
+**Status: v1.1** (1.1 adds the optional `LABEL_SIGNS` section, LB-026). Contract between the graph builder (Python, LB-010) and the route engine
 (Swift, LB-011 onward). The stage 0 prototype `graph.bin` (`"LBG1"`, LB-003) is a different,
 throwaway format; readers must reject it.
 
@@ -44,7 +44,7 @@ throwaway format; readers must reject it.
 |---|---|---|---|---|
 | 0 | 4 | `char[4]` | magic | `"LBGR"` (`4C 42 47 52`) |
 | 4 | 2 | `u16` | version_major | `1`. Bumped when any existing layout changes; readers reject a different major. |
-| 6 | 2 | `u16` | version_minor | `0`. Bumped when sections or enum values are added; readers accept any minor. |
+| 6 | 2 | `u16` | version_minor | `1` (`0` before LB-026). Bumped when sections or enum values are added; readers accept any minor. |
 | 8 | 4 | `u32` | section_count | entries in the section table |
 | 12 | 4 | `u32` | node_count | `n` |
 | 16 | 4 | `u32` | edge_count | `m`, directed edges |
@@ -86,6 +86,7 @@ Readers ignore unknown section ids. A file missing a **required** section is inv
 | 16 | `EDGE_WAY_IDS` | yes | 8 | m | OSM way id per edge (`u64`) |
 | 17 | `NODE_OSM_IDS` | no | 8 | n | OSM node id per node (`u64`) |
 | 18 | `METADATA` | yes | 0 | blob | UTF-8 JSON, see "Metadata" |
+| 19 | `LABEL_SIGNS` | no (1.1) | 8 | same as `LABELS` | more signpost text, parallel to `LABELS` |
 
 Empty sections are still listed, with `length` 0.
 
@@ -229,9 +230,21 @@ wins for guidance.
 | 0 | `u32` | name | `name` (string offset) |
 | 4 | `u32` | ref | `ref`, e.g. `I 40;US 15` |
 | 8 | `u32` | destination | `destination` (or the per-direction variant), for signposts |
-| 12 | `u32` | exit_ref | `junction:ref` of the node the ramp leaves from |
+| 12 | `u32` | exit_ref | exit number of the node the ramp leaves from: `ref` of a `highway=motorway_junction` node, or `junction:ref` (since 1.1; 1.0 builds read only `junction:ref`, which North Carolina does not use) |
 
 `0` (the empty string) means not tagged.
+
+### `LABEL_SIGNS` (8 bytes, optional, v1.1)
+
+Record `i` extends `LABELS[i]`; the section has exactly as many records as `LABELS`.
+
+| Offset | Type | Field | Tag |
+|---|---|---|---|
+| 0 | `u32` | destination_ref | `destination:ref` (or the per-direction variant), e.g. `I 885 North;NC 147` |
+| 4 | `u32` | destination_street | `destination:street` (or the per-direction variant) |
+
+A reader that finds no `LABEL_SIGNS`, or one whose count differs from `LABELS`, treats both fields as empty
+(a 1.0 file). Writers from 1.1 on always write it.
 
 ### `GEOMETRY` (8 bytes)
 
@@ -299,7 +312,7 @@ UTF-8 JSON object. Required keys:
 ```json
 {
   "format": "lowbridge-graph",
-  "version": "1.0",
+  "version": "1.1",
   "region": "north-carolina",
   "source": "north-carolina-latest.osm.pbf",
   "source_md5": "7d0015fe650e7b8afb6d10fb4a720734",

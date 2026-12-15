@@ -1,0 +1,177 @@
+// Maneuver list and instruction text for a route (route.md "Maneuver", LB-026).
+import Foundation
+
+/// Path pieces: (edge, polyline, fraction of the edge used); startIdx: index of each piece's first point in coords.
+func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ startIdx: [Int], _ coords: [LL], costs: EdgeCosts?) -> [Maneuver] {
+    func lastBearing(_ pts: [LL]) -> Double { pts.count > 1 ? bearing(pts[pts.count - 2], pts[pts.count - 1]) : 0 }
+    func firstBearing(_ pts: [LL]) -> Double { pts.count > 1 ? bearing(pts[0], pts[1]) : 0 }
+    var cls: [UInt8] = []  // road class after each maneuver (255: none)
+    func mk(_ type: String, _ mod: String?, _ i: Int, _ before: Double, _ after: Double, _ e: Int?) -> Maneuver {
+        let l = e.map { g.label($0) } ?? (name: "", ref: "", destination: "", exitRef: "")
+        let s = e.map { g.signs($0) } ?? (ref: "", street: "")
+        let idx = i < startIdx.count ? startIdx[i] : coords.count - 1
+        cls.append(e.map { g.roadClass($0) } ?? 255)
+        return Maneuver(type: type, modifier: mod, location: Coordinate(lat: (coords[idx].lat * 1e6).rounded() / 1e6, lon: (coords[idx].lon * 1e6).rounded() / 1e6),
+                        geometry_index: idx, bearing_before_deg: before, bearing_after_deg: after, distance_m: 0, duration_s: 0,
+                        street_name: l.name, ref: l.ref, destination: l.destination.isEmpty ? s.street : l.destination, destination_ref: s.ref,
+                        exit_ref: ["off_ramp", "fork", "keep"].contains(type) ? l.exitRef : "", roundabout_exit: nil, instruction: "", road: "",
+                        distance_before_m: 0, lane_guidance: nil)
+    }
+    var mans = [mk("depart", nil, 0, 0, firstBearing(pieces[0].pts), pieces[0].e)]
+    var inRoundabout: Int? = nil  // index of the open roundabout maneuver
+    for i in 0..<pieces.count {
+        let e = pieces[i].e
+        if i > 0 {
+            let a = pieces[i - 1].e, fa = g.flags(a), fb = g.flags(e)
+            let before = lastBearing(pieces[i - 1].pts), after = firstBearing(pieces[i].pts)
+            let turn = angle(after - before)
+            let v = g.target(a)
+            // Other ways out of the junction (not the one taken, not straight back).
+            let alts = g.outEdges(v).filter { $0 != e && g.target($0) != g.source(a) }
+            let altTurns = alts.map { angle(firstBearing(g.shape($0)) - before) }
+            let rbA = fa & EdgeFlag.roundabout != 0, rbB = fb & EdgeFlag.roundabout != 0
+            let lkA = fa & EdgeFlag.link != 0, lkB = fb & EdgeFlag.link != 0
+            let la = g.label(a), lb = g.label(e)
+            let refsA = Set(la.ref.split(separator: ";")), refsB = Set(lb.ref.split(separator: ";"))
+            let sameRoad = (!la.name.isEmpty && la.name == lb.name) || !refsA.isDisjoint(with: refsB)
+                || (la.name + la.ref + lb.name + lb.ref).isEmpty
+            let mod = modifier(turn)
+            var type: String? = nil
+            if rbA && rbB {
+                if let k = inRoundabout { mans[k].roundabout_exit! += alts.filter { g.flags($0) & EdgeFlag.roundabout == 0 }.count }
+            } else if rbA {
+                if let k = inRoundabout {  // exit: count it and name the road taken out
+                    mans[k].roundabout_exit! += 1
+                    let s = g.signs(e)
+                    (mans[k].street_name, mans[k].ref, mans[k].destination, mans[k].destination_ref) =
+                        (lb.name, lb.ref, lb.destination.isEmpty ? s.street : lb.destination, s.ref)
+                    cls[k] = g.roadClass(e)
+                }
+                inRoundabout = nil
+            } else if rbB {
+                type = "roundabout"
+            } else if mod == "uturn" {
+                type = "u_turn"
+            } else if !lkA && lkB {
+                type = g.roadClass(a) <= 1 ? "off_ramp" : "on_ramp"
+            } else if lkA && !lkB {
+                type = g.roadClass(e) <= 1 ? "merge" : (abs(turn) < 20 ? "continue" : "turn")
+            } else if abs(turn) < 45 && altTurns.contains(where: { abs($0) < 45 }) {
+                // Staying on the road past a ramp is silent; a real split (I-40 / I-85) is a keep.
+                let onlyRamps = zip(alts, altTurns).allSatisfy { abs($1) >= 45 || g.flags($0) & EdgeFlag.link != 0 }
+                type = lkA ? "fork" : (sameRoad && abs(turn) < 20 && onlyRamps ? nil : "keep")
+            } else if lkA {
+                type = nil
+            } else if sameRoad {
+                type = alts.isEmpty || abs(turn) < 45 ? nil : "turn"
+            } else {
+                type = abs(turn) < 20 ? "continue" : "turn"
+            }
+            if let t = type {
+                var m = mk(t, mod, i, before, after, e)
+                if t == "keep" || t == "fork" {  // side relative to the nearest other branch
+                    let other = altTurns.filter { abs($0) < 45 }.min { abs($0 - turn) < abs($1 - turn) } ?? 0
+                    m.modifier = turn < other ? "slight_left" : "slight_right"
+                }
+                if t == "roundabout" { m.roundabout_exit = 0; inRoundabout = mans.count }
+                mans.append(m)
+            }
+        }
+        let part = pieces[i].part
+        mans[mans.count - 1].distance_m += g.lengthM(e) * part
+        mans[mans.count - 1].duration_s += Double(costs?.wt[e] ?? g.weightMs(e)) * part / 1000
+    }
+    mans.append(mk("arrive", nil, pieces.count, lastBearing(pieces.last!.pts), 0, nil))
+    collapseTiny(&mans, &cls)
+    for k in mans.indices {
+        mans[k].distance_m = (mans[k].distance_m * 10).rounded() / 10
+        mans[k].duration_s = (mans[k].duration_s * 10).rounded() / 10
+        mans[k].distance_before_m = k > 0 ? mans[k - 1].distance_m : 0
+        let hints = signRefs(mans[k].destination_ref) + (k > 0 ? signRefs(mans[k - 1].destination_ref) : [])
+        mans[k].road = roadName(mans[k], motorway: cls[k] == 0, hints: hints)
+    }
+    for k in mans.indices {  // an unsigned on-ramp is named by the road it merges into
+        let next = k + 1 < mans.count && mans[k + 1].type == "merge" ? mans[k + 1].road : ""
+        mans[k].instruction = instruction(mans[k], ahead: next)
+    }
+    return mans
+}
+
+/// Signed turn angle in (-180, 180].
+func angle(_ d: Double) -> Double { d > 180 ? d - 360 : d <= -180 ? d + 360 : d }
+
+/// A turn or name change followed within 30 m by another (crossing a median, a short unnamed connector) is one
+/// maneuver. A jog (left then right) stays two.
+func collapseTiny(_ mans: inout [Maneuver], _ cls: inout [UInt8]) {
+    let kinds: Set<String> = ["turn", "continue", "u_turn"]
+    var k = 1
+    while k + 2 < mans.count {  // b is never arrive
+        let a = mans[k], b = mans[k + 1]
+        let ta = angle(a.bearing_after_deg - a.bearing_before_deg), tb = angle(b.bearing_after_deg - b.bearing_before_deg)
+        guard a.distance_m < 30, kinds.contains(a.type), kinds.contains(b.type),
+              a.type == "continue" || b.type == "continue" || (ta < 0) == (tb < 0) else { k += 1; continue }
+        var m = b
+        let mod = abs(ta + tb) >= 170 ? "uturn" : modifier(angle(b.bearing_after_deg - a.bearing_before_deg))
+        m.type = mod == "uturn" ? "u_turn" : mod == "straight" ? "continue" : "turn"
+        m.modifier = mod
+        (m.location, m.geometry_index, m.bearing_before_deg) = (a.location, a.geometry_index, a.bearing_before_deg)
+        m.distance_m += a.distance_m; m.duration_s += a.duration_s
+        mans[k] = m; mans.remove(at: k + 1); cls.remove(at: k)
+    }
+}
+
+func modifier(_ t: Double) -> String {
+    let a = abs(t), side = t < 0 ? "left" : "right"
+    if a < 20 { return "straight" }
+    if a < 60 { return "slight_" + side }
+    if a < 140 { return side }
+    if a < 170 { return "sharp_" + side }
+    return "uturn"
+}
+
+/// "I 40" -> "I-40", "US 70 Business West" -> "US-70 Business W".
+func formatRef(_ s: String) -> String {
+    var r = s.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^([A-Z]{1,3}) (?=\d)"#, with: "$1-", options: .regularExpression)
+    for (w, c) in [("North", "N"), ("South", "S"), ("East", "E"), ("West", "W")] where r.hasSuffix(" " + w) {
+        r = String(r.dropLast(w.count)) + c
+    }
+    return r
+}
+func signRefs(_ s: String) -> [String] { s.split(separator: ";").map { formatRef(String($0)) }.filter { !$0.isEmpty } }
+func signList(_ s: String) -> String { s.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " / ") }
+
+/// What the driver reads for the road taken: motorways by ref, other roads by name, else ref. A ref gets a
+/// direction only from a sign (`destination:ref` "I 40 East" on this or the previous maneuver).
+func roadName(_ m: Maneuver, motorway: Bool, hints: [String]) -> String {
+    let refs = signRefs(m.ref).map { r -> String in
+        guard let h = hints.first(where: { $0.hasPrefix(r + " ") && $0.count == r.count + 2 }) else { return r }
+        return h
+    }.joined(separator: " / ")
+    return motorway && !refs.isEmpty ? refs : m.street_name.isEmpty ? refs : m.street_name
+}
+
+func instruction(_ m: Maneuver, ahead: String = "") -> String {
+    let onto = m.road.isEmpty ? "" : " onto \(m.road)"
+    let refs = signRefs(m.destination_ref).joined(separator: " / "), dest = signList(m.destination)
+    let sign = (refs.isEmpty ? "" : " for \(refs)") + (dest.isEmpty ? "" : " toward \(dest)")
+    let mod = m.modifier ?? "straight", side = mod.hasSuffix("left") ? "left" : "right"
+    switch m.type {
+    case "depart":
+        let names = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]
+        return "Head \(names[Int((m.bearing_after_deg + 22.5) / 45) % 8])" + (m.road.isEmpty ? "" : " on \(m.road)")
+    case "arrive": return "You have arrived"
+    case "u_turn": return "Make a U-turn" + onto
+    case "turn": return "Turn \(mod.replacingOccurrences(of: "_", with: " "))" + onto
+    case "keep", "fork":
+        return "Keep \(side)" + (m.exit_ref.isEmpty ? "" : " to take exit \(m.exit_ref)") + (sign.isEmpty ? onto : sign)
+    case "merge": return "Merge" + onto
+    case "on_ramp":
+        let verb = mod == "straight" ? "Take the ramp" : mod.hasPrefix("slight") ? "Take the ramp on the \(side)" : "Turn \(side) onto the ramp"
+        return verb + (sign.isEmpty ? (ahead.isEmpty ? onto : " onto \(ahead)") : sign)
+    case "off_ramp": return (m.exit_ref.isEmpty ? "Take the exit" : "Take exit \(m.exit_ref)") + (sign.isEmpty ? onto : sign)
+    case "roundabout":
+        let n = m.roundabout_exit ?? 1, sfx = n % 10 == 1 && n != 11 ? "st" : n % 10 == 2 && n != 12 ? "nd" : n % 10 == 3 && n != 13 ? "rd" : "th"
+        return "At the roundabout, take the \(n)\(sfx) exit" + onto
+    default: return "Continue" + onto
+    }
+}

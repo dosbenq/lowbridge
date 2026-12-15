@@ -22,10 +22,10 @@ def test_fixture_small():
 
 
 def test_header_and_counts(g):
-    assert (g.magic, g.major, g.minor, g.flags) == (b"LBGR", 1, 0, 1)
+    assert (g.magic, g.major, g.minor, g.flags) == (b"LBGR", 1, 1, 1)
     # 6 junction nodes + 1 bollard copy on the main side; island, footway, private service dropped
     assert (g.n, g.m) == (7, 13)
-    assert len(g.sec) == 18 and g.meta["format"] == "lowbridge-graph" and g.meta["version"] == "1.0"
+    assert len(g.sec) == 19 and g.meta["format"] == "lowbridge-graph" and g.meta["version"] == "1.1"
     assert g.meta["counts"]["unparsed_limits"] == 2    # maxheight=tall, both directions
     assert g.meta["timezones"] == ["America/New_York"]
     assert len(g.u32s("FWD_FIRST_OUT")) == g.n + 1 == len(g.u32s("REV_FIRST_IN"))
@@ -81,6 +81,10 @@ def test_attributes(g):
     assert (g.string(lab[0]), g.string(lab[1])) == ("Main St", "US 1")
     dest = {g.string(g.rows("LABELS", "<4I")[e["label"]][2]) for e in E if e["way"] == 104}
     assert dest == {"North St", ""}                                          # destination:forward only
+    signs = g.rows("LABEL_SIGNS", "<2I")
+    assert len(signs) == len(g.rows("LABELS", "<4I")) and signs[0] == (0, 0)
+    sg = {tuple(g.string(x) for x in signs[e["label"]]) for e in E if e["way"] == 104}
+    assert sg == {("NC 54 East", "Main Street"), ("", "")}                   # destination:ref / :street, forward only
 
 
 def test_node_flags_and_barrier(g):
@@ -144,3 +148,24 @@ def test_detect_needs_whole_bbox_inside_one_country():
               (-10.7, 51.3, -5.9, 55.5), (9.5, 46.4, 17.2, 49.0)]:        # Ireland not GB, Austria not DE
         with pytest.raises(ValueError, match="--country"):
             detect_bbox(b)
+
+
+def test_exit_number_from_motorway_junction_ref(tmp_path):
+    osm = tmp_path / "exit.osm"
+    osm.write_text("""<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="hand"><bounds minlat="35.89" minlon="-78.91" maxlat="35.91" maxlon="-78.87"/>
+  <node id="1" version="1" lat="35.90" lon="-78.90"/>
+  <node id="2" version="1" lat="35.90" lon="-78.89"><tag k="highway" v="motorway_junction"/><tag k="ref" v="279B"/></node>
+  <node id="3" version="1" lat="35.90" lon="-78.88"/><node id="4" version="1" lat="35.899" lon="-78.885"/>
+  <way id="1" version="1"><nd ref="1"/><nd ref="2"/><nd ref="3"/><tag k="highway" v="motorway"/><tag k="ref" v="I 40"/></way>
+  <way id="2" version="1"><nd ref="2"/><nd ref="4"/><tag k="highway" v="motorway_link"/><tag k="destination:ref" v="I 885 North"/></way>
+  <way id="3" version="1"><nd ref="4"/><nd ref="3"/><tag k="highway" v="motorway_link"/></way>
+  <way id="4" version="1"><nd ref="3"/><nd ref="1"/><tag k="highway" v="primary"/></way>
+</osm>""")
+    out = tmp_path / "exit.graph"
+    main([str(osm), str(out), "--country", "US"])
+    g = Graph(out)
+    L, S = g.rows("LABELS", "<4I"), g.rows("LABEL_SIGNS", "<2I")
+    ramp = next(e for e in g.edges() if e["way"] == 2)
+    assert g.string(L[ramp["label"]][3]) == "279B" and g.string(S[ramp["label"]][0]) == "I 885 North"
+    assert all(g.string(L[e["label"]][3]) == "" for e in g.edges() if e["way"] != 2)

@@ -1,0 +1,84 @@
+import Foundation
+import XCTest
+@testable import LowbridgeEngine
+
+final class ManeuverTests: XCTestCase {
+    func route(_ f: Fixture, _ o: (Double, Double), _ d: (Double, Double), _ name: String = #function) throws -> Route {
+        let p = tmpPath(name); try f.write(p)
+        let r = try Engine(graphPath: p).route(RouteRequest(origin: Coordinate(lat: o.0, lon: o.1), destination: Coordinate(lat: d.0, lon: d.1)))
+        return try XCTUnwrap(r.route, "\(String(describing: r.error))")
+    }
+
+    func testRefFormatting() {
+        XCTAssertEqual(formatRef("I 40"), "I-40")
+        XCTAssertEqual(formatRef(" US 70 Business West"), "US-70 Business W")
+        XCTAssertEqual(formatRef("I-40 East"), "I-40 E")
+        XCTAssertEqual(signRefs("I 540 East;NC 540 West"), ["I-540 E", "NC-540 W"])
+        XCTAssertEqual(signList("Apex; Holly Springs"), "Apex / Holly Springs")
+    }
+
+    /// Motorway with a numbered, signed exit ramp that merges onto a second motorway; staying on is silent.
+    func testExitAndMergeWithSigns() throws {
+        var f = Fixture(); f.signs = true
+        f.nodes = [(35.90, -78.90), (35.90, -78.89), (35.90, -78.88), (35.899, -78.885), (35.897, -78.882), (35.894, -78.879)]
+        let fw = FxEdge(u: 0, v: 0, w: 0, flags: 1 << 10, roadClass: 0, ref: "I 40")
+        for (u, v) in [(0, 1), (1, 2)] { var e = fw; e.u = u; e.v = v; e.w = 30_000; e.lenDm = 9_000; f.edges.append(e) }
+        f.edges.append(FxEdge(u: 1, v: 3, w: 20_000, lenDm: 5_000, flags: EdgeFlag.link | 1 << 10, roadClass: 0,
+                              dest: "Durham Freeway", destRef: "I 885 North", exitRef: "279B"))
+        f.edges.append(FxEdge(u: 3, v: 4, w: 20_000, lenDm: 3_000, flags: EdgeFlag.link | 1 << 10, roadClass: 0))
+        f.edges.append(FxEdge(u: 4, v: 5, w: 30_000, lenDm: 4_000, flags: 1 << 10, roadClass: 0, name: "Durham Freeway", ref: "I 885"))
+        let r = try route(f, (35.90, -78.895), (35.8955, -78.8805))
+        XCTAssertEqual(r.maneuvers.map(\.instruction), ["Head east on I-40", "Take exit 279B for I-885 N toward Durham Freeway",
+                                                        "Merge onto I-885 N", "You have arrived"])
+        let exit = r.maneuvers[1]
+        XCTAssertEqual([exit.destination_ref, exit.exit_ref, exit.road], ["I 885 North", "279B", ""])
+        XCTAssertEqual(exit.distance_before_m, r.maneuvers[0].distance_m)
+        XCTAssertEqual(r.maneuvers.map(\.distance_m).reduce(0, +), r.distance_m, accuracy: 0.2)
+        let straight = try route(f, (35.90, -78.895), (35.90, -78.885))
+        XCTAssertEqual(straight.maneuvers.map(\.type), ["depart", "arrive"])
+    }
+
+    /// Divided road with an 18 m unnamed median crossing: left + left is one U-turn. No LABEL_SIGNS (a v1.0 file).
+    func testMedianUTurnCollapses() throws {
+        var f = Fixture()
+        f.nodes = [(35.900, -78.9000), (35.901, -78.9000), (35.902, -78.9000), (35.902, -78.9002), (35.901, -78.9002), (35.900, -78.9002)]
+        for (u, v) in [(0, 1), (1, 2), (3, 4), (4, 5)] { f.edge(u, v, 10_000, name: "Main Street", flags: 1 << 10, roadClass: 2) }
+        f.road(1, 4, 180)  // 18 m (lenDm = w)
+        let r = try route(f, (35.9005, -78.9000), (35.9005, -78.9002))
+        XCTAssertEqual(r.maneuvers.map(\.type), ["depart", "u_turn", "arrive"])
+        XCTAssertEqual(r.maneuvers[1].instruction, "Make a U-turn onto Main Street")
+        XCTAssertEqual(r.maneuvers[1].destination_ref, "")
+        XCTAssertEqual(r.maneuvers.map(\.distance_m).reduce(0, +), r.distance_m, accuracy: 0.2)
+    }
+
+    /// Ten Triangle junctions on the real graph (data/lb026, git-ignored; graph v1.1). Expectations: results/m3/LB-026.md.
+    func testTriangleJunctions() throws {
+        let root = (0..<6).reduce(URL(fileURLWithPath: #filePath)) { u, _ in u.deletingLastPathComponent() }
+        let path = ProcessInfo.processInfo.environment["LB_NC_GRAPH_V11"] ?? root.appendingPathComponent("data/lb026/north-carolina.graph").path
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: path), "no v1.1 NC graph at \(path)")
+        let e = try Engine(graphPath: path)
+        let cases: [(String, (Double, Double), (Double, Double), [String])] = [
+            ("279B", (35.9054469, -78.886967), (35.9017377, -78.8738896),
+             ["Take exit 279B for I-885 N toward Durham Freeway", "Merge onto I-885 N"]),
+            ("280", (35.900019, -78.8738392), (35.8932582, -78.8607096), ["Take exit 280 toward Davis Drive"]),
+            ("259", (36.0547035, -79.123562), (36.059141, -79.1179337),
+             ["Take exit 259 for I-85 N toward Durham", "Merge onto I-85 N / NC-86 Truck"]),
+            ("273", (35.9068129, -78.9751439), (35.9081734, -78.9922058),
+             ["Take exit 273B for NC-54 E toward Durham", "Turn left onto Raleigh Road"]),  // revised, see LB-026.md
+            ("283", (35.880758, -78.838548), (35.8793612, -78.8250361),
+             ["Take exit 283 for I-540 E / NC-540 W", "Keep left for I-540 E toward Raleigh North"]),
+            ("on-ramp", (35.9124394, -78.9830887), (35.9094434, -78.9788324),
+             ["Turn left onto the ramp for I-40 E toward Raleigh", "Merge onto I-40 E"]),
+            ("roundabout", (35.7863436, -78.6613183), (35.7865628, -78.6618494), ["At the roundabout, take the 2nd exit onto Pullen Road"]),
+            ("straight", (35.900019, -78.8738392), (35.8891118, -78.8465363), []),
+            ("median left", (35.9688015, -79.061476), (35.969203, -79.0611497), ["Turn left onto NC-86"]),
+            ("u-turn", (35.9116257, -78.9342801), (35.910831, -78.9345045), ["Make a U-turn onto Fayetteville Road"]),
+        ]
+        for (name, o, d, want) in cases {
+            let r = e.route(RouteRequest(origin: Coordinate(lat: o.0, lon: o.1), destination: Coordinate(lat: d.0, lon: d.1)))
+            let got = r.route?.maneuvers.map(\.instruction) ?? []
+            XCTAssertEqual(Array(got.dropFirst().prefix(want.count)), want, name)
+            if want.isEmpty || name == "u-turn" { XCTAssertEqual(got.count, want.count + 2, "\(name): \(got)") }
+        }
+    }
+}
