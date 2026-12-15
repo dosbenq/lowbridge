@@ -4,6 +4,8 @@ Derived from scripts/stage0/lb-006/build_fts.py; adds the contract schema (kind,
 """
 import sys, os, sqlite3, time, collections, datetime
 import osmium
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python -I leaves the script folder off the path
+from nearest_place import nearest_place, scell
 
 src, out = sys.argv[1], sys.argv[2]
 region = sys.argv[3] if len(sys.argv) > 3 else os.path.basename(src).split("-latest")[0].split(".")[0]
@@ -22,7 +24,6 @@ cell = lambda lat, lon: (round(lat / 0.01), round(lon / 0.01))
 # Named settlements for the nearest-place fallback (LB-128); 0.05 deg cells (~5 km).
 SETTLEMENTS = ("city", "town", "village", "suburb", "hamlet")
 settle = collections.defaultdict(list)                      # cell -> [(name, lat, lon)]
-scell = lambda lat, lon: (round(lat / 0.05), round(lon / 0.05))
 
 class H(osmium.SimpleHandler):
     def handle(self, o, ot, lat, lon):
@@ -57,22 +58,13 @@ t0 = time.time()
 H().apply_file(src, locations=True, idx="flex_mem")
 print(f"parsed in {time.time()-t0:.0f}s: addr={len(addr_rows)} street_ways={len(streets)} place={len(place_rows)} poi={len(poi_rows)}")
 
-def nearest_place(lat, lon, rings=3):  # name of the closest city/town/village/suburb/hamlet within ~15 km, or ""
-    cy, cx = scell(lat, lon); best, bd = "", float("inf")
-    for dy in range(-rings, rings + 1):
-        for dx in range(-rings, rings + 1):
-            for nm, la, lo in settle.get((cy + dy, cx + dx), ()):
-                d = (la - lat) ** 2 + ((lo - lon) * 0.82) ** 2   # cos(36 deg) for NC
-                if d < bd: best, bd = nm, d
-    return best if bd <= (rings * 0.05) ** 2 else ""
-
 def fill(row):  # fill an empty context from the most common address context nearby, else the nearest place name
     if row[2]: return row
     cy, cx = cell(row[4], row[5]); c = collections.Counter()
     for dy in (0, -1, 1):
         for dx in (0, -1, 1): c.update(grid.get((cy + dy, cx + dx), {}))
         if c: break
-    return row[:2] + (c.most_common(1)[0][0] if c else nearest_place(row[4], row[5]),) + row[3:]
+    return row[:2] + (c.most_common(1)[0][0] if c else nearest_place(settle, row[4], row[5]),) + row[3:]
 
 seen, rows = set(), addr_rows + place_rows
 for r in poi_rows: rows.append(fill(r))
