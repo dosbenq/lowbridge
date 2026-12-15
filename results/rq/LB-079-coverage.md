@@ -1,8 +1,8 @@
 # LB-079 follow-up: POI coverage, and Overture Maps Places as a second source (LB-084, #241)
 
 **Short answer.** The zero-match bug (#230) was in the search code, and #240 fixes it: 116/116 test queries now pass on the
-index already on the phone. Coverage is a separate problem, and it is real. OSM is missing a large share of the eating places
-and chain branches that exist in Durham. Overture Places would fill much of that gap. Its licence allows us to ship it, and a
+index already on the phone. Coverage is a separate problem, and it is real. OSM probably lacks about half or more of Durham's
+eating places (an upper bound, see below). Overture Places would fill much of that gap. Its licence allows us to ship it, and a
 Durham prototype shows the gain. It also brings duplicates, stale records and company-registry rows, so it needs filtering,
 a dedupe step and a small app/format change before it ships.
 
@@ -21,8 +21,9 @@ All numbers come from `scripts/lb079/overture_coverage.py`, run on the shipped i
   "Copyright 2024 Foursquare Labs, Inc. All rights reserved." and notes the data was transformed to the Overture schema.
 - **CC0 (AllThePlaces).** No conditions.
 - **No other per-source restrictions** are listed for Places.
-- **The merged index stays ODbL.** Our index is already a derivative of OSM under ODbL. Overture warns that joining its data
-  with OSM can make the result an ODbL derivative database. Adding permissive data to it is allowed. We must ship the CDLA
+- **The merged index stays ODbL** (my reading; the owner should confirm). Our index is already a derivative of OSM under
+  ODbL. Overture warns that joining its data with OSM can make the result an ODbL derivative database. Adding permissive data
+  to it is allowed. We must ship the CDLA
   text and the Foursquare NOTICE with the app.
 - **Attribution to add in the app (About and map credits):** "Places: Overture Maps Foundation (CDLA-Permissive-2.0;
   Foursquare data Apache-2.0)", next to the existing "© OpenStreetMap contributors".
@@ -84,29 +85,48 @@ difflib ratio >= 0.75). The box is the city and its edges (35.90–36.08 N, 79.0
 
 | sample | present in OSM |
 |---|---|
-| **Chain branches from brand store locators** (AllThePlaces, CC0), Triangle, stop categories | **155 / 468 (33%)** |
-| ... food chains only, Durham box | 6 / 22 (27%) |
-| Overture food places, confidence >= 0.9, open, at least one provider besides Overture | 394 / 1,063 (37%) |
-| Overture food places, confidence >= 0.8, not closed | 405 / 1,148 (35%) |
+| Overture eating places in Durham, confidence >= 0.9, open, at least one provider besides Overture, matched against **all** OSM POIs | **412 / 1,063 (39%)** |
+| same, matched against OSM food tags only | 394 / 1,063 (37%) |
+| Overture food places, confidence >= 0.8, not closed (food tags only) | 405 / 1,148 (35%) |
 | *the other way:* OSM food POIs that Overture also has | 418 / 494 (85%) |
 
-Store-locator coverage by brand, Triangle (in OSM / in the brand's locator):
-- Food: Chipotle 0/8, Tropical Smoothie Cafe 1/6, Cook Out 1/5, Pizza Hut 1/4, Dunkin' 0/4, Whataburger 2/4
-- Grocery: Food Lion 7/8, Lowes Foods 1/4
-- Fuel: Exxon 26/31, 76 11/20, Mobil 10/18, Valero 7/15
-- Banks: Citibank 23/35, First Citizens 14/22, PNC 0/8
-- EV charging: Blink 1/70
+**Is the 150 m matcher missing real pairs?** I hand-checked a random 30 of the unmatched likely-real places, looking for any OSM
+POI with a similar name at any distance:
+- **27 of 30** have no similarly named OSM POI within 2 km. Examples: Koumi Japanese Restaurant, The Blue Note Grill, Little
+  Bull, Parker and Otis, Boricua Soul, a Pizza Hut.
+- **3 of 30** have one 0.5–2 km away. Sho Nuff Seafood (2.1 km) and a Chick-fil-A (1.5 km) look like the same place with a
+  different position in each source. The third is a false name hit ("Orient Garden" against "Wind Garden").
+- So matcher false negatives are about 10%, and they are position disagreements rather than name misses.
+
+**Chain branches from brand store locators.** AllThePlaces (CC0) records in the Triangle box (35.60–36.20 N, 79.20–78.45 W)
+that have an OSM POI within 150 m, by category. Blink EV chargers (70 rows) and ATMs (bank-branded) are left out because they
+would dominate the total.
+
+| category | in OSM / in the store locators |
+|---|---|
+| fuel | 62 / 102 (61%) |
+| grocery | 12 / 18 |
+| bank | 6 / 15 |
+| hotel | 4 / 12 |
+| restaurant | 18 / 96 (19%) |
+| fast_food | 6 / 58 (10%) |
+| coffee, pharmacy, bakery, ice cream, convenience, pizza | 10 / 35 |
+
+**The food rows here are unreliable.** Overture's 8 Triangle Chipotle records all come from AllThePlaces, and none is within
+150 m of any of the 26 Chipotles OSM maps in the same box; the nearest are 2–5 km away. Either those AllThePlaces positions
+are wrong, or they are a different subset of branches. I could not tell which without visiting. Use the fuel and grocery rows
+as the cleaner signal.
 
 What these numbers mean:
-- **OSM has most of what it maps right.** 85% of OSM food POIs also appear in Overture, so they are real, open places.
-- **OSM is missing roughly half to two thirds of the eating places in Durham.** The store locators are the only real ground
-  truth here. They show whole branches of big chains missing: for Chipotle, OSM has none of the 8 locator branches within
-  150 m. The 150 m radius undercounts somewhat where one source puts the pin on the building and another on the parcel.
-- **Overture is not ground truth either.** Its unmatched places include:
+- **The places OSM has are mostly real and correctly placed.** 85% of OSM food POIs in Durham also appear in Overture.
+- **OSM probably lacks about half or more of Durham's eating places.** About 61% of Overture's likely-real eating places have
+  no OSM counterpart, and the hand check suggests only about 1 in 10 of those is a matching miss. This is an **upper bound** on
+  OSM's gap, because Overture records are not verified to exist (next point).
+- **Overture is not ground truth.** Its unmatched rows include:
   - company-registry rows from BrightQuery, such as "Snguyen Enterprise Inc" and "Mswg Chapel Hill, Llc"
   - food trucks and candy stores
-  - at least one stale record: "Magnolia Grill" in Durham is marked open with confidence 0.92 (from Foursquare), but it has
-    reportedly been closed for years
+  - possibly stale records. "Magnolia Grill" in Durham is marked open (confidence 0.92, from Foursquare). I believe it closed
+    years ago but did not verify that.
 
 Sample of high-confidence Overture places with no OSM match (from a random draw of 20). Most look like real restaurants:
 Koumi Japanese Restaurant, China Star, Orient Garden, Jason's Deli, The Blue Note Grill, Trattoria Salve, Lucia Bar Italiano,
@@ -157,9 +177,9 @@ The prototype index is m8 plus Durham Overture food places that pass filter 1 an
 | #240's 116-query list (expected ids are OSM ids) | 116 / 116 | 107 / 116 |
 
 Why 9 of the 116 queries now "fail":
-- **7 are improvements the OSM-only answer key cannot count.** A nearer Overture place now comes first: a Starbucks 3.3 km away
-  instead of 6.7 km; the nearest Chinese and seafood places, coffee 0.2 km away, and pho, all from Overture. For
-  `jersey mikes`, nearer branches fill the top 5.
+- **7: a nearer Overture record now ranks first,** so the OSM answer key no longer matches. Examples: a Starbucks 3.3 km away
+  instead of 6.7 km; the nearest Chinese and seafood places, coffee 0.2 km away, and pho. For `jersey mikes`, nearer branches
+  fill the top 5. Whether those Overture places exist was not checked.
 - **2 are ranking regressions to fix before shipping.** In both, an Overture record named exactly like the query beats a nearer
   OSM branch with a longer name:
   - `tropical smoothie`: Overture "Tropical Smoothie" 10.6 km away beats OSM "Tropical Smoothie Cafe" 7.1 km away.
@@ -174,7 +194,7 @@ rebuild into a new data dir. Then score the merge against a store-locator answer
 
 Before shipping, check by hand:
 - a random 50 of the added Durham places, against street-level imagery or a visit, for existence and position
-- the stale-record rate, using known-closed places such as Magnolia Grill
+- the stale-record rate, using places known to have closed
 
 ## Reproduce
 

@@ -150,20 +150,26 @@ def stats(parquet, index):
             r for r in ov if r[6] >= 0.9 and r[7] == "open" and any(not d.startswith("Overture") for d in r[8])],
         "AllThePlaces chain locations (brand store locators)": [r for r in ov if "AllThePlaces" in r[8] and r[7] != "permanently_closed"],
     }
-    print("\n| Overture group | with an OSM match within 150 m |\n|---|---|")
+    anym = matcher(osm_pois(db, (lat0, lat1, lon0, lon1), "1"))   # against every OSM POI, not only food tags
+    print("\n| Overture group | OSM food POI within 150 m | any OSM POI within 150 m |\n|---|---|---|")
     for k, rows in groups.items():
-        print(f"| {k} | {pct(sum(1 for r in rows if match(r[1], r[5], r[10], r[11], brand=r[4])), len(rows))} |")
+        print(f"| {k} | {pct(sum(1 for r in rows if match(r[1], r[5], r[10], r[11], brand=r[4])), len(rows))} | "
+              f"{pct(sum(1 for r in rows if anym(r[1], r[5], r[10], r[11], brand=r[4])), len(rows))} |")
     # the other way: OSM food POIs that Overture lacks (closed or unknown places in OSM)
     om = matcher([(r[0], r[1], r[10], r[11], r[4], r[5]) for r in ov if r[7] != "permanently_closed"])
     print("OSM food POIs with an Overture match within 150 m:", pct(sum(1 for o in osm if om(o[1], o[5], o[2], o[3], brand=o[4])), len(osm)))
     # ground truth for chains: AllThePlaces (brand store locators) in the Triangle, every stop category, against every OSM POI
     tri = (35.60, 36.20, -79.20, -78.45)
-    cats = ",".join(f"'{x}'" for v in STOP.values() for x in v)
+    cats = ",".join(f"'{x}'" for c, v in STOP.items() if c not in ("ev_charging", "atm") for x in v)   # Blink and bank ATMs would dominate
     atp = overture(con, f"lat BETWEEN {tri[0]} AND {tri[1]} AND lon BETWEEN {tri[2]} AND {tri[3]} AND list_contains(datasets, 'AllThePlaces') "
                         f"AND (cat IN ({cats}) OR basic_category IN ({cats})) AND coalesce(operating_status, 'open') != 'permanently_closed'")
     allm = matcher(osm_pois(db, tri, "1"))
     hit = [r for r in atp if allm(r[1], r[5], r[10], r[11], brand=r[4])]
-    print(f"\nAllThePlaces chain locations in the Triangle {tri} (stop categories): in OSM within 150 m {pct(len(hit), len(atp))}")
+    print(f"\nAllThePlaces chain locations in the Triangle {tri} (stop categories but EV charging and ATMs): in OSM within 150 m {pct(len(hit), len(atp))}")
+    for c, vals in STOP.items():
+        rows = [r for r in atp if r[2] in vals or r[3] in vals]
+        if rows:
+            print(f"  {c}: {pct(sum(1 for r in rows if r in hit), len(rows))}")
     by = {}
     for r in atp:
         by.setdefault(r[4] or r[1], [0, 0])[1] += 1
