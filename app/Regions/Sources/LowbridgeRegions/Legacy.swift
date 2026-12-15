@@ -77,6 +77,7 @@ extension RegionPaths {
             if discard { try fm.removeItem(at: migrating(id)) }
             return .removed(files: names.count, bytes: names.reduce(0) { $0 + (flat[$1] ?? 0) })
         case .migrate(let region, let move):
+            try prepareRoot()  // regions/ is left out of backups (#147)
             try fm.createDirectory(at: migrating(id), withIntermediateDirectories: true)
             for n in move { try fm.moveItem(at: documents.appending(path: n), to: migrating(id).appending(path: n)) }
             try JSONEncoder().encode(region).write(to: migrating(id).appending(path: "installed.json"), options: .atomic)
