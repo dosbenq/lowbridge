@@ -142,8 +142,10 @@ final class PlacesTests: XCTestCase {
         let file = PlacesFile(url: dir.appending(path: "places.json"))
         for name in ["A", "B"] {
             XCTAssertTrue(file.save(Places(home: Place(name: name, lat: 35, lon: -78))))
+            #if canImport(ObjectiveC)  // the backup-exclusion flag is an Apple file attribute; a no-op on Linux
             let values = try file.url.resourceValues(forKeys: [.isExcludedFromBackupKey])
             XCTAssertEqual(values.isExcludedFromBackup, true, "after saving \(name)")
+            #endif
         }
         XCTAssertEqual(file.load().home?.name, "B")
     }
