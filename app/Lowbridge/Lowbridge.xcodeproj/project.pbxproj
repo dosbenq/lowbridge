@@ -11,6 +11,8 @@
 		AB0000000000000000000102 /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000202 /* MapView.swift */; };
 		AB0000000000000000000103 /* MapStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000203 /* MapStyle.swift */; };
 		AB0000000000000000000104 /* MapAssets in Resources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000204 /* MapAssets */; };
+		AB0000000000000000000106 /* Looks.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000206 /* Looks.swift */; };
+		AB0000000000000000000107 /* sample-route.geojson in Resources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000207 /* sample-route.geojson */; };
 		AB0000000000000000000105 /* MapLibre in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000901 /* MapLibre */; };
 /* End PBXBuildFile section */
 
@@ -19,6 +21,8 @@
 		AB0000000000000000000202 /* MapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapView.swift; sourceTree = "<group>"; };
 		AB0000000000000000000203 /* MapStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapStyle.swift; sourceTree = "<group>"; };
 		AB0000000000000000000204 /* MapAssets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = MapAssets; sourceTree = "<group>"; };
+		AB0000000000000000000206 /* Looks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Looks.swift; sourceTree = "<group>"; };
+		AB0000000000000000000207 /* sample-route.geojson */ = {isa = PBXFileReference; lastKnownFileType = text; path = "sample-route.geojson"; sourceTree = "<group>"; };
 		AB0000000000000000000205 /* Lowbridge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lowbridge.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -38,6 +42,7 @@
 			isa = PBXGroup;
 			children = (
 				AB0000000000000000000402 /* Lowbridge */,
+				AB0000000000000000000404 /* Styles */,
 				AB0000000000000000000403 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -51,6 +56,15 @@
 				AB0000000000000000000204 /* MapAssets */,
 			);
 			path = Lowbridge;
+			sourceTree = "<group>";
+		};
+		AB0000000000000000000404 /* Styles */ = {
+			isa = PBXGroup;
+			children = (
+				AB0000000000000000000206 /* Looks.swift */,
+				AB0000000000000000000207 /* sample-route.geojson */,
+			);
+			path = Styles;
 			sourceTree = "<group>";
 		};
 		AB0000000000000000000403 /* Products */ = {
@@ -122,6 +136,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AB0000000000000000000104 /* MapAssets in Resources */,
+				AB0000000000000000000107 /* sample-route.geojson in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -135,6 +150,7 @@
 				AB0000000000000000000101 /* LowbridgeApp.swift in Sources */,
 				AB0000000000000000000102 /* MapView.swift in Sources */,
 				AB0000000000000000000103 /* MapStyle.swift in Sources */,
+				AB0000000000000000000106 /* Looks.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

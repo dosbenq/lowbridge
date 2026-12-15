@@ -22,14 +22,6 @@ enum MapStyle {
         highway: "#a8752c", highwayCase: "#3d2a0f", rail: "#3a3f48", boundary: "#7d7396",
         label: "#eceef2", halo: "#101216", roadLabel: "#d7dbe2", waterLabel: "#7fb0d0")
 
-    /// Writes the style for the given scheme to Caches and returns its file URL.
-    static func url(dark: Bool) -> URL {
-        let out = URL.cachesDirectory.appending(path: dark ? "style-night.json" : "style-day.json")
-        let data = try! JSONSerialization.data(withJSONObject: json(dark ? night : day))
-        try! data.write(to: out)
-        return out
-    }
-
     static func json(_ p: Palette) -> [String: Any] {
         // Build file URLs by hand: URL.absoluteString would percent-encode the {fontstack}/{range} tokens.
         let assets = "file://" + Bundle.main.bundlePath + "/MapAssets"
@@ -39,8 +31,10 @@ enum MapStyle {
             // One sprite for both schemes: in the simulator, a live light/dark swap kept the old sprite
             // images (same names), so shields came out wrong after a switch.
             "sprite": assets + "/sprites/light",
+            // The tiles stop at z14 (get_nc_tiles.sh default). Without maxzoom, MapLibre asks for z15+ tiles
+            // that are not in the file and leaves gaps; with it, MapLibre stretches the z14 tiles past z14.
             "sources": ["pm": ["type": "vector", "url": "pmtiles://file://" + tilesURL.path,
-                                 "attribution": Credits.html]],
+                                 "maxzoom": 14, "attribution": Credits.html]],
             "layers": layers(p),
         ]
     }

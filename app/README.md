@@ -5,8 +5,14 @@ MapLibre Native iOS 7.1.0 (Swift Package Manager) draws a Protomaps PMTiles extr
 
 - `Lowbridge/Lowbridge.xcodeproj`: hand-written project, one target, iOS 17+.
 - `Lowbridge/Lowbridge/MapStyle.swift`: small driving style (day and night palettes) for the Protomaps v4 schema; follows the system color scheme.
+- `Lowbridge/Styles/`: switchable map looks (LB-021: Classic, Depth, Night drive, Terrain) built on `MapStyle`, the shared signature route line, and a sample route (`sample-route.geojson`). Picked from the menu under the info button.
 - `Lowbridge/Lowbridge/MapAssets/`: Noto Sans glyphs (Latin ranges, SIL OFL, `OFL.txt`) and the Protomaps v4 light sprite (MIT, derived from tangrams/icons), both from [protomaps/basemaps-assets](https://github.com/protomaps/basemaps-assets). Nothing is fetched at runtime.
 - `scripts/get_nc_tiles.sh`: fetches the `pmtiles` CLI (sha256-pinned), extracts NC from the newest Protomaps daily build into `data/lb013/nc.pmtiles`; with `--sim` it builds, installs into the simulator and copies the file into Documents.
 
 Run in the simulator: `app/scripts/get_nc_tiles.sh --sim` (env `SIM="iPhone 18 Pro"`). Launch arguments: `-fps` shows the frame meter, `-camera lat,lon,zoom` sets the start view.
 On a phone: see `results/m2/LB-013.md`. Map data © OpenStreetMap contributors (ODbL) and Protomaps basemap credit: shown in small text at the bottom-right of the map (links to openstreetmap.org/copyright), in the About sheet (info button, top-right), and in MapLibre's own attribution sheet (the info button beside the text).
+
+Looks (LB-021, `results/m2/LB-021.md`): `-style classic|depth|night|terrain` picks one at launch, `-camera lat,lon,zoom,pitch,bearing` also takes tilt and heading, and `-bench` runs a scripted pan, zoom and pitch and logs fps per second.
+Terrain needs `terrain.pmtiles` (41 MB, NC z5-10 and Triangle z11-12) in Documents next to `nc.pmtiles`: `python3 -I app/scripts/get_terrain.py` builds it in `data/lb021/` from the keyless AWS Terrain Tiles. Without it, the Terrain look draws without hillshade.
+Terrain credit (3DEP, SRTM, GMTED2010 courtesy of the U.S. Geological Survey; ETOPO1 courtesy of NOAA) is shown on the map with the Terrain look, in About and in MapLibre's attribution sheet.
+`app/scripts/make_sprite.py` adds the dark night shields and the route arrowhead to the bundled sprite; `app/scripts/make_sample_route.py` makes the sample route from the NC OSM extract.
