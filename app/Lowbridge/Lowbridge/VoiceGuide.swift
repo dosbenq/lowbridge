@@ -50,6 +50,7 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     func stop() {
         synth.stopSpeaking(at: .immediate)
         prompter.stop()
+        warner.reset()  // LB-041: a new drive says each warning place again
         end()
     }
 
@@ -60,14 +61,11 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     // A separate path from the turn prompts: it never interrupts what is being spoken and holds while a turn prompt is near
     // (`RoadWarningAnnouncer`). A turn prompt that falls due while a warning plays replaces it, as any newer prompt does.
     @ObservationIgnored private var warner = RoadWarningAnnouncer()
-    @ObservationIgnored private var lastWarnCall = Date.distantPast
     @ObservationIgnored private var lastTurnDue = Date.distantPast
 
     /// Once per fix, before the turn prompt of the same fix. `route`...`instruction`: the upcoming maneuver, as given to `update`.
     func announce(_ sel: RoadWarnings.Selection, traveled_m t: Double, route: Int, step: Int, type: String, instruction: String, toStep_m d: Double,
                   legSpeed: Double, speed_mps: Double, enabled: Bool, metric: Bool) {
-        if Date().timeIntervalSince(lastWarnCall) > 60 { warner.reset() }  // no fix for a minute: a new drive, say each place again
-        lastWarnCall = Date()
         // Is a turn prompt due on this fix (a copy of the turn prompter, so nothing is used up)? A new step's first prompt is
         // due at once, which the thresholds alone cannot tell. Then hold for `clearAfter_s`, even while muted.
         var peek = prompter

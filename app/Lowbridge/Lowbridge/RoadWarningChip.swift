@@ -51,8 +51,7 @@ extension RouteModel {
     /// What the slot under the maneuver card shows on this fix; nil when not navigating.
     var roadWarnings: RoadWarnings.Selection? {
         guard navigating, let r = route, let p = progress, !p.arrived else { return nil }
-        let m = r.maneuvers[min(p.step, r.maneuvers.count - 1)]
-        let lane = RoadWarnings.inLaneStage(hasLaneData: m.lane_guidance != nil, toStep_m: p.toStep_m)  // what LaneStrip draws
+        let lane = RoadWarnings.inLaneStage(route: r, step: min(p.step, r.maneuvers.count - 1), toStep_m: p.toStep_m)  // LB-067 lane moments
         return RoadWarnings.select(roadWarningList, traveled_m: max(r.distance_m - p.remaining_m, 0), speed_mps: legSpeed,
                                    laneStage: lane, toStep_m: p.toStep_m)
     }

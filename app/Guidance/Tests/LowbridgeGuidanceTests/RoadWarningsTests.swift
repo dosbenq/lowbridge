@@ -75,16 +75,32 @@ final class RoadWarningsTests: XCTestCase {
         XCTAssertEqual(RoadWarnings.select(ws, traveled_m: 100, speed_mps: 29, laneStage: false, toStep_m: 700).chip?.kind, .railCrossing)
     }
 
-    /// The exception: a limit the vehicle barely clears shows in the lane stage too.
-    func testTightLimitIsNotHeldInLaneStage() {
+    /// A tight limit inside an exit or fork window waits too (concept doc); outside the window it shows.
+    func testTightLimitWaitsInLaneStage() {
         var h = RoadWarning(kind: .height, at_m: 900, location: GeoPoint(latitude: 0, longitude: 0))
         h.value = 3.65; h.vehicleValue = 3.6; h.emphasis = .tight
         let s = RoadWarnings.select([h], traveled_m: 600, speed_mps: 13, laneStage: true, toStep_m: 90)
-        XCTAssertEqual(s.chip, h)
-        XCTAssertEqual(s.distance_m, 300)
-        XCTAssertTrue(s.held.isEmpty)
-        h.emphasis = .normal
-        XCTAssertNil(RoadWarnings.select([h], traveled_m: 600, speed_mps: 13, laneStage: true, toStep_m: 90).chip)
+        XCTAssertNil(s.chip)
+        XCTAssertEqual(s.held, [h])
+        XCTAssertTrue(s.inView.isEmpty)
+        XCTAssertEqual(RoadWarnings.select([h], traveled_m: 600, speed_mps: 13, laneStage: false, toStep_m: 90).chip, h)
+    }
+
+    /// Only lane moments (exits and forks) make a lane stage, not every turn with lane data.
+    func testLaneStageComesFromLaneMoments() throws {
+        let r = try route("lb041-tight")  // one fork moment: maneuver 3, "Keep left onto North Great Jones Street"
+        XCTAssertTrue(RoadWarnings.inLaneStage(route: r, step: 3, toStep_m: 12))
+        XCTAssertNotNil(r.maneuvers[2].lane_guidance)  // the right turn onto West Morgan Street has lanes, but no moment
+        XCTAssertFalse(RoadWarnings.inLaneStage(route: r, step: 2, toStep_m: 100))
+        XCTAssertFalse(RoadWarnings.inLaneStage(route: r, step: 3, toStep_m: 900))
+    }
+
+    /// An avoided limit far from the route gets no chip (it would say "Now" nowhere near the bridge).
+    func testFarAvoidedLimitHasNoChip() throws {
+        var r = try route("lb041-detour")
+        XCTAssertEqual(RoadWarnings.all(route: r, vehicle: truck13, cameras: true).filter { $0.emphasis == .avoided }.count, 1)
+        r.warnings[0].location = Coordinate(lat: 35.95, lon: -78.95)  // about 6 km away
+        XCTAssertEqual(RoadWarnings.all(route: r, vehicle: truck13, cameras: true).filter { $0.emphasis == .avoided }.count, 0)
     }
 
     func testNearbyDuplicatesMerge() throws {
@@ -100,6 +116,7 @@ final class RoadWarningsTests: XCTestCase {
         XCTAssertFalse(SpeedCameraAlerts.enabled(country: "de", setting: nil))
         XCTAssertFalse(SpeedCameraAlerts.enabled(country: "FR", setting: true))
         XCTAssertFalse(SpeedCameraAlerts.enabled(country: "ZZ", setting: nil))     // unknown: off by default
+        XCTAssertFalse(SpeedCameraAlerts.enabled(country: "CA", setting: nil))     // not checked yet: unknown
         XCTAssertTrue(SpeedCameraAlerts.enabled(country: "ZZ", setting: true))
         var r = try! route("lb041-tight")
         r.road_features = try! JSONDecoder().decode([RoadFeature].self, from: Data(#"[{"type":"speed_camera","distance_m":50,"length_m":0,"location":{"lat":0,"lon":0},"applies_to":"this_direction","detail":"45 mph","osm_way_id":1}]"#.utf8))

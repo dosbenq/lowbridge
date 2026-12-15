@@ -34,6 +34,8 @@ public struct RoadWarning: Equatable, Identifiable {
 public enum RoadWarnings {
     /// A limit the vehicle clears by less than this (height, width: metres; weight: fraction of the limit) is `tight`.
     public static let tightClearance_m = 0.3, tightWeightFraction = 0.1
+    /// An avoided limit gets a chip only when the route passes within this of it (else it is only in the route sheet).
+    public static let avoidedNear_m = 300.0
     /// Features of one kind closer than this are one warning (signals mapped on both carriageways of a junction).
     public static let mergeWithin_m = 40.0
 
@@ -62,7 +64,9 @@ public enum RoadWarnings {
         for w in route.warnings where w.code == "restriction_detour" || w.code == "unverified_limits" {
             guard let loc = w.location, let kind = limitKind(w.message) else { continue }
             let p = GeoPoint(latitude: loc.lat, longitude: loc.lon)
-            var a = RoadWarning(kind: kind, at_m: along(p, line), location: p)
+            let (at, off) = along(p, line)
+            guard off <= avoidedNear_m else { continue }  // far from the route: the route sheet's message says it, no chip
+            var a = RoadWarning(kind: kind, at_m: at, location: p)
             a.emphasis = .avoided
             a.road = w.message.components(separatedBy: ":").first.map { $0.replacingOccurrences(of: "Avoids ", with: "") } ?? ""
             a.detail = w.message.components(separatedBy: ": ").dropFirst().joined(separator: ": ")
@@ -127,15 +131,15 @@ public enum RoadWarnings {
         }
     }
 
-    /// Distance along `line` to its vertex nearest `p`.
-    static func along(_ p: GeoPoint, _ line: [GeoPoint]) -> Double {
+    /// Distance along `line` to its vertex nearest `p`, and how far `p` is from that vertex.
+    static func along(_ p: GeoPoint, _ line: [GeoPoint]) -> (Double, Double) {
         var best = Double.infinity, at = 0.0, d = 0.0
         for (i, q) in line.enumerated() {
             if i > 0 { d += RouteTracker.meters(line[i - 1], q) }
             let m = RouteTracker.meters(p, q)
             if m < best { best = m; at = d }
         }
-        return at
+        return (at, best)
     }
 
     static func point(along x: Double, _ line: [GeoPoint]) -> GeoPoint? {
@@ -157,10 +161,14 @@ public enum RoadWarnings {
         return kind.isLimit || emphasis != .normal ? min(max(base * 2, 400), 2400) : base
     }
 
-    /// The lane stage (concept doc): from 805 m (0.5 mi, the LaneStrip rule) before a maneuver with lane data until it is
-    /// done. While it lasts the lane cue owns the slot under the maneuver card.
+    /// The lane stage (concept doc): from 805 m (0.5 mi) before a maneuver with a lane moment (route.md `lane_moments`,
+    /// LB-067: freeway exits and forks with lanes to pick) until it is done. While it lasts the lane cue owns the slot under
+    /// the maneuver card. Ordinary town turns with turn lanes are not a lane stage: the chip keeps its slot there.
     public static let laneStage_m = 805.0
     public static func inLaneStage(hasLaneData: Bool, toStep_m d: Double) -> Bool { hasLaneData && d <= laneStage_m }
+    public static func inLaneStage(route: Route, step: Int, toStep_m d: Double) -> Bool {
+        inLaneStage(hasLaneData: route.lane_moments?.contains { $0.maneuver_index == step } ?? false, toStep_m: d)
+    }
 
     /// What the slot under the maneuver card shows on this fix.
     public struct Selection: Equatable {
@@ -192,13 +200,7 @@ public enum RoadWarnings {
             s.laneStage = true
             let end = t + toStep_m
             s.laneMarkers = ws.filter { $0.kind.isLaneMarker && $0.at_m >= t - 10 && $0.at_m <= end }
-            s.held = due.filter { (!$0.kind.isLaneMarker || $0.at_m > end) && $0.emphasis != .tight }
-            // One exception to the concept doc's rule: a limit the vehicle barely clears is never held. Lane data is on most
-            // town turns, so holding it could hide a 2 in clearance until the truck is under the bridge.
-            guard let tight = due.first(where: { $0.emphasis == .tight }) else { return s }
-            s.chip = tight
-            s.distance_m = max(tight.at_m - t, 0)
-            s.inView = [tight]
+            s.held = due.filter { !$0.kind.isLaneMarker || $0.at_m > end }
             return s
         }
         s.inView = due
@@ -217,15 +219,16 @@ public enum RoadWarnings {
 /// - Germany: StVO § 23 Abs. 1c, 75 EUR and a point (bussgeldkatalog.org/blitzer-app). Switzerland: banned whatever the
 ///   device, phones included (thelocal.ch, 2025-04-11). France: the 2023 rule for driving-aid apps (connexionfrance.com,
 ///   "Can apps such as Waze show location of speed cameras on French roads?").
-/// - United States: no state bars GPS-database camera alerts (radar detectors, a different thing, are banned in Virginia
-///   and DC); Google documents Waze camera alerts for US drivers (support.google.com/waze/answer/7052887).
-/// - Canada and the United Kingdom: legal; Waze and TomTom offer camera alerts in both (confused.com radar detector guide, UK).
+/// - United States: we found no federal or state law against GPS-database camera alerts in apps (what states ban is
+///   radar detectors, a different device: Virginia and DC); Waze documents speed camera alerts with no regional
+///   exception (support.google.com/waze/answer/7052887). Allowed, on by default.
+/// - Canada, the United Kingdom and every other country: not checked from a primary source yet, so unknown.
 /// Belgium is not listed: a 2024 proposal (Vias) to ban reports of mobile police checks was not a ban on camera alerts.
 /// Countries not in the table: unknown, so off until the driver turns them on.
 public enum SpeedCameraAlerts {
     public enum Legality: Equatable { case allowed, banned, dangerZonesOnly, unknown }
     public static let table: [String: Legality] = [
-        "US": .allowed, "CA": .allowed, "GB": .allowed,
+        "US": .allowed,
         "CH": .banned, "LI": .banned, "CY": .banned, "MK": .banned, "KW": .banned, "DE": .banned,
         "FR": .dangerZonesOnly,
     ]
