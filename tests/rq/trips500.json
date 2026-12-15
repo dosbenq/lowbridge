@@ -1,0 +1,7035 @@
+{
+"seed": 192,
+"source": "Lowbridge NC graph nodes on primary..residential roads; see scripts/rq/make_trips.py",
+"strata_km": {
+"city": [
+0.5,
+10
+],
+"suburban": [
+10,
+30
+],
+"highway": [
+30,
+150
+],
+"cross_state": [
+150,
+2000
+]
+},
+"truck_profile": {
+"height_m": 4.11,
+"width_m": 2.59,
+"length_m": 21.9,
+"weight_kg": 36287,
+"axles": 5,
+"axle_load_kg": 9070,
+"hgv": true,
+"articulated": true,
+"hazmat": false
+},
+"trips": [
+{
+"id": "c001",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.879958,
+"lon": -78.62983
+},
+"destination": {
+"lat": 35.92009,
+"lon": -78.626647
+},
+"straight_km": 4.5
+},
+{
+"id": "c002",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.419723,
+"lon": -79.124744
+},
+"destination": {
+"lat": 35.431423,
+"lon": -79.129422
+},
+"straight_km": 1.4
+},
+{
+"id": "c003",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.699517,
+"lon": -78.807307
+},
+"destination": {
+"lat": 35.684264,
+"lon": -78.828634
+},
+"straight_km": 2.6
+},
+{
+"id": "c004",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.442178,
+"lon": -79.964269
+},
+"destination": {
+"lat": 36.439235,
+"lon": -79.947686
+},
+"straight_km": 1.5
+},
+{
+"id": "c005",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.667941,
+"lon": -81.27772
+},
+"destination": {
+"lat": 35.648021,
+"lon": -81.286647
+},
+"straight_km": 2.4
+},
+{
+"id": "c006",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.977833,
+"lon": -79.009521
+},
+"destination": {
+"lat": 35.972367,
+"lon": -78.994217
+},
+"straight_km": 1.5
+},
+{
+"id": "c007",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.938763,
+"lon": -80.559722
+},
+"destination": {
+"lat": 34.957983,
+"lon": -80.560735
+},
+"straight_km": 2.1
+},
+{
+"id": "c008",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.055898,
+"lon": -83.815426
+},
+"destination": {
+"lat": 35.068392,
+"lon": -83.848118
+},
+"straight_km": 3.3
+},
+{
+"id": "c009",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.302339,
+"lon": -83.811062
+},
+"destination": {
+"lat": 35.309213,
+"lon": -83.855456
+},
+"straight_km": 4.1
+},
+{
+"id": "c010",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.329358,
+"lon": -81.067982
+},
+"destination": {
+"lat": 35.344212,
+"lon": -81.024098
+},
+"straight_km": 4.3
+},
+{
+"id": "c011",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.316145,
+"lon": -78.373271
+},
+"destination": {
+"lat": 36.282153,
+"lon": -78.367656
+},
+"straight_km": 3.8
+},
+{
+"id": "c012",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.271012,
+"lon": -81.545775
+},
+"destination": {
+"lat": 35.233103,
+"lon": -81.540163
+},
+"straight_km": 4.2
+},
+{
+"id": "c013",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.889885,
+"lon": -78.66858
+},
+"destination": {
+"lat": 35.868956,
+"lon": -78.673994
+},
+"straight_km": 2.4
+},
+{
+"id": "c014",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.036464,
+"lon": -79.42406
+},
+"destination": {
+"lat": 36.045865,
+"lon": -79.412591
+},
+"straight_km": 1.5
+},
+{
+"id": "c015",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.32461,
+"lon": -78.824938
+},
+"destination": {
+"lat": 34.290563,
+"lon": -78.837752
+},
+"straight_km": 4.0
+},
+{
+"id": "c016",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.755804,
+"lon": -78.790188
+},
+"destination": {
+"lat": 35.748689,
+"lon": -78.758417
+},
+"straight_km": 3.0
+},
+{
+"id": "c017",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.254954,
+"lon": -82.697834
+},
+"destination": {
+"lat": 35.229913,
+"lon": -82.655744
+},
+"straight_km": 4.7
+},
+{
+"id": "c018",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.304891,
+"lon": -82.443295
+},
+"destination": {
+"lat": 35.331397,
+"lon": -82.375816
+},
+"straight_km": 6.8
+},
+{
+"id": "c019",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.306074,
+"lon": -78.395416
+},
+"destination": {
+"lat": 36.306187,
+"lon": -78.469698
+},
+"straight_km": 6.7
+},
+{
+"id": "c020",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.638466,
+"lon": -78.82872
+},
+"destination": {
+"lat": 35.636976,
+"lon": -78.798639
+},
+"straight_km": 2.7
+},
+{
+"id": "c021",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.163602,
+"lon": -81.22541
+},
+"destination": {
+"lat": 36.188479,
+"lon": -81.243983
+},
+"straight_km": 3.2
+},
+{
+"id": "c022",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.501763,
+"lon": -78.399912
+},
+"destination": {
+"lat": 34.463959,
+"lon": -78.342844
+},
+"straight_km": 6.7
+},
+{
+"id": "c023",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.26413,
+"lon": -79.719983
+},
+"destination": {
+"lat": 36.245263,
+"lon": -79.719936
+},
+"straight_km": 2.1
+},
+{
+"id": "c024",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.533806,
+"lon": -78.352925
+},
+"destination": {
+"lat": 35.566123,
+"lon": -78.4073
+},
+"straight_km": 6.1
+},
+{
+"id": "c025",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.540305,
+"lon": -78.92251
+},
+"destination": {
+"lat": 34.501163,
+"lon": -78.912017
+},
+"straight_km": 4.5
+},
+{
+"id": "c026",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.702644,
+"lon": -81.190547
+},
+"destination": {
+"lat": 35.721454,
+"lon": -81.129181
+},
+"straight_km": 5.9
+},
+{
+"id": "c027",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.286319,
+"lon": -76.989616
+},
+"destination": {
+"lat": 36.280395,
+"lon": -76.999469
+},
+"straight_km": 1.1
+},
+{
+"id": "c028",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.222323,
+"lon": -79.449985
+},
+"destination": {
+"lat": 35.245733,
+"lon": -79.477838
+},
+"straight_km": 3.6
+},
+{
+"id": "c029",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.238217,
+"lon": -80.857274
+},
+"destination": {
+"lat": 35.246917,
+"lon": -80.852508
+},
+"straight_km": 1.1
+},
+{
+"id": "c030",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.58594,
+"lon": -77.334505
+},
+"destination": {
+"lat": 35.586922,
+"lon": -77.359669
+},
+"straight_km": 2.3
+},
+{
+"id": "c031",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.977649,
+"lon": -79.38312
+},
+"destination": {
+"lat": 35.96451,
+"lon": -79.352948
+},
+"straight_km": 3.1
+},
+{
+"id": "c032",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.730623,
+"lon": -79.358777
+},
+"destination": {
+"lat": 34.722149,
+"lon": -79.417126
+},
+"straight_km": 5.4
+},
+{
+"id": "c033",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.411066,
+"lon": -80.125027
+},
+"destination": {
+"lat": 35.392182,
+"lon": -80.088111
+},
+"straight_km": 3.9
+},
+{
+"id": "c034",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.97327,
+"lon": -79.011901
+},
+"destination": {
+"lat": 34.978199,
+"lon": -78.973451
+},
+"straight_km": 3.5
+},
+{
+"id": "c035",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.769622,
+"lon": -78.855607
+},
+"destination": {
+"lat": 35.779788,
+"lon": -78.91937
+},
+"straight_km": 5.9
+},
+{
+"id": "c036",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.673386,
+"lon": -77.638203
+},
+"destination": {
+"lat": 35.676975,
+"lon": -77.637417
+},
+"straight_km": 0.4
+},
+{
+"id": "c037",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.223446,
+"lon": -81.677994
+},
+"destination": {
+"lat": 36.205128,
+"lon": -81.68267
+},
+"straight_km": 2.1
+},
+{
+"id": "c038",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.044174,
+"lon": -78.832573
+},
+"destination": {
+"lat": 35.054857,
+"lon": -78.843611
+},
+"straight_km": 1.6
+},
+{
+"id": "c039",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.015311,
+"lon": -78.918043
+},
+"destination": {
+"lat": 36.016625,
+"lon": -78.853135
+},
+"straight_km": 5.9
+},
+{
+"id": "c040",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.048547,
+"lon": -80.223879
+},
+"destination": {
+"lat": 36.066455,
+"lon": -80.232585
+},
+"straight_km": 2.1
+},
+{
+"id": "c041",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.308923,
+"lon": -77.859899
+},
+"destination": {
+"lat": 35.314812,
+"lon": -77.869966
+},
+"straight_km": 1.1
+},
+{
+"id": "c042",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.583323,
+"lon": -82.620966
+},
+"destination": {
+"lat": 35.615377,
+"lon": -82.572001
+},
+"straight_km": 5.7
+},
+{
+"id": "c043",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.726566,
+"lon": -76.127596
+},
+"destination": {
+"lat": 35.708391,
+"lon": -76.127507
+},
+"straight_km": 2.0
+},
+{
+"id": "c044",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.416613,
+"lon": -81.02721
+},
+"destination": {
+"lat": 35.450921,
+"lon": -81.007979
+},
+"straight_km": 4.2
+},
+{
+"id": "c045",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.059097,
+"lon": -78.96807
+},
+"destination": {
+"lat": 35.059847,
+"lon": -78.912124
+},
+"straight_km": 5.1
+},
+{
+"id": "c046",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.168356,
+"lon": -80.689484
+},
+"destination": {
+"lat": 35.125652,
+"lon": -80.697339
+},
+"straight_km": 4.8
+},
+{
+"id": "c047",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.086943,
+"lon": -80.631918
+},
+"destination": {
+"lat": 35.12328,
+"lon": -80.642999
+},
+"straight_km": 4.2
+},
+{
+"id": "c048",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.314729,
+"lon": -80.846725
+},
+"destination": {
+"lat": 36.288727,
+"lon": -80.869232
+},
+"straight_km": 3.5
+},
+{
+"id": "c049",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.928664,
+"lon": -77.793513
+},
+"destination": {
+"lat": 35.942405,
+"lon": -77.765161
+},
+"straight_km": 3.0
+},
+{
+"id": "c050",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.934616,
+"lon": -78.679403
+},
+"destination": {
+"lat": 35.943652,
+"lon": -78.677762
+},
+"straight_km": 1.0
+},
+{
+"id": "c051",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.007079,
+"lon": -78.945626
+},
+"destination": {
+"lat": 35.964078,
+"lon": -78.932587
+},
+"straight_km": 4.9
+},
+{
+"id": "c052",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.185368,
+"lon": -81.731206
+},
+"destination": {
+"lat": 36.226171,
+"lon": -81.683528
+},
+"straight_km": 6.3
+},
+{
+"id": "c053",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.19233,
+"lon": -80.868703
+},
+"destination": {
+"lat": 35.169561,
+"lon": -80.797666
+},
+"straight_km": 6.9
+},
+{
+"id": "c054",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.34251,
+"lon": -80.876927
+},
+"destination": {
+"lat": 35.349941,
+"lon": -80.872052
+},
+"straight_km": 0.9
+},
+{
+"id": "c055",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.536161,
+"lon": -82.825664
+},
+"destination": {
+"lat": 35.548594,
+"lon": -82.797662
+},
+"straight_km": 2.9
+},
+{
+"id": "c056",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.789981,
+"lon": -78.850492
+},
+"destination": {
+"lat": 35.747859,
+"lon": -78.842135
+},
+"straight_km": 4.7
+},
+{
+"id": "c057",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.170903,
+"lon": -77.880291
+},
+"destination": {
+"lat": 34.191726,
+"lon": -77.924927
+},
+"straight_km": 4.7
+},
+{
+"id": "c058",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.270575,
+"lon": -78.975971
+},
+"destination": {
+"lat": 35.255898,
+"lon": -78.913013
+},
+"straight_km": 5.9
+},
+{
+"id": "c059",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.898076,
+"lon": -78.685644
+},
+"destination": {
+"lat": 35.882717,
+"lon": -78.748925
+},
+"straight_km": 6.0
+},
+{
+"id": "c060",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.410815,
+"lon": -80.817013
+},
+"destination": {
+"lat": 35.412748,
+"lon": -80.85306
+},
+"straight_km": 3.3
+},
+{
+"id": "c061",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.388765,
+"lon": -78.844609
+},
+"destination": {
+"lat": 36.406579,
+"lon": -78.795364
+},
+"straight_km": 4.9
+},
+{
+"id": "c062",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.905718,
+"lon": -82.557301
+},
+"destination": {
+"lat": 35.91668,
+"lon": -82.557243
+},
+"straight_km": 1.2
+},
+{
+"id": "c063",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.961944,
+"lon": -80.791972
+},
+"destination": {
+"lat": 34.991335,
+"lon": -80.831534
+},
+"straight_km": 4.8
+},
+{
+"id": "c064",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.705155,
+"lon": -78.758117
+},
+"destination": {
+"lat": 35.71531,
+"lon": -78.772933
+},
+"straight_km": 1.8
+},
+{
+"id": "c065",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.948505,
+"lon": -78.968933
+},
+"destination": {
+"lat": 35.968917,
+"lon": -79.0077
+},
+"straight_km": 4.2
+},
+{
+"id": "c066",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.547843,
+"lon": -78.705828
+},
+"destination": {
+"lat": 34.506413,
+"lon": -78.757803
+},
+"straight_km": 6.6
+},
+{
+"id": "c067",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.374401,
+"lon": -78.317133
+},
+"destination": {
+"lat": 36.353763,
+"lon": -78.322084
+},
+"straight_km": 2.3
+},
+{
+"id": "c068",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.905794,
+"lon": -80.441301
+},
+"destination": {
+"lat": 34.882583,
+"lon": -80.419709
+},
+"straight_km": 3.2
+},
+{
+"id": "c069",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.723972,
+"lon": -79.160878
+},
+"destination": {
+"lat": 35.694744,
+"lon": -79.14577
+},
+"straight_km": 3.5
+},
+{
+"id": "c070",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.831736,
+"lon": -78.696041
+},
+"destination": {
+"lat": 35.849376,
+"lon": -78.686768
+},
+"straight_km": 2.1
+},
+{
+"id": "c071",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.714885,
+"lon": -78.798168
+},
+"destination": {
+"lat": 35.734735,
+"lon": -78.801207
+},
+"straight_km": 2.2
+},
+{
+"id": "c072",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.469286,
+"lon": -78.669174
+},
+"destination": {
+"lat": 35.476036,
+"lon": -78.650455
+},
+"straight_km": 1.9
+},
+{
+"id": "c073",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.845027,
+"lon": -81.449702
+},
+"destination": {
+"lat": 35.845767,
+"lon": -81.481215
+},
+"straight_km": 2.9
+},
+{
+"id": "c074",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.147659,
+"lon": -82.666999
+},
+"destination": {
+"lat": 35.163437,
+"lon": -82.656002
+},
+"straight_km": 2.0
+},
+{
+"id": "c075",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.065936,
+"lon": -77.021123
+},
+"destination": {
+"lat": 35.051121,
+"lon": -77.013276
+},
+"straight_km": 1.8
+},
+{
+"id": "c076",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.671829,
+"lon": -76.990019
+},
+"destination": {
+"lat": 34.677726,
+"lon": -76.961443
+},
+"straight_km": 2.7
+},
+{
+"id": "c077",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.524226,
+"lon": -80.919128
+},
+"destination": {
+"lat": 36.501838,
+"lon": -80.939089
+},
+"straight_km": 3.1
+},
+{
+"id": "c078",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.214704,
+"lon": -81.081743
+},
+"destination": {
+"lat": 35.2145,
+"lon": -81.066639
+},
+"straight_km": 1.4
+},
+{
+"id": "c079",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.170357,
+"lon": -77.917724
+},
+"destination": {
+"lat": 34.19673,
+"lon": -77.874396
+},
+"straight_km": 4.9
+},
+{
+"id": "c080",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 33.915439,
+"lon": -78.578047
+},
+"destination": {
+"lat": 33.932831,
+"lon": -78.594518
+},
+"straight_km": 2.4
+},
+{
+"id": "c081",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.782836,
+"lon": -78.590388
+},
+"destination": {
+"lat": 35.759907,
+"lon": -78.568379
+},
+"straight_km": 3.2
+},
+{
+"id": "c082",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.101105,
+"lon": -83.393385
+},
+"destination": {
+"lat": 35.130125,
+"lon": -83.364974
+},
+"straight_km": 4.1
+},
+{
+"id": "c083",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.640347,
+"lon": -81.527462
+},
+"destination": {
+"lat": 35.611204,
+"lon": -81.462796
+},
+"straight_km": 6.7
+},
+{
+"id": "c084",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.240803,
+"lon": -79.990404
+},
+"destination": {
+"lat": 36.224011,
+"lon": -79.966648
+},
+"straight_km": 2.8
+},
+{
+"id": "c085",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.868958,
+"lon": -79.561857
+},
+"destination": {
+"lat": 34.857146,
+"lon": -79.596554
+},
+"straight_km": 3.4
+},
+{
+"id": "c086",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.757738,
+"lon": -78.783033
+},
+"destination": {
+"lat": 35.784965,
+"lon": -78.785088
+},
+"straight_km": 3.0
+},
+{
+"id": "c087",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.389611,
+"lon": -77.994167
+},
+"destination": {
+"lat": 35.394143,
+"lon": -77.935493
+},
+"straight_km": 5.3
+},
+{
+"id": "c088",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.138738,
+"lon": -79.715442
+},
+"destination": {
+"lat": 36.138261,
+"lon": -79.693577
+},
+"straight_km": 2.0
+},
+{
+"id": "c089",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.011129,
+"lon": -78.94854
+},
+"destination": {
+"lat": 36.018663,
+"lon": -78.925302
+},
+"straight_km": 2.3
+},
+{
+"id": "c090",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.920948,
+"lon": -82.075161
+},
+"destination": {
+"lat": 35.926061,
+"lon": -82.085618
+},
+"straight_km": 1.1
+},
+{
+"id": "c091",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.838849,
+"lon": -79.885714
+},
+"destination": {
+"lat": 35.835398,
+"lon": -79.870371
+},
+"straight_km": 1.4
+},
+{
+"id": "c092",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.519391,
+"lon": -77.016178
+},
+"destination": {
+"lat": 35.509211,
+"lon": -77.007534
+},
+"straight_km": 1.4
+},
+{
+"id": "c093",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.299272,
+"lon": -78.968086
+},
+"destination": {
+"lat": 35.287176,
+"lon": -78.933075
+},
+"straight_km": 3.4
+},
+{
+"id": "c094",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.916773,
+"lon": -79.090024
+},
+"destination": {
+"lat": 35.934043,
+"lon": -79.090486
+},
+"straight_km": 1.9
+},
+{
+"id": "c095",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.030807,
+"lon": -80.745983
+},
+"destination": {
+"lat": 34.983994,
+"lon": -80.706101
+},
+"straight_km": 6.3
+},
+{
+"id": "c096",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.29562,
+"lon": -77.859034
+},
+"destination": {
+"lat": 34.293372,
+"lon": -77.850643
+},
+"straight_km": 0.8
+},
+{
+"id": "c097",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.431851,
+"lon": -81.62629
+},
+"destination": {
+"lat": 35.373438,
+"lon": -81.643767
+},
+"straight_km": 6.7
+},
+{
+"id": "c098",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.876702,
+"lon": -78.529626
+},
+"destination": {
+"lat": 34.928066,
+"lon": -78.542645
+},
+"straight_km": 5.8
+},
+{
+"id": "c099",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.110234,
+"lon": -79.481893
+},
+"destination": {
+"lat": 36.155145,
+"lon": -79.526456
+},
+"straight_km": 6.4
+},
+{
+"id": "c100",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.986812,
+"lon": -80.369667
+},
+"destination": {
+"lat": 34.945391,
+"lon": -80.321346
+},
+"straight_km": 6.4
+},
+{
+"id": "c101",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.090048,
+"lon": -79.068395
+},
+"destination": {
+"lat": 36.077975,
+"lon": -79.045465
+},
+"straight_km": 2.5
+},
+{
+"id": "c102",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.149165,
+"lon": -80.981048
+},
+"destination": {
+"lat": 35.186627,
+"lon": -80.931948
+},
+"straight_km": 6.1
+},
+{
+"id": "c103",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.186423,
+"lon": -80.719893
+},
+"destination": {
+"lat": 35.15954,
+"lon": -80.700549
+},
+"straight_km": 3.5
+},
+{
+"id": "c104",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.040872,
+"lon": -79.412965
+},
+"destination": {
+"lat": 36.037122,
+"lon": -79.390366
+},
+"straight_km": 2.1
+},
+{
+"id": "c105",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.697881,
+"lon": -81.803306
+},
+"destination": {
+"lat": 35.685485,
+"lon": -81.813226
+},
+"straight_km": 1.6
+},
+{
+"id": "c106",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.3351,
+"lon": -80.854363
+},
+"destination": {
+"lat": 35.354463,
+"lon": -80.890191
+},
+"straight_km": 3.9
+},
+{
+"id": "c107",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 35.892879,
+"lon": -77.883611
+},
+"destination": {
+"lat": 35.893836,
+"lon": -77.836474
+},
+"straight_km": 4.3
+},
+{
+"id": "c108",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.154515,
+"lon": -80.344453
+},
+"destination": {
+"lat": 36.1846,
+"lon": -80.282332
+},
+"straight_km": 6.5
+},
+{
+"id": "c109",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 34.684124,
+"lon": -77.207923
+},
+"destination": {
+"lat": 34.663409,
+"lon": -77.153142
+},
+"straight_km": 5.5
+},
+{
+"id": "c110",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.122388,
+"lon": -80.101347
+},
+"destination": {
+"lat": 36.128085,
+"lon": -80.131264
+},
+"straight_km": 2.8
+},
+{
+"id": "c111",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.082115,
+"lon": -80.271988
+},
+"destination": {
+"lat": 36.043658,
+"lon": -80.241804
+},
+"straight_km": 5.1
+},
+{
+"id": "c112",
+"stratum": "city",
+"mode": "car",
+"origin": {
+"lat": 36.152468,
+"lon": -78.605138
+},
+"destination": {
+"lat": 36.160948,
+"lon": -78.551951
+},
+"straight_km": 4.9
+},
+{
+"id": "c113",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.968298,
+"lon": -78.901793
+},
+"destination": {
+"lat": 36.012579,
+"lon": -79.045996
+},
+"straight_km": 14.0
+},
+{
+"id": "c114",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.085571,
+"lon": -80.632719
+},
+"destination": {
+"lat": 35.169718,
+"lon": -80.493094
+},
+"straight_km": 15.7
+},
+{
+"id": "c115",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 34.521798,
+"lon": -78.963545
+},
+"destination": {
+"lat": 34.570185,
+"lon": -78.840369
+},
+"straight_km": 12.4
+},
+{
+"id": "c116",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.743354,
+"lon": -78.599842
+},
+"destination": {
+"lat": 35.861348,
+"lon": -78.487045
+},
+"straight_km": 16.6
+},
+{
+"id": "c117",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.738438,
+"lon": -78.916985
+},
+"destination": {
+"lat": 35.828755,
+"lon": -78.963955
+},
+"straight_km": 10.9
+},
+{
+"id": "c118",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.863777,
+"lon": -81.185543
+},
+"destination": {
+"lat": 35.677333,
+"lon": -81.273355
+},
+"straight_km": 22.2
+},
+{
+"id": "c119",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.508792,
+"lon": -82.971346
+},
+"destination": {
+"lat": 35.506149,
+"lon": -82.852705
+},
+"straight_km": 10.7
+},
+{
+"id": "c120",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 34.995884,
+"lon": -78.996771
+},
+"destination": {
+"lat": 34.939433,
+"lon": -79.183282
+},
+"straight_km": 18.0
+},
+{
+"id": "c121",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.136864,
+"lon": -79.338746
+},
+"destination": {
+"lat": 36.00718,
+"lon": -79.333272
+},
+"straight_km": 14.4
+},
+{
+"id": "c122",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.947247,
+"lon": -77.790469
+},
+"destination": {
+"lat": 35.989676,
+"lon": -77.882798
+},
+"straight_km": 9.6
+},
+{
+"id": "c123",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.352656,
+"lon": -81.91933
+},
+"destination": {
+"lat": 35.327073,
+"lon": -82.113382
+},
+"straight_km": 17.8
+},
+{
+"id": "c124",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.934446,
+"lon": -80.096069
+},
+"destination": {
+"lat": 36.001756,
+"lon": -80.154221
+},
+"straight_km": 9.2
+},
+{
+"id": "c125",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.045732,
+"lon": -80.184689
+},
+"destination": {
+"lat": 36.124992,
+"lon": -80.358185
+},
+"straight_km": 18.0
+},
+{
+"id": "c126",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.739654,
+"lon": -78.461634
+},
+"destination": {
+"lat": 35.589428,
+"lon": -78.411424
+},
+"straight_km": 17.3
+},
+{
+"id": "c127",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 34.248319,
+"lon": -77.942145
+},
+"destination": {
+"lat": 34.263276,
+"lon": -78.137772
+},
+"straight_km": 17.8
+},
+{
+"id": "c128",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.079951,
+"lon": -79.894814
+},
+"destination": {
+"lat": 35.952639,
+"lon": -79.781
+},
+"straight_km": 17.5
+},
+{
+"id": "c129",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.035105,
+"lon": -79.757646
+},
+"destination": {
+"lat": 35.912937,
+"lon": -79.907757
+},
+"straight_km": 19.2
+},
+{
+"id": "c130",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.790839,
+"lon": -78.632477
+},
+"destination": {
+"lat": 35.638557,
+"lon": -78.509497
+},
+"straight_km": 20.3
+},
+{
+"id": "c131",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.032068,
+"lon": -84.140466
+},
+"destination": {
+"lat": 35.045104,
+"lon": -84.326594
+},
+"straight_km": 16.9
+},
+{
+"id": "c132",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.805785,
+"lon": -81.152208
+},
+"destination": {
+"lat": 35.951006,
+"lon": -81.150308
+},
+"straight_km": 16.1
+},
+{
+"id": "c133",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.528411,
+"lon": -82.986498
+},
+"destination": {
+"lat": 35.522962,
+"lon": -82.819517
+},
+"straight_km": 15.1
+},
+{
+"id": "c134",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.696173,
+"lon": -78.788592
+},
+"destination": {
+"lat": 35.788413,
+"lon": -78.853856
+},
+"straight_km": 11.8
+},
+{
+"id": "c135",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.144149,
+"lon": -80.925051
+},
+"destination": {
+"lat": 35.071159,
+"lon": -80.777537
+},
+"straight_km": 15.6
+},
+{
+"id": "c136",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.852053,
+"lon": -80.045247
+},
+"destination": {
+"lat": 35.769584,
+"lon": -80.072506
+},
+"straight_km": 9.5
+},
+{
+"id": "c137",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.567995,
+"lon": -78.648238
+},
+"destination": {
+"lat": 35.385862,
+"lon": -78.557892
+},
+"straight_km": 21.8
+},
+{
+"id": "c138",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.689437,
+"lon": -81.994313
+},
+"destination": {
+"lat": 35.531211,
+"lon": -82.062096
+},
+"straight_km": 18.6
+},
+{
+"id": "c139",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.660137,
+"lon": -78.349886
+},
+"destination": {
+"lat": 35.501635,
+"lon": -78.314784
+},
+"straight_km": 17.9
+},
+{
+"id": "c140",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.361558,
+"lon": -82.445139
+},
+"destination": {
+"lat": 35.426761,
+"lon": -82.354354
+},
+"straight_km": 11.0
+},
+{
+"id": "c141",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.479373,
+"lon": -82.122067
+},
+"destination": {
+"lat": 35.556292,
+"lon": -82.161856
+},
+"straight_km": 9.3
+},
+{
+"id": "c142",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.623703,
+"lon": -78.847092
+},
+"destination": {
+"lat": 35.505881,
+"lon": -78.82075
+},
+"straight_km": 13.3
+},
+{
+"id": "c143",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.142095,
+"lon": -83.294419
+},
+"destination": {
+"lat": 35.140921,
+"lon": -83.39909
+},
+"straight_km": 9.5
+},
+{
+"id": "c144",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.477618,
+"lon": -79.17515
+},
+"destination": {
+"lat": 35.527337,
+"lon": -79.39029
+},
+"straight_km": 20.2
+},
+{
+"id": "c145",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.605474,
+"lon": -82.691429
+},
+"destination": {
+"lat": 35.522704,
+"lon": -82.598212
+},
+"straight_km": 12.5
+},
+{
+"id": "c146",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 33.991638,
+"lon": -78.215284
+},
+"destination": {
+"lat": 33.914695,
+"lon": -78.395607
+},
+"straight_km": 18.4
+},
+{
+"id": "c147",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 34.957946,
+"lon": -76.946224
+},
+"destination": {
+"lat": 35.127646,
+"lon": -77.06244
+},
+"straight_km": 21.6
+},
+{
+"id": "c148",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.677183,
+"lon": -78.660233
+},
+"destination": {
+"lat": 35.830964,
+"lon": -78.772115
+},
+"straight_km": 19.9
+},
+{
+"id": "c149",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.740721,
+"lon": -82.60786
+},
+"destination": {
+"lat": 35.594062,
+"lon": -82.484143
+},
+"straight_km": 19.8
+},
+{
+"id": "c150",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 34.256971,
+"lon": -78.027074
+},
+"destination": {
+"lat": 34.288122,
+"lon": -77.93401
+},
+"straight_km": 9.1
+},
+{
+"id": "c151",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.707669,
+"lon": -80.787071
+},
+"destination": {
+"lat": 35.652122,
+"lon": -80.726731
+},
+"straight_km": 8.2
+},
+{
+"id": "c152",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.324333,
+"lon": -78.05455
+},
+"destination": {
+"lat": 35.382798,
+"lon": -78.040941
+},
+"straight_km": 6.6
+},
+{
+"id": "c153",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.856924,
+"lon": -78.867985
+},
+"destination": {
+"lat": 35.912957,
+"lon": -78.987992
+},
+"straight_km": 12.5
+},
+{
+"id": "c154",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.74055,
+"lon": -78.542832
+},
+"destination": {
+"lat": 35.89864,
+"lon": -78.68694
+},
+"straight_km": 21.9
+},
+{
+"id": "c155",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.793287,
+"lon": -78.631998
+},
+"destination": {
+"lat": 35.675123,
+"lon": -78.628372
+},
+"straight_km": 13.1
+},
+{
+"id": "c156",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.914627,
+"lon": -78.979131
+},
+"destination": {
+"lat": 35.95871,
+"lon": -79.124397
+},
+"straight_km": 14.0
+},
+{
+"id": "c157",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.813106,
+"lon": -78.880023
+},
+"destination": {
+"lat": 35.908974,
+"lon": -78.73039
+},
+"straight_km": 17.2
+},
+{
+"id": "c158",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 34.792073,
+"lon": -77.627955
+},
+"destination": {
+"lat": 34.765073,
+"lon": -77.779784
+},
+"straight_km": 14.1
+},
+{
+"id": "c159",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.990996,
+"lon": -80.728061
+},
+"destination": {
+"lat": 36.071354,
+"lon": -80.606689
+},
+"straight_km": 14.2
+},
+{
+"id": "c160",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.450885,
+"lon": -79.520274
+},
+"destination": {
+"lat": 35.585639,
+"lon": -79.359195
+},
+"straight_km": 20.9
+},
+{
+"id": "c161",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.868763,
+"lon": -82.046649
+},
+"destination": {
+"lat": 35.900919,
+"lon": -81.974548
+},
+"straight_km": 7.4
+},
+{
+"id": "c162",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.098153,
+"lon": -80.040544
+},
+"destination": {
+"lat": 36.047773,
+"lon": -80.089596
+},
+"straight_km": 7.1
+},
+{
+"id": "c163",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.828667,
+"lon": -78.765069
+},
+"destination": {
+"lat": 35.819111,
+"lon": -78.856191
+},
+"straight_km": 8.3
+},
+{
+"id": "c164",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.45214,
+"lon": -80.892537
+},
+"destination": {
+"lat": 35.309361,
+"lon": -80.92152
+},
+"straight_km": 16.1
+},
+{
+"id": "c165",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.446868,
+"lon": -79.154764
+},
+"destination": {
+"lat": 35.399984,
+"lon": -79.218228
+},
+"straight_km": 7.8
+},
+{
+"id": "c166",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 34.780471,
+"lon": -77.363322
+},
+"destination": {
+"lat": 34.796101,
+"lon": -77.269093
+},
+"straight_km": 8.7
+},
+{
+"id": "c167",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.031465,
+"lon": -79.833933
+},
+"destination": {
+"lat": 36.13215,
+"lon": -79.875693
+},
+"straight_km": 11.8
+},
+{
+"id": "c168",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.169852,
+"lon": -80.215541
+},
+"destination": {
+"lat": 36.282243,
+"lon": -80.36527
+},
+"straight_km": 18.4
+},
+{
+"id": "c169",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.596573,
+"lon": -80.880668
+},
+"destination": {
+"lat": 35.651068,
+"lon": -80.959807
+},
+"straight_km": 9.4
+},
+{
+"id": "c170",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.147302,
+"lon": -78.724648
+},
+"destination": {
+"lat": 36.177834,
+"lon": -78.862195
+},
+"straight_km": 12.9
+},
+{
+"id": "c171",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.007075,
+"lon": -78.934203
+},
+"destination": {
+"lat": 36.093015,
+"lon": -78.976238
+},
+"straight_km": 10.3
+},
+{
+"id": "c172",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.224989,
+"lon": -80.87372
+},
+"destination": {
+"lat": 35.083624,
+"lon": -80.77767
+},
+"straight_km": 18.0
+},
+{
+"id": "c173",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.506256,
+"lon": -81.516492
+},
+"destination": {
+"lat": 35.383774,
+"lon": -81.401217
+},
+"straight_km": 17.2
+},
+{
+"id": "c174",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.947225,
+"lon": -80.604426
+},
+"destination": {
+"lat": 35.88111,
+"lon": -80.806818
+},
+"straight_km": 19.7
+},
+{
+"id": "c175",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.479367,
+"lon": -81.240998
+},
+"destination": {
+"lat": 35.370238,
+"lon": -81.225342
+},
+"straight_km": 12.2
+},
+{
+"id": "c176",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.878679,
+"lon": -80.069009
+},
+"destination": {
+"lat": 35.834898,
+"lon": -79.861149
+},
+"straight_km": 19.4
+},
+{
+"id": "c177",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.583068,
+"lon": -82.164745
+},
+"destination": {
+"lat": 35.47574,
+"lon": -82.243411
+},
+"straight_km": 13.9
+},
+{
+"id": "c178",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.838929,
+"lon": -81.301386
+},
+"destination": {
+"lat": 35.693179,
+"lon": -81.456772
+},
+"straight_km": 21.5
+},
+{
+"id": "c179",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 34.324109,
+"lon": -77.932592
+},
+"destination": {
+"lat": 34.33204,
+"lon": -77.840308
+},
+"straight_km": 8.4
+},
+{
+"id": "c180",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.974065,
+"lon": -78.924567
+},
+"destination": {
+"lat": 35.898037,
+"lon": -78.781073
+},
+"straight_km": 15.5
+},
+{
+"id": "c181",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.185493,
+"lon": -80.010789
+},
+"destination": {
+"lat": 36.155478,
+"lon": -80.12486
+},
+"straight_km": 10.9
+},
+{
+"id": "c182",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.755154,
+"lon": -78.695726
+},
+"destination": {
+"lat": 35.735427,
+"lon": -78.898757
+},
+"straight_km": 18.5
+},
+{
+"id": "c183",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.786755,
+"lon": -78.731908
+},
+"destination": {
+"lat": 35.767743,
+"lon": -78.592173
+},
+"straight_km": 12.8
+},
+{
+"id": "c184",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.811357,
+"lon": -78.564269
+},
+"destination": {
+"lat": 35.75832,
+"lon": -78.687167
+},
+"straight_km": 12.6
+},
+{
+"id": "c185",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.126251,
+"lon": -78.982241
+},
+"destination": {
+"lat": 36.210659,
+"lon": -79.015764
+},
+"straight_km": 9.9
+},
+{
+"id": "c186",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.284788,
+"lon": -80.798416
+},
+"destination": {
+"lat": 35.358987,
+"lon": -80.711878
+},
+"straight_km": 11.4
+},
+{
+"id": "c187",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.39334,
+"lon": -79.554348
+},
+"destination": {
+"lat": 36.320001,
+"lon": -79.695958
+},
+"straight_km": 15.2
+},
+{
+"id": "c188",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.169452,
+"lon": -80.2033
+},
+"destination": {
+"lat": 36.07389,
+"lon": -80.229871
+},
+"straight_km": 10.9
+},
+{
+"id": "c189",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.274846,
+"lon": -82.437369
+},
+"destination": {
+"lat": 35.368781,
+"lon": -82.461405
+},
+"straight_km": 10.7
+},
+{
+"id": "c190",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.132774,
+"lon": -80.647475
+},
+"destination": {
+"lat": 36.306379,
+"lon": -80.667781
+},
+"straight_km": 19.4
+},
+{
+"id": "c191",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.333502,
+"lon": -77.697282
+},
+"destination": {
+"lat": 36.237501,
+"lon": -77.848986
+},
+"straight_km": 17.4
+},
+{
+"id": "c192",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.350968,
+"lon": -79.718236
+},
+"destination": {
+"lat": 36.471478,
+"lon": -79.757108
+},
+"straight_km": 13.9
+},
+{
+"id": "c193",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.571874,
+"lon": -78.812934
+},
+"destination": {
+"lat": 35.523862,
+"lon": -78.710592
+},
+"straight_km": 10.7
+},
+{
+"id": "c194",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.126668,
+"lon": -78.890362
+},
+"destination": {
+"lat": 35.024503,
+"lon": -78.805212
+},
+"straight_km": 13.7
+},
+{
+"id": "c195",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.740285,
+"lon": -81.250309
+},
+"destination": {
+"lat": 35.668671,
+"lon": -81.027437
+},
+"straight_km": 21.7
+},
+{
+"id": "c196",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.674263,
+"lon": -78.756677
+},
+"destination": {
+"lat": 35.650277,
+"lon": -78.620608
+},
+"straight_km": 12.6
+},
+{
+"id": "c197",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.547663,
+"lon": -82.886884
+},
+"destination": {
+"lat": 35.482175,
+"lon": -82.698951
+},
+"straight_km": 18.5
+},
+{
+"id": "c198",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.209552,
+"lon": -81.160086
+},
+"destination": {
+"lat": 35.294657,
+"lon": -81.126391
+},
+"straight_km": 9.9
+},
+{
+"id": "c199",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.4125,
+"lon": -79.690903
+},
+"destination": {
+"lat": 36.486721,
+"lon": -79.794257
+},
+"straight_km": 12.5
+},
+{
+"id": "c200",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.789283,
+"lon": -78.763746
+},
+"destination": {
+"lat": 35.620285,
+"lon": -78.65967
+},
+"straight_km": 21.0
+},
+{
+"id": "c201",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.847043,
+"lon": -81.219782
+},
+"destination": {
+"lat": 35.929421,
+"lon": -81.236155
+},
+"straight_km": 9.3
+},
+{
+"id": "c202",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.778967,
+"lon": -78.781553
+},
+"destination": {
+"lat": 35.956115,
+"lon": -78.846071
+},
+"straight_km": 20.5
+},
+{
+"id": "c203",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.742805,
+"lon": -81.523108
+},
+"destination": {
+"lat": 35.695875,
+"lon": -81.701887
+},
+"straight_km": 17.0
+},
+{
+"id": "c204",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.249768,
+"lon": -80.7727
+},
+"destination": {
+"lat": 35.325478,
+"lon": -80.897733
+},
+"straight_km": 14.1
+},
+{
+"id": "c205",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 34.126119,
+"lon": -77.886279
+},
+"destination": {
+"lat": 34.2701,
+"lon": -77.78633
+},
+"straight_km": 18.4
+},
+{
+"id": "c206",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.406443,
+"lon": -77.780235
+},
+"destination": {
+"lat": 35.594193,
+"lon": -77.788648
+},
+"straight_km": 20.9
+},
+{
+"id": "c207",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.345873,
+"lon": -81.878845
+},
+"destination": {
+"lat": 35.295971,
+"lon": -82.113078
+},
+"straight_km": 21.9
+},
+{
+"id": "c208",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 34.738502,
+"lon": -79.344884
+},
+"destination": {
+"lat": 34.663493,
+"lon": -79.396152
+},
+"straight_km": 9.5
+},
+{
+"id": "c209",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 34.22779,
+"lon": -78.039431
+},
+"destination": {
+"lat": 34.24796,
+"lon": -78.12465
+},
+"straight_km": 8.0
+},
+{
+"id": "c210",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.136093,
+"lon": -76.907628
+},
+"destination": {
+"lat": 36.204618,
+"lon": -76.842437
+},
+"straight_km": 9.6
+},
+{
+"id": "c211",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.754072,
+"lon": -80.806217
+},
+"destination": {
+"lat": 35.780999,
+"lon": -80.974845
+},
+"straight_km": 15.6
+},
+{
+"id": "c212",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.009904,
+"lon": -78.953361
+},
+"destination": {
+"lat": 36.072348,
+"lon": -78.862884
+},
+"straight_km": 10.7
+},
+{
+"id": "c213",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.389654,
+"lon": -79.9724
+},
+"destination": {
+"lat": 36.542483,
+"lon": -80.036041
+},
+"straight_km": 17.9
+},
+{
+"id": "c214",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.642037,
+"lon": -81.098742
+},
+"destination": {
+"lat": 35.521807,
+"lon": -81.207565
+},
+"straight_km": 16.6
+},
+{
+"id": "c215",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.460755,
+"lon": -77.482238
+},
+"destination": {
+"lat": 35.473314,
+"lon": -77.588495
+},
+"straight_km": 9.7
+},
+{
+"id": "c216",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.476407,
+"lon": -81.208609
+},
+"destination": {
+"lat": 35.438337,
+"lon": -81.2959
+},
+"straight_km": 9.0
+},
+{
+"id": "c217",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.735279,
+"lon": -81.674413
+},
+"destination": {
+"lat": 35.595368,
+"lon": -81.852558
+},
+"straight_km": 22.4
+},
+{
+"id": "c218",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.617336,
+"lon": -78.571934
+},
+"destination": {
+"lat": 35.434519,
+"lon": -78.503116
+},
+"straight_km": 21.3
+},
+{
+"id": "c219",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.824061,
+"lon": -80.247306
+},
+"destination": {
+"lat": 35.791378,
+"lon": -80.058988
+},
+"straight_km": 17.4
+},
+{
+"id": "c220",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.549173,
+"lon": -82.405338
+},
+"destination": {
+"lat": 35.493484,
+"lon": -82.523451
+},
+"straight_km": 12.4
+},
+{
+"id": "c221",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.204845,
+"lon": -82.743738
+},
+"destination": {
+"lat": 35.191029,
+"lon": -82.901873
+},
+"straight_km": 14.4
+},
+{
+"id": "c222",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 34.623108,
+"lon": -79.041234
+},
+"destination": {
+"lat": 34.67314,
+"lon": -78.940885
+},
+"straight_km": 10.7
+},
+{
+"id": "c223",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.550427,
+"lon": -82.859104
+},
+"destination": {
+"lat": 35.38591,
+"lon": -82.895787
+},
+"straight_km": 18.6
+},
+{
+"id": "c224",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 36.093828,
+"lon": -80.258393
+},
+"destination": {
+"lat": 36.151004,
+"lon": -80.211698
+},
+"straight_km": 7.6
+},
+{
+"id": "c225",
+"stratum": "suburban",
+"mode": "car",
+"origin": {
+"lat": 35.964539,
+"lon": -80.611837
+},
+"destination": {
+"lat": 35.865917,
+"lon": -80.75776
+},
+"straight_km": 17.2
+},
+{
+"id": "c226",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.459014,
+"lon": -79.149562
+},
+"destination": {
+"lat": 34.827571,
+"lon": -80.056845
+},
+"straight_km": 108.1
+},
+{
+"id": "c227",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.299852,
+"lon": -76.220479
+},
+"destination": {
+"lat": 36.41255,
+"lon": -76.597939
+},
+"straight_km": 36.4
+},
+{
+"id": "c228",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.936836,
+"lon": -78.712324
+},
+"destination": {
+"lat": 36.279505,
+"lon": -78.14807
+},
+"straight_km": 63.7
+},
+{
+"id": "c229",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.805614,
+"lon": -77.947925
+},
+"destination": {
+"lat": 35.926495,
+"lon": -77.593341
+},
+"straight_km": 34.8
+},
+{
+"id": "c230",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.809152,
+"lon": -80.922698
+},
+"destination": {
+"lat": 36.557555,
+"lon": -81.010843
+},
+"straight_km": 83.6
+},
+{
+"id": "c231",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.604544,
+"lon": -77.825661
+},
+"destination": {
+"lat": 35.004413,
+"lon": -77.039948
+},
+"straight_km": 97.5
+},
+{
+"id": "c232",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.749464,
+"lon": -81.195601
+},
+"destination": {
+"lat": 35.801919,
+"lon": -80.158053
+},
+"straight_km": 94.1
+},
+{
+"id": "c233",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.938711,
+"lon": -78.118687
+},
+"destination": {
+"lat": 36.033621,
+"lon": -78.374983
+},
+"straight_km": 25.5
+},
+{
+"id": "c234",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 34.981548,
+"lon": -80.770758
+},
+"destination": {
+"lat": 35.66163,
+"lon": -79.914647
+},
+"straight_km": 108.3
+},
+{
+"id": "c235",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 34.178048,
+"lon": -77.857905
+},
+"destination": {
+"lat": 34.737718,
+"lon": -78.313953
+},
+"straight_km": 74.7
+},
+{
+"id": "c236",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.269461,
+"lon": -80.78222
+},
+"destination": {
+"lat": 34.900053,
+"lon": -80.273113
+},
+"straight_km": 61.7
+},
+{
+"id": "c237",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.374522,
+"lon": -78.196107
+},
+"destination": {
+"lat": 35.155484,
+"lon": -77.931637
+},
+"straight_km": 34.2
+},
+{
+"id": "c238",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.102333,
+"lon": -78.977607
+},
+"destination": {
+"lat": 34.624417,
+"lon": -79.270878
+},
+"straight_km": 59.4
+},
+{
+"id": "c239",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.021016,
+"lon": -78.4795
+},
+"destination": {
+"lat": 36.409137,
+"lon": -78.140263
+},
+"straight_km": 53.0
+},
+{
+"id": "c240",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.851667,
+"lon": -78.619629
+},
+"destination": {
+"lat": 36.235099,
+"lon": -79.130495
+},
+"straight_km": 62.9
+},
+{
+"id": "c241",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.328951,
+"lon": -78.038525
+},
+"destination": {
+"lat": 35.92652,
+"lon": -77.97561
+},
+"straight_km": 66.7
+},
+{
+"id": "c242",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.71329,
+"lon": -81.393679
+},
+"destination": {
+"lat": 36.311815,
+"lon": -81.40963
+},
+"straight_km": 66.6
+},
+{
+"id": "c243",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.291609,
+"lon": -80.880872
+},
+"destination": {
+"lat": 35.37119,
+"lon": -81.650916
+},
+"straight_km": 70.3
+},
+{
+"id": "c244",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 34.988924,
+"lon": -80.773134
+},
+"destination": {
+"lat": 34.954011,
+"lon": -79.72883
+},
+"straight_km": 94.6
+},
+{
+"id": "c245",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.627609,
+"lon": -77.343219
+},
+"destination": {
+"lat": 35.402227,
+"lon": -76.959486
+},
+"straight_km": 42.8
+},
+{
+"id": "c246",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.076212,
+"lon": -77.094284
+},
+"destination": {
+"lat": 35.108043,
+"lon": -77.816146
+},
+"straight_km": 65.4
+},
+{
+"id": "c247",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.814586,
+"lon": -81.500325
+},
+"destination": {
+"lat": 35.444906,
+"lon": -80.886439
+},
+"straight_km": 69.1
+},
+{
+"id": "c248",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.14937,
+"lon": -79.976513
+},
+"destination": {
+"lat": 35.727024,
+"lon": -79.934176
+},
+"straight_km": 47.1
+},
+{
+"id": "c249",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.126091,
+"lon": -81.733848
+},
+"destination": {
+"lat": 36.491202,
+"lon": -81.043945
+},
+"straight_km": 74.5
+},
+{
+"id": "c250",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.31791,
+"lon": -80.829242
+},
+"destination": {
+"lat": 35.009827,
+"lon": -80.736439
+},
+"straight_km": 35.3
+},
+{
+"id": "c251",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.739998,
+"lon": -79.858928
+},
+"destination": {
+"lat": 35.66534,
+"lon": -80.963695
+},
+"straight_km": 100.4
+},
+{
+"id": "c252",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.576193,
+"lon": -77.08194
+},
+"destination": {
+"lat": 35.398282,
+"lon": -77.354426
+},
+"straight_km": 31.6
+},
+{
+"id": "c253",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 33.921917,
+"lon": -78.475331
+},
+"destination": {
+"lat": 34.699409,
+"lon": -78.2112
+},
+"straight_km": 89.7
+},
+{
+"id": "c254",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.363627,
+"lon": -79.264314
+},
+"destination": {
+"lat": 35.310325,
+"lon": -78.417143
+},
+"straight_km": 76.9
+},
+{
+"id": "c255",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.981338,
+"lon": -78.196674
+},
+"destination": {
+"lat": 36.072163,
+"lon": -79.277399
+},
+"straight_km": 98.4
+},
+{
+"id": "c256",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.201158,
+"lon": -77.678095
+},
+"destination": {
+"lat": 34.607481,
+"lon": -77.563212
+},
+"straight_km": 66.8
+},
+{
+"id": "c257",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.641729,
+"lon": -78.468639
+},
+"destination": {
+"lat": 36.053803,
+"lon": -78.590506
+},
+"straight_km": 47.1
+},
+{
+"id": "c258",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.018989,
+"lon": -78.190031
+},
+"destination": {
+"lat": 35.623939,
+"lon": -78.550758
+},
+"straight_km": 74.8
+},
+{
+"id": "c259",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.323647,
+"lon": -81.216019
+},
+"destination": {
+"lat": 36.281688,
+"lon": -81.690163
+},
+"straight_km": 43.2
+},
+{
+"id": "c260",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.436779,
+"lon": -80.99512
+},
+"destination": {
+"lat": 35.307047,
+"lon": -81.395666
+},
+"straight_km": 39.0
+},
+{
+"id": "c261",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.968279,
+"lon": -77.935958
+},
+"destination": {
+"lat": 35.261145,
+"lon": -78.355798
+},
+"straight_km": 87.3
+},
+{
+"id": "c262",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 34.166126,
+"lon": -77.856476
+},
+"destination": {
+"lat": 34.9558,
+"lon": -77.271222
+},
+"straight_km": 102.6
+},
+{
+"id": "c263",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.990703,
+"lon": -78.404939
+},
+"destination": {
+"lat": 35.362169,
+"lon": -79.057188
+},
+"straight_km": 91.5
+},
+{
+"id": "c264",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.096177,
+"lon": -80.896252
+},
+"destination": {
+"lat": 35.358042,
+"lon": -81.721245
+},
+"straight_km": 80.2
+},
+{
+"id": "c265",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.019623,
+"lon": -78.88995
+},
+"destination": {
+"lat": 35.662489,
+"lon": -78.739655
+},
+"straight_km": 42.0
+},
+{
+"id": "c266",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.058464,
+"lon": -79.646599
+},
+"destination": {
+"lat": 35.37185,
+"lon": -79.445566
+},
+"straight_km": 78.5
+},
+{
+"id": "c267",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.186407,
+"lon": -81.624132
+},
+"destination": {
+"lat": 35.851942,
+"lon": -81.779903
+},
+"straight_km": 39.8
+},
+{
+"id": "c268",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.338629,
+"lon": -79.134143
+},
+"destination": {
+"lat": 35.797001,
+"lon": -79.896569
+},
+"straight_km": 91.6
+},
+{
+"id": "c269",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.103715,
+"lon": -79.759897
+},
+"destination": {
+"lat": 35.496158,
+"lon": -79.306373
+},
+"straight_km": 79.1
+},
+{
+"id": "c270",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.669837,
+"lon": -78.877805
+},
+"destination": {
+"lat": 35.896632,
+"lon": -78.212439
+},
+"straight_km": 65.3
+},
+{
+"id": "c271",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.232754,
+"lon": -81.129828
+},
+"destination": {
+"lat": 35.381735,
+"lon": -81.64337
+},
+"straight_km": 49.4
+},
+{
+"id": "c272",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.784143,
+"lon": -78.617995
+},
+"destination": {
+"lat": 36.540178,
+"lon": -78.818329
+},
+"straight_km": 86.0
+},
+{
+"id": "c273",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.533447,
+"lon": -80.091911
+},
+"destination": {
+"lat": 36.306806,
+"lon": -80.106112
+},
+"straight_km": 25.2
+},
+{
+"id": "c274",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.605266,
+"lon": -77.455625
+},
+"destination": {
+"lat": 35.839589,
+"lon": -77.835244
+},
+"straight_km": 43.1
+},
+{
+"id": "c275",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.080918,
+"lon": -80.168839
+},
+"destination": {
+"lat": 36.511078,
+"lon": -80.142647
+},
+"straight_km": 47.9
+},
+{
+"id": "c276",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.973551,
+"lon": -78.470048
+},
+"destination": {
+"lat": 36.411252,
+"lon": -78.688657
+},
+"straight_km": 52.5
+},
+{
+"id": "c277",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.21456,
+"lon": -81.666403
+},
+"destination": {
+"lat": 35.7186,
+"lon": -82.661858
+},
+"straight_km": 105.6
+},
+{
+"id": "c278",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.619306,
+"lon": -80.431055
+},
+"destination": {
+"lat": 35.431213,
+"lon": -80.652249
+},
+"straight_km": 29.0
+},
+{
+"id": "c279",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.79992,
+"lon": -80.231641
+},
+"destination": {
+"lat": 36.381689,
+"lon": -79.726384
+},
+"straight_km": 79.2
+},
+{
+"id": "c280",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.558151,
+"lon": -78.766747
+},
+"destination": {
+"lat": 34.697638,
+"lon": -78.734389
+},
+"straight_km": 95.7
+},
+{
+"id": "c281",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.652524,
+"lon": -78.623259
+},
+"destination": {
+"lat": 35.907601,
+"lon": -78.994227
+},
+"straight_km": 44.0
+},
+{
+"id": "c282",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.026431,
+"lon": -82.320323
+},
+"destination": {
+"lat": 36.078686,
+"lon": -81.705347
+},
+"straight_km": 56.0
+},
+{
+"id": "c283",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.916314,
+"lon": -78.744014
+},
+"destination": {
+"lat": 35.696077,
+"lon": -78.979276
+},
+"straight_km": 32.5
+},
+{
+"id": "c284",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.386399,
+"lon": -77.920818
+},
+"destination": {
+"lat": 35.114216,
+"lon": -77.982919
+},
+"straight_km": 30.8
+},
+{
+"id": "c285",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.692196,
+"lon": -80.395754
+},
+"destination": {
+"lat": 36.255099,
+"lon": -81.374444
+},
+"straight_km": 108.5
+},
+{
+"id": "c286",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.28644,
+"lon": -79.236629
+},
+"destination": {
+"lat": 34.811254,
+"lon": -79.076676
+},
+"straight_km": 54.8
+},
+{
+"id": "c287",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.469241,
+"lon": -80.795453
+},
+"destination": {
+"lat": 35.235673,
+"lon": -80.85151
+},
+"straight_km": 26.5
+},
+{
+"id": "c288",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.11872,
+"lon": -77.074823
+},
+"destination": {
+"lat": 35.298929,
+"lon": -78.266806
+},
+"straight_km": 109.7
+},
+{
+"id": "c289",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.232177,
+"lon": -80.805766
+},
+"destination": {
+"lat": 34.925395,
+"lon": -80.711384
+},
+"straight_km": 35.2
+},
+{
+"id": "c290",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.582911,
+"lon": -78.761291
+},
+"destination": {
+"lat": 35.93804,
+"lon": -79.890175
+},
+"straight_km": 109.6
+},
+{
+"id": "c291",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.871181,
+"lon": -78.491362
+},
+"destination": {
+"lat": 35.815333,
+"lon": -77.76017
+},
+"straight_km": 66.5
+},
+{
+"id": "c292",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.053719,
+"lon": -80.063504
+},
+"destination": {
+"lat": 35.305546,
+"lon": -80.34337
+},
+"straight_km": 87.0
+},
+{
+"id": "c293",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.932481,
+"lon": -77.835736
+},
+"destination": {
+"lat": 35.766412,
+"lon": -78.097406
+},
+"straight_km": 30.0
+},
+{
+"id": "c294",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.495952,
+"lon": -80.536225
+},
+"destination": {
+"lat": 36.555624,
+"lon": -81.653187
+},
+"straight_km": 101.3
+},
+{
+"id": "c295",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.576713,
+"lon": -80.883542
+},
+"destination": {
+"lat": 35.132934,
+"lon": -80.619634
+},
+"straight_km": 54.8
+},
+{
+"id": "c296",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.777778,
+"lon": -78.103531
+},
+"destination": {
+"lat": 35.817133,
+"lon": -78.902643
+},
+"straight_km": 72.5
+},
+{
+"id": "c297",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.753054,
+"lon": -78.884127
+},
+"destination": {
+"lat": 36.391839,
+"lon": -79.278008
+},
+"straight_km": 79.5
+},
+{
+"id": "c298",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.508298,
+"lon": -81.457548
+},
+"destination": {
+"lat": 34.803928,
+"lon": -80.735161
+},
+"straight_km": 102.0
+},
+{
+"id": "c299",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.841513,
+"lon": -80.436106
+},
+"destination": {
+"lat": 36.40268,
+"lon": -79.581738
+},
+"straight_km": 99.4
+},
+{
+"id": "c300",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 34.565088,
+"lon": -78.843978
+},
+"destination": {
+"lat": 34.259537,
+"lon": -78.703369
+},
+"straight_km": 36.3
+},
+{
+"id": "c301",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.175139,
+"lon": -81.194883
+},
+"destination": {
+"lat": 35.723629,
+"lon": -81.388388
+},
+"straight_km": 53.2
+},
+{
+"id": "c302",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.86389,
+"lon": -80.529772
+},
+"destination": {
+"lat": 35.906611,
+"lon": -81.289343
+},
+"straight_km": 68.9
+},
+{
+"id": "c303",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.983196,
+"lon": -80.161788
+},
+"destination": {
+"lat": 36.511369,
+"lon": -80.959386
+},
+"straight_km": 93.1
+},
+{
+"id": "c304",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.313153,
+"lon": -77.580566
+},
+"destination": {
+"lat": 35.168847,
+"lon": -78.180641
+},
+"straight_km": 56.6
+},
+{
+"id": "c305",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.705221,
+"lon": -80.564211
+},
+"destination": {
+"lat": 35.813096,
+"lon": -81.042656
+},
+"straight_km": 44.9
+},
+{
+"id": "c306",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.853802,
+"lon": -79.793142
+},
+"destination": {
+"lat": 36.077154,
+"lon": -79.748266
+},
+"straight_km": 25.2
+},
+{
+"id": "c307",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.245476,
+"lon": -80.913596
+},
+"destination": {
+"lat": 35.612505,
+"lon": -81.286929
+},
+"straight_km": 78.1
+},
+{
+"id": "c308",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.19089,
+"lon": -81.676756
+},
+"destination": {
+"lat": 36.058238,
+"lon": -81.431962
+},
+"straight_km": 26.6
+},
+{
+"id": "c309",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.250012,
+"lon": -81.067478
+},
+"destination": {
+"lat": 35.118783,
+"lon": -80.608702
+},
+"straight_km": 44.0
+},
+{
+"id": "c310",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 34.794636,
+"lon": -78.237942
+},
+"destination": {
+"lat": 35.099813,
+"lon": -77.614772
+},
+"straight_km": 65.8
+},
+{
+"id": "c311",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.002709,
+"lon": -76.697269
+},
+"destination": {
+"lat": 35.761481,
+"lon": -77.900841
+},
+"straight_km": 112.2
+},
+{
+"id": "c312",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.23147,
+"lon": -79.436724
+},
+"destination": {
+"lat": 36.00057,
+"lon": -79.22034
+},
+"straight_km": 87.7
+},
+{
+"id": "c313",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.335945,
+"lon": -80.871986
+},
+"destination": {
+"lat": 36.578116,
+"lon": -81.394796
+},
+"straight_km": 54.5
+},
+{
+"id": "c314",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.038245,
+"lon": -78.908912
+},
+"destination": {
+"lat": 35.291492,
+"lon": -78.950485
+},
+"straight_km": 28.4
+},
+{
+"id": "c315",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.803914,
+"lon": -79.556788
+},
+"destination": {
+"lat": 35.458866,
+"lon": -79.699472
+},
+"straight_km": 40.5
+},
+{
+"id": "c316",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.17096,
+"lon": -83.923777
+},
+"destination": {
+"lat": 35.124558,
+"lon": -83.350639
+},
+"straight_km": 52.1
+},
+{
+"id": "c317",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.325527,
+"lon": -81.008296
+},
+"destination": {
+"lat": 36.071619,
+"lon": -80.881344
+},
+"straight_km": 83.8
+},
+{
+"id": "c318",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.78131,
+"lon": -80.895403
+},
+"destination": {
+"lat": 35.586382,
+"lon": -80.293135
+},
+"straight_km": 58.7
+},
+{
+"id": "c319",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.957608,
+"lon": -78.794014
+},
+"destination": {
+"lat": 35.134003,
+"lon": -78.857836
+},
+"straight_km": 91.8
+},
+{
+"id": "c320",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.377641,
+"lon": -81.013097
+},
+"destination": {
+"lat": 35.224397,
+"lon": -81.575855
+},
+"straight_km": 53.7
+},
+{
+"id": "c321",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.695068,
+"lon": -80.67946
+},
+"destination": {
+"lat": 34.952697,
+"lon": -80.778996
+},
+"straight_km": 83.0
+},
+{
+"id": "c322",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.146465,
+"lon": -81.700066
+},
+"destination": {
+"lat": 35.172095,
+"lon": -81.760847
+},
+"straight_km": 108.5
+},
+{
+"id": "c323",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.122866,
+"lon": -80.663454
+},
+"destination": {
+"lat": 35.032385,
+"lon": -80.260163
+},
+"straight_km": 37.9
+},
+{
+"id": "c324",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.554595,
+"lon": -80.870041
+},
+"destination": {
+"lat": 35.326631,
+"lon": -80.590023
+},
+"straight_km": 35.8
+},
+{
+"id": "c325",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.124237,
+"lon": -79.87199
+},
+"destination": {
+"lat": 36.513884,
+"lon": -79.520265
+},
+"straight_km": 53.8
+},
+{
+"id": "c326",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.950031,
+"lon": -78.562965
+},
+"destination": {
+"lat": 35.706852,
+"lon": -78.30493
+},
+"straight_km": 35.7
+},
+{
+"id": "c327",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.705452,
+"lon": -81.911636
+},
+"destination": {
+"lat": 35.859166,
+"lon": -81.607666
+},
+"straight_km": 32.4
+},
+{
+"id": "c328",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 34.931558,
+"lon": -78.397453
+},
+"destination": {
+"lat": 35.276582,
+"lon": -79.483231
+},
+"straight_km": 105.5
+},
+{
+"id": "c329",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 36.489535,
+"lon": -77.440955
+},
+"destination": {
+"lat": 36.159846,
+"lon": -77.139905
+},
+"straight_km": 45.7
+},
+{
+"id": "c330",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.740505,
+"lon": -77.952082
+},
+"destination": {
+"lat": 34.912381,
+"lon": -77.500354
+},
+"straight_km": 100.8
+},
+{
+"id": "c331",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.497692,
+"lon": -80.833715
+},
+"destination": {
+"lat": 36.039288,
+"lon": -81.178922
+},
+"straight_km": 67.8
+},
+{
+"id": "c332",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 34.823219,
+"lon": -79.566604
+},
+"destination": {
+"lat": 34.690271,
+"lon": -78.969961
+},
+"straight_km": 56.0
+},
+{
+"id": "c333",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.697225,
+"lon": -77.990977
+},
+"destination": {
+"lat": 35.683299,
+"lon": -78.900271
+},
+"straight_km": 82.3
+},
+{
+"id": "c334",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.753236,
+"lon": -78.775213
+},
+"destination": {
+"lat": 36.015994,
+"lon": -78.266545
+},
+"straight_km": 54.5
+},
+{
+"id": "c335",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.520042,
+"lon": -83.095561
+},
+"destination": {
+"lat": 35.253805,
+"lon": -82.227744
+},
+"straight_km": 84.0
+},
+{
+"id": "c336",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.196292,
+"lon": -80.773314
+},
+"destination": {
+"lat": 35.556376,
+"lon": -80.345656
+},
+"straight_km": 55.7
+},
+{
+"id": "c337",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.785075,
+"lon": -78.779907
+},
+"destination": {
+"lat": 35.803037,
+"lon": -78.171864
+},
+"straight_km": 55.1
+},
+{
+"id": "c338",
+"stratum": "highway",
+"mode": "car",
+"origin": {
+"lat": 35.314183,
+"lon": -81.172384
+},
+"destination": {
+"lat": 35.135188,
+"lon": -80.572364
+},
+"straight_km": 57.8
+},
+{
+"id": "c339",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.450663,
+"lon": -80.994167
+},
+"destination": {
+"lat": 35.192902,
+"lon": -79.356815
+},
+"straight_km": 151.0
+},
+{
+"id": "c340",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 34.728049,
+"lon": -76.547177
+},
+"destination": {
+"lat": 35.025379,
+"lon": -78.508823
+},
+"straight_km": 180.6
+},
+{
+"id": "c341",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.423668,
+"lon": -79.095124
+},
+"destination": {
+"lat": 34.901436,
+"lon": -77.232847
+},
+"straight_km": 178.3
+},
+{
+"id": "c342",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.167166,
+"lon": -80.776878
+},
+"destination": {
+"lat": 36.520939,
+"lon": -79.929841
+},
+"straight_km": 168.9
+},
+{
+"id": "c343",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 33.928485,
+"lon": -78.623107
+},
+"destination": {
+"lat": 35.654012,
+"lon": -81.390611
+},
+"straight_km": 315.6
+},
+{
+"id": "c344",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 34.7449,
+"lon": -77.486983
+},
+"destination": {
+"lat": 36.450822,
+"lon": -78.620331
+},
+"straight_km": 215.7
+},
+{
+"id": "c345",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.664893,
+"lon": -82.695348
+},
+"destination": {
+"lat": 36.479316,
+"lon": -78.9901
+},
+"straight_km": 347.4
+},
+{
+"id": "c346",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.438735,
+"lon": -80.58845
+},
+"destination": {
+"lat": 36.440439,
+"lon": -78.891635
+},
+"straight_km": 189.7
+},
+{
+"id": "c347",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.472108,
+"lon": -80.684645
+},
+"destination": {
+"lat": 36.051049,
+"lon": -78.671418
+},
+"straight_km": 193.3
+},
+{
+"id": "c348",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.821654,
+"lon": -78.681233
+},
+"destination": {
+"lat": 34.704198,
+"lon": -79.353041
+},
+"straight_km": 138.3
+},
+{
+"id": "c349",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 34.219057,
+"lon": -77.981209
+},
+"destination": {
+"lat": 36.450828,
+"lon": -77.997756
+},
+"straight_km": 248.2
+},
+{
+"id": "c350",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.291496,
+"lon": -81.532213
+},
+"destination": {
+"lat": 35.434441,
+"lon": -77.756366
+},
+"straight_km": 354.8
+},
+{
+"id": "c351",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.527594,
+"lon": -80.566353
+},
+"destination": {
+"lat": 36.113718,
+"lon": -81.983678
+},
+"straight_km": 143.9
+},
+{
+"id": "c352",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.0702,
+"lon": -79.04984
+},
+"destination": {
+"lat": 35.971918,
+"lon": -77.938537
+},
+"straight_km": 142.0
+},
+{
+"id": "c353",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.879699,
+"lon": -79.502632
+},
+"destination": {
+"lat": 35.182728,
+"lon": -78.09145
+},
+"straight_km": 149.4
+},
+{
+"id": "c354",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.754363,
+"lon": -78.516925
+},
+"destination": {
+"lat": 35.201971,
+"lon": -81.048666
+},
+"straight_km": 237.3
+},
+{
+"id": "c355",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.160249,
+"lon": -80.187882
+},
+"destination": {
+"lat": 35.62824,
+"lon": -77.906765
+},
+"straight_km": 214.8
+},
+{
+"id": "c356",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.05086,
+"lon": -79.080125
+},
+"destination": {
+"lat": 35.110937,
+"lon": -76.712755
+},
+"straight_km": 214.4
+},
+{
+"id": "c357",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.377833,
+"lon": -81.466006
+},
+"destination": {
+"lat": 36.464625,
+"lon": -79.89536
+},
+"straight_km": 186.6
+},
+{
+"id": "c358",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.053505,
+"lon": -78.45434
+},
+"destination": {
+"lat": 36.175348,
+"lon": -76.958279
+},
+"straight_km": 136.1
+},
+{
+"id": "c359",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.781204,
+"lon": -78.892169
+},
+"destination": {
+"lat": 34.781207,
+"lon": -79.621375
+},
+"straight_km": 129.3
+},
+{
+"id": "c360",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.093001,
+"lon": -79.845505
+},
+"destination": {
+"lat": 35.342922,
+"lon": -78.296773
+},
+"straight_km": 163.1
+},
+{
+"id": "c361",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.058417,
+"lon": -80.195001
+},
+"destination": {
+"lat": 35.231096,
+"lon": -81.323592
+},
+"straight_km": 137.5
+},
+{
+"id": "c362",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.506916,
+"lon": -77.631597
+},
+"destination": {
+"lat": 35.103932,
+"lon": -80.535912
+},
+"straight_km": 305.7
+},
+{
+"id": "c363",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.322808,
+"lon": -79.247115
+},
+"destination": {
+"lat": 36.507595,
+"lon": -80.796186
+},
+"straight_km": 141.7
+},
+{
+"id": "c364",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 34.010525,
+"lon": -78.263184
+},
+"destination": {
+"lat": 34.653816,
+"lon": -79.490196
+},
+"straight_km": 132.1
+},
+{
+"id": "c365",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.252963,
+"lon": -80.84907
+},
+"destination": {
+"lat": 35.83581,
+"lon": -79.283969
+},
+"straight_km": 155.8
+},
+{
+"id": "c366",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 34.053548,
+"lon": -78.176964
+},
+"destination": {
+"lat": 35.437622,
+"lon": -79.101797
+},
+"straight_km": 175.2
+},
+{
+"id": "c367",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 34.552882,
+"lon": -77.944887
+},
+"destination": {
+"lat": 36.337854,
+"lon": -78.343721
+},
+"straight_km": 201.7
+},
+{
+"id": "c368",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.393572,
+"lon": -79.799012
+},
+"destination": {
+"lat": 35.830535,
+"lon": -82.20251
+},
+"straight_km": 226.4
+},
+{
+"id": "c369",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.723932,
+"lon": -81.301886
+},
+"destination": {
+"lat": 35.446415,
+"lon": -79.147853
+},
+"straight_km": 197.4
+},
+{
+"id": "c370",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.239359,
+"lon": -81.223891
+},
+"destination": {
+"lat": 35.977558,
+"lon": -80.087023
+},
+"straight_km": 131.6
+},
+{
+"id": "c371",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.376955,
+"lon": -77.895746
+},
+"destination": {
+"lat": 35.235833,
+"lon": -81.999238
+},
+"straight_km": 371.8
+},
+{
+"id": "c372",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 34.89835,
+"lon": -77.54103
+},
+"destination": {
+"lat": 35.256957,
+"lon": -81.240832
+},
+"straight_km": 337.3
+},
+{
+"id": "c373",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.39862,
+"lon": -80.582981
+},
+"destination": {
+"lat": 35.738716,
+"lon": -81.985778
+},
+"straight_km": 132.5
+},
+{
+"id": "c374",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.221135,
+"lon": -79.463074
+},
+"destination": {
+"lat": 36.397689,
+"lon": -81.059091
+},
+"straight_km": 194.9
+},
+{
+"id": "c375",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.13624,
+"lon": -79.931545
+},
+"destination": {
+"lat": 35.475597,
+"lon": -77.156892
+},
+"straight_km": 261.7
+},
+{
+"id": "c376",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.373259,
+"lon": -82.434416
+},
+"destination": {
+"lat": 36.43909,
+"lon": -81.016428
+},
+"straight_km": 174.7
+},
+{
+"id": "c377",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.119474,
+"lon": -80.744585
+},
+"destination": {
+"lat": 36.177713,
+"lon": -77.2262
+},
+"straight_km": 339.5
+},
+{
+"id": "c378",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 34.700103,
+"lon": -76.806588
+},
+"destination": {
+"lat": 34.953136,
+"lon": -78.69055
+},
+"straight_km": 172.9
+},
+{
+"id": "c379",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.571796,
+"lon": -80.842813
+},
+"destination": {
+"lat": 35.178145,
+"lon": -76.957611
+},
+"straight_km": 354.4
+},
+{
+"id": "c380",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 34.780213,
+"lon": -77.359763
+},
+"destination": {
+"lat": 36.266885,
+"lon": -79.714024
+},
+"straight_km": 269.7
+},
+{
+"id": "c381",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.876709,
+"lon": -79.519097
+},
+"destination": {
+"lat": 35.755814,
+"lon": -78.029373
+},
+"straight_km": 135.5
+},
+{
+"id": "c382",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.204334,
+"lon": -80.842339
+},
+"destination": {
+"lat": 36.02992,
+"lon": -79.739484
+},
+"straight_km": 135.6
+},
+{
+"id": "c383",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.372701,
+"lon": -77.463489
+},
+"destination": {
+"lat": 36.313457,
+"lon": -79.211095
+},
+"straight_km": 189.7
+},
+{
+"id": "c384",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.853072,
+"lon": -79.574347
+},
+"destination": {
+"lat": 35.051221,
+"lon": -77.759512
+},
+"straight_km": 186.9
+},
+{
+"id": "c385",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.173484,
+"lon": -80.869811
+},
+"destination": {
+"lat": 35.455227,
+"lon": -76.023441
+},
+"straight_km": 439.8
+},
+{
+"id": "c386",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.78634,
+"lon": -78.543018
+},
+"destination": {
+"lat": 35.613644,
+"lon": -76.16128
+},
+"straight_km": 216.5
+},
+{
+"id": "c387",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.245958,
+"lon": -78.924989
+},
+"destination": {
+"lat": 35.141615,
+"lon": -76.771605
+},
+"straight_km": 195.3
+},
+{
+"id": "c388",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.257269,
+"lon": -80.920726
+},
+"destination": {
+"lat": 36.494284,
+"lon": -80.20138
+},
+"straight_km": 152.2
+},
+{
+"id": "c389",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.191024,
+"lon": -79.862833
+},
+"destination": {
+"lat": 36.058708,
+"lon": -82.019135
+},
+"straight_km": 195.8
+},
+{
+"id": "c390",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.773913,
+"lon": -78.429771
+},
+"destination": {
+"lat": 35.428616,
+"lon": -80.395134
+},
+"straight_km": 182.0
+},
+{
+"id": "c391",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.626705,
+"lon": -80.866416
+},
+"destination": {
+"lat": 35.232027,
+"lon": -77.736489
+},
+"straight_km": 286.7
+},
+{
+"id": "c392",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.027852,
+"lon": -78.824859
+},
+"destination": {
+"lat": 34.950705,
+"lon": -79.476577
+},
+"straight_km": 133.5
+},
+{
+"id": "c393",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.512121,
+"lon": -80.636069
+},
+"destination": {
+"lat": 36.082132,
+"lon": -76.383119
+},
+"straight_km": 388.0
+},
+{
+"id": "c394",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.30474,
+"lon": -80.934011
+},
+"destination": {
+"lat": 36.166589,
+"lon": -79.797365
+},
+"straight_km": 140.6
+},
+{
+"id": "c395",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.914728,
+"lon": -78.909886
+},
+"destination": {
+"lat": 34.867073,
+"lon": -77.581467
+},
+"straight_km": 167.4
+},
+{
+"id": "c396",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.598165,
+"lon": -82.919195
+},
+"destination": {
+"lat": 34.842057,
+"lon": -78.788604
+},
+"straight_km": 383.3
+},
+{
+"id": "c397",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.866444,
+"lon": -79.080682
+},
+"destination": {
+"lat": 35.352638,
+"lon": -81.790113
+},
+"straight_km": 251.8
+},
+{
+"id": "c398",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.962509,
+"lon": -78.467857
+},
+"destination": {
+"lat": 34.595659,
+"lon": -78.922327
+},
+"straight_km": 157.5
+},
+{
+"id": "c399",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.11603,
+"lon": -78.120771
+},
+"destination": {
+"lat": 34.829746,
+"lon": -79.828806
+},
+"straight_km": 157.9
+},
+{
+"id": "c400",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.932031,
+"lon": -79.025809
+},
+"destination": {
+"lat": 36.563409,
+"lon": -80.671318
+},
+"straight_km": 164.7
+},
+{
+"id": "c401",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.646184,
+"lon": -80.399891
+},
+"destination": {
+"lat": 35.01834,
+"lon": -83.732154
+},
+"straight_km": 309.6
+},
+{
+"id": "c402",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.777773,
+"lon": -81.223974
+},
+"destination": {
+"lat": 35.792991,
+"lon": -82.968962
+},
+"straight_km": 158.0
+},
+{
+"id": "c403",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 34.996062,
+"lon": -80.523026
+},
+"destination": {
+"lat": 36.310048,
+"lon": -78.282524
+},
+"straight_km": 250.0
+},
+{
+"id": "c404",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.814317,
+"lon": -77.449636
+},
+"destination": {
+"lat": 35.021495,
+"lon": -80.171579
+},
+"straight_km": 261.7
+},
+{
+"id": "c405",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.444063,
+"lon": -83.075568
+},
+"destination": {
+"lat": 35.657855,
+"lon": -78.555496
+},
+"straight_km": 409.9
+},
+{
+"id": "c406",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 34.207117,
+"lon": -77.906743
+},
+"destination": {
+"lat": 36.209367,
+"lon": -79.787365
+},
+"straight_km": 280.3
+},
+{
+"id": "c407",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.07137,
+"lon": -80.243232
+},
+"destination": {
+"lat": 35.9642,
+"lon": -82.533275
+},
+"straight_km": 207.6
+},
+{
+"id": "c408",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.699579,
+"lon": -80.886701
+},
+"destination": {
+"lat": 35.021906,
+"lon": -79.430507
+},
+"straight_km": 151.8
+},
+{
+"id": "c409",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.291544,
+"lon": -81.853981
+},
+"destination": {
+"lat": 35.536834,
+"lon": -80.484091
+},
+"straight_km": 127.0
+},
+{
+"id": "c410",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.849327,
+"lon": -80.327834
+},
+"destination": {
+"lat": 33.926643,
+"lon": -78.115447
+},
+"straight_km": 292.9
+},
+{
+"id": "c411",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.577858,
+"lon": -80.511934
+},
+"destination": {
+"lat": 36.445323,
+"lon": -79.117195
+},
+"straight_km": 158.9
+},
+{
+"id": "c412",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.651347,
+"lon": -80.246196
+},
+"destination": {
+"lat": 36.254915,
+"lon": -78.830689
+},
+"straight_km": 144.7
+},
+{
+"id": "c413",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.174217,
+"lon": -79.429789
+},
+"destination": {
+"lat": 34.829346,
+"lon": -79.833689
+},
+"straight_km": 153.9
+},
+{
+"id": "c414",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.936003,
+"lon": -79.034157
+},
+"destination": {
+"lat": 35.006128,
+"lon": -78.15013
+},
+"straight_km": 130.7
+},
+{
+"id": "c415",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.315322,
+"lon": -81.607746
+},
+"destination": {
+"lat": 35.982484,
+"lon": -79.142959
+},
+"straight_km": 235.1
+},
+{
+"id": "c416",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.138528,
+"lon": -80.615823
+},
+"destination": {
+"lat": 35.116938,
+"lon": -77.907459
+},
+"straight_km": 245.2
+},
+{
+"id": "c417",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.0987,
+"lon": -79.473484
+},
+"destination": {
+"lat": 35.62582,
+"lon": -81.930015
+},
+"straight_km": 228.5
+},
+{
+"id": "c418",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.826368,
+"lon": -80.246124
+},
+"destination": {
+"lat": 35.536296,
+"lon": -76.255214
+},
+"straight_km": 362.7
+},
+{
+"id": "c419",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.783069,
+"lon": -78.851788
+},
+"destination": {
+"lat": 34.498412,
+"lon": -77.799046
+},
+"straight_km": 171.7
+},
+{
+"id": "c420",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.562286,
+"lon": -82.634596
+},
+"destination": {
+"lat": 36.280761,
+"lon": -80.912021
+},
+"straight_km": 175.2
+},
+{
+"id": "c421",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.048875,
+"lon": -79.662774
+},
+"destination": {
+"lat": 35.185842,
+"lon": -82.097468
+},
+"straight_km": 240.4
+},
+{
+"id": "c422",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.903111,
+"lon": -81.244191
+},
+"destination": {
+"lat": 36.447802,
+"lon": -77.763399
+},
+"straight_km": 320.9
+},
+{
+"id": "c423",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.973772,
+"lon": -78.954441
+},
+"destination": {
+"lat": 34.795514,
+"lon": -77.282535
+},
+"straight_km": 200.2
+},
+{
+"id": "c424",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.823993,
+"lon": -79.783897
+},
+"destination": {
+"lat": 35.776083,
+"lon": -81.497118
+},
+"straight_km": 155.2
+},
+{
+"id": "c425",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.900216,
+"lon": -78.70194
+},
+"destination": {
+"lat": 35.373015,
+"lon": -80.829334
+},
+"straight_km": 201.3
+},
+{
+"id": "c426",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.814285,
+"lon": -80.271841
+},
+"destination": {
+"lat": 35.668195,
+"lon": -82.187552
+},
+"straight_km": 174.2
+},
+{
+"id": "c427",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.509153,
+"lon": -79.11677
+},
+"destination": {
+"lat": 35.594201,
+"lon": -77.744842
+},
+"straight_km": 160.5
+},
+{
+"id": "c428",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.539274,
+"lon": -78.357038
+},
+"destination": {
+"lat": 35.201269,
+"lon": -80.197601
+},
+"straight_km": 223.4
+},
+{
+"id": "c429",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.124838,
+"lon": -78.914365
+},
+"destination": {
+"lat": 34.929851,
+"lon": -77.372331
+},
+"straight_km": 141.3
+},
+{
+"id": "c430",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.288258,
+"lon": -80.660236
+},
+"destination": {
+"lat": 36.27276,
+"lon": -77.788181
+},
+"straight_km": 282.1
+},
+{
+"id": "c431",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.099669,
+"lon": -78.999631
+},
+"destination": {
+"lat": 36.211038,
+"lon": -77.546965
+},
+"straight_km": 180.5
+},
+{
+"id": "c432",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.804783,
+"lon": -77.389739
+},
+"destination": {
+"lat": 35.98159,
+"lon": -79.751746
+},
+"straight_km": 214.7
+},
+{
+"id": "c433",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.228007,
+"lon": -80.94671
+},
+"destination": {
+"lat": 36.070494,
+"lon": -78.89523
+},
+"straight_km": 208.0
+},
+{
+"id": "c434",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.380704,
+"lon": -80.787505
+},
+"destination": {
+"lat": 35.195209,
+"lon": -78.401807
+},
+"straight_km": 216.9
+},
+{
+"id": "c435",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.258582,
+"lon": -76.863624
+},
+"destination": {
+"lat": 35.514523,
+"lon": -78.786375
+},
+"straight_km": 176.4
+},
+{
+"id": "c436",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 36.144036,
+"lon": -78.11752
+},
+"destination": {
+"lat": 34.988747,
+"lon": -79.169705
+},
+"straight_km": 159.9
+},
+{
+"id": "c437",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.701973,
+"lon": -78.787106
+},
+"destination": {
+"lat": 35.168613,
+"lon": -77.248413
+},
+"straight_km": 151.4
+},
+{
+"id": "c438",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.565901,
+"lon": -83.055603
+},
+"destination": {
+"lat": 35.86721,
+"lon": -78.752448
+},
+"straight_km": 391.0
+},
+{
+"id": "c439",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.335218,
+"lon": -80.932889
+},
+"destination": {
+"lat": 35.109002,
+"lon": -77.577837
+},
+"straight_km": 304.8
+},
+{
+"id": "c440",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 34.090801,
+"lon": -78.119909
+},
+"destination": {
+"lat": 35.802433,
+"lon": -80.414005
+},
+"straight_km": 281.7
+},
+{
+"id": "c441",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.844785,
+"lon": -80.174162
+},
+"destination": {
+"lat": 36.104643,
+"lon": -82.01495
+},
+"straight_km": 169.1
+},
+{
+"id": "c442",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 34.654459,
+"lon": -78.493348
+},
+"destination": {
+"lat": 35.328744,
+"lon": -81.505766
+},
+"straight_km": 282.8
+},
+{
+"id": "c443",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.644499,
+"lon": -78.833279
+},
+"destination": {
+"lat": 35.08603,
+"lon": -80.129294
+},
+"straight_km": 132.7
+},
+{
+"id": "c444",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.727311,
+"lon": -79.811459
+},
+"destination": {
+"lat": 36.065213,
+"lon": -76.481464
+},
+"straight_km": 303.8
+},
+{
+"id": "c445",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.406538,
+"lon": -80.601443
+},
+"destination": {
+"lat": 35.41475,
+"lon": -78.89124
+},
+"straight_km": 154.8
+},
+{
+"id": "c446",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 34.666299,
+"lon": -77.039943
+},
+"destination": {
+"lat": 36.411705,
+"lon": -76.66489
+},
+"straight_km": 197.0
+},
+{
+"id": "c447",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.450446,
+"lon": -80.881525
+},
+"destination": {
+"lat": 36.43579,
+"lon": -78.501144
+},
+"straight_km": 241.7
+},
+{
+"id": "c448",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.565575,
+"lon": -78.634278
+},
+"destination": {
+"lat": 35.406905,
+"lon": -80.652559
+},
+"straight_km": 183.6
+},
+{
+"id": "c449",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.076209,
+"lon": -78.83462
+},
+"destination": {
+"lat": 36.353634,
+"lon": -79.616439
+},
+"straight_km": 158.7
+},
+{
+"id": "c450",
+"stratum": "cross_state",
+"mode": "car",
+"origin": {
+"lat": 35.159412,
+"lon": -80.82098
+},
+"destination": {
+"lat": 34.914028,
+"lon": -78.619629
+},
+"straight_km": 201.1
+},
+{
+"id": "t451",
+"stratum": "suburban",
+"mode": "truck",
+"origin": {
+"lat": 35.148356,
+"lon": -80.801936
+},
+"destination": {
+"lat": 35.039736,
+"lon": -80.601314
+},
+"straight_km": 21.8
+},
+{
+"id": "t452",
+"stratum": "suburban",
+"mode": "truck",
+"origin": {
+"lat": 35.564018,
+"lon": -82.497264
+},
+"destination": {
+"lat": 35.730086,
+"lon": -82.573657
+},
+"straight_km": 19.7
+},
+{
+"id": "t453",
+"stratum": "suburban",
+"mode": "truck",
+"origin": {
+"lat": 36.181823,
+"lon": -79.708517
+},
+"destination": {
+"lat": 36.143627,
+"lon": -79.650756
+},
+"straight_km": 6.7
+},
+{
+"id": "t454",
+"stratum": "suburban",
+"mode": "truck",
+"origin": {
+"lat": 36.101779,
+"lon": -79.775257
+},
+"destination": {
+"lat": 36.187702,
+"lon": -79.761382
+},
+"straight_km": 9.6
+},
+{
+"id": "t455",
+"stratum": "suburban",
+"mode": "truck",
+"origin": {
+"lat": 35.293529,
+"lon": -80.685135
+},
+"destination": {
+"lat": 35.426128,
+"lon": -80.565926
+},
+"straight_km": 18.3
+},
+{
+"id": "t456",
+"stratum": "suburban",
+"mode": "truck",
+"origin": {
+"lat": 35.825514,
+"lon": -78.835919
+},
+"destination": {
+"lat": 35.97754,
+"lon": -78.780725
+},
+"straight_km": 17.6
+},
+{
+"id": "t457",
+"stratum": "suburban",
+"mode": "truck",
+"origin": {
+"lat": 36.083762,
+"lon": -80.228429
+},
+"destination": {
+"lat": 35.943704,
+"lon": -80.367585
+},
+"straight_km": 20.0
+},
+{
+"id": "t458",
+"stratum": "suburban",
+"mode": "truck",
+"origin": {
+"lat": 35.130273,
+"lon": -78.880363
+},
+"destination": {
+"lat": 35.063386,
+"lon": -78.696359
+},
+"straight_km": 18.2
+},
+{
+"id": "t459",
+"stratum": "suburban",
+"mode": "truck",
+"origin": {
+"lat": 35.789773,
+"lon": -78.732317
+},
+"destination": {
+"lat": 35.918307,
+"lon": -78.848662
+},
+"straight_km": 17.8
+},
+{
+"id": "t460",
+"stratum": "suburban",
+"mode": "truck",
+"origin": {
+"lat": 35.568004,
+"lon": -78.166986
+},
+"destination": {
+"lat": 35.397739,
+"lon": -78.153643
+},
+"straight_km": 19.0
+},
+{
+"id": "t461",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 35.746636,
+"lon": -78.675668
+},
+"destination": {
+"lat": 36.1027,
+"lon": -79.434291
+},
+"straight_km": 79.3
+},
+{
+"id": "t462",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 36.220069,
+"lon": -80.429169
+},
+"destination": {
+"lat": 35.930164,
+"lon": -80.449229
+},
+"straight_km": 32.3
+},
+{
+"id": "t463",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 35.962125,
+"lon": -78.291316
+},
+"destination": {
+"lat": 35.797173,
+"lon": -78.563023
+},
+"straight_km": 30.7
+},
+{
+"id": "t464",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 35.04933,
+"lon": -78.875374
+},
+"destination": {
+"lat": 35.802216,
+"lon": -78.400169
+},
+"straight_km": 94.1
+},
+{
+"id": "t465",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 35.03496,
+"lon": -78.891128
+},
+"destination": {
+"lat": 35.557318,
+"lon": -79.23797
+},
+"straight_km": 66.0
+},
+{
+"id": "t466",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 35.253206,
+"lon": -81.168386
+},
+"destination": {
+"lat": 36.132896,
+"lon": -81.674956
+},
+"straight_km": 108.0
+},
+{
+"id": "t467",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 35.925271,
+"lon": -78.230202
+},
+"destination": {
+"lat": 36.105515,
+"lon": -77.712779
+},
+"straight_km": 50.9
+},
+{
+"id": "t468",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 36.14191,
+"lon": -78.766041
+},
+"destination": {
+"lat": 35.607744,
+"lon": -77.922911
+},
+"straight_km": 96.7
+},
+{
+"id": "t469",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 35.262235,
+"lon": -81.178461
+},
+"destination": {
+"lat": 35.90875,
+"lon": -81.38503
+},
+"straight_km": 74.3
+},
+{
+"id": "t470",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 35.501924,
+"lon": -80.607983
+},
+"destination": {
+"lat": 35.472045,
+"lon": -81.30886
+},
+"straight_km": 63.5
+},
+{
+"id": "t471",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 35.534977,
+"lon": -77.900979
+},
+"destination": {
+"lat": 34.845736,
+"lon": -78.029489
+},
+"straight_km": 77.5
+},
+{
+"id": "t472",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 35.665874,
+"lon": -80.71594
+},
+"destination": {
+"lat": 36.125095,
+"lon": -80.727996
+},
+"straight_km": 51.1
+},
+{
+"id": "t473",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 34.814403,
+"lon": -79.080433
+},
+"destination": {
+"lat": 35.530733,
+"lon": -78.323151
+},
+"straight_km": 105.1
+},
+{
+"id": "t474",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 36.372306,
+"lon": -79.685619
+},
+"destination": {
+"lat": 35.604884,
+"lon": -79.761199
+},
+"straight_km": 85.6
+},
+{
+"id": "t475",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 35.446978,
+"lon": -80.730349
+},
+"destination": {
+"lat": 35.419537,
+"lon": -80.237845
+},
+"straight_km": 44.7
+},
+{
+"id": "t476",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 36.224731,
+"lon": -80.195867
+},
+"destination": {
+"lat": 35.726147,
+"lon": -80.078378
+},
+"straight_km": 56.5
+},
+{
+"id": "t477",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 36.143407,
+"lon": -80.195278
+},
+"destination": {
+"lat": 35.698041,
+"lon": -81.073221
+},
+"straight_km": 93.6
+},
+{
+"id": "t478",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 36.211046,
+"lon": -78.703735
+},
+"destination": {
+"lat": 36.289802,
+"lon": -78.377916
+},
+"straight_km": 30.8
+},
+{
+"id": "t479",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 35.156666,
+"lon": -80.638417
+},
+"destination": {
+"lat": 35.434198,
+"lon": -80.342473
+},
+"straight_km": 40.9
+},
+{
+"id": "t480",
+"stratum": "highway",
+"mode": "truck",
+"origin": {
+"lat": 34.691381,
+"lon": -79.254678
+},
+"destination": {
+"lat": 34.807585,
+"lon": -78.976032
+},
+"straight_km": 28.3
+},
+{
+"id": "t481",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.031518,
+"lon": -79.120725
+},
+"destination": {
+"lat": 35.289543,
+"lon": -82.484592
+},
+"straight_km": 305.9
+},
+{
+"id": "t482",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.551733,
+"lon": -79.723874
+},
+"destination": {
+"lat": 35.447512,
+"lon": -81.46923
+},
+"straight_km": 158.4
+},
+{
+"id": "t483",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 36.532081,
+"lon": -77.936796
+},
+"destination": {
+"lat": 35.279612,
+"lon": -79.065562
+},
+"straight_km": 172.7
+},
+{
+"id": "t484",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 36.005411,
+"lon": -77.81057
+},
+"destination": {
+"lat": 34.648543,
+"lon": -78.529413
+},
+"straight_km": 164.3
+},
+{
+"id": "t485",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.088676,
+"lon": -80.697837
+},
+"destination": {
+"lat": 34.106659,
+"lon": -77.885893
+},
+"straight_km": 277.0
+},
+{
+"id": "t486",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.287242,
+"lon": -82.068514
+},
+"destination": {
+"lat": 35.168439,
+"lon": -80.2526
+},
+"straight_km": 164.9
+},
+{
+"id": "t487",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.9583,
+"lon": -78.644088
+},
+"destination": {
+"lat": 35.34039,
+"lon": -76.891577
+},
+"straight_km": 172.9
+},
+{
+"id": "t488",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.562625,
+"lon": -77.062254
+},
+"destination": {
+"lat": 35.839792,
+"lon": -80.560002
+},
+"straight_km": 318.1
+},
+{
+"id": "t489",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.974234,
+"lon": -78.953678
+},
+"destination": {
+"lat": 34.6447,
+"lon": -79.479159
+},
+"straight_km": 155.3
+},
+{
+"id": "t490",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.906717,
+"lon": -78.479398
+},
+"destination": {
+"lat": 34.467627,
+"lon": -78.671373
+},
+"straight_km": 161.0
+},
+{
+"id": "t491",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 34.88412,
+"lon": -78.97546
+},
+"destination": {
+"lat": 36.313185,
+"lon": -78.141514
+},
+"straight_km": 175.9
+},
+{
+"id": "t492",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.779808,
+"lon": -78.605748
+},
+"destination": {
+"lat": 34.33291,
+"lon": -78.423704
+},
+"straight_km": 161.7
+},
+{
+"id": "t493",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 36.077204,
+"lon": -80.177566
+},
+"destination": {
+"lat": 34.985726,
+"lon": -77.810441
+},
+"straight_km": 246.3
+},
+{
+"id": "t494",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.116808,
+"lon": -80.780599
+},
+"destination": {
+"lat": 35.440005,
+"lon": -83.35888
+},
+"straight_km": 236.2
+},
+{
+"id": "t495",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.595859,
+"lon": -80.875085
+},
+"destination": {
+"lat": 35.378895,
+"lon": -79.286694
+},
+"straight_km": 145.8
+},
+{
+"id": "t496",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.870942,
+"lon": -78.864484
+},
+"destination": {
+"lat": 35.200756,
+"lon": -82.380785
+},
+"straight_km": 326.9
+},
+{
+"id": "t497",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.558478,
+"lon": -82.647852
+},
+"destination": {
+"lat": 36.136077,
+"lon": -81.218393
+},
+"straight_km": 144.5
+},
+{
+"id": "t498",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.041745,
+"lon": -80.850443
+},
+"destination": {
+"lat": 36.311938,
+"lon": -79.861165
+},
+"straight_km": 167.2
+},
+{
+"id": "t499",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.967567,
+"lon": -79.414661
+},
+"destination": {
+"lat": 35.886417,
+"lon": -77.818632
+},
+"straight_km": 144.8
+},
+{
+"id": "t500",
+"stratum": "cross_state",
+"mode": "truck",
+"origin": {
+"lat": 35.704235,
+"lon": -78.618931
+},
+"destination": {
+"lat": 36.511059,
+"lon": -81.103752
+},
+"straight_km": 242.2
+}
+]
+}

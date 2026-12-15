@@ -1,0 +1,5 @@
+pyvalhalla==3.9.3
+osrm-bindings==26.10.0
+numpy
+shapely
+pyproj
