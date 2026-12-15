@@ -89,13 +89,20 @@ them without ("wendys"), joined ("cookout", "chickfila"), split ("mc donalds") o
 - A word typed with an apostrophe matches its joined form or its pieces in a row (`mcdonald's` -> `"mcdonalds"* OR "mcdonald s"`);
   a word of 3+ letters ending in `s` typed without one also matches `"<stem> s"` (`wendys` -> `"wendys"* OR "wendy s"`). A
   1-letter piece is never a prefix term (`s*` would scan every term starting with s).
-- When the words as typed match nothing, or nothing within 25 km of `focus`, up to 6 other readings are searched too, built
-  from the index's own terms (an `fts5vocab` table in the connection's `temp` schema; the file stays read-only): adjacent words
-  joined; a word split into 2 or 3 terms in a row (the 2 splits whose rarest piece is most used); and a word that is no term
-  replaced by the 2 most used terms with the same first two letters one edit away (two from 8 letters; adjacent swaps count
-  as one edit; for the word being typed, a term that starts one edit away).
+- "and" is left out when there are other words: names spell it "&", which the tokenizer drops ("noodles and company").
+- When the words as typed match nothing, or fewer than 20 places and none within 25 km of `focus`, other readings are
+  searched too, in names only, built from the index's own terms (an `fts5vocab` table in the connection's `temp` schema; the
+  file stays read-only): adjacent words joined; a 2-3 letter word as initials ("pf changs" -> `"p f" changs`); a word split
+  into 2 or 3 terms in a row (the 2 splits whose rarest piece is most used); a word that is no term replaced by the 2 most
+  used terms with the same first two letters one edit away (two from 8 letters; adjacent swaps count as one edit; for the
+  word being typed, a term that starts one edit away); and the name without trailing words that describe it, category words
+  or grill / kitchen / express / restaurant / cafe / eatery / company / co ("popeyes chicken", "chipotle mexican grill").
+  That last reading leaves typed words out, so its text score is multiplied by 0.6.
 - A POI whose name is the query also brings the other branches of its `brand` when the brand's words differ from the query
-  ("dunkin donuts" also finds the nearer branches named "Dunkin'"); they count as full text matches.
+  and one starts with the other ("dunkin donuts" also finds the nearer branches named "Dunkin'"; a post office named
+  "Greensboro" brings no post offices); they count as full text matches.
+- Places with the same name (ignoring case and apostrophes) get the same text score, the best of theirs, so distance alone
+  orders the branches of a chain.
 
 ### Stop categories and brands (v1.1)
 
@@ -117,7 +124,7 @@ in a growing box around `focus`, so the nearest hit is never cut off. `bbox` and
 
 Food words (LB-079): kinds of food are search-only categories, `StopCategories.food` (thai, chinese, mexican, japanese,
 sushi, ramen, indian, italian, bbq, burger, sandwich, chicken, seafood, breakfast, bagel, steak, vietnamese, korean,
-mediterranean, bubble_tea). They are not in `StopCategories.all`, the trip planner's closed list (trip_request.md), but
+mediterranean, bubble_tea, hot_dog, smoothie). They are not in `StopCategories.all`, the trip planner's closed list (trip_request.md), but
 `resolve` and `category(id:)` know them. A place is in one when it is a food place with a listed cuisine **or** whose name has
 one of the category's name words ("M Sushi", "Thai Cafe" without a `cuisine` tag). A one-word plural ("burgers",
 "restaurants", "sandwiches") resolves like the singular, and a generic word after a kind of food ("thai food", "mexican
@@ -128,7 +135,8 @@ Brands need no vocabulary: the brand name is matched like a name, in `place.name
 finds a station named "Family Fare" tagged `brand=Shell`. A brand-only match counts as a full text match. Two
 refinements apply to all text queries: a name that equals the query words counts as a full text match (bm25
 also counts the context column, so equal names scored differently; LB-079: also when the last word is still being typed,
-"chipot" -> "Chipotle", ignoring apostrophes, "mcdonald" -> "McDonald's", or ignoring spaces, "cookout" -> "Cook Out"), and when the name-only matches fill the
+"chipot" -> "Chipotle", ignoring apostrophes, "mcdonald" -> "McDonald's", "and", and street-type abbreviations, "500 w main
+st" -> "500 West Main Street", or, for one typed word, ignoring spaces, "cookout" -> "Cook Out"), and when the name-only matches fill the
 200 candidates and there is a `focus`, the 200 nearest name matches are added to the candidates.
 
 Score (higher is better), all terms in 0..1:

@@ -842,6 +842,312 @@
    ],
    "expect": "Simon Says Dip This, 27701 (0.3 km)",
    "category": true
+  },
+  {
+   "text": "noodles and company",
+   "focus": "durham",
+   "osm": [
+    "n4284199871"
+   ],
+   "expect": "Noodles & Company, Durham 27705 (4.5 km)",
+   "category": false
+  },
+  {
+   "text": "noodles & company",
+   "focus": "raleigh",
+   "osm": [
+    "n11828706862"
+   ],
+   "expect": "Noodles & Company, Raleigh 27605 (2.4 km)",
+   "category": false
+  },
+  {
+   "text": "pf changs",
+   "focus": "southpoint",
+   "osm": [
+    "w28935073"
+   ],
+   "expect": "P.F. Chang's, Durham 27713 (0.6 km)",
+   "category": false
+  },
+  {
+   "text": "popeyes chicken",
+   "focus": "durham",
+   "osm": [
+    "w553602281"
+   ],
+   "expect": "Popeyes, Durham 27705 (4.7 km)",
+   "category": false
+  },
+  {
+   "text": "starbucks coffee",
+   "focus": "ninth",
+   "osm": [
+    "w146314878"
+   ],
+   "expect": "Starbucks, Durham 27704 (5.2 km)",
+   "category": false
+  },
+  {
+   "text": "jersey mikes subs",
+   "focus": "raleigh",
+   "osm": [
+    "n8726110036"
+   ],
+   "expect": "Jersey Mike's Subs, Raleigh 27603 (1.2 km)",
+   "category": false
+  },
+  {
+   "text": "arbys",
+   "focus": "durham",
+   "osm": [
+    "n748186614"
+   ],
+   "expect": "Arby's, Durham 27713 (10.2 km)",
+   "category": false
+  },
+  {
+   "text": "chilis",
+   "focus": "southpoint",
+   "osm": [
+    "n11473862969"
+   ],
+   "expect": "Chili's, Durham 27713 (0.6 km)",
+   "category": false
+  },
+  {
+   "text": "moes",
+   "focus": "durham",
+   "osm": [
+    "n2903642919"
+   ],
+   "expect": "Moe's Southwest Grill, Durham 27701 (0.5 km)",
+   "category": false
+  },
+  {
+   "text": "dennys",
+   "focus": "raleigh",
+   "osm": [
+    "n7406320367"
+   ],
+   "expect": "Denny's, Raleigh 27609 (5.7 km)",
+   "category": false
+  },
+  {
+   "text": "jimmy johns",
+   "focus": "durham",
+   "osm": [
+    "n13408246102"
+   ],
+   "expect": "Jimmy John’s, 27705 (2.6 km)",
+   "category": false
+  },
+  {
+   "text": "mcalisters",
+   "focus": "durham",
+   "osm": [
+    "n5874399506"
+   ],
+   "expect": "McAlister's Deli, Durham 27707 (9.5 km)",
+   "category": false
+  },
+  {
+   "text": "texas roadhouse",
+   "focus": "durham",
+   "osm": [
+    "w146579105"
+   ],
+   "expect": "Texas Roadhouse, Durham 27705 (4.5 km)",
+   "category": false
+  },
+  {
+   "text": "red robin",
+   "focus": "southpoint",
+   "osm": [
+    "w146305720"
+   ],
+   "expect": "Red Robin, Durham 27707 (7.1 km)",
+   "category": false
+  },
+  {
+   "text": "cracker barrel",
+   "focus": "durham",
+   "osm": [
+    "w146578049"
+   ],
+   "expect": "Cracker Barrel, Durham 27705 (6.1 km)",
+   "category": false
+  },
+  {
+   "text": "ihop",
+   "focus": "raleigh",
+   "osm": [
+    "w47759007"
+   ],
+   "expect": "IHOP, Garner 27529 (6.3 km)",
+   "category": false
+  },
+  {
+   "text": "sonic",
+   "focus": "durham",
+   "osm": [
+    "n11200685284"
+   ],
+   "expect": "Sonic, Creedmoor 27522 (23.0 km)",
+   "category": false
+  },
+  {
+   "text": "tropical smoothie",
+   "focus": "durham",
+   "osm": [
+    "n14307976743"
+   ],
+   "expect": "Tropical Smoothie Cafe, Durham 27703 (7.1 km)",
+   "category": false
+  },
+  {
+   "text": "freddys",
+   "focus": "durham",
+   "osm": [
+    "w743311862"
+   ],
+   "expect": "Freddy's, Durham 27704 (5.2 km)",
+   "category": false
+  },
+  {
+   "text": "golden corral",
+   "focus": "raleigh",
+   "osm": [
+    "w233904069"
+   ],
+   "expect": "Golden Corral, Raleigh 27603 (5.3 km)",
+   "category": false
+  },
+  {
+   "text": "chipotle mexican grill",
+   "focus": "raleigh",
+   "osm": [
+    "n5282391621"
+   ],
+   "expect": "Chipotle, Raleigh 27607 (2.7 km)",
+   "category": false
+  },
+  {
+   "text": "rise biscuits",
+   "focus": "southpoint",
+   "osm": [
+    "n2674816698"
+   ],
+   "expect": "Rise Biscuits & Donuts, Durham 27713 (1.0 km)",
+   "category": false
+  },
+  {
+   "text": "guasaca",
+   "focus": "ninth",
+   "osm": [
+    "n5503393339"
+   ],
+   "expect": "Guasaca, Durham 27705 (0.6 km)",
+   "category": false
+  },
+  {
+   "text": "vietnamese food",
+   "focus": "raleigh",
+   "osm": [
+    "n13603089130",
+    "n1908757864",
+    "w424539954"
+   ],
+   "expect": "Anise Pho, Raleigh 27603 (1.0 km)",
+   "category": true
+  },
+  {
+   "text": "korean food",
+   "focus": "raleigh",
+   "osm": [
+    "n12629208752",
+    "n10969508476",
+    "n11161763308"
+   ],
+   "expect": "Soo Cafe RALEIGH, Raleigh 27604 (5.8 km)",
+   "category": true
+  },
+  {
+   "text": "steakhouse",
+   "focus": "durham",
+   "osm": [
+    "n12553367921",
+    "w146579105",
+    "w219408075"
+   ],
+   "expect": "Metro 8 Steakhouse, Durham 27705 (3.1 km)",
+   "category": true
+  },
+  {
+   "text": "hot dogs",
+   "focus": "durham",
+   "osm": [
+    "n6982007326",
+    "w303847740",
+    "w202997085"
+   ],
+   "expect": "Joe's Diner, Durham 27703 (2.3 km)",
+   "category": true
+  },
+  {
+   "text": "pho",
+   "focus": "durham",
+   "osm": [
+    "n11134704405",
+    "n7231241233",
+    "n5732184500"
+   ],
+   "expect": "B, 27560 (11.4 km)",
+   "category": true
+  },
+  {
+   "text": "brunch",
+   "focus": "raleigh",
+   "osm": [
+    "n3248742644",
+    "n3752759687",
+    "n14164692833"
+   ],
+   "expect": "Crema, Raleigh 27601 (0.4 km)",
+   "category": true
+  },
+  {
+   "text": "lunch",
+   "focus": "durham",
+   "osm": [
+    "w34134056",
+    "w324544661",
+    "n12176992838"
+   ],
+   "expect": "Bull City Burger, Durham 27701 (0.2 km)",
+   "category": true
+  },
+  {
+   "text": "subs",
+   "focus": "chapelhill",
+   "osm": [
+    "n3316380639",
+    "w44343153",
+    "w44341292"
+   ],
+   "expect": "[B]SKI'S The Wrap Redefined, Chapel Hill 27516 (0.2 km)",
+   "category": true
+  },
+  {
+   "text": "frozen yogurt",
+   "focus": "durham",
+   "osm": [
+    "n13894874602",
+    "n2266164066",
+    "n12561407598"
+   ],
+   "expect": "Simon Says Dip This, 27701 (0.3 km)",
+   "category": true
   }
  ]
 }

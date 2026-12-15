@@ -127,6 +127,7 @@ final class RestaurantSearchTests: XCTestCase {
                         ("fast food", "fast_food"), ("coffee shop", "coffee"), ("indian food", "indian")] {
             XCTAssertEqual(StopCategories.resolve(t)?.id, id, t)
         }
+        XCTAssertEqual(StopCategories.resolve("hot dogs")?.id, "hot_dog")
         for t in ["food lion", "thai lane", "chipotle", "burger king", "restaurant depot", "the pit", "waffle house"] {
             XCTAssertNil(StopCategories.resolve(t), t)
         }
@@ -150,6 +151,10 @@ final class RestaurantSearchTests: XCTestCase {
         XCTAssertFalse(SearchIndex.isComplete(name: "Durham Station", SearchIndex.queryWords("durham")))   // one word is no joined prefix
         XCTAssertTrue(SearchIndex.isComplete(name: "McDonald's", SearchIndex.queryWords("mcdonald")))
         XCTAssertEqual(SearchIndex.editDistance("chipolte", "chipotle"), 1)
+        XCTAssertEqual(SearchIndex.matchExpression("noodles and company"), "(\"noodles\" OR \"noodle s\") AND \"company\"*")   // names spell it "&"
+        XCTAssertTrue(SearchIndex.isComplete(name: "Noodles & Company", SearchIndex.queryWords("noodles and company")))
+        XCTAssertTrue(SearchIndex.isComplete(name: "500 West Main Street", SearchIndex.queryWords("500 w main st")))
+        XCTAssertFalse(SearchIndex.isComplete(name: "Main St at Chapel Hill St (EB)", SearchIndex.queryWords("main st")))
     }
 
     // MARK: full NC index (local; skipped when absent)

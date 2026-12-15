@@ -136,14 +136,14 @@ public final class SearchIndex {
         // Speed: bm25-sorting every match of a broad query ("durham" matches ~130k NC rows via context) takes
         // hundreds of ms. Try name-only matches first; only if they do not fill the candidate set, run the
         // full name+context query (a superset of the name-only matches).
-        func candidates(_ match: String) throws -> [Cand] {
+        func candidates(_ match: String, nameOnly: Bool = false) throws -> [Cand] {
             var cands = try fetch(sql, "name : (\(match))", near: false)
             if cands.count >= Self.candidateLimit, q.focus != nil {
                 // The bm25 cut is arbitrary among equal matches: add the nearest ones too.
                 let have = Set(cands.map(\.r.id))
                 cands += try fetch(sql, "name : (\(match))", near: true).filter { !have.contains($0.r.id) }
             }
-            if cands.count < Self.candidateLimit { cands = try fetch(sql, match, near: false) }
+            if cands.count < Self.candidateLimit && !nameOnly { cands = try fetch(sql, match, near: false) }
             if hasBrandIndex {
                 let have = Set(cands.map(\.r.id))
                 cands += try fetch(brandSQL, match, near: q.focus != nil, brand: true).filter { !have.contains($0.r.id) }
@@ -151,24 +151,29 @@ public final class SearchIndex {
             return cands
         }
         // Each candidate remembers whether its name is what was typed (isComplete), judged against the words that found it.
-        var cands: [Cand] = [], full: [Bool] = []
-        func add(_ words: QueryWords, _ m: String) throws {
+        var cands: [Cand] = [], full: [Bool] = [], weight: [Double] = []
+        func add(_ words: QueryWords, _ m: String, nameOnly: Bool = false) throws {
             let have = Set(cands.map(\.r.id))
-            let more = try candidates(m).filter { !have.contains($0.r.id) }
+            let more = try candidates(m, nameOnly: nameOnly).filter { !have.contains($0.r.id) }
             let t = words.words.map(Self.strip)
             cands += more; full += more.map { Self.isComplete(name: $0.r.name, t, prefixLast: words.prefixLast) }
+            weight += more.map { _ in words.relaxed ? Self.relaxedWeight : 1 }
         }
         try add(words, match)
         // LB-079: the words as typed found nothing, or nothing within 25 km: try joined ("mc donalds"), split ("cookout",
         // "chickfila") and one-typo ("chipolte") forms of the words, built from the index's own vocabulary.
-        if cands.isEmpty || (q.focus != nil && !cands.contains { ($0.r.distanceM ?? .infinity) <= Self.nearbyM }) {
-            for v in try variants(words) { if let m = Self.matchExpression(v) { try add(v, m) } }
+        // Many matches as typed ("starbucks charlotte", "100 n tryon st") mean the words are right and the place is far.
+        if cands.isEmpty || (q.focus != nil && cands.count < Self.fewMatches && !cands.contains { ($0.r.distanceM ?? .infinity) <= Self.nearbyM }) {
+            for v in try variants(words) { if let m = Self.matchExpression(v) { try add(v, m, nameOnly: true) } }   // readings of a name
         }
         // LB-079: the brand of the places named exactly like the query, when its words differ: "dunkin donuts" also finds the
         // nearer branches named "Dunkin'".
         if hasPoiTags, let b = try brand(of: zip(cands, full).filter { $1 && $0.r.kind == .poi }.map(\.0.r.id)) {
             let bw = Self.queryWords(b + " ")
-            if bw.words.map(Self.strip) != words.words.map(Self.strip), let m = Self.matchExpression(bw) { try add(bw, m) }
+            let jb = bw.words.map(Self.strip).joined(), jq = words.words.map(Self.strip).joined()
+            // only a brand the query starts with or that starts with the query ("Dunkin'" for "dunkin donuts"); not the
+            // post offices brought by a post office named "Greensboro"
+            if jb != jq, jb.hasPrefix(jq) || jq.hasPrefix(jb), let m = Self.matchExpression(bw) { try add(bw, m) }
         }
         // bm25 is lower-is-better (negative); map to 0..1 within the candidate set. Brand-only matches count as full text matches.
         let bms = cands.compactMap(\.bm)
@@ -176,9 +181,15 @@ public final class SearchIndex {
         // bm25 also counts the length of the context column, so rows with the very same name differ slightly and the
         // 0..1 mapping would turn that noise into a large text difference: a name that is the query (as typed, or
         // completing its last word, ignoring apostrophes and spaces) is a full text match.
-        var res = zip(cands, full).map { c, full -> SearchResult in
+        let texts = cands.indices.map { i in weight[i] * (full[i] ? 1 : cands[i].bm.map { hi > lo ? (hi - $0) / (hi - lo) : 1 } ?? 1) }
+        // LB-079: branches with the same name get the same text score (the best of them), so distance alone orders them
+        var best: [String: Double] = [:]
+        let keys = cands.map { Self.tokens($0.r.name).joined(separator: " ") }
+        for (k, t) in zip(keys, texts) { best[k] = max(best[k] ?? 0, t) }
+        var res = cands.indices.map { i -> SearchResult in
+            let c = cands[i]
             var r = c.r
-            let text = full ? 1 : c.bm.map { hi > lo ? (hi - $0) / (hi - lo) : 1 } ?? 1
+            let text = best[keys[i]]!
             r.score = Self.score(text: text, near: r.distanceM, rank: c.rank)
             return r
         }
@@ -188,6 +199,12 @@ public final class SearchIndex {
 
     /// Metres: text matches farther than this from the focus send the query on to the joined / split / typo forms.
     private static let nearbyM = 25_000.0
+    /// ... unless the words as typed match at least this many places.
+    private static let fewMatches = 20
+    /// Text score factor of a reading that leaves out typed words, so a place matching every word stays first.
+    private static let relaxedWeight = 0.6
+    /// Words that describe a place rather than name it, besides category words: left out of "chipotle mexican grill".
+    static let descriptorWords: Set<String> = ["grill", "kitchen", "express", "restaurant", "restaurants", "cafe", "eatery", "company", "co"]
 
     /// The most common `brand` among `ids` (POIs whose name is the query), or nil.
     private func brand(of ids: [Int]) throws -> String? {
@@ -248,6 +265,16 @@ public final class SearchIndex {
             var w = q.words; w.replaceSubrange(i..<(i + n), with: repl); return QueryWords(words: w, prefixLast: q.prefixLast)
         }
         for i in 0..<max(0, ws.count - 1) { out.append(with(i, 2, [ws[i] + ws[i + 1]])) }
+        // initials typed without dots: "pf changs" -> "p f changs" (P.F. Chang's)
+        for (i, w) in ws.enumerated() where ws.count > 1 && (2...3).contains(w.count) && w.allSatisfy(\.isLetter) {
+            out.append(with(i, 1, [w.map(String.init).joined(separator: "'")]))
+        }
+        // a name plus words describing it: "popeyes chicken", "starbucks coffee", "chipotle mexican grill" -> the name alone
+        var keep = ws.count
+        while keep > 1, Self.descriptorWords.contains(ws[keep - 1]) || StopCategories.resolve(ws[keep - 1]) != nil { keep -= 1 }
+        if keep < ws.count {
+            out.append(QueryWords(words: Array(q.words.prefix(keep)), prefixLast: false, relaxed: true))
+        }
         // splits: each piece an index term; the last piece of the word being typed may be the start of one
         var subs = Set<String>()
         for w in ws where w.count >= 5 {
@@ -421,6 +448,8 @@ public final class SearchIndex {
     public struct QueryWords: Equatable {
         public var words: [String]
         public var prefixLast: Bool
+        /// A reading without some of the typed words ("popeyes" for "popeyes chicken"): its matches score lower.
+        public var relaxed = false
     }
 
     static let apostrophes: Set<Character> = ["'", "\u{2019}", "\u{2018}", "\u{02BC}", "`"]
@@ -456,20 +485,29 @@ public final class SearchIndex {
     /// "Chipotle"), ignoring apostrophes, or the same letters ignoring spaces ("cookout" -> "Cook Out", "chickf" -> "Chick-fil-A").
     static func isComplete(name: String, _ q: QueryWords) -> Bool { isComplete(name: name, q.words.map(strip), prefixLast: q.prefixLast) }
 
+    /// "and" is left out when there are other words: names spell it "&", which the index drops ("noodles and company").
+    static func withoutAnd(_ words: [String]) -> [String] {
+        let w = words.filter { $0 != "and" }
+        return w.isEmpty ? words : w
+    }
+
     static func isComplete(name: String, _ t: [String], prefixLast: Bool) -> Bool {
-        let n = tokens(name)
+        func long(_ w: [String]) -> [String] { withoutAnd(w).map { abbreviations[$0]?.first ?? $0 } }   // "st" = "street"
+        let n = long(tokens(name)), typed = withoutAnd(t)
+        let t = prefixLast ? long(Array(typed.dropLast())) + typed.suffix(1) : long(typed)   // the word being typed stays as is
         guard !n.isEmpty, !t.isEmpty else { return false }
         if n == t { return true }
         if prefixLast, n.count == t.count, n.dropLast() == t.dropLast(), n.last!.hasPrefix(t.last!) { return true }
         let jn = n.joined(), jt = t.joined()
-        return jn == jt || (prefixLast && jn.hasPrefix(jt) && jt.count > n[0].count)
+        // one word typed for several ("chickf" -> Chick-fil-A), longer than the name's first word ("durham" is no Durham Station)
+        return jn == jt || (prefixLast && t.count == 1 && jn.hasPrefix(jt) && jt.count > n[0].count)
     }
 
     /// FTS5 MATCH expression, or nil for empty text. Every token ANDed; last token is a prefix unless the text ends with a space.
     static func matchExpression(_ text: String) -> String? { matchExpression(queryWords(text)) }
 
     static func matchExpression(_ q: QueryWords) -> String? {
-        let words = q.words
+        let words = withoutAnd(q.words)
         guard !words.isEmpty else { return nil }
         let prefixLast = q.prefixLast
         // A lone 1-character prefix ("d*") has no prefix index and matches ~everything (~500 ms): no results yet.

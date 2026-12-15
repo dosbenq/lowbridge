@@ -106,6 +106,8 @@ public enum StopCategories {
           cuisine: ["mediterranean", "greek", "lebanese", "middle_eastern", "turkish", "kebab", "falafel"],
           name: ["mediterranean", "greek", "gyro", "gyros", "falafel"]),
         f("bubble_tea", "Bubble tea", ["bubble tea", "boba"], cuisine: ["bubble_tea"], name: ["boba"]),
+        f("hot_dog", "Hot dogs", ["hot dog", "hotdog"], cuisine: ["hot_dog"], name: ["hot dog", "hot dogs", "hotdog", "hotdogs"]),
+        f("smoothie", "Smoothies", ["smoothie", "juice", "juice bar"], cuisine: ["juice", "smoothie"], name: ["smoothie", "smoothies", "juice"]),
     ]
 
     /// A food category; the name words default to its id-like phrase words (a single-word phrase is a name word).
