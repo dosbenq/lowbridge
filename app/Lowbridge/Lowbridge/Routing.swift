@@ -265,7 +265,7 @@ final class RouteModel {
         guard let ms = route?.maneuvers, p.step > 0, p.step < ms.count, !p.arrived else { return }
         let m = ms[p.step], prev = ms[p.step - 1]
         voice.update(route: routeID, step: p.step, type: m.type, instruction: m.instruction,
-                     legSpeed: prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0, toStep_m: p.toStep_m)
+                     legSpeed: prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0, toStep_m: p.toStep_m, at: p.snappedPoint)
     }
 
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.
