@@ -109,9 +109,9 @@ struct MapView: UIViewRepresentable {
             let dt = puck == nil ? 0.8 : min(max(now - lastFix, 0.3), 2)
             lastFix = now
             if puck == nil {
-                let v = UIView(frame: CGRect(x: 0, y: 0, width: 22, height: 22))
-                v.backgroundColor = .systemBlue
-                v.layer.cornerRadius = 11; v.layer.borderWidth = 4; v.layer.borderColor = UIColor.white.cgColor
+                let v = PuckView(frame: CGRect(x: 0, y: 0, width: 22, height: 22))
+                v.backgroundColor = Theme.puck.ui
+                v.layer.cornerRadius = 11; v.layer.borderWidth = 4; v.updateRing()
                 v.layer.shadowOpacity = 0.3; v.layer.shadowRadius = 3
                 map.addSubview(v)
                 puck = v
@@ -203,4 +203,14 @@ struct FrameMeter {
         defer { start = now; frames = 0; worst = 0; slow = 0 }
         return Reading(fps: Int((Double(frames) / (now - start)).rounded()), worstMs: worst * 1000, slow: slow)
     }
+}
+
+/// The position puck; its ring is a CGColor, so it is re-resolved when the iPhone switches Light/Dark.
+final class PuckView: UIView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: PuckView, _) in v.updateRing() }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    func updateRing() { layer.borderColor = Theme.puckRing.ui.resolvedColor(with: traitCollection).cgColor }
 }

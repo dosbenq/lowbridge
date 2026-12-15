@@ -6,8 +6,9 @@ Usage (from repo root):
 Routes each case with options.lane_corridors, reads the highway ways around the junctions straight from the OSM extract
 (not from the graph, so the check is not circular), draws both, and writes <out_dir>/metrics.json:
   centre_err_m  for each OSM vertex of the corridor's approach ways inside the drawn approach, how far the way is from
-                where the lanes put it: half the difference of its distances to the left and right edge lines on a one-way
-                road (0 = lanes centred on the way), the distance to the left edge on a two-way road (0 = way on the centre line).
+                where OSM puts it: half the difference of its distances to the left and right edge lines on a one-way road
+                (0 = lanes centred on the way); on a two-way road, how far the right edge is from half the way's total
+                `lanes` (both directions) times the lane width (0 = way in the middle of the whole road).
 """
 import json
 import math
@@ -103,8 +104,12 @@ def render(name, route, cor, ways, png):
             if not any(pp.contains_point(p, radius=1.0) or pp.contains_point(p, radius=-1.0) for pp in polys):
                 continue
             dl, dr = dist_to_line(p, edges[0]), dist_to_line(p, edges[1])
-            errs.append(dl if twoway else abs(dl - dr) / 2)
-    for ax, half in zip(axes, (None, 120)):
+            if not twoway:
+                errs.append(abs(dl - dr) / 2)
+            elif str(w["tags"].get("lanes", "")).isdigit():  # the way is the middle of all its lanes, both directions
+                errs.append(abs(dr - int(w["tags"]["lanes"]) * cor["lane_width_m"] / 2))
+    centre = loc.xy(cor["gore"]["nose"])[0] / 2 if cor.get("gore") else np.zeros(2)  # zoom between junction and gore nose
+    for ax, half in zip(axes, (None, 70)):
         ax.set_facecolor("#e9edf2")
         for w in ways.values():
             xy = loc.xy([(lo, la) for la, lo in w["pts"]])
@@ -130,15 +135,17 @@ def render(name, route, cor, ways, png):
                 ax.plot(xy[:, 0], xy[:, 1], color="#e0245e", lw=0.9, marker=".", ms=3, zorder=6)
         allxy = np.vstack([loc.xy(l["polygon"]) for l in cor["lanes"]])
         if half:
-            ax.set_xlim(-half, half); ax.set_ylim(-half, half)
+            ax.set_xlim(centre[0] - half, centre[0] + half); ax.set_ylim(centre[1] - half, centre[1] + half)
         else:
             lo_, hi_ = allxy.min(0) - 20, allxy.max(0) + 20
             c, r = (lo_ + hi_) / 2, max(hi_ - lo_) / 2
             ax.set_xlim(c[0] - r, c[0] + r); ax.set_ylim(c[1] - r, c[1] + r)
         ax.set_aspect("equal"); ax.tick_params(labelsize=7)
     axes[0].set_title(f"{m['instruction']} ({cor['kind']}, {cor['level']})", fontsize=9)
-    axes[1].set_title("junction, 240 m square; red = OSM ways", fontsize=9)
+    axes[1].set_title("junction, 140 m square, metres; red = OSM ways", fontsize=9)
     fig.tight_layout(); fig.savefig(png); plt.close(fig)
+    from PIL import Image
+    Image.open(png).convert("RGB").quantize(64).save(png, optimize=True)  # small PNGs for results/
     e = np.array(errs) if errs else np.array([np.nan])
     return {"case": name, "instruction": m["instruction"], "kind": cor["kind"], "level": cor["level"], "approach_m": cor["approach_m"],
             "after_m": cor["after_m"], "lanes_at_junction": len(route["maneuvers"][cor["maneuver_index"]]["lane_guidance"]["lanes"])

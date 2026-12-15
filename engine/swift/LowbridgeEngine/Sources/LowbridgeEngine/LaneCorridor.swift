@@ -156,7 +156,7 @@ private struct CorridorBuilder {
     let W = 3.6
     let kind: String, level: String
     let a: Int, t: Int                  // approach edge, first edge taken
-    let N: Int, A: [Int]                // lanes at the junction, target lanes
+    let N: Int, A: [Int], P: [Int]      // lanes at the junction; those that can take the maneuver (valid); targets (preferred)
     let side: Double                    // +1 right, -1 left, 0 straight
     let lg: LaneGuidance?
     let loc: Local
@@ -178,11 +178,12 @@ private struct CorridorBuilder {
         kind = !split ? "turn" : link(t) && !link(a) ? "exit" : "fork"
         if let lg = lg {
             N = lg.lanes.count; A = lg.lanes.indices.filter { lg.lanes[$0].valid }; level = "full"
+            let pref = lg.lanes.indices.filter { lg.lanes[$0].preferred }; P = pref.isEmpty ? A : pref  // LB-067 lookahead
         } else {
             N = g.corridorLanes(a)
             guard N >= 2, side != 0 else { return nil }
             let nT = g.corridorLanes(t), k = nT > 0 && nT < N ? nT : 1
-            A = side > 0 ? Array((N - k)..<N) : Array(0..<k); level = "count_only"
+            A = side > 0 ? Array((N - k)..<N) : Array(0..<k); P = A; level = "count_only"
         }
         guard N >= 1, !A.isEmpty else { return nil }
         // Window of the route polyline around the junction, in local metres.
@@ -276,7 +277,7 @@ private struct CorridorBuilder {
                 while e + 1 < st.count && w[e + 1] > 0.05 { e += 1 }
                 if e > q {
                     let L = (q...e).map { st.at($0, lb[li][$0]) }, R = (q...e).map { st.at($0, rb[li][$0]) }
-                    lanes.append(CorridorLane(branch: "approach", index: gid, target: A.contains(gid),
+                    lanes.append(CorridorLane(branch: "approach", index: gid, target: P.contains(gid),
                                               centerline: line((q...e).map { st.at($0, (lb[li][$0] + rb[li][$0]) / 2) }), polygon: ring(L, R)))
                     if e < last, let f = (q...e).last(where: { w[$0] > W * 0.95 }) {  // lane drops before the junction
                         marks.append(LaneMarking(type: "lane_end", style: "solid", color: "white", line: line([st.at(f, lb[li][f]), st.at(f, rb[li][f])])))
@@ -320,7 +321,7 @@ private struct CorridorBuilder {
                 let q = st.s.indices.min { abs(st.s[$0] - s) < abs(st.s[$1] - s) }!
                 for k in 0..<N where k - lo >= 0 && k - lo < lb.count && rb[k - lo][q] - lb[k - lo][q] > W * 0.9 {
                     let ln = lg.lanes[k]
-                    arrows.append(LaneArrow(lane: k, indications: ln.indications, active_indication: ln.active_indication, target: A.contains(k),
+                    arrows.append(LaneArrow(lane: k, indications: ln.indications, active_indication: ln.active_indication, target: P.contains(k),
                                             at: loc.ll(st.at(q, (lb[k - lo][q] + rb[k - lo][q]) / 2)), bearing_deg: st.bearing(q),
                                             distance_before_m: ((sJ - st.s[q]) * 10).rounded() / 10))
                 }
@@ -332,7 +333,7 @@ private struct CorridorBuilder {
             gore = branches(x0: x0, oSet: oSet, lanes: &lanes, marks: &marks, ways: &ways)
         }
         return LaneCorridor(maneuver_index: i, kind: kind, level: level, lane_width_m: W, approach_m: ((sJ - sStart) * 10).rounded() / 10,
-                            after_m: ((sAfter - sJ) * 10).rounded() / 10, target_lanes: A, lanes: lanes, markings: marks, gore: gore,
+                            after_m: ((sAfter - sJ) * 10).rounded() / 10, target_lanes: P, lanes: lanes, markings: marks, gore: gore,
                             arrows: arrows, osm_way_ids: ways.sorted())
     }
 
@@ -415,8 +416,13 @@ private struct CorridorBuilder {
         let oInPts = O.s.indices.map { O.at($0, oIn[$0]) }
         let yellow = tRight && g.roadClass(other!.first) <= 1
         marks.append(LaneMarking(type: "edge", style: "solid", color: yellow ? "yellow" : "white", line: line(O.s.indices.map { O.at($0, oOut[$0]) })))
-        // Gore: from where the facing edges part (> 0.3 m) to where they are 8 m apart (about the physical nose).
-        let gap = tInPts.map { distToPolyline($0, oInPts) }
+        // Gore: from where the facing edges part (> 0.3 m) to where they are 8 m apart (about the physical nose). The gap
+        // is signed: negative while the edges overlap (a lane that serves both branches, such as through;slight_right).
+        let gap = tInPts.map { q -> Double in
+            let o = O.p.indices.min { norm(oInPts[$0] - q) < norm(oInPts[$1] - q) }!
+            let away = ((q - oInPts[o]) * O.n[o]).sum() * (tRight ? 1 : -1)
+            return away >= 0 ? distToPolyline(q, oInPts) : -distToPolyline(q, oInPts)
+        }
         guard let q0 = T.s.indices.first(where: { T.s[$0] - sJ >= B * 0.5 && gap[$0] > 0.3 }) else {
             marks.append(LaneMarking(type: "split_line", style: "solid", color: "white", line: line(tInPts)))
             return nil
