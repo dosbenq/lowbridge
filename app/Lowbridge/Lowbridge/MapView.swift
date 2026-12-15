@@ -92,14 +92,14 @@ struct MapView: UIViewRepresentable {
             if let i = map.visibleFeatures(in: box, styleLayerIdentifiers: ["route_alt"]).first?.attribute(forKey: "index") as? Int { route.onChoose(i) }
         }
 
-        func mapView(_ map: MLNMapView, didFinishLoading style: MLNStyle) { drawRoute(style) }
+        func mapView(_ map: MLNMapView, didFinishLoading style: MLNStyle) { drawRoute(style) }  // a look switch reloads the source
 
         /// A new look or Light/Dark: reload the style; the route is drawn again in didFinishLoading.
         func restyle(_ map: MLNMapView, _ look: Look, _ dark: Bool) {
             key = "\(look)\(dark)"
             shown = (look, dark)
             map.styleURL = look.url(dark: dark)
-        }  // a look switch reloads the source
+        }
 
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }

@@ -154,4 +154,3 @@ enum Look: String, CaseIterable, Identifiable {
         highway: "#e7a46e", highwayCase: "#a5592c", rail: "#a59c8c", boundary: "#8d7a9e",
         label: "#2b2620", halo: "#fbf8f0", roadLabel: "#3d362c", waterLabel: "#2d6680")
 }
-
