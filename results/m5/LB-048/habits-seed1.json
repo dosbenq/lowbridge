@@ -1,0 +1,429 @@
+{
+  "drivers" : 20,
+  "ks" : [
+    1,
+    2,
+    3,
+    4
+  ],
+  "max_total" : 30,
+  "results" : {
+    "k=0.0 t=0 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.90351443593764413
+    },
+    "k=0.0 t=0 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.98894451397580307
+    },
+    "k=0.0 t=0 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.24980047885075818
+    },
+    "k=0.0 t=0 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.90466672460241593
+    },
+    "k=0.0 t=0 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.99019415571680724
+    },
+    "k=0.0 t=0 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.23834988540870894
+    },
+    "k=1.0 t=1 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.99049903145466289
+    },
+    "k=1.0 t=1 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.9976011681268252
+    },
+    "k=1.0 t=1 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.93615323224261771
+    },
+    "k=1.0 t=1 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.9157903884591988
+    },
+    "k=1.0 t=1 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.9837222984899
+    },
+    "k=1.0 t=1 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.38655462184873951
+    },
+    "k=1.0 t=2 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.99179042523752425
+    },
+    "k=1.0 t=2 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.9976011681268252
+    },
+    "k=1.0 t=2 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.94732641660015959
+    },
+    "k=1.0 t=2 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.91544277396367424
+    },
+    "k=1.0 t=2 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.9837222984899
+    },
+    "k=1.0 t=2 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.38349885408708939
+    },
+    "k=1.0 t=5 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.99215939488977034
+    },
+    "k=1.0 t=5 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.9976011681268252
+    },
+    "k=1.0 t=5 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.95051875498802874
+    },
+    "k=1.0 t=5 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.91492135222038762
+    },
+    "k=1.0 t=5 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.98342812316140416
+    },
+    "k=1.0 t=5 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.38120702826585179
+    },
+    "k=1.0 t=10 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.99206715247670874
+    },
+    "k=1.0 t=10 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.99749687108886109
+    },
+    "k=1.0 t=10 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.95051875498802874
+    },
+    "k=1.0 t=10 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.9157034848353176
+    },
+    "k=1.0 t=10 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.98362424004706805
+    },
+    "k=1.0 t=10 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.38655462184873951
+    },
+    "k=2.0 t=1 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.95600036896965224
+    },
+    "k=2.0 t=1 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.99499374217772218
+    },
+    "k=2.0 t=1 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.65762170790103747
+    },
+    "k=2.0 t=1 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.91413921960545752
+    },
+    "k=2.0 t=1 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.98803686997450479
+    },
+    "k=2.0 t=1 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.33842627960275018
+    },
+    "k=2.0 t=2 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.99049903145466289
+    },
+    "k=2.0 t=2 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.9976011681268252
+    },
+    "k=2.0 t=2 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.93615323224261771
+    },
+    "k=2.0 t=2 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.91535587033979315
+    },
+    "k=2.0 t=2 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.98391841537556379
+    },
+    "k=2.0 t=2 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.38120702826585179
+    },
+    "k=2.0 t=5 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.99215939488977034
+    },
+    "k=2.0 t=5 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.9976011681268252
+    },
+    "k=2.0 t=5 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.95051875498802874
+    },
+    "k=2.0 t=5 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.91509515946814979
+    },
+    "k=2.0 t=5 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.98391841537556379
+    },
+    "k=2.0 t=5 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.37891520244461419
+    },
+    "k=2.0 t=10 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.99206715247670874
+    },
+    "k=2.0 t=10 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.99749687108886109
+    },
+    "k=2.0 t=10 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.95051875498802874
+    },
+    "k=2.0 t=10 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.91518206309203098
+    },
+    "k=2.0 t=10 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.98362424004706805
+    },
+    "k=2.0 t=10 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.3819709702062643
+    },
+    "k=3.0 t=1 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.93828982566183927
+    },
+    "k=3.0 t=1 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.99332498957029625
+    },
+    "k=3.0 t=1 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.51715881883479653
+    },
+    "k=3.0 t=1 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.91187972538454853
+    },
+    "k=3.0 t=1 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.98999803883114335
+    },
+    "k=3.0 t=1 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.3032849503437739
+    },
+    "k=3.0 t=2 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.96088921686191309
+    },
+    "k=3.0 t=2 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.99561952440550683
+    },
+    "k=3.0 t=2 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.69513168395849956
+    },
+    "k=3.0 t=2 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.91379160510993307
+    },
+    "k=3.0 t=2 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.98725240243184942
+    },
+    "k=3.0 t=2 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.3414820473644003
+    },
+    "k=3.0 t=5 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.99197491006364724
+    },
+    "k=3.0 t=5 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.9976011681268252
+    },
+    "k=3.0 t=5 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.94892258579409416
+    },
+    "k=3.0 t=5 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.91492135222038762
+    },
+    "k=3.0 t=5 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.98401647381839574
+    },
+    "k=3.0 t=5 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.37662337662337664
+    },
+    "k=3.0 t=10 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.99215939488977034
+    },
+    "k=3.0 t=10 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.9976011681268252
+    },
+    "k=3.0 t=10 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.95051875498802874
+    },
+    "k=3.0 t=10 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.91535587033979315
+    },
+    "k=3.0 t=10 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.98401647381839574
+    },
+    "k=3.0 t=10 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.38044308632543927
+    },
+    "k=4.0 t=1 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.93146388709528638
+    },
+    "k=4.0 t=1 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.99269920734251149
+    },
+    "k=4.0 t=1 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.46288906624102155
+    },
+    "k=4.0 t=1 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.91083688189797518
+    },
+    "k=4.0 t=1 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.9900960972739753
+    },
+    "k=4.0 t=1 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.29335370511841102
+    },
+    "k=4.0 t=2 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.95646158103495993
+    },
+    "k=4.0 t=2 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.99488944513975808
+    },
+    "k=4.0 t=2 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.66241021548284118
+    },
+    "k=4.0 t=2 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.9136177978621709
+    },
+    "k=4.0 t=2 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.98813492841733674
+    },
+    "k=4.0 t=2 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.33307868601986251
+    },
+    "k=4.0 t=5 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.99151369799833966
+    },
+    "k=4.0 t=5 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.9976011681268252
+    },
+    "k=4.0 t=5 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.94493216280925774
+    },
+    "k=4.0 t=5 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.91492135222038762
+    },
+    "k=4.0 t=5 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.98401647381839574
+    },
+    "k=4.0 t=5 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.37662337662337664
+    },
+    "k=4.0 t=10 habit all" : {
+      "junctions" : 10841,
+      "main_path_taken" : 0.99188266765058575
+    },
+    "k=4.0 t=10 habit straight" : {
+      "junctions" : 9588,
+      "main_path_taken" : 0.9976011681268252
+    },
+    "k=4.0 t=10 habit turn" : {
+      "junctions" : 1253,
+      "main_path_taken" : 0.94812450119712688
+    },
+    "k=4.0 t=10 unseen all" : {
+      "junctions" : 11507,
+      "main_path_taken" : 0.91535587033979315
+    },
+    "k=4.0 t=10 unseen straight" : {
+      "junctions" : 10198,
+      "main_path_taken" : 0.98401647381839574
+    },
+    "k=4.0 t=10 unseen turn" : {
+      "junctions" : 1309,
+      "main_path_taken" : 0.38044308632543927
+    }
+  },
+  "seed" : 1,
+  "train_sizes" : [
+    0,
+    1,
+    2,
+    5,
+    10
+  ],
+  "visits" : 12
+}

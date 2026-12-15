@@ -190,6 +190,7 @@ final class RouteModel {
         let t0 = CACurrentMediaTime()
         setHere(loc.coordinate)
         guard navigating, let m = tracker?.update(GPSFix(loc)) else { return }
+        DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: matcher?.graph)  // LB-048: the turn actually taken
         let p = m.progress
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
@@ -223,6 +224,7 @@ final class RouteModel {
     }
 
     func stopNavigation() {
+        DrivingHistoryStore.shared.endTrip()
         navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; voice.stop(); overlayVersion += 1
         if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
     }
