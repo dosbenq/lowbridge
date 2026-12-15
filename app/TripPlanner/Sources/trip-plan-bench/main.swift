@@ -3,7 +3,7 @@
 //   swift build -c release && .build/release/trip-plan-bench <graph> <search.sqlite> <requests.jsonl> <out-dir> [runs=3]
 //
 // Each case's expected TripRequest is solved (an edit case: its expected TripEdit applied to its context, checked against
-// expected_result first). Clock: 2026-12-15 07:00 America/New_York; current location downtown Durham; "home" is a saved place.
+// expected_result first). Clock: 2026-12-15 07:00 America/New_York; current location downtown Durham; "home" is a saved place (the test Home is Duke Chapel, a public landmark).
 // Writes <out-dir>/plans.jsonl (one plan per case) and prints a Markdown table.
 import Foundation
 import LowbridgeEngine
@@ -22,7 +22,7 @@ let solver = TripSolver(engine: engine, index: index)
 let tz = TimeZone(identifier: "America/New_York")!
 let clock = ISO8601DateFormatter().date(from: "2026-12-15T07:00:00-05:00")!
 let ctx = SolveContext(now: clock, timeZone: tz, currentLocation: EngineCoordinate(lat: 35.9940, lon: -78.8986),
-                       savedPlaces: ["home": SavedPlace(name: "Home", lat: 35.9732, lon: -78.9506)])
+                       savedPlaces: ["home": SavedPlace(name: "Home", lat: 36.0016611, lon: -78.9399897)])
 
 struct Case: Decodable {
     var id: String, tags: [String], text: String
