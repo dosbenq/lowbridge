@@ -94,12 +94,11 @@ struct MapView: UIViewRepresentable {
 
         func mapView(_ map: MLNMapView, didFinishLoading style: MLNStyle) { drawRoute(style) }
 
-        /// Light/Dark changes the loaded style in place; a look switch reloads it and the route is drawn again in didFinishLoading.
+        /// A new look or Light/Dark: reload the style; the route is drawn again in didFinishLoading.
         func restyle(_ map: MLNMapView, _ look: Look, _ dark: Bool) {
-            let old = shown
             key = "\(look)\(dark)"
             shown = (look, dark)
-            print("STYLE \(map.show(look, dark: dark, after: old) ? "restyle" : "reload") \(key)")
+            map.styleURL = look.url(dark: dark)
         }  // a look switch reloads the source
 
         func drawRoute(_ style: MLNStyle) {

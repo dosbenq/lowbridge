@@ -14,7 +14,7 @@ final class PinchBench {
     static let enabled = UserDefaults.standard.integer(forKey: "pinchbench") > 0
     static let signposter = OSSignposter(subsystem: "app.lowbridge", category: "PointsOfInterest")
 
-    private struct Pass { let town: String, lat: Double, lon: Double, seconds: Double, pinch: Bool }
+    private struct Pass { let town: String, lat: Double, lon: Double, seconds: Double, pinch: Bool; var strokes = 4 }
     private static let passes = [
         Pass(town: "Durham", lat: 35.9940, lon: -78.8986, seconds: 2, pinch: true),
         Pass(town: "Charlotte", lat: 35.2271, lon: -80.8431, seconds: 2, pinch: true),
@@ -23,6 +23,7 @@ final class PinchBench {
         Pass(town: "Wilmington", lat: 34.2257, lon: -77.9447, seconds: 2, pinch: true),
         Pass(town: "Durham", lat: 35.9940, lon: -78.8986, seconds: 4, pinch: false),
         Pass(town: "Durham", lat: 35.9940, lon: -78.8986, seconds: 2, pinch: true),
+        Pass(town: "Durham", lat: 35.9940, lon: -78.8986, seconds: 2.5, pinch: true, strokes: 5),  // on to about z6
     ]
     static var delay: Double { UserDefaults.standard.object(forKey: "pinchdelay") == nil ? 5 : UserDefaults.standard.double(forKey: "pinchdelay") }
     private static let (fromZoom, toZoom) = (16.0, 8.0)
@@ -106,10 +107,10 @@ final class PinchBench {
         }
     }
 
-    /// Four strokes in 2 s: 0.35 s of pinching out 1.6 zoom levels, then lift with an outward fling (MapLibre eases
+    /// Four strokes (five: on to about z6) in 2 s: 0.35 s of pinching out 1.6 zoom levels, then lift with an outward fling (MapLibre eases
     /// on for 0.25 s), 0.15 s until the next stroke. Ends near z8.
     private func pinch(_ map: MLNMapView, _ t: Double, _ now: Double) {
-        let period = 0.5, length = 0.35, strokes = 4
+        let period = 0.5, length = 0.35, strokes = Self.passes[index].strokes
         let sel = NSSelectorFromString("handlePinchGesture:")
         guard map.responds(to: sel) else { phase = .hold; zoomEnd = now; idleAt = nil; return }
         let k = Int(t / period), u = t - Double(k) * period
@@ -166,9 +167,10 @@ final class PinchBench {
             "main_thread_gap_ms_max": tickGaps.max() ?? 0,
             "stalls_over_250ms": (gaps + tickGaps).filter { $0 > 250 }.count,
             "worst_stall_ms": max(gaps.max() ?? 0, tickGaps.max() ?? 0),
-            "blank_any_ms_longest": Probe.longest(probes, \.blank, 1, now), "blank_all_ms_longest": Probe.longest(probes, \.blank, 5, now),
+            "blank_any_ms_longest": Probe.longest(probes, \.blank, 1, now), "blank_all_ms_longest": Probe.longest(probes, \.blank, 9, now),
             "no_detail_any_ms_longest": Probe.longest(probes, \.noDetail, 1, now),
             "blank_probe_points": probes.reduce(0) { $0 + $1.blank }, "probes": probes.count,
+            "blank_points_at_end": probes.last?.blank ?? 0, "no_detail_points_at_end": probes.last?.noDetail ?? 0,
             "probe_ms_median": Self.pct(probeCost, 0.5),
             "tiles_done_after_zoom_ms": idle.map { ($0 - zoomEnd) * 1000 } ?? -1,
             "zoom_window_ms": (zoomEnd - start) * 1000,
@@ -177,7 +179,8 @@ final class PinchBench {
         ]
         results.append(r)
         print("PINCH pass \(index + 1) \(p.town) \(p.seconds)s: median \(Self.fmt(r["frame_ms_median"])) ms, worst \(Self.fmt(r["worst_stall_ms"])) ms, "
-              + "blank any \(Self.fmt(r["blank_any_ms_longest"])) ms all \(Self.fmt(r["blank_all_ms_longest"])) ms, tiles done +\(Self.fmt(r["tiles_done_after_zoom_ms"])) ms")
+              + "blank any \(Self.fmt(r["blank_any_ms_longest"])) ms all \(Self.fmt(r["blank_all_ms_longest"])) ms, tiles done +\(Self.fmt(r["tiles_done_after_zoom_ms"])) ms, "
+              + "end z\(String(format: "%.1f", map?.zoomLevel ?? 0)) blank points \(probes.last?.blank ?? 0)/9")
         index += 1
         phase = .idle
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.next() }
@@ -235,7 +238,8 @@ private final class FakePinch: UIPinchGestureRecognizer {
     override func location(ofTouch i: Int, in view: UIView?) -> CGPoint { CGPoint(x: point.x, y: point.y + (i == 0 ? -60 : 60)) }
 }
 
-/// Five points (centre and four quarter points) of the map. `blank`: no land or water polygon is drawn there, so the
+/// Nine points of the map: centre, four quarter points, and the middle of each edge (8% in), where the tiles of a
+/// region end first when zooming out. `blank`: no land or water polygon is drawn there, so the
 /// screen shows only the background color. `noDetail`: only the LB-078 underlay is drawn there (the real tile is
 /// still loading); equal to `blank` without the underlay.
 enum Probe {
@@ -243,7 +247,8 @@ enum Probe {
 
     static func sample(_ map: MLNMapView, _ now: Double) -> Sample {
         let b = map.bounds
-        let pts = [CGPoint(x: b.midX, y: b.midY)] + [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)]
+        let pts = [CGPoint(x: b.midX, y: b.midY)] + [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75),
+                                                    (0.5, 0.08), (0.5, 0.92), (0.08, 0.5), (0.92, 0.5)]
             .map { CGPoint(x: b.width * $0.0, y: b.height * $0.1) }
         var s = Sample(t: now, blank: 0, noDetail: 0)
         for p in pts {
@@ -339,9 +344,9 @@ final class ReloadBench {
         let r: [String: Any] = [
             "step": stepName, "zoom": map?.zoomLevel ?? 0,
             "tiles_done_ms": idle.map { ($0 - stepStart) * 1000 } ?? -1,
-            "blank_any_ms_longest": Probe.longest(samples, \.blank, 1, now), "blank_all_ms_longest": Probe.longest(samples, \.blank, 5, now),
+            "blank_any_ms_longest": Probe.longest(samples, \.blank, 1, now), "blank_all_ms_longest": Probe.longest(samples, \.blank, 9, now),
             "no_detail_any_ms_longest": Probe.longest(samples, \.noDetail, 1, now),
-            "no_detail_all_ms_longest": Probe.longest(samples, \.noDetail, 5, now),
+            "no_detail_all_ms_longest": Probe.longest(samples, \.noDetail, 9, now),
         ]
         if !stepName.hasPrefix("goto") { results.append(r) }
         print("RELOAD \(stepName): tiles done \(Int((r["tiles_done_ms"] as? Double) ?? 0)) ms, blank any \(Int(r["blank_any_ms_longest"] as! Double)) all \(Int(r["blank_all_ms_longest"] as! Double)) ms, no detail any \(Int(r["no_detail_any_ms_longest"] as! Double)) all \(Int(r["no_detail_all_ms_longest"] as! Double)) ms")
