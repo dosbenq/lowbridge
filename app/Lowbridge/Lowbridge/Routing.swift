@@ -244,6 +244,7 @@ final class RouteModel {
 
     func addStop(_ c: CLLocationCoordinate2D, name: String?) {
         stops.append(Stop(coord: c, name: name ?? "Dropped pin")); stopsChanged()
+        if let name { PlacesStore.shared.addRecent(Place(name: name, coord: c)) }  // #123: a named stop is a recent too
     }
 
     func moveStops(from: IndexSet, to: Int) { stops.move(fromOffsets: from, toOffset: to); stopsChanged() }
