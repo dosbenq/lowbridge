@@ -146,7 +146,7 @@ Edge `flags`:
 | 1 | `_link` road (ramp, slip road) |
 | 2 | roundabout (`junction=roundabout/circular`) |
 | 3 | toll |
-| 4 | ferry (`route=ferry`) |
+| 4 | ferry (`route=ferry`; built from LB-052: car ferries only, i.e. `motorcar`, `motor_vehicle` or `vehicle` is `yes`/`designated`/`permissive`; `road_class` 255, two-way, 12 km/h) |
 | 5 | tunnel |
 | 6 | bridge |
 | 7 | speed from a `maxspeed` tag (else from the road-class default) |
