@@ -17,6 +17,8 @@ SKIP_SERVICE = {"parking_aisle", "driveway", "drive-through", "emergency_access"
 NO_ACCESS = {"no", "private", "agricultural", "forestry"}
 BLOCKING = {"bollard", "block", "jersey_barrier", "cycle_barrier", "chain", "debris", "log"}
 # edge flag bits (graph.md)
+F_FERRY = 1 << 4
+FERRY_KMH = 12  # route=ferry has no maxspeed: a slow average that also covers loading
 F_LINK, F_ROUNDABOUT, F_TOLL, F_TUNNEL, F_BRIDGE, F_SPEEDTAG, F_ONEWAY = 1 << 1, 1 << 2, 1 << 3, 1 << 5, 1 << 6, 1 << 7, 1 << 10
 F_MPH = 1 << 11  # maxspeed tagged in mph (graph 1.2)
 # FEATURES types (graph.md 1.2)
@@ -118,12 +120,17 @@ class Raw:
     # ---- ways -----------------------------------------------------------------------------
     def way(self, w):
         t = {x.k: x.v for x in w.tags}
-        hw = t.get("highway", "")
+        ferry = t.get("route") == "ferry"
+        hw = t.get("highway", "") if not ferry else "ferry"
         link = hw.endswith("_link")
         base = hw[:-5] if link else hw
-        if base not in CLASS or t.get("area") == "yes" or (base == "service" and t.get("service") in SKIP_SERVICE):
+        if ferry:  # car ferries only: an explicit motor-vehicle yes, no access ban
+            if next((t[k] for k in ("motorcar", "motor_vehicle", "vehicle") if k in t), None) not in ("yes", "designated", "permissive") \
+                    or t.get("access") in NO_ACCESS:
+                return
+        elif base not in CLASS or t.get("area") == "yes" or (base == "service" and t.get("service") in SKIP_SERVICE):
             return
-        if next((t[k] for k in ("motorcar", "motor_vehicle", "vehicle", "access")
+        if not ferry and next((t[k] for k in ("motorcar", "motor_vehicle", "vehicle", "access")
                                                  if k in t), None) in NO_ACCESS:
             return
         refs, xs, ys = [], [], []
@@ -141,10 +148,13 @@ class Raw:
             d = -1
         elif ow == "no":
             d = 0
+        elif ferry:
+            d = 0
         else:
             d = 1 if (base == "motorway" or t.get("junction") in ("roundabout", "circular")) else 0
         wflags = (F_LINK if link else 0) | (F_ROUNDABOUT if t.get("junction") in ("roundabout", "circular") else 0)
         wflags |= F_TOLL if t.get("toll") == "yes" else 0
+        wflags |= F_FERRY if ferry else 0
         wflags |= F_TUNNEL if t.get("tunnel", "no") != "no" else 0
         wflags |= F_BRIDGE if t.get("bridge", "no") != "no" else 0
         per = []
@@ -154,7 +164,9 @@ class Raw:
             if ms and kmh is None and ms.strip().lower() not in ("none", "signals", "walk", "variable"):
                 self.cnt["unparsed_maxspeed"] += 1
             tagged = kmh is not None
-            if kmh is None:
+            if ferry:
+                kmh = FERRY_KMH
+            elif kmh is None:
                 kmh = self.link_kmh.get(base, self.road_kmh[base]) if link else self.road_kmh[base]
             fl = wflags | (F_SPEEDTAG if tagged else 0) | (F_ONEWAY if d else 0)
             fl |= F_MPH if tagged and T.speed_is_mph(ms, self.bare_mph) else 0
@@ -169,7 +181,7 @@ class Raw:
         if nh:
             self.way_nodeh[len(self.ways)] = nh
         self.refs.extend(refs); self.xs.extend(xs); self.ys.extend(ys)
-        self.ways.append((w.id, len(refs), d, CLASS[base], per[0][0], per[1][0], per[0][1], per[1][1],
+        self.ways.append((w.id, len(refs), d, 255 if ferry else CLASS[base], per[0][0], per[1][0], per[0][1], per[1][1],
                           per[0][2], per[1][2], per[0][3], per[1][3]))
 
     @staticmethod
@@ -253,7 +265,7 @@ class Raw:
 def read(path, country, bare_mph=None):
     raw = Raw(country, bare_mph)
     fp = osmium.FileProcessor(path, osmium.osm.NODE | osmium.osm.WAY | osmium.osm.RELATION).with_locations("flex_mem")
-    fp = fp.with_filter(osmium.filter.KeyFilter("highway", "barrier", "maxheight", "junction:ref", "type", "railway",
+    fp = fp.with_filter(osmium.filter.KeyFilter("highway", "route", "barrier", "maxheight", "junction:ref", "type", "railway",
                                                   "traffic_calming", "hazard"))
     for o in fp:
         if o.is_way():
