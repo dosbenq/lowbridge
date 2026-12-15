@@ -4,7 +4,9 @@ Each drive follows engine routes through waypoints (the true path), sampled once
                   2% outliers (25 m);
   course noise 6 degrees (none below 3 m/s), speed noise 0.5 m/s; two dropouts of 8 to 15 s.
 The planned route (first to last waypoint) is the route guidance follows; `on_plan` marks true points on it.
-  uv run python app/scripts/make_match_drives.py <lowbridge-route binary> <graph> [seed base, default 49] [out dir]
+  uv run python app/scripts/make_match_drives.py <lowbridge-route binary> <graph> [seed base, default 49] [out dir] [names]
+`names` (comma-separated) writes only those drives, e.g. i85-missed-exit-durham for tests/regression/durham.graph, which
+holds only the drives inside its bbox (durham-147, chapel-hill-blvd, i85-missed-exit-durham).
 Other seed bases (1049, 2049 in LB-049 and LB-106) go to another directory, for MatchDrivesTests' LOWBRIDGE_DRIVES.
 """
 import csv, json, math, random, subprocess, sys
@@ -24,6 +26,10 @@ DRIVES = {
     "i85-missed-exit": ([(36.0410, -78.8240), (36.06128, -78.79009)], ((36.0410, -78.8240), (36.0590, -78.7900))),
     # The LB-027 drive (durham-drive.gpx): NC-147 exit 4A, then a missed right turn.
     "durham-147": (None, ((36.004622, -78.919453), (35.9917, -78.9046))),
+    # i85-missed-exit cut to the Durham regression graph (tests/regression/durham.graph, #107), so CI can run it: I-85 / US-15
+    # / US-70 east from the US-15-501 merge. The plan takes exit 177 (US-15 Business); the car misses it and stays on I-85.
+    # Last in the list, so the seeds of the drives above do not change.
+    "i85-missed-exit-durham": ([(36.0279, -78.9204), (36.0302, -78.8452)], ((36.0279, -78.9204), (36.0150, -78.8900))),
 }
 SPEED_MIN = 4.0
 
@@ -126,7 +132,10 @@ def main():
     base = int(sys.argv[3]) if len(sys.argv) > 3 else 49
     out = Path(sys.argv[4]) if len(sys.argv) > 4 else Path(__file__).with_name("drives")
     out.mkdir(parents=True, exist_ok=True)
+    only = sys.argv[5].split(",") if len(sys.argv) > 5 else list(DRIVES)
     for seed, (name, (wps, plan_ends)) in enumerate(DRIVES.items()):
+        if name not in only:
+            continue
         # the LB-027 track is already a true path
         pts, speed = true_path(wps) if wps else gpx_path(Path(__file__).with_name("durham-drive.gpx"))
         plan_ends = plan_ends or (wps[0], wps[-1])
