@@ -176,7 +176,7 @@ enum LaneStageLayers {
         markers.iconRotation = NSExpression(forKeyPath: "bearing")
         markers.iconRotationAlignment = NSExpression(forConstantValue: "map")
         markers.iconPitchAlignment = NSExpression(forConstantValue: "map")
-        markers.iconAnchor = NSExpression(forConstantValue: "bottom")  // the bar is at the bottom edge: on the stop line
+        markers.iconAnchor = NSExpression(forConstantValue: "top")  // the bar is the top edge, at the feature; the marking is painted before it
         markers.iconAllowsOverlap = NSExpression(forConstantValue: true)
         markers.iconIgnoresPlacement = NSExpression(forConstantValue: true)
         markers.iconScale = metres(markerSize_m, image: Double(markerImage.width))
@@ -307,7 +307,7 @@ enum LaneStageLayers {
     }
 
     /// A road warning painted on the road, pointing up (the direction of travel), `markerSize_m` square: a stop bar
-    /// across the bottom edge (the stop line) and, before it, STOP, yield teeth, a signal or the RXR crossing mark.
+    /// across the top edge (at the feature) and, before it, STOP, a signal or the RXR crossing mark; yield teeth alone.
     static let markerSize_m = 12.0
     static let markerImage = CGSize(width: 192, height: 192)
     static func roadMarker(_ kind: RoadWarning.Kind, dark: Bool) -> UIImage {
@@ -326,23 +326,23 @@ enum LaneStageLayers {
             case .giveWay:  // shark teeth along the line, pointing at the driver
                 for i in 0..<6 {
                     let x = CGFloat(i) * w / 6, p = UIBezierPath()
-                    p.move(to: CGPoint(x: x + 4, y: h - 26)); p.addLine(to: CGPoint(x: x + w / 6 - 4, y: h - 26)); p.addLine(to: CGPoint(x: x + w / 12, y: h - 2))
+                    p.move(to: CGPoint(x: x + 4, y: 2)); p.addLine(to: CGPoint(x: x + w / 6 - 4, y: 2)); p.addLine(to: CGPoint(x: x + w / 12, y: 26))
                     p.close(); p.fill()
                 }
             case .railCrossing:
-                g.fill(CGRect(x: 0, y: h - 10, width: w, height: 10))
+                g.fill(CGRect(x: 0, y: 0, width: w, height: 10))
                 g.setLineWidth(10); g.setLineCap(.round)
-                g.move(to: CGPoint(x: w * 0.3, y: 30)); g.addLine(to: CGPoint(x: w * 0.7, y: h - 40))
-                g.move(to: CGPoint(x: w * 0.7, y: 30)); g.addLine(to: CGPoint(x: w * 0.3, y: h - 40)); g.strokePath()
-                for dx in [-w * 0.32, w * 0.32] { g.saveGState(); g.translateBy(x: dx, y: 0); text("R", h / 2 - 5, 30); g.restoreGState() }
+                g.move(to: CGPoint(x: w * 0.3, y: 40)); g.addLine(to: CGPoint(x: w * 0.7, y: h - 30))
+                g.move(to: CGPoint(x: w * 0.7, y: 40)); g.addLine(to: CGPoint(x: w * 0.3, y: h - 30)); g.strokePath()
+                for dx in [-w * 0.32, w * 0.32] { g.saveGState(); g.translateBy(x: dx, y: 0); text("R", h / 2 + 5, 30); g.restoreGState() }
             case .signals:
-                g.fill(CGRect(x: 0, y: h - 10, width: w, height: 10))
-                let box = CGRect(x: w / 2 - 22, y: h - 130, width: 44, height: 104)
+                g.fill(CGRect(x: 0, y: 0, width: w, height: 10))
+                let box = CGRect(x: w / 2 - 22, y: 26, width: 44, height: 104)
                 g.setLineWidth(6); g.stroke(box.insetBy(dx: 3, dy: 3))
                 for i in 0..<3 { g.fillEllipse(in: CGRect(x: w / 2 - 12, y: box.minY + 10 + CGFloat(i) * 30, width: 24, height: 24)) }
             default:  // stop
-                g.fill(CGRect(x: 0, y: h - 10, width: w, height: 10))
-                text("STOP", h - 60, 44)
+                g.fill(CGRect(x: 0, y: 0, width: w, height: 10))
+                text("STOP", 60, 44)
             }
         }
     }
