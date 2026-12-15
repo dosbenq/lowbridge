@@ -25,6 +25,8 @@ struct MapView: UIViewRepresentable {
                 map.setCamera(c, animated: false)
             }
         }
+        map.compassViewPosition = .topLeft  // top-right holds the info button and look picker
+        map.compassViewMargins = CGPoint(x: 12, y: 44)
         map.minimumZoomLevel = 5
         map.maximumZoomLevel = 19
         context.coordinator.key = "\(look)\(dark)"
