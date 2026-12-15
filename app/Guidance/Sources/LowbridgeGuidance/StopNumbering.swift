@@ -4,6 +4,7 @@ import LowbridgeEngine
 extension Route {
     /// After a reroute the engine numbers the remaining stops from 1. `offset` is how many stops were already
     /// reached, so "You have arrived at stop 1, X" becomes "stop 3, X" when two were behind us (LB-105).
+    /// The engine's wording is pinned by `WaypointTests` ("You have arrived at stop N[, name]"); change both together.
     /// Only the engine's own prefix is touched, never a stop name that happens to contain "stop 1".
     public func numberingStops(from offset: Int) -> Route {
         guard offset > 0 else { return self }

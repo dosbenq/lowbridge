@@ -34,6 +34,9 @@ final class RouteService: @unchecked Sendable {
         }
     }
 
+    /// A map matcher on the loaded graph (LB-049); it is used from the main actor from then on.
+    func matcher() async -> MapMatcher? { await run { [self] in engine?.makeMatcher() } }
+
     /// Returns the response and the wall time in ms (queueing and conversion included).
     func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil, options: RouteOptions? = nil, heading: Double? = nil, via: [Coordinate] = []) async -> (RouteResponse?, Double) {
         await run { [self] in
@@ -104,7 +107,8 @@ final class RouteModel {
     private(set) var routeID = 0                                 // bumped whenever `route` is replaced
     let voice = VoiceGuide()                                     // spoken prompts (LB-028)
     @ObservationIgnored var onProgress: ((GuidanceProgress) -> Void)?  // CarPlay: called once per fix
-    @ObservationIgnored private var tracker: RouteTracker?
+    @ObservationIgnored private var tracker: MatchedRouteTracker?
+    @ObservationIgnored private var matcher: MapMatcher?  // LB-049; nil until the engine is loaded
     @ObservationIgnored private var estimator = ArrivalEstimator()  // LB-053
     private(set) var arrival: Date?  // smoothed arrival time, updated every fix
     @ObservationIgnored private var offRoute = OffRouteDetector()  // two fixes over 40 m off the line
@@ -122,6 +126,7 @@ final class RouteModel {
         case .failure(let e): engineState = .failed("\(e)")
         case .success(let (loadMs, indexMs)):
             engineState = .ready(String(format: "graph %.0f ms · snap index %.0f ms", loadMs, indexMs))
+            matcher = await service.matcher()
             // Debug launch arguments: `-route lat,lon,lat,lon` (repeatable screenshots),
             // `-fly <s>` / `-routeloop <s>` (fps test: camera fly-over, without / with routes running).
             let args = UserDefaults.standard
@@ -159,20 +164,21 @@ final class RouteModel {
         if start == nil && !navigating { overlayVersion += 1 }
     }
 
-    /// Every fix: while navigating, snap it to the route, publish progress, and reroute after two fixes
-    /// in a row more than 40 m off the line.
+    /// Every fix: while navigating, match it to a road and snap it to the route (LB-049), publish progress, and reroute
+    /// after two fixes in a row on another road (or, with no road matched, more than 40 m off the line).
     func fix(_ loc: CLLocation) {
         let t0 = CACurrentMediaTime()
         setHere(loc.coordinate)
-        guard navigating, let p = tracker?.update(loc.coordinate) else { return }
+        guard navigating, let m = tracker?.update(GPSFix(loc)) else { return }
+        let p = m.progress
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
         arrival = estimate(p)
         onProgress?(p)
-        let confirmed = offRoute.record(offset_m: p.offset_m)
+        let confirmed = offRoute.record(offset_m: m.offRouteOffset_m)  // LB-049: on another road, or far off the line
         if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
-        if p.offset_m <= offRoute.threshold_m { speak(p) }  // no new prompt on a fix that may be the first off-route one
-        if confirmed && !rerouting { Task { await reroute(from: loc, since: t0) } }
+        if m.offRouteOffset_m <= offRoute.threshold_m { speak(p) }  // no new prompt on a fix that may be the first off-route one
+        if confirmed && !rerouting { Task { await reroute(from: loc, road: m.road, since: t0) } }
     }
 
     private func estimate(_ p: GuidanceProgress) -> Date {
@@ -193,7 +199,7 @@ final class RouteModel {
     func startNavigation() {
         guard let r = route else { return }
         start = nil; navigating = true; offRoute.reset(); estimator.reset(); overlayVersion += 1
-        tracker = RouteTracker(route: r, line: line)
+        tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher, stopOffset: stopsReached)
     }
 
     func stopNavigation() {
@@ -201,16 +207,18 @@ final class RouteModel {
         if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
     }
 
-    /// Routes again from the fix that went off the route. `since`: when that fix arrived; the logged time runs
-    /// from then until the new route and its first progress are published.
-    private func reroute(from loc: CLLocation, since t0: Double) async {
+    /// Routes again from the fix that went off the route: from the matched road and its direction when there is one
+    /// (LB-049; the raw fix may be nearer the road just left), else from the raw fix and its course. `since`: when that
+    /// fix arrived; the logged time runs from then until the new route and its first progress are published.
+    private func reroute(from loc: CLLocation, road: RoadMatch?, since t0: Double) async {
         guard let d = destination else { return }
         rerouting = true
         defer { rerouting = false }
         // Stops already reached are dropped; the reroute goes through the rest (LB-051).
         let passed = (route?.maneuvers.prefix(progress?.step ?? 0) ?? []).filter { $0.type == "arrive_waypoint" }.count
-        let (resp, _) = await service.route(loc.coordinate, d, vehicle: vehicle.request, options: avoid.request,
-                                            heading: loc.course >= 0 && loc.speed > 1 ? loc.course : nil,  // LB-034: no U-turn after a missed turn
+        let (resp, _) = await service.route(road.map { .init(latitude: $0.lat, longitude: $0.lon) } ?? loc.coordinate, d,
+                                            vehicle: vehicle.request, options: avoid.request,
+                                            heading: road?.bearing_deg ?? (loc.course >= 0 && loc.speed > 1 ? loc.course : nil),  // LB-034: no U-turn after a missed turn
                                             via: stops.dropFirst(passed).map(\.waypoint))
         guard navigating, let resp, let r = resp.route else { return }
         seq += 1  // a route still being computed for the old origin must not replace this one
@@ -218,7 +226,7 @@ final class RouteModel {
         stopsReached += passed
         setRoute(r)
         estimator.reset()  // new route: its own estimate, no smoothing from the old one
-        progress = tracker?.update(loc.coordinate)
+        progress = tracker?.update(GPSFix(loc))?.progress
         if let p = progress { arrival = estimate(p); speak(p) }
         offRoute.reset()
         timing = String(format: "reroute %.0f ms (engine %.0f ms)", (CACurrentMediaTime() - t0) * 1000, resp.meta.compute_ms)
@@ -230,7 +238,7 @@ final class RouteModel {
         route = r
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
         routeID += 1; overlayVersion += 1
-        if navigating { tracker = RouteTracker(route: r, line: line, stopOffset: stopsReached) }
+        if navigating { tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher, stopOffset: stopsReached) }
     }
 
     func addStop(_ c: CLLocationCoordinate2D, name: String?) {
@@ -284,6 +292,7 @@ final class RouteModel {
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
         if let r = resp.route {
             setRoute(r)
+            if let n = destinationName { PlacesStore.shared.addRecent(Place(name: n, coord: d)) }  // LB-054: recents
             if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
         } else {
             route = nil; line = []
