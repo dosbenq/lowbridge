@@ -80,7 +80,7 @@ final class RouteModel {
     private(set) var routeID = 0                                 // bumped whenever `route` is replaced
     @ObservationIgnored var onProgress: ((GuidanceProgress) -> Void)?  // CarPlay: called once per fix
     @ObservationIgnored private var tracker: RouteTracker?
-    @ObservationIgnored private var offFixes = 0
+    @ObservationIgnored private var offRoute = OffRouteDetector()  // two fixes over 40 m off the line
 
     var origin: CLLocationCoordinate2D? { start ?? here }
     /// Geometry index of the upcoming maneuver: from the live position while navigating, else the first after `depart`.
@@ -137,14 +137,13 @@ final class RouteModel {
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
         onProgress?(p)
-        offFixes = p.offset_m > 40 ? offFixes + 1 : 0
-        if offFixes >= 2 && !rerouting { Task { await reroute(from: loc, since: t0) } }
+        if offRoute.record(offset_m: p.offset_m) && !rerouting { Task { await reroute(from: loc, since: t0) } }
     }
 
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.
     func startNavigation() {
         guard let r = route else { return }
-        start = nil; navigating = true; offFixes = 0; overlayVersion += 1
+        start = nil; navigating = true; offRoute.reset(); overlayVersion += 1
         tracker = RouteTracker(route: r, line: line)
     }
 
@@ -165,7 +164,7 @@ final class RouteModel {
         seq += 1  // a route still being computed for the old origin must not replace this one
         setRoute(r)
         progress = tracker?.update(loc.coordinate)
-        offFixes = 0
+        offRoute.reset()
         timing = String(format: "reroute %.0f ms (engine %.0f ms)", (CACurrentMediaTime() - t0) * 1000, resp.meta.compute_ms)
         print("REROUTE", timing!, "from", loc.coordinate.latitude, loc.coordinate.longitude)
     }

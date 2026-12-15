@@ -25,6 +25,7 @@
 		AB0000000000000000000109 /* RoutePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000209 /* RoutePanel.swift */; };
 		AB0000000000000000000110 /* LowbridgeEngine in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000902 /* LowbridgeEngine */; };
 		AB0000000000000000000111 /* LowbridgeSearch in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000903 /* LowbridgeSearch */; };
+		AB0000000000000000000112 /* LowbridgeGuidance in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000904 /* LowbridgeGuidance */; };
 		CB3200000000000000000101 /* CarPlaySceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3200000000000000000201 /* CarPlaySceneDelegate.swift */; };
 		CB3200000000000000000102 /* CarMapViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3200000000000000000202 /* CarMapViewController.swift */; };
 		CB3200000000000000000103 /* GuidanceAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3200000000000000000203 /* GuidanceAdapter.swift */; };
@@ -62,6 +63,7 @@
 				AB0000000000000000000105 /* MapLibre in Frameworks */,
 				AB0000000000000000000110 /* LowbridgeEngine in Frameworks */,
 				AB0000000000000000000111 /* LowbridgeSearch in Frameworks */,
+				AB0000000000000000000112 /* LowbridgeGuidance in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -147,6 +149,7 @@
 				AB0000000000000000000901 /* MapLibre */,
 				AB0000000000000000000902 /* LowbridgeEngine */,
 				AB0000000000000000000903 /* LowbridgeSearch */,
+				AB0000000000000000000904 /* LowbridgeGuidance */,
 			);
 			productName = Lowbridge;
 			productReference = AB0000000000000000000205 /* Lowbridge.app */;
@@ -175,6 +178,7 @@
 				AB0000000000000000000801 /* XCRemoteSwiftPackageReference "maplibre-gl-native-distribution" */,
 				AB0000000000000000000802 /* XCLocalSwiftPackageReference "../../engine/swift/LowbridgeEngine" */,
 				AB0000000000000000000803 /* XCLocalSwiftPackageReference "../Search" */,
+				AB0000000000000000000804 /* XCLocalSwiftPackageReference "../Guidance" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = AB0000000000000000000403 /* Products */;
@@ -346,6 +350,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../Search;
 		};
+		AB0000000000000000000804 /* XCLocalSwiftPackageReference "../Guidance" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Guidance;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -372,6 +380,10 @@
 		AB0000000000000000000903 /* LowbridgeSearch */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LowbridgeSearch;
+		};
+		AB0000000000000000000904 /* LowbridgeGuidance */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LowbridgeGuidance;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
