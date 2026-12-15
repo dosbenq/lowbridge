@@ -17,3 +17,15 @@ extension RouteTracker {
     init(route: Route, line: [CLLocationCoordinate2D]) { self.init(route: route, line: line.map(GeoPoint.init)) }
     mutating func update(_ fix: CLLocationCoordinate2D) -> GuidanceProgress? { update(GeoPoint(fix)) }
 }
+
+extension MatchedRouteTracker {  // LB-049: guidance on the map-matched road
+    init(route: Route, line: [CLLocationCoordinate2D], matcher: MapMatcher?) { self.init(route: route, line: line.map(GeoPoint.init), matcher: matcher) }
+}
+
+extension GPSFix {
+    /// Course and speed are negative when CoreLocation does not know them; the matcher then ignores them.
+    init(_ l: CLLocation) {
+        self.init(lat: l.coordinate.latitude, lon: l.coordinate.longitude, course_deg: l.course, speed_mps: l.speed,
+                  time_s: l.timestamp.timeIntervalSinceReferenceDate)
+    }
+}
