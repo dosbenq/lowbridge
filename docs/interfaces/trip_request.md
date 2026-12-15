@@ -5,7 +5,8 @@ generation, see the voice trip planner decision doc) and the trip solver (Swift,
 The model turns one spoken sentence into a `TripRequest`, or, for a follow-up, into a
 `TripEdit`. It never picks places, orders stops, computes times or judges feasibility: the engine
 does all of that. Output is JSON; the Swift types are `Generable` structs that mirror it one to
-one. The test set for it is `tests/voice/requests.jsonl`, scored by `scripts/voice/score.py`.
+one. The test set for it is `tests/voice/requests.jsonl`, scored by `scripts/voice/score.py`. The solver's output is
+[trip_plan.md](trip_plan.md) (LB-064); `app/TripPlanner` has the Swift types and `TripRequest.apply(_:)`.
 
 Changes: additive optional fields bump the minor version (`1.x`). Renaming or removing a field,
 changing an enum value or a unit needs `2.0` and a new test set. The version is not a model
