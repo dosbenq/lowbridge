@@ -1,3 +1,4 @@
+import LowbridgeEngine
 import LowbridgeGuidance
 import SwiftUI
 
@@ -46,7 +47,8 @@ struct MapScreen: View {
         if !mapData.open {
             ProgressView("Updating map data").controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if FileManager.default.fileExists(atPath: tiles.path) {
-            MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text) } : nil, route: overlay)
+            MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text) } : nil, route: overlay,
+                    landmarkStage: landmarkStage)
                 .ignoresSafeArea()
                 .overlay(alignment: .top) {
                     if model.navigating {
@@ -86,7 +88,7 @@ struct MapScreen: View {
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
         } else {
             ContentUnavailableView {
-                Label("No map file", systemImage: "map")
+                Label("No map file", systemImage: "map").onAppear { if LandmarkBench.requested { LandmarkBench.fail("no map file in Documents") } }
             } description: {
                 Text("Download a region, or copy \(tiles.lastPathComponent) into the app's Documents folder.")
             } actions: {
@@ -103,6 +105,13 @@ extension MapScreen {
             .frame(maxWidth: showFPS ? 70 : nil)
             .padding(6)
             .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
+    }
+
+    /// LB-074: the lane stage starts where the lane strip shows (lane data, within about 0.5 mi); landmarks hide there.
+    private var landmarkStage: Landmarks.Stage {
+        guard model.navigating, let r = model.route, let p = model.progress, !r.maneuvers.isEmpty else { return .overview }
+        let m = r.maneuvers[min(p.step, r.maneuvers.count - 1)]
+        return m.lane_guidance != nil && p.toStep_m <= LaneStrip.showWithin_m ? .lane : .cruise
     }
 
     private var overlay: MapView.RouteOverlay {
