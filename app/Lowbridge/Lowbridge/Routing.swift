@@ -24,7 +24,8 @@ final class RouteService: @unchecked Sendable {
                 let t0 = CACurrentMediaTime()
                 let hasSpeeds = FileManager.default.fileExists(atPath: Self.speedsURL.path)
                 let e = try Engine(graphPath: Self.graphURL.path, speedsPath: hasSpeeds ? Self.speedsURL.path : nil)
-                learned = hasSpeeds ? try? JSONDecoder().decode(RouteOptions.self, from: Data(#"{"cost_model":"learned"}"#.utf8)) : nil
+                // Opt-in only (`-learned YES`): the speeds file is a placeholder and changes route choice.
+                learned = hasSpeeds && UserDefaults.standard.bool(forKey: "learned") ? try? JSONDecoder().decode(RouteOptions.self, from: Data(#"{"cost_model":"learned"}"#.utf8)) : nil
                 let t1 = CACurrentMediaTime()
                 e.prepare()
                 engine = e
