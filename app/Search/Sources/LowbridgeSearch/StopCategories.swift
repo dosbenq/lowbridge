@@ -7,8 +7,8 @@ import Foundation
 /// resolves the whole query text the same way. Matching is on the **whole normalised phrase** (after dropping
 /// filler such as "nearest" or "near me"), so "durham station" or "coffee house road" are never read as categories.
 ///
-/// A place matches a category when ANY rule matches: its `amenity` is in `amenities`, its `shop` is in `shops`, or it
-/// is a food place (`amenity` in `StopCategories.cuisineAmenities`) whose `cuisine` list (semicolon separated)
+/// A place matches a category when ANY rule matches: its `amenity` is in `amenities`, its `shop` is in `shops`, its
+/// `tourism` (index v1.2) is in `tourisms`, or it is a food place (`amenity` in `StopCategories.cuisineAmenities`) whose `cuisine` list (semicolon separated)
 /// contains one of `cuisines`. Documented in docs/interfaces/search.md (v1.1).
 public struct StopCategory: Equatable {
     public let id: String
@@ -19,9 +19,11 @@ public struct StopCategory: Equatable {
     public let amenities: [String]
     public let shops: [String]
     public let cuisines: [String]
+    /// `tourism` values (hotel, motel, ...); read from the index's `tourism` column (search.md v1.2).
+    public let tourisms: [String]
 
-    public func matches(amenity: String, shop: String, cuisine: String) -> Bool {
-        if amenities.contains(amenity) || shops.contains(shop) { return true }
+    public func matches(amenity: String, shop: String, cuisine: String, tourism: String = "") -> Bool {
+        if amenities.contains(amenity) || shops.contains(shop) || tourisms.contains(tourism) { return true }
         guard StopCategories.cuisineAmenities.contains(amenity), !cuisines.isEmpty else { return false }
         return !Set(cuisine.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }).isDisjoint(with: cuisines)
     }
@@ -32,8 +34,8 @@ public enum StopCategories {
     public static let cuisineAmenities = ["restaurant", "fast_food", "cafe", "ice_cream", "food_court", "bar", "pub"]
 
     private static func c(_ id: String, _ label: String, _ phrases: [String], amenity: [String] = [], shop: [String] = [],
-                          cuisine: [String] = []) -> StopCategory {
-        StopCategory(id: id, label: label, phrases: phrases, amenities: amenity, shops: shop, cuisines: cuisine)
+                          cuisine: [String] = [], tourism: [String] = []) -> StopCategory {
+        StopCategory(id: id, label: label, phrases: phrases, amenities: amenity, shops: shop, cuisines: cuisine, tourisms: tourism)
     }
 
     public static let all: [StopCategory] = [
@@ -61,6 +63,11 @@ public enum StopCategories {
         c("bank", "Bank", ["bank"], amenity: ["bank"]),
         c("hospital", "Hospital", ["hospital", "emergency room", "er"], amenity: ["hospital"]),
         c("car_wash", "Car wash", ["car wash"], amenity: ["car_wash"]),
+        c("atm", "ATM", ["atm", "atms", "cash machine", "cash machines", "cash point", "cashpoint"], amenity: ["atm"]),
+        c("parking", "Parking", ["parking", "parking lot", "parking garage", "parking deck", "car park", "place to park", "somewhere to park"],
+          amenity: ["parking"]),
+        c("hotel", "Hotel", ["hotel", "hotels", "motel", "motels", "lodging", "guest house", "place to stay", "somewhere to stay"],
+          tourism: ["hotel", "motel", "guest_house"]),
     ]
 
     /// Words dropped from the start / end of a phrase before matching.

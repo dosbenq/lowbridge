@@ -28,6 +28,7 @@ public final class SearchIndex {
         region = meta["region"] ?? ""; osmTimestamp = meta["osm_timestamp"] ?? ""
         let tables = Set(Self.strings(db, "SELECT name FROM sqlite_master WHERE type IN ('table')"))
         hasPoiTags = tables.contains("poi_tag"); hasBrandIndex = tables.contains("brand_fts")
+        hasTourism = hasPoiTags && Self.strings(db, "SELECT name FROM pragma_table_info('poi_tag')").contains("tourism")
     }
     deinit { sqlite3_close(db) }
 
@@ -64,6 +65,8 @@ public final class SearchIndex {
 
     /// True when the file has the v1.1 `poi_tag` table (categories, brands, `SearchResult.poi`). Older files still search by text.
     public private(set) var hasPoiTags = false
+    /// True when `poi_tag` has the v1.2 `tourism` column (hotel, motel). Older v1.1 files lack it, so "hotel" falls back to text.
+    public private(set) var hasTourism = false
     private var hasBrandIndex = false
 
     // MARK: text search (name, context, brand)
@@ -166,6 +169,7 @@ public final class SearchIndex {
         var terms: [String] = []
         if !cat.amenities.isEmpty { terms.append("t.amenity IN (\(quoted(cat.amenities)))") }
         if !cat.shops.isEmpty { terms.append("t.shop IN (\(quoted(cat.shops)))") }
+        if !cat.tourisms.isEmpty && hasTourism { terms.append("t.tourism IN (\(quoted(cat.tourisms)))") }
         if !cat.cuisines.isEmpty {
             let any = cat.cuisines.map { "instr(';' || replace(t.cuisine, ' ', '') || ';', ';\($0);') > 0" }.joined(separator: " OR ")
             terms.append("(t.amenity IN (\(quoted(StopCategories.cuisineAmenities))) AND (\(any)))")
@@ -218,12 +222,12 @@ public final class SearchIndex {
         guard !ids.isEmpty else { return results }
         var st: OpaquePointer?
         defer { sqlite3_finalize(st) }
-        let sql = "SELECT id, amenity, shop, cuisine, brand, brand_wikidata FROM poi_tag WHERE id IN (\(ids.map(String.init).joined(separator: ",")))"
+        let sql = "SELECT id, amenity, shop, cuisine, brand, brand_wikidata, \(hasTourism ? "tourism" : "''") FROM poi_tag WHERE id IN (\(ids.map(String.init).joined(separator: ",")))"
         guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return results }
         var tags: [Int: PoiTags] = [:]
         func opt(_ i: Int32) -> String? { let s = Self.text(st, i); return s.isEmpty ? nil : s }
         while sqlite3_step(st) == SQLITE_ROW {
-            tags[Int(sqlite3_column_int64(st, 0))] = PoiTags(amenity: opt(1), shop: opt(2), cuisine: opt(3), brand: opt(4), brandWikidata: opt(5))
+            tags[Int(sqlite3_column_int64(st, 0))] = PoiTags(amenity: opt(1), shop: opt(2), cuisine: opt(3), brand: opt(4), brandWikidata: opt(5), tourism: opt(6))
         }
         return results.map { var r = $0; r.poi = tags[r.id]; return r }
     }

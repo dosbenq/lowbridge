@@ -25,29 +25,29 @@
 {"id": "vr-025", "output": {"destination": {"query": "Costco in Durham"}, "stops": [{"kind": "category", "query": "fuel", "where": "on_the_way"}], "fuel_range_mi": 25, "order": "best", "avoid": []}}
 {"id": "vr-026", "output": {"destination": {"query": "Burlington"}, "stops": [{"kind": "category", "query": "fuel", "where": "on_the_way"}], "fuel_range_mi": 60, "order": "best", "avoid": []}}
 {"id": "vr-027", "output": {"destination": {"query": "home"}, "stops": [{"kind": "category", "query": "fuel", "where": "on_the_way"}], "fuel_range_mi": 15, "order": "best", "avoid": []}}
-{"id": "vr-028", "output": {"destination": {"query": "Raleigh Union Station"}, "stops": [], "fuel_range_mi": 120, "order": "best", "avoid": []}}
+{"id": "vr-028", "output": {"destination": {"query": "Raleigh Union Station"}, "stops": [{"kind": "category", "query": "ev_charging", "where": "on_the_way"}], "fuel_range_mi": 120, "order": "best", "avoid": []}}
 {"id": "vr-029", "output": {"destination": {"query": "Few Kway Varina"}, "stops": [{"kind": "brand", "query": "Shell", "where": "on_the_way"}], "fuel_range_mi": 35, "order": "best", "avoid": []}}
 {"id": "vr-030", "output": {"destination": {"query": "DPAC"}, "stops": [], "arrive_by": "19:32", "order": "best", "avoid": []}}
 {"id": "vr-031", "output": {"destination": {"query": "RDU Airport"}, "stops": [], "arrive_by": "06:00", "order": "best", "avoid": []}}
-{"id": "vr-032", "output": {"destination": {"query": "NC State Fairgrounds"}, "stops": [], "arrive_by": "09:00", "order": "best", "avoid": []}}
+{"id": "vr-032", "output": {"destination": {"query": "NC State Fairgrounds"}, "stops": [{"kind": "category", "query": "bakery", "where": "on_the_way"}], "arrive_by": "09:00", "order": "best", "avoid": []}}
 {"id": "vr-033", "output": {"destination": {"query": "Carter Finlay Stadium"}, "stops": [], "depart_at": "17:15", "order": "best", "avoid": []}}
-{"id": "vr-034", "output": {"destination": {"query": "Triangle Town Center"}, "stops": [], "depart_in_min": 20, "order": "best", "avoid": []}}
+{"id": "vr-034", "output": {"destination": {"query": "Triangle Town Center"}, "stops": [{"kind": "category", "query": "pizza", "where": "on_the_way"}], "depart_in_min": 20, "order": "best", "avoid": []}}
 {"id": "vr-035", "output": {"destination": {"query": "Crabtree"}, "stops": [], "arrive_by": "19:30", "order": "best", "avoid": []}}
 {"id": "vr-036", "output": {"destination": {"query": "Eno River State Park"}, "stops": [], "arrive_by": "09:30", "depart_at": "08:00", "order": "best", "avoid": []}}
 {"id": "vr-037", "output": {"destination": {"query": "Raleigh"}, "stops": [], "order": "best", "avoid": []}}
-{"id": "vr-038", "output": {"destination": {"query": "Durham"}, "stops": [], "order": "best", "avoid": ["highways", "tolls"]}}
+{"id": "vr-038", "output": {"destination": {"query": "Durham"}, "stops": [{"kind": "category", "query": "car_wash", "where": "near_destination"}], "order": "best", "avoid": ["highways", "tolls"]}}
 {"id": "vr-039", "output": {"destination": {"query": "Pullen Park"}, "stops": [], "order": "best", "avoid": ["ferries", "highways", "tolls"]}}
-{"id": "vr-040", "output": {"destination": {"query": "Chapel Hill"}, "stops": [], "order": "best", "avoid": ["highways"]}}
+{"id": "vr-040", "output": {"destination": {"query": "Chapel Hill"}, "stops": [{"kind": "category", "query": "ice_cream", "where": "on_the_way"}], "order": "best", "avoid": ["highways"]}}
 {"id": "vr-041", "output": {"destination": {"query": "Morrisville"}, "stops": [{"kind": "brand", "query": "Starbucks", "where": "on_the_way"}], "order": "best", "avoid": ["tolls"]}}
-{"id": "vr-042", "output": {"destination": {"query": "Brier Creek"}, "stops": [], "order": "best", "avoid": ["tolls"]}}
+{"id": "vr-042", "output": {"destination": {"query": "Brier Creek"}, "stops": [{"kind": "category", "query": "atm", "where": "on_the_way"}], "order": "best", "avoid": ["tolls"]}}
 {"id": "vr-043", "output": {"destination": {"query": "Costco in Durham"}, "stops": [], "order": "best", "avoid": [], "vehicle": {"type": "truck", "height_ft": 11, "length_ft": 26}}}
 {"id": "vr-044", "output": {"destination": {"query": "Umstead State Park"}, "stops": [], "order": "best", "avoid": ["tolls"], "vehicle": {"type": "rv", "length_ft": 35}}}
-{"id": "vr-045", "output": {"destination": {"query": "Walgreens", "kind": "brand"}, "stops": [], "order": "best", "avoid": [], "vehicle": {"type": "van", "height_ft": 9}}}
+{"id": "vr-045", "output": {"destination": {"query": "Walgreens", "kind": "brand"}, "stops": [{"kind": "category", "query": "convenience", "where": "on_the_way"}], "order": "best", "avoid": [], "vehicle": {"type": "van", "height_ft": 9}}}
 {"id": "vr-046", "output": {"destination": {"query": "RDU"}, "origin": {"query": "Chapel Hill"}, "stops": [], "arrive_in_min": 10, "order": "best", "avoid": []}}
 {"id": "vr-047", "output": {"destination": {"query": "Duke Chapel"}, "origin": {"query": "Raleigh"}, "stops": [], "arrive_by": "14:35", "depart_at": "14:30", "order": "best", "avoid": []}}
 {"id": "vr-048", "output": {"destination": {"query": "Triangle Town Centre"}, "origin": {"query": "Wake Forest"}, "stops": [{"kind": "brand", "query": "Starbucks", "where": "on_the_way"}, {"kind": "category", "query": "fuel", "where": "on_the_way"}], "arrive_in_min": 8, "order": "best", "avoid": []}}
-{"id": "vr-049", "output": {"destination": {"query": "Crab Tree Valley Mall"}, "stops": [], "order": "best", "avoid": []}}
-{"id": "vr-050", "output": {"destination": {"query": "Coca Booth Amphitheater in Cary"}, "stops": [], "order": "best", "avoid": []}}
+{"id": "vr-049", "output": {"destination": {"query": "Crab Tree Valley Mall"}, "stops": [{"kind": "category", "query": "parking", "where": "near_destination"}], "order": "best", "avoid": []}}
+{"id": "vr-050", "output": {"destination": {"query": "Coca Booth Amphitheater in Cary"}, "stops": [{"kind": "category", "query": "hotel", "where": "near_destination"}], "order": "best", "avoid": []}}
 {"id": "vr-051", "output": {"remove_stops": [1]}}
 {"id": "vr-052", "output": {"remove_stops": [1]}}
 {"id": "vr-053", "output": {"arrive_by": "19:00"}}

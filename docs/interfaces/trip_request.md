@@ -96,9 +96,14 @@ enum here, in `scripts/voice/score.py` (`CATEGORIES`) and in the test set togeth
 | `bank` | bank |
 | `hospital` | hospital, ER, emergency room |
 | `car_wash` | car wash |
+| `atm` | ATM, cash machine |
+| `parking` | parking, a place to park |
+| `hotel` | hotel, motel, a place to stay |
 
-A spoken kind of place that is not in the list (an ATM, parking, a hotel) is not a category;
-it is passed as a `place` stop with the spoken words, and search matches it as text.
+A spoken kind of place that is not in the list is not a category; it is passed as a `place` stop
+with the spoken words, and search matches it as text. `tests/test_stop_categories.py` fails when
+this table, `CATEGORIES` in `score.py`, or a category in `tests/voice/requests.jsonl` is not an id of
+`StopCategories.all`.
 
 Brands are open-ended and are not mapped by the model: `{"kind": "brand", "query": "Starbucks"}`.
 A category word spoken as a chain's generic ("a Starbucks") is a brand; "coffee" is a category.
