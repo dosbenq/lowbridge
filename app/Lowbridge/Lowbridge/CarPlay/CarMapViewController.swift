@@ -6,10 +6,13 @@ final class CarMapViewController: UIViewController, MLNMapViewDelegate {
     private(set) var map: MLNMapView!
     private var line: [CLLocationCoordinate2D] = [], nextIndex: Int?, start: CLLocationCoordinate2D?, end: CLLocationCoordinate2D?
     private var look: Look { Look(rawValue: UserDefaults.standard.string(forKey: "look") ?? "") ?? .classic }
+    private var shown: (look: Look, dark: Bool)?  // what the loaded style draws; nil while blank
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        map = MLNMapView(frame: view.bounds, styleURL: look.url(dark: traitCollection.userInterfaceStyle == .dark))
+        let dark = traitCollection.userInterfaceStyle == .dark
+        map = MLNMapView(frame: view.bounds, styleURL: look.url(dark: dark))
+        shown = (look, dark)
         map.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         map.delegate = self
         map.minimumZoomLevel = 5
@@ -21,8 +24,10 @@ final class CarMapViewController: UIViewController, MLNMapViewDelegate {
         map.setCenter(CLLocationCoordinate2D(latitude: 35.85, longitude: -78.75), zoomLevel: 9, animated: false)
         view.addSubview(map)
         observeRegionChanges()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (vc: Self, _) in  // car day / night mode
-            vc.map.styleURL = vc.look.url(dark: vc.traitCollection.userInterfaceStyle == .dark)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (vc: Self, _) in  // car day / night mode, in place (LB-078)
+            let dark = vc.traitCollection.userInterfaceStyle == .dark
+            vc.map.show(vc.look, dark: dark, after: vc.shown)
+            vc.shown = (vc.look, dark)
         }
     }
 
@@ -32,10 +37,13 @@ final class CarMapViewController: UIViewController, MLNMapViewDelegate {
             let blank = URL.cachesDirectory.appending(path: "style-blank.json")
             try? Data(#"{"version":8,"sources":{},"layers":[]}"#.utf8).write(to: blank)
             self?.map.styleURL = blank
+            self?.shown = nil
         }
         NotificationCenter.default.addObserver(forName: .mapDataOpened, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
-            map.styleURL = look.url(dark: traitCollection.userInterfaceStyle == .dark)
+            let dark = traitCollection.userInterfaceStyle == .dark
+            map.styleURL = look.url(dark: dark)
+            shown = (look, dark)
         }
     }
 

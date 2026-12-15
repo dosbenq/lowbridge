@@ -1,4 +1,6 @@
 import Foundation
+import MapLibre
+import UIKit
 
 /// Switchable map looks (LB-021). Each starts from MapStyle's layers and changes palette, buildings, shields
 /// and relief; all share the signature route line. Everything is a local file, so every look works offline.
@@ -153,4 +155,84 @@ enum Look: String, CaseIterable, Identifiable {
         minor: "#fffcf5", minorCase: "#d8c9ae", major: "#fffaf0", majorCase: "#c4ab88",
         highway: "#e7a46e", highwayCase: "#a5592c", rail: "#a59c8c", boundary: "#8d7a9e",
         label: "#2b2620", halo: "#fbf8f0", roadLabel: "#3d362c", waterLabel: "#2d6680")
+}
+
+/// LB-078: switch a map between looks or Light/Dark. A new style URL makes MapLibre drop every parsed tile and draw the
+/// bare background until they are parsed again (seconds at low zoom on a phone). iOS flips the appearance twice each
+/// time the app goes to the background (for its app-switcher snapshots), so the map came back blank after every
+/// switch away. When only paint and layout values differ (Light/Dark of one look), they are set on the loaded style
+/// in place and the tiles stay; a look switch with different layers still reloads.
+extension MLNMapView {
+    /// Returns true when the change was made in place.
+    @discardableResult
+    func show(_ look: Look, dark: Bool, after old: (look: Look, dark: Bool)?) -> Bool {
+        if MapPerf.enabled, let old, old.look == look, let style,
+           StyleDiff.apply(from: look.style(dark: look == .night || old.dark), to: look.style(dark: look == .night || dark), on: style) {
+            return true
+        }
+        styleURL = look.url(dark: dark)
+        return false
+    }
+}
+
+enum StyleDiff {
+    /// Applies the paint, layout and light differences between two styles with the same sources and layers. Returns false
+    /// (and changes nothing) when anything else differs or a property has no MapLibre counterpart.
+    static func apply(from a: [String: Any], to b: [String: Any], on style: MLNStyle) -> Bool {
+        func same(_ x: Any?, _ y: Any?) -> Bool { (x as AnyObject?)?.isEqual(y as AnyObject?) ?? (y == nil) }
+        guard same(a["sources"], b["sources"]), same(a["glyphs"], b["glyphs"]), same(a["sprite"], b["sprite"]),
+              let la = a["layers"] as? [[String: Any]], let lb = b["layers"] as? [[String: Any]], la.count == lb.count
+        else { return false }
+        var changes: [(MLNStyleLayer, String, Any?)] = []
+        for (x, y) in zip(la, lb) {
+            guard let id = y["id"] as? String, same(x["id"], id), same(x["type"], y["type"]), same(x["source"], y["source"]),
+                  same(x["source-layer"], y["source-layer"]), same(x["filter"], y["filter"]),
+                  same(x["minzoom"], y["minzoom"]), same(x["maxzoom"], y["maxzoom"]) else { return false }
+            for group in ["paint", "layout"] {
+                let px = x[group] as? [String: Any] ?? [:], py = y[group] as? [String: Any] ?? [:]
+                for key in Set(px.keys).union(py.keys) where !same(px[key], py[key]) {
+                    guard let layer = style.layer(withIdentifier: id) else { return false }
+                    let prop = property(key)
+                    guard layer.responds(to: NSSelectorFromString(prop)) else { return false }
+                    changes.append((layer, prop, py[key]))
+                }
+            }
+        }
+        var light: (color: Any?, intensity: Any?)?
+        if !same(a["light"], b["light"]) {
+            let x = a["light"] as? [String: Any], y = b["light"] as? [String: Any]
+            guard let x, let y, same(x["anchor"], y["anchor"]), same(x["position"], y["position"]) else { return false }
+            light = (y["color"], y["intensity"])
+        }
+        for (layer, prop, value) in changes { layer.setValue(value.map(expression), forKey: prop) }
+        if let light {
+            let l = style.light
+            l.color = expression(light.color ?? "#ffffff")
+            l.intensity = expression(light.intensity ?? 0.5)
+            style.light = l
+        }
+        return true
+    }
+
+    /// A style JSON value as an NSExpression; a constant "#rrggbb" becomes a UIColor (MapLibre expects one there).
+    private static func expression(_ v: Any) -> NSExpression {
+        if let hex = v as? String, hex.hasPrefix("#"), hex.count == 7, let n = UInt32(hex.dropFirst(), radix: 16) {
+            return NSExpression(forConstantValue: UIColor(red: CGFloat(n >> 16 & 255) / 255, green: CGFloat(n >> 8 & 255) / 255,
+                                                          blue: CGFloat(n & 255) / 255, alpha: 1))
+        }
+        return NSExpression(mglJSONObject: v)
+    }
+
+    /// Style-spec key to MLNStyleLayer property: kebab to camel case, plus the names MapLibre spells differently.
+    static func property(_ key: String) -> String {
+        let renamed = ["icon-image": "iconImageName", "text-field": "text", "text-font": "textFontNames",
+                       "line-dasharray": "lineDashPattern", "icon-rotate": "iconRotation", "text-rotate": "textRotation",
+                       "fill-extrusion-vertical-gradient": "fillExtrusionHasVerticalGradient",
+                       "icon-allow-overlap": "iconAllowsOverlap", "icon-ignore-placement": "iconIgnoresPlacement",
+                       "text-max-width": "maximumTextWidth", "text-max-angle": "maximumTextAngle",
+                       "text-letter-spacing": "textLetterSpacing", "text-transform": "textTransform"]
+        if let r = renamed[key] { return r }
+        let parts = key.split(separator: "-")
+        return String(parts[0]) + parts.dropFirst().map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
+    }
 }
