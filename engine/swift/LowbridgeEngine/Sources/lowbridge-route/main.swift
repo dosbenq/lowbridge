@@ -6,6 +6,8 @@
 //   lowbridge-route preempt <graph> [--cancel] [--runs n]: #155. Like the app: a serial queue runs the long-trip alternatives request
 //     (Asheville to Wilmington); a reroute is queued at several offsets into it; prints the time from the reroute request to its
 //     start on the queue. --cancel: the request also cancels the alternatives, as the app does now.
+//   lowbridge-route batch <graph> <requests.jsonl> <responses.jsonl>: one route.md request per line in, one response per line out, same order
+//     (LB-192: scripts/rq/compare.py; one process and one snap index for all the trips)
 //   lowbridge-route info <graph> [--crc]
 //   lowbridge-route compare <graph> <pairs.csv> <out.csv> --speeds <speed_factors.json> [--depart ISO8601]
 // Any command takes --speeds <file> to enable cost_model "learned" (see docs/interfaces/speeds.md).
@@ -104,6 +106,12 @@ case "bench":
     func pct(_ p: Double) -> Double { srt[min(srt.count - 1, Int(Double(srt.count) * p))] }
     print(String(format: "load_ms=%.1f n=%d median_ms=%.2f p90_ms=%.2f mean_ms=%.2f max_ms=%.2f",
                  loadMs, srt.count, pct(0.5), pct(0.9), srt.reduce(0, +) / Double(max(srt.count, 1)), srt.last ?? 0))
+case "batch":
+    engine.prepare()
+    let lines = try! String(contentsOfFile: a[3], encoding: .utf8).split(separator: "\n")
+    var out = Data()
+    for l in lines { out.append(engine.route(json: Data(l.utf8))); out.append(10) }
+    try! out.write(to: URL(fileURLWithPath: a[4]))
 case "preempt":
     engine.prepare()
     var req = RouteRequest(origin: Coordinate(lat: 35.5951, lon: -82.5515), destination: Coordinate(lat: 34.2257, lon: -77.9447))  // Asheville to Wilmington
