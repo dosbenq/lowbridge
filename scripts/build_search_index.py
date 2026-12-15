@@ -20,8 +20,12 @@ POI_RANK = {"amenity": 30, "tourism": 35, "healthcare": 30, "shop": 25, "leisure
 
 # LB-062: stop categories and brands. Unnamed POIs of these kinds are still useful stops, so they get a
 # fallback name (brand, then operator, then this label). Raw tags go to the poi_tag side table.
-FALLBACK_NAME = {"fuel": "Gas station", "charging_station": "EV charging station", "toilets": "Restroom"}
-TAG_KEYS = ("amenity", "shop", "cuisine", "brand", "brand:wikidata")
+# I-168 adds atm ("ATM") and parking ("Parking"); unnamed parking that is not open to the public (access private,
+# no, customers, permit or delivery) gets no fallback name, so it is not indexed.
+FALLBACK_NAME = {"fuel": "Gas station", "charging_station": "EV charging station", "toilets": "Restroom", "atm": "ATM",
+                 "parking": "Parking"}
+NOT_PUBLIC = ("private", "no", "customers", "permit", "delivery")
+TAG_KEYS = ("amenity", "shop", "cuisine", "brand", "brand:wikidata", "tourism")
 def words(s): return re.findall(r"[^\W_]+", unicodedata.normalize("NFKD", s.casefold()).encode("ascii", "ignore").decode())
 
 addr_rows, place_rows, poi_rows, streets = [], [], [], []   # tuples; context filled after parse
@@ -41,7 +45,9 @@ class H(osmium.SimpleHandler):
             addr_rows.append((0, f"{hn} {st}", ctx, "", lat, lon, 10, ot, o.id, None))
         nm = t.get("name")
         if not nm and any(k in t for k in POI):   # unnamed stop: brand, operator or a category label (LB-062)
-            nm = t.get("brand") or t.get("operator") or FALLBACK_NAME.get(t.get("amenity", ""))
+            nm = t.get("brand") or t.get("operator")
+            if not nm and not (t.get("amenity") == "parking" and t.get("access") in NOT_PUBLIC):
+                nm = FALLBACK_NAME.get(t.get("amenity", ""))
         if not nm: return
         if "place" in t:
             pop = t.get("population", "")
@@ -90,15 +96,17 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE place(id INTEGER PRIMARY KEY, kind INTEGER NOT NULL, name TEXT NOT NULL, context TEXT NOT NULL,
   detail TEXT NOT NULL, lat_e7 INTEGER NOT NULL, lon_e7 INTEGER NOT NULL, rank INTEGER NOT NULL,
   osm_type TEXT NOT NULL, osm_id INTEGER NOT NULL);
--- search.md v1.1 (LB-062): raw OSM tags of POIs, keyed by place.id; readers must treat a missing table as "no tags"
+-- search.md v1.1 (LB-062): raw OSM tags of POIs, keyed by place.id (v1.2 adds tourism); readers must treat a missing table as "no tags"
 CREATE TABLE poi_tag(id INTEGER PRIMARY KEY, amenity TEXT NOT NULL, shop TEXT NOT NULL, cuisine TEXT NOT NULL,
-  brand TEXT NOT NULL, brand_wikidata TEXT NOT NULL);""")
+  brand TEXT NOT NULL, brand_wikidata TEXT NOT NULL,
+  tourism TEXT NOT NULL);   -- v1.2 (I-168): hotel, motel, guest_house, ...""")
 db.executemany("INSERT INTO place VALUES(?,?,?,?,?,?,?,?,?,?)",
                ((i, k, n, c, d, round(la * 1e7), round(lo * 1e7), rk, ot, oid)
                 for i, (k, n, c, d, la, lo, rk, ot, oid, _) in enumerate(rows, 1)))
-db.executemany("INSERT INTO poi_tag VALUES(?,?,?,?,?,?)", ((i, *r[9]) for i, r in enumerate(rows, 1) if r[9]))
+db.executemany("INSERT INTO poi_tag VALUES(?,?,?,?,?,?,?)", ((i, *r[9]) for i, r in enumerate(rows, 1) if r[9]))
 db.execute("CREATE INDEX poi_tag_amenity ON poi_tag(amenity)")
 db.execute("CREATE INDEX poi_tag_shop ON poi_tag(shop)")
+db.execute("CREATE INDEX poi_tag_tourism ON poi_tag(tourism)")
 # Brand words that the name does not already contain (name "Family Fare", brand "Shell"); contentless, rowid = place.id.
 db.execute("CREATE VIRTUAL TABLE brand_fts USING fts5(brand, content='', tokenize='unicode61 remove_diacritics 2', prefix='2 3')")
 db.executemany("INSERT INTO brand_fts(rowid, brand) VALUES(?,?)",
@@ -107,7 +115,7 @@ db.execute("""CREATE VIRTUAL TABLE place_fts USING fts5(name, context, content='
   tokenize='unicode61 remove_diacritics 2', prefix='2 3')""")
 db.execute("INSERT INTO place_fts(rowid,name,context) SELECT id,name,context FROM place")
 ts = osmium.io.Reader(src).header().get("osmosis_replication_timestamp") or ""
-db.executemany("INSERT INTO meta VALUES(?,?)", [("format", "lowbridge-search"), ("version", "1"), ("version_minor", "1"), ("region", region),
+db.executemany("INSERT INTO meta VALUES(?,?)", [("format", "lowbridge-search"), ("version", "1"), ("version_minor", "2"), ("region", region),
     ("osm_timestamp", ts), ("built_at", datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))])
 db.commit(); db.execute("INSERT INTO place_fts(place_fts) VALUES('optimize')"); db.execute("INSERT INTO brand_fts(brand_fts) VALUES('optimize')")
 db.commit()

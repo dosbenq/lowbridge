@@ -28,11 +28,13 @@ public struct SearchQuery: Codable {
 /// Raw OSM tags of a POI (search.md v1.1); empty strings are left out of the JSON as null.
 public struct PoiTags: Codable, Equatable {
     public var amenity: String?, shop: String?, cuisine: String?, brand: String?, brandWikidata: String?
-    enum CodingKeys: String, CodingKey { case amenity, shop, cuisine, brand, brandWikidata = "brand_wikidata" }
+    public var tourism: String? = nil   // v1.2; nil in older indexes
+    enum CodingKeys: String, CodingKey { case amenity, shop, cuisine, brand, brandWikidata = "brand_wikidata", tourism }
     public func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
         try c.encode(amenity, forKey: .amenity); try c.encode(shop, forKey: .shop); try c.encode(cuisine, forKey: .cuisine)
         try c.encode(brand, forKey: .brand); try c.encode(brandWikidata, forKey: .brandWikidata)
+        try c.encode(tourism, forKey: .tourism)
     }
 }
 
