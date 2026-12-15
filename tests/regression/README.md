@@ -2,7 +2,7 @@
 
 Runs on every PR in the `swift` CI job (about 1 minute extra: it builds the CLI, then 50 routes on a 2.6 MB graph).
 
-- `durham.graph`: a committed cut-out of the NC graph (bbox -79.00,35.94,-78.84,36.06: Durham, Duke, NC-147/I-85/I-40 ramps, 35k edges),
+- `durham.graph`: a committed cut-out of the NC graph, graph format 1.2 (bbox -79.00,35.94,-78.84,36.06: Durham, Duke, NC-147/I-85/I-40 ramps, 35k edges),
   so CI needs no 260 MB download. Rebuilt only when the graph format changes: `uv run python tests/regression/make_graph.py data/osm/north-carolina-latest.osm.pbf tests/regression/durham.graph` (about 8 min; then re-record).
 - `trips.json`: 50 trips (28 car, 22 truck: 13 ft box, 4.4 m tall, 4.15 m tractor-trailer, five of them `no_legal_route`). Each has the request and the recorded
   answer: route signature (hash of the polyline at 1 m), distance, duration, warning codes and the maneuver list. Only these are compared, so new response fields do not fail the suite.
@@ -13,3 +13,7 @@ Runs on every PR in the `swift` CI job (about 1 minute extra: it builds the CLI,
 
 Compare locally: `python3 tests/regression/run.py` and `cd app/Guidance && swift test`.
 After an intended change: `tests/regression/rerecord.sh`, review `git diff`, commit it with the change.
+
+## Data attribution
+
+`durham.graph` is derived from OpenStreetMap data. Contains data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the ODbL.
