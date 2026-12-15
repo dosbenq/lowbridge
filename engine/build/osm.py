@@ -18,7 +18,7 @@ NO_ACCESS = {"no", "private", "agricultural", "forestry"}
 BLOCKING = {"bollard", "block", "jersey_barrier", "cycle_barrier", "chain", "debris", "log"}
 # edge flag bits (graph.md)
 F_FERRY = 1 << 4
-FERRY_KMH = 12  # route=ferry has no maxspeed: a slow average that also covers loading
+FERRY_KMH = 12  # route=ferry without a usable `duration`: a slow average speed
 F_LINK, F_ROUNDABOUT, F_TOLL, F_TUNNEL, F_BRIDGE, F_SPEEDTAG, F_ONEWAY = 1 << 1, 1 << 2, 1 << 3, 1 << 5, 1 << 6, 1 << 7, 1 << 10
 F_MPH = 1 << 11  # maxspeed tagged in mph (graph 1.2)
 # FEATURES types (graph.md 1.2)
@@ -164,8 +164,8 @@ class Raw:
             if ms and kmh is None and ms.strip().lower() not in ("none", "signals", "walk", "variable"):
                 self.cnt["unparsed_maxspeed"] += 1
             tagged = kmh is not None
-            if ferry:
-                kmh = FERRY_KMH
+            if ferry:  # a tagged `duration` goes to graph.py as a negative speed (-seconds); it knows the way length
+                kmh = -(T.parse_duration(t.get("duration", "")) or -FERRY_KMH)
             elif kmh is None:
                 kmh = self.link_kmh.get(base, self.road_kmh[base]) if link else self.road_kmh[base]
             fl = wflags | (F_SPEEDTAG if tagged else 0) | (F_ONEWAY if d else 0)

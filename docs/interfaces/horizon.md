@@ -1,6 +1,6 @@
 # Electronic horizon (`horizon`)
 
-**Status: v1.0** (LB-042). This is the contract between the horizon provider (Swift, built in LB-043, with
+**Status: v1.0** (LB-042; LB-043 added the provider's values in "LB-043 provider" and clarified `trim`). This is the contract between the horizon provider (Swift, built in LB-043, with
 attributes from LB-045) and the code that reads it: free drive (LB-046), guidance and warnings (LB-047), and a
 future CarPlay cluster. It is modelled on ADASIS v2 (see "Relation to ADASIS v2"), but it runs in one process
 on a phone, so it drops the CAN bit-packing.
@@ -169,7 +169,7 @@ The provider turns each GPS fix into an ordered list of messages. Every message 
 | `update` | `path_id`, then either `profile`, `from_m`, `to_m`, `spots` (replace that profile's spots in `[from_m, to_m)`), or `junction_offset_m`, `branches` (replace the branches of that junction) | change data already sent: a conditional speed limit starts or ends, a probability is relearned. Must keep the invariant. |
 | `position` | the position object | set the position |
 | `branch_switch` | `from_path_id`, `to_path_id`, `junction_offset_m` (on `from`), `reason` (`turned`) | the car took the sub-path `to`, which is now the main path |
-| `trim` | `cuts: [{path_id, start_m}]`, `removed: [path_id]` | raise `start_m` and drop what lies before it (a step profile keeps its last spot before the new start); delete the removed paths and all their descendants, except the main path and its own descendants. A main path whose parent is removed becomes a root: `parent_id` and `parent_offset_m` become `null` and `probability` becomes 1.0 |
+| `trim` | `cuts: [{path_id, start_m}]`, `removed: [path_id]` | raise `start_m` and drop what lies before it (a step profile keeps its last spot before the new start); delete the removed paths and all their descendants; when the main path is among those descendants (a branch switch removes the old parent), the main path and its own descendants stay. A main path whose parent is removed becomes a root: `parent_id` and `parent_offset_m` become `null` and `probability` becomes 1.0 |
 
 The messages for one fix are always sent in this order: `branch_switch`, `position`, `trim`, `path` / `extend`,
 `update`. The position is applied first, so a consumer reacting to it never waits on the rebuild.
@@ -182,7 +182,8 @@ fixtures use snapshots; the worked example below is one.
 ## Lifecycle
 
 1. **Create.** On a `reset`, the provider matches the car to an edge. The main path starts at that edge's
-   source node, or at an earlier node if the source is less than `trailing_m` behind the car. The provider
+   source node, or may start at an earlier node if the source is less than `trailing_m` behind the car (LB-043
+   always uses the source node). The provider
    grows the path along the most probable branch until it passes `position + ahead_m`, and builds sub-paths at
    each junction whose path `probability` is at least `min_probability`, down to `max_depth`. Each sub-path is
    `sub_path_m` long and also follows its own most probable branches. It sends `reset`, `meta`, the `path`
@@ -212,12 +213,69 @@ In route mode the main path follows the route even where another branch is more 
 share what is left. Off-route sub-paths are still built, so the previews stay right if the driver leaves the
 route. When the car leaves the route, the app reroutes and that is a `route_changed` reset.
 
+## LB-043 provider
+
+The provider is `Horizon` in the `LowbridgeHorizon` target of `engine/swift/LowbridgeEngine`. These are its
+choices where the spec leaves room. Accuracy and per-fix cost are in `results/m5/LB-043.md`.
+
+**Branch probabilities (free drive).** At a junction reached over edge `a`, each allowed branch `b` gets a score,
+and the scores are normalised over the allowed branches. Banned branches score 0. The score is the product of
+these factors:
+
+| Factor | Value |
+|---|---|
+| road class of `b` | motorway 1.0, trunk 1.0, primary 0.8, secondary 0.6, tertiary 0.5, unclassified 0.35, residential 0.3, living_street 0.1, service 0.08, track 0.03, other 0.1 |
+| absolute turn angle | up to 20 deg: 1.0; up to 45: 0.6; up to 120: 0.35; up to 160: 0.15; above: 0.05 |
+| continuity: `b` has the same non-empty `name` as `a`, or shares a `ref` | x 3 |
+| `a` is not a ramp and `b` is a ramp (`_link`) | x 0.5 |
+
+An edge the path has already used scores 0, so a path never laps a loop or a roundabout. Probabilities are
+rounded down to 0.001 and the continuation takes the remainder, so a junction still sums to 1 and the
+continuation stays the largest. The continuation is the most probable allowed branch. Ties go to the lower
+edge id. The weights are
+`BranchWeights` and were picked on one set of simulated drives, then reported on another. LB-048 replaces or
+blends them with learned counts.
+
+**`route_probability` = 0.9.** In route mode the route branch gets `max(0.9, its free probability)`. The other
+allowed branches share the rest in proportion to their free probabilities, or equally when those are all 0.
+A route branch with no allowed alternative gets 1.0.
+
+**Off-route sub-paths in route mode.** A sub-path is built when its free-drive path probability is at least
+`min_probability`. That is the product of the free branch probabilities from the main path down, counting the
+route branches as 1. The `probability` field still holds the route-mode value (for example 0.1 x 0.6 = 0.06).
+Without this rule, a 0.9 route branch would leave almost no off-route previews. Sub-paths are never `on_route`.
+A main path that reaches the route's last edge ends with `end: destination`. `route_offset_m` is set on the
+main path when the car is on the route at a reset.
+
+**Filling branches after a branch switch.** When `P` becomes the root, every path below it becomes more probable.
+Some branches that had `path_id: null` (below `min_probability`, or beyond `max_depth`) now qualify. On the same
+fix, after the `extend`, the provider sends `path` for each new sub-path and then an `update` with the junction's
+branches, now carrying the new `path_id`. The store recomputes `probability` for every path below an `update`d
+junction, and for the whole subtree when a trim makes the main path a root.
+
+**Other choices.**
+- The main path starts at the matched edge's source node; it does not reach back to an earlier node (as in
+  the worked example).
+- A branch switch is believed only when the sub-path's junction is within 250 m of the last position. A match
+  on a sub-path further ahead is an `off_horizon` reset.
+- `trim` cuts at edge boundaries: the new `start_m` is the start of the edge holding the point `trailing_m`
+  behind the car. So up to one edge more than `trailing_m` is kept, and there is one `trim` per edge passed,
+  not one per fix.
+- A path ends `dead_end` where no allowed way forward is left (`region_edge` is not told apart yet).
+- Turn restrictions are checked against the path's own edge history, so via-way bans hold. hgv-only bans apply
+  with `hgv`. Vehicle closures (`Engine.vehicleClosures`) give `allowed: false`.
+- Junction `control` is `traffic_signals` when the node has signals, else `null`. The graph has no direction for
+  stop / give_way, so those are left to LB-045. `approach_lanes` and `lane_indices` are `null` until LB-045.
+- Only the `road` profile is sent. LB-045 adds the other types and the profile form of `update`.
+- `match_confidence` is passed through from the matcher (LB-049 defines it).
+
 ## Swift surface (for LB-043 / LB-045 / LB-047)
 
 ```swift
 public enum HorizonMessage: Codable { case reset(Reset), meta(Meta), path(Path), extend(Extend), update(Update),
                                       position(Position), branchSwitch(BranchSwitch), trim(Trim) }
-public protocol HorizonProvider { mutating func update(fix: Fix) -> [HorizonMessage]; mutating func resync() -> [HorizonMessage] }
+public protocol HorizonProvider { mutating func update(fix: MatchedFix) -> [HorizonMessage]; mutating func resync() -> [HorizonMessage] }
+// LB-043: `Horizon(graph:config:weights:units:)` is the provider; `setRoute(_:)` sends the `route_changed` reset.
 public struct HorizonStore {          // reconstructor; the only thing UI code reads
     public mutating func apply(_ m: HorizonMessage) throws   // throws on seq gap or unknown path id
     public var snapshot: HorizonSnapshot { get }
@@ -421,7 +479,7 @@ was not rebuilt.
    or does the app compute it from `curvature`? This spec leaves it to LB-045 or LB-047 as an additive type.
 3. **Lane endings.** OSM rarely says which side a lane ends on, so `lane_change.side` will usually be `null`.
    `placement` and `lanes` changes may help later.
-4. **Route probability.** LB-043 fixes `route_probability` and the off-route sub-path policy in route mode.
+4. **Route probability.** Resolved by LB-043: see "LB-043 provider".
 5. **Multiple position candidates** (ADASIS position index) are left out until map matching v2 (M6) produces
    them.
 

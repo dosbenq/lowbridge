@@ -67,6 +67,7 @@ struct SearchBar: View {
             }
         }
         .background(.regularMaterial, in: .rect(cornerRadius: 12))
+        .onChange(of: focused) { _, f in model.searching = f }
         .onChange(of: model.destinationName) { _, name in if name == nil { text = "" } }  // cleared or long-pressed
         .task(id: text) {
             guard text.count >= 2, focused else { hits = []; note = nil; return }

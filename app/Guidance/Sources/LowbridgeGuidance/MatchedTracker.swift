@@ -20,8 +20,8 @@ public struct MatchedRouteTracker {
     public var tolerance_m = 5.0, tolerance_deg = 45.0  // matched point to route line, edge to route direction
     public var gate = DeviationGate()  // when fixes on another road count as a deviation (LB-106)
 
-    public init(route: Route, line: [GeoPoint], matcher: MapMatcher?) {
-        tracker = RouteTracker(route: route, line: line)
+    public init(route: Route, line: [GeoPoint], matcher: MapMatcher?, stopOffset: Int = 0) {
+        tracker = RouteTracker(route: route, line: line, stopOffset: stopOffset)
         self.matcher = matcher
     }
 
