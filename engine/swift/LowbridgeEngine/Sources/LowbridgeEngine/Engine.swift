@@ -167,7 +167,7 @@ public final class Engine {
         for c in [req.origin, req.destination] where !(-90...90).contains(c.lat) || !(-180...180).contains(c.lon) {
             throw bad("coordinate out of range")
         }
-        if let v = req.vehicle, [v.height_m, v.width_m, v.length_m, v.weight_kg, v.axle_load_kg].contains(where: { ($0 ?? 0) < 0 }) {
+        if let v = req.vehicle, [v.height_m, v.width_m, v.length_m, v.weight_kg, v.axle_load_kg, v.axles.map(Double.init)].contains(where: { ($0 ?? 0) < 0 }) {
             throw bad("negative vehicle dimension")
         }
         var departure = Date()
@@ -201,11 +201,15 @@ public final class Engine {
         let vf = VehicleFilter(graph, req.vehicle, at: departure)
         let vehBlocks = vf.blocks(req.vehicle == nil ? condEdges : limitEdges)
         o.blocked = Set(vehBlocks.keys); o.inactiveRestrictions = vf.inactiveRestrictions()
-        var free = o
-        free.blocked = []
         guard let so = snap(req.origin, o), let sd = snap(req.destination, o) else {
             throw RouteError(code: "no_road_nearby", message: "no routable edge within 500 m")
         }
+        // Destination-only roads stay open only at the two ends (VehicleAccess.swift); `free` keeps them closed too.
+        let sides = { (s: Snap) in [s.edge] + (self.graph.twin(s.edge).map { [$0] } ?? []) }
+        let destClosed = vf.closedDestinationOnly(limitEdges, origin: sides(so), destination: sides(sd))
+        var free = o
+        free.blocked = destClosed
+        o.blocked.formUnion(destClosed)
         // Seeds: the snapped edge and its twin. Forward cost = rest of the edge after the point,
         // backward cost = the part of the edge before the point.
         var fs: [(Int, Int32)] = [], bs: [(Int, Int32)] = [], startFrac: [Int: Double] = [:], endFrac: [Int: Double] = [:]
@@ -228,15 +232,19 @@ public final class Engine {
         }
         // Search without the filter first. If its route avoids every closed edge it is also the vehicle's best route
         // (one search); else the closed edges it uses explain the detour, and the real search follows.
-        var r = o.blocked.isEmpty ? run(o) : run(free)
+        var r = vehBlocks.isEmpty ? run(o) : run(free)
         var hit: [(Int, Block)] = []
-        if !o.blocked.isEmpty, let c = r {
+        if !vehBlocks.isEmpty, let c = r {
             var seen = Set<UInt64>()
             for e in c.edges { if let b = vehBlocks[UInt32(e)], seen.insert(graph.wayId(e)).inserted { hit.append((e, b)) } }
             if !hit.isEmpty { r = run(o) }
         }
         guard let r else {
-            if hit.isEmpty { throw RouteError(code: "no_route", message: "origin and destination are not connected") }
+            if hit.isEmpty {
+                var u = o; u.blocked.subtract(destClosed)
+                if !destClosed.isEmpty && run(u) != nil { throw RouteError(code: "no_legal_route", message: "every route passes through a destination-only road") }
+                throw RouteError(code: "no_route", message: "origin and destination are not connected")
+            }
             throw RouteError(code: "no_legal_route", message: "every route breaks this vehicle's limits",
                              blocking: hit.prefix(5).map { Blocking(osm_way_id: graph.wayId($0.0), limit: $0.1.limit, value: $0.1.value, vehicle_value: $0.1.vehicle) })
         }
@@ -248,7 +256,9 @@ public final class Engine {
         }
         var route = build(r, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs)
         if let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
-        route.warnings += warn + (fallback.map { [$0] } ?? [])
+        let dest = [(so, "origin", req.origin), (sd, "destination", req.destination)].filter { vf.destinationOnly($0.0.edge) }.map {
+            Warning(code: "destination_only", message: "Your \($0.1) is on a destination-only road", location: $0.2, maneuver_index: nil, osm_way_id: graph.wayId($0.0.edge)) }
+        route.warnings += warn + dest + vf.windowWarnings(r.edges, departure: departure, durationS: route.duration_s) + (fallback.map { [$0] } ?? [])
         return route
     }
 

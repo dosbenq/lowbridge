@@ -30,6 +30,7 @@ Renaming or removing a field, or changing a unit, needs `2.0`.
 | `vehicle.length_m` | number | no | |
 | `vehicle.weight_kg` | number | no | gross weight |
 | `vehicle.axle_load_kg` | number | no | |
+| `vehicle.axles` | int | no | axle count, for `axles>N` conditions on weight limits and bans. Omitted: for an `hgv` the condition is assumed to hold (`unverified_limits`), otherwise it is not checked. |
 | `vehicle.hgv` | bool | no | heavy goods vehicle; default `false`. Turns on `hgv=*`, `maxweight:hgv` and truck-only turn restrictions. |
 | `vehicle.articulated` | bool | no | default `false` |
 | `vehicle.hazmat` | bool | no | default `false` |
@@ -44,7 +45,7 @@ A road whose limit is below the vehicle's value is closed to it.
 **Missing dimensions.** When `vehicle.hgv` is true and `height_m`, `width_m`, `length_m` or `weight_kg` is omitted, the engine does not guess: it **avoids by default** every road whose limit depends on a missing dimension (a posted `maxheight`, `maxwidth`, `maxlength`, `maxweight`, `maxweight:hgv`, or a conditional rule whose vehicle condition uses it; the condition is assumed to hold). Each such road the unrestricted route would have used gets an `unverified_limits` warning naming the road and the missing field, and if no legal route remains the result is `no_legal_route` (`vehicle_value` null). There is no opt-out: the way to lift it is to send the dimension. Requests that are not hgv are unchanged (an omitted dimension is not checked). `axle_load_kg` is not covered here.
 
 **The app's vehicle profile must require `height_m` and `weight_kg` (and should collect `width_m` and `length_m`) whenever `hgv` is set.** Destination-only roads
-(`access` bit 2, and bit 1 when `vehicle.hgv` is true, in [graph.md](graph.md)) may be used only at the start or end of a route.
+(`access` bit 2, and bit 1 when `vehicle.hgv` is true, in [graph.md](graph.md)) may be used only at the start or end of a route: the first segment is the set of destination-only roads connected to the origin's road, the last one those connected to the destination's. A route may not use any other destination-only road. If the only routes need one, the error is `no_legal_route`.
 
 ## Response
 
@@ -142,7 +143,7 @@ Describes the lanes on the approach to the maneuver, **left to right as seen by 
 |---|---|
 | `restriction_detour` | the route avoids a road the vehicle may not use, and the unrestricted route would have used it. Message names the limit, e.g. `"Avoids S Gregson St: 12 ft 4 in clearance, vehicle 13 ft 0 in"`. |
 | `conditional_assumed` | a conditional rule the graph could not parse was treated as applying (graph `parse = 1`) and changed the route |
-| `conditional_window` | the route uses a road with a time-conditional ban that starts within 60 minutes of `departure_time` |
+| `conditional_window` | the route uses a road with a time-conditional ban for this vehicle that starts (or ends) within the next 60 minutes or the trip's duration, whichever is longer, after `departure_time` (up to 24 h). The route itself ignores it: `departure_time` is fixed for the whole route. |
 | `destination_only` | origin or destination is on a destination-only road for this vehicle |
 | `far_snap` | origin or destination snapped more than 100 m away |
 | `unverified_limits` | an hgv request omitted a dimension, and the route avoids a road whose limit depends on it (see Missing dimensions). Message names the road and the field, e.g. `"Avoids Row 0: 12 ft 4 in clearance, vehicle height_m not given"`. |

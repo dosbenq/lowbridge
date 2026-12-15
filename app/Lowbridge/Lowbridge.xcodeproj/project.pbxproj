@@ -22,6 +22,9 @@
 		AB0000000000000000000109 /* RoutePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000209 /* RoutePanel.swift */; };
 		AB0000000000000000000110 /* LowbridgeEngine in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000902 /* LowbridgeEngine */; };
 		AB0000000000000000000111 /* LowbridgeSearch in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000903 /* LowbridgeSearch */; };
+		CB3200000000000000000101 /* CarPlaySceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3200000000000000000201 /* CarPlaySceneDelegate.swift */; };
+		CB3200000000000000000102 /* CarMapViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3200000000000000000202 /* CarMapViewController.swift */; };
+		CB3200000000000000000103 /* GuidanceAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3200000000000000000203 /* GuidanceAdapter.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -38,6 +41,11 @@
 		AB000000000000000000020A /* Routing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Routing.swift; sourceTree = "<group>"; };
 		AB0000000000000000000208 /* SearchBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchBar.swift; sourceTree = "<group>"; };
 		AB0000000000000000000209 /* RoutePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePanel.swift; sourceTree = "<group>"; };
+		CB3200000000000000000201 /* CarPlaySceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CarPlaySceneDelegate.swift"; sourceTree = "<group>"; };
+		CB3200000000000000000202 /* CarMapViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CarMapViewController.swift"; sourceTree = "<group>"; };
+		CB3200000000000000000203 /* GuidanceAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GuidanceAdapter.swift"; sourceTree = "<group>"; };
+		CB3200000000000000000204 /* CarPlay-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "CarPlay-Info.plist"; sourceTree = "<group>"; };
+		CB3200000000000000000205 /* CarPlay.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "CarPlay.entitlements"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -76,6 +84,7 @@
 				AB0000000000000000000208 /* SearchBar.swift */,
 				AB0000000000000000000209 /* RoutePanel.swift */,
 				AB0000000000000000000204 /* MapAssets */,
+				CB3200000000000000000401 /* CarPlay */,
 			);
 			path = Lowbridge;
 			sourceTree = "<group>";
@@ -95,6 +104,18 @@
 				AB0000000000000000000205 /* Lowbridge.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		CB3200000000000000000401 /* CarPlay */ = {
+			isa = PBXGroup;
+			children = (
+				CB3200000000000000000201 /* CarPlaySceneDelegate.swift */,
+				CB3200000000000000000202 /* CarMapViewController.swift */,
+				CB3200000000000000000203 /* GuidanceAdapter.swift */,
+				CB3200000000000000000204 /* CarPlay-Info.plist */,
+				CB3200000000000000000205 /* CarPlay.entitlements */,
+			);
+			path = CarPlay;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -183,6 +204,9 @@
 				AB0000000000000000000108 /* SearchBar.swift in Sources */,
 				AB0000000000000000000109 /* RoutePanel.swift in Sources */,
 				AB0000000000000000000106 /* Looks.swift in Sources */,
+				CB3200000000000000000101 /* CarPlaySceneDelegate.swift in Sources */,
+				CB3200000000000000000102 /* CarMapViewController.swift in Sources */,
+				CB3200000000000000000103 /* GuidanceAdapter.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -228,7 +252,9 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Lowbridge/CarPlay/CarPlay.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Lowbridge/CarPlay/CarPlay-Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -236,7 +262,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Lowbridge;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is the default start of a route.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;  /* manifest with the CarPlay scene: CarPlay-Info.plist */
 				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -254,7 +280,9 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Lowbridge/CarPlay/CarPlay.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Lowbridge/CarPlay/CarPlay-Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -262,7 +290,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Lowbridge;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is the default start of a route.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;  /* manifest with the CarPlay scene: CarPlay-Info.plist */
 				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
