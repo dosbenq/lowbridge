@@ -32,7 +32,8 @@ scope: the app only reads a manifest URL it is given, and by default none is con
 - `files[].role`: `tiles` (PMTiles, z14, Protomaps v4), `graph` ([graph.md](graph.md)), `search`
   ([search.md](search.md)), `terrain` (optional elevation PMTiles), `speeds` (optional `speed_factors.json`, learned travel-time factors; only present in migrated or hand-installed regions today). `name` is the file name inside the region
   folder (plain name). `url` is absolute, or relative to the manifest's URL. `size` is in bytes; `sha256` is lowercase hex.
-- The download size of a region is the sum of its file sizes; the installed size is the same.
+- The download size of a region is the sum of its file sizes; the installed size is the same. An update downloads
+  less: files whose `sha256` is unchanged are kept (see "Updates: unchanged files are not downloaded").
 - The server must support HTTP `Range` requests so interrupted downloads can resume.
 
 Swift: `RegionManifest.decode` in `app/Regions` validates this (including the plain names) before use.
@@ -40,8 +41,8 @@ Swift: `RegionManifest.decode` in `app/Regions` validates this (including the pl
 ## On the device
 
 ```
-Documents/regions/<id>/<files>, installed.json   installed region; installed.json = its manifest entry
-Documents/regions/.staging-<id>/                 download in progress (verified files, resume data)
+Documents/regions/<id>/<files>, installed.json   installed region; installed.json = its manifest entry (+ `update`, below)
+Documents/regions/.staging-<id>/                 download in progress (verified files, resume data, links to reused files)
 ```
 
 A download fetches each file with a background `URLSession`, checks size and sha256, and only when every file
@@ -61,6 +62,67 @@ then the folder is swapped or removed, then the consumers reopen on the active r
 is left. No restart. Verification of the new files (sha256) happens first, while everything is still open. Changes
 run one at a time. The map opens its tiles through a symlink in Caches whose name changes with every region change,
 because MapLibre keeps PMTiles headers and directories per URL for the life of the process.
+
+### Updates: unchanged files are not downloaded (#135)
+
+An update only fetches the files that changed. When the user taps Update (or Resume), `UpdatePlan.make(new:installed:)`
+(`app/Regions`, pure) compares the new manifest entry with the installed one: a new file is **reused** when the installed
+version has a file with the same `role`, the same `size` and the same non-empty `sha256` (the name may differ). Migrated
+installs (#134) record no sha256 and so reuse nothing until their first update completes.
+
+`RegionPaths.stageReusable` then, off the main actor and before anything is closed:
+
+1. hashes the installed file and checks it against the new entry (a damaged or missing file is not reused and is downloaded);
+2. **hard-links** it into the staging folder (no copy, no extra disk space; falls back to a copy if linking fails). It is
+   never moved: the installed version stays complete and usable until the swap, and Cancel or Discard only removes links.
+
+From there the normal flow applies unchanged: `next()` skips files already in staging, `verifyStaged` checks every file
+again, and `RegionReloader` closes the engine, search and map, swaps the folders and reopens. The swap replaces the old
+folder, which drops the old *names*; the reused inodes live on under the new ones, so a file the engine had mapped is
+simply unmapped at close and mapped again at reopen (the same graph inode before and after, checked with `lsof`).
+
+The list shows "Update: 190 MB of 862 MB" (bytes to fetch of the total) before the update, and the progress bar counts
+fetched bytes only. `.download.json` carries `reused` (file names), so a relaunch or a download that finishes in the
+background still knows which files were linked. After the install, `installed.json` carries what was saved, next to the
+manifest entry (a manifest never has this key; older `installed.json` files simply lack it):
+
+```json
+"update": {"reused": ["nc.pmtiles", "north-carolina.graph", "terrain.pmtiles"], "reusedBytes": 695725951, "downloadedBytes": 203563008}
+```
+
+The log has `update <id>: reusing N files (...) from the installed version, fetching ... bytes` and, at the end,
+`installed <id> <version>: reused N files (...), downloaded ... bytes`. The row of an installed region shows "Last update
+downloaded 203.6 MB of 899.3 MB; 695.7 MB unchanged".
+
+### Design note: binary deltas (not implemented)
+
+Per-file skip saves whole files; a changed file is still fetched whole. Sizes measured on the consecutive builds we have
+(`results/m6/I-135.md`, script `app/scripts/delta_estimate.py`; they are feature additions on the same OSM extract, so a
+**best case**; a real data refresh renumbers nodes and edges and moves everything after the first change):
+
+| Scheme | Graph m4 to m5 (282 MB) | Search m7 to m8 (204 MB) | Notes |
+|---|---|---|---|
+| Whole file (today) | 282 MB | 204 MB | |
+| Per-section skip (graph, CRC-32 in the section table) | 282 MB (every large section changed or is new) | n/a | free to compute, but one inserted node shifts every section |
+| Block dedup / SQLite page diff (4 KB) | 282 MB (99.7%) | 133 MB (65%) | pages are repacked, offsets shift |
+| Compressed whole file (lzma) | 99 MB (35%) | 47 MB (23%) | no delta at all, just compression on the server |
+| Long-window binary patch (lzma proxy for bsdiff / zstd --patch-from) | 36 MB (13%) | 14 MB (7%) | needs the old file on the device; best case |
+
+Options: (1) per-section diffs of the graph: useless in practice (above); the section table's CRCs stay useful only for
+skipping a section when a *format-only* change leaves one alone. (2) Tile-level diff of PMTiles by tile hash: the only
+scheme that scales to the biggest file (tiles are 41% of a region and gzip-compressed already, so compression and byte
+patches do nothing), and local OSM edits touch few tiles; it needs the server to publish per-tile hashes (or the PMTiles
+directory) and the device to rebuild a PMTiles file from the old one plus changed tiles. Not measurable here: the two PMTiles
+builds we have (z14 and full) are not consecutive. (3) Whole-file patch (bsdiff / zstd patch-from / xdelta3): 7 to 13% at
+best, needs a patch library in the app (none in the system frameworks: Compression has LZMA but no patch mode), patches
+generated per (from, to) version pair, and the old file at hand while the new one is built (2x disk for the largest file).
+
+**Recommendation.** Do the cheap thing first: publish the graph and search files compressed (lzma or zstd, the sha256
+in the manifest stays that of the decompressed file) for a 3 to 4x smaller download with no version pairs; the app can
+decompress while writing the staging file (`COMPRESSION_LZMA` is in the system `Compression` framework). Add tile-level
+diffs of PMTiles once a region's tiles are large and there are two real consecutive builds to measure; skip per-section
+and per-page diffs. Use whole-file patches only if lzma-compressed downloads prove too big. This is why #135 stops at
+per-file skip here.
 
 ### Downloads while the app is suspended (#132)
 

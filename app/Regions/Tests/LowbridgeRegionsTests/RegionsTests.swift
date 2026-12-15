@@ -362,3 +362,140 @@ final class StagedDownloadTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: paths.dir("nc").appending(path: StagedDownload.fileName).path))
     }
 }
+
+/// Per-file skip on update (#135).
+final class UpdateReuseTests: XCTestCase {
+    let fm = FileManager.default
+    func tmp() -> URL { fm.temporaryDirectory.appending(path: UUID().uuidString) }
+
+    /// Writes `bytes` as a file of `role` in `dir` and returns its manifest entry.
+    func file(_ role: FileRole, _ name: String, _ bytes: String, in dir: URL? = nil, sha: String? = nil) throws -> RegionFile {
+        let u = dir?.appending(path: name) ?? fm.temporaryDirectory.appending(path: UUID().uuidString)
+        try fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(bytes.utf8).write(to: u)
+        return RegionFile(role: role, name: name, url: name, size: Int64(bytes.utf8.count), sha256: try sha ?? sha256Hex(of: u))
+    }
+    func region(_ v: String, _ files: [RegionFile]) -> Region { Region(id: "nc", name: "NC", bbox: [0, 0, 1, 1], dataVersion: v, files: files) }
+
+    /// v1 installed on disk with graph/search/tiles; v2 changes only the search index.
+    func installV1() throws -> (RegionPaths, Region, Region) {
+        let paths = RegionPaths(documents: tmp())
+        let stage = paths.staging("nc")
+        let v1 = region("1", [try file(.graph, "g.graph", "graph-bytes", in: stage), try file(.search, "s.sqlite", "search-one", in: stage),
+                              try file(.tiles, "t.pmtiles", "tile-bytes", in: stage)])
+        try paths.install(v1)
+        let v2 = region("2", [v1.files[0], RegionFile(role: .search, name: "s.sqlite", url: "s.sqlite", size: 20, sha256: String(repeating: "cd", count: 32)), v1.files[2]])
+        return (paths, v1, v2)
+    }
+
+    func testPlanFetchesOnlyChangedFilesAndCountsBytes() throws {
+        let (_, v1, v2) = try installV1()
+        let plan = UpdatePlan.make(new: v2, installed: v1)
+        XCTAssertEqual(plan.fetch.map(\.role), [.search])
+        XCTAssertEqual(plan.reuse.map(\.new.role), [.graph, .tiles])
+        XCTAssertEqual(plan.fetchBytes, 20)
+        XCTAssertEqual(plan.reuseBytes, 11 + 10)
+        XCTAssertEqual(plan.totalBytes, v2.size)
+    }
+
+    func testPlanFetchesEverythingWithoutAnInstalledVersionOrWhenAllChanged() throws {
+        let (_, v1, v2) = try installV1()
+        XCTAssertEqual(UpdatePlan.make(new: v2, installed: nil).fetch, v2.files)
+        var other = v1; other.files = other.files.map { var f = $0; f.sha256 = String(repeating: "00", count: 32); return f }
+        XCTAssertTrue(UpdatePlan.make(new: v2, installed: other).reuse.isEmpty)
+    }
+
+    func testPlanNeverReusesAcrossRolesOrWithEmptyOrMismatchedSizeRecords() throws {
+        let (_, v1, v2) = try installV1()
+        var swapped = v1; swapped.files[0].role = .terrain  // same bytes, different role
+        XCTAssertFalse(UpdatePlan.make(new: v2, installed: swapped).reuse.contains { $0.new.role == .graph })
+        var migrated = v1; migrated.files = migrated.files.map { var f = $0; f.sha256 = ""; return f }  // flat files moved in by #134 record no sha
+        XCTAssertTrue(UpdatePlan.make(new: v2, installed: migrated).reuse.isEmpty)
+        var resized = v1; resized.files[0].size += 1
+        XCTAssertFalse(UpdatePlan.make(new: v2, installed: resized).reuse.contains { $0.new.role == .graph })
+    }
+
+    func testReusedFilesAreHardLinkedIntoStagingAndInstalledStaysIntact() throws {
+        let (paths, v1, v2) = try installV1()
+        let plan = UpdatePlan.make(new: v2, installed: v1)
+        let names = paths.stageReusable(plan, region: "nc")
+        XCTAssertEqual(names, ["g.graph", "t.pmtiles"])
+        let old = paths.dir("nc").appending(path: "g.graph"), staged = paths.staging("nc").appending(path: "g.graph")
+        let ino = { (u: URL) in (try! self.fm.attributesOfItem(atPath: u.path))[.systemFileNumber] as! Int }
+        XCTAssertEqual(ino(old), ino(staged))                        // same file on disk: no copy, no extra space
+        XCTAssertFalse(fm.fileExists(atPath: paths.staging("nc").appending(path: "s.sqlite").path))
+        // Cancel/discard of the update removes the links only.
+        try fm.removeItem(at: paths.staging("nc"))
+        XCTAssertEqual(try String(contentsOf: old, encoding: .utf8), "graph-bytes")
+        XCTAssertEqual(paths.installed("nc"), v1)
+    }
+
+    func testUpdateWithPartialReuseInstallsTheNewVersionAndRecordsIt() throws {
+        let (paths, v1, _) = try installV1()
+        let newSearch = try file(.search, "s.sqlite", "search-two!", in: fm.temporaryDirectory.appending(path: UUID().uuidString))
+        let v2 = region("2", [v1.files[0], newSearch, v1.files[2]])
+        let plan = UpdatePlan.make(new: v2, installed: v1)
+        let reused = paths.stageReusable(plan, region: "nc")
+        // The one changed file arrives as a download.
+        try fm.createDirectory(at: paths.staging("nc"), withIntermediateDirectories: true)
+        let part = paths.staging("nc").appending(path: "s.sqlite.part")
+        try Data("search-two!".utf8).write(to: part)
+        try paths.accept(part: part, as: newSearch, region: "nc")
+        let done = v2.recording(reused: reused)
+        try paths.commit(done)
+        let got = try XCTUnwrap(paths.installed("nc"))
+        XCTAssertEqual(got.dataVersion, "2")
+        XCTAssertEqual(got.update, UpdateSummary(reused: ["g.graph", "t.pmtiles"], reusedBytes: 21, downloadedBytes: 11))
+        XCTAssertEqual(try String(contentsOf: paths.url(.search, active: "nc"), encoding: .utf8), "search-two!")
+        XCTAssertEqual(try String(contentsOf: paths.url(.graph, active: "nc"), encoding: .utf8), "graph-bytes")
+        XCTAssertEqual(got.files, v2.files)
+        // installed.json carries the record and still decodes as a plain Region for older code paths.
+        let json = try String(contentsOf: paths.dir("nc").appending(path: "installed.json"), encoding: .utf8)
+        XCTAssertTrue(json.contains("\"reusedBytes\""))
+    }
+
+    func testReusedFileWhoseShaDoesNotMatchIsNotLinkedAndIsFetched() throws {
+        let (paths, v1, v2) = try installV1()
+        try Data("graph-BYTES".utf8).write(to: paths.dir("nc").appending(path: "g.graph"))  // same size, damaged since install
+        let names = paths.stageReusable(UpdatePlan.make(new: v2, installed: v1), region: "nc")
+        XCTAssertEqual(names, ["t.pmtiles"])                           // the damaged graph is left for the download
+        XCTAssertFalse(fm.fileExists(atPath: paths.staging("nc").appending(path: "g.graph").path))
+        try fm.removeItem(at: paths.staging("nc"))
+        let short = paths.dir("nc").appending(path: "t.pmtiles")
+        try Data("x".utf8).write(to: short)                            // truncated
+        XCTAssertEqual(paths.stageReusable(UpdatePlan.make(new: v2, installed: v1), region: "nc"), [])
+        try fm.removeItem(at: paths.staging("nc"))
+        try fm.removeItem(at: paths.dir("nc").appending(path: "t.pmtiles"))  // missing
+        XCTAssertEqual(paths.stageReusable(UpdatePlan.make(new: v2, installed: v1), region: "nc"), [])
+        // the installed record is untouched, and a commit with an unreusable file missing from staging is refused
+        XCTAssertThrowsError(try paths.commit(v2.recording(reused: [])))
+        XCTAssertEqual(paths.installed("nc"), v1)
+    }
+
+    func testStagingStepIsRepeatableAfterARelaunch() throws {
+        let (paths, v1, v2) = try installV1()
+        let plan = UpdatePlan.make(new: v2, installed: v1)
+        XCTAssertEqual(paths.stageReusable(plan, region: "nc"), ["g.graph", "t.pmtiles"])
+        XCTAssertEqual(paths.stageReusable(plan, region: "nc"), ["g.graph", "t.pmtiles"])
+    }
+
+    func testDownloadedBytesIgnoreReusedFilesAndFetchBytesAreTheRest() throws {
+        let (paths, v1, v2) = try installV1()
+        let names = paths.stageReusable(UpdatePlan.make(new: v2, installed: v1), region: "nc")
+        XCTAssertEqual(paths.downloadedBytes("nc", reused: names), 0)
+        let rec = StagedDownload(region: v2, manifestURL: URL(string: "http://localhost:8000/manifest.json")!, reused: names)
+        XCTAssertEqual(rec.fetchBytes, 20)
+        XCTAssertEqual(StagedDownload(region: v2, manifestURL: rec.manifestURL).fetchBytes, v2.size)
+    }
+
+    func testOlderRecordsWithoutTheNewFieldsStillDecode() throws {
+        let staged = #"{"region":{"id":"nc","name":"NC","bbox":[0,0,1,1],"data_version":"1","files":[]},"manifestURL":"http://localhost:8000/m.json"}"#
+        let s = try JSONDecoder().decode(StagedDownload.self, from: Data(staged.utf8))
+        XCTAssertNil(s.reused)
+        XCTAssertNil(s.region.update)
+        XCTAssertEqual(s.fetchBytes, 0)
+        // a manifest never carries "update", and an installed.json written before this change has none
+        let m = try JSONEncoder().encode(RegionManifest(regions: [region("1", [try file(.graph, "g", "abc")])]))
+        XCTAssertNil(try RegionManifest.decode(m).regions[0].update)
+    }
+}

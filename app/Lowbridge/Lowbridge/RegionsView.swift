@@ -33,10 +33,14 @@ struct RegionsView: View {
 
     private func row(_ r: Region) -> some View {
         let status = manager.status(r), offer = manager.available(r.id) ?? r, inst = manager.installed[r.id]
+        var plan: UpdatePlan? { if case .updateAvailable = status { manager.updatePlan(offer) } else { nil } }
         return VStack(alignment: .leading, spacing: 6) {
             Text(r.name).font(.headline)
-            Text(["Download \(size(offer.size))", inst.map { "Installed \(size($0.size))" }, "Data \(inst?.dataVersion ?? offer.dataVersion)"]
+            Text([plan.map { "Update: \(size($0.fetchBytes)) of \(size($0.totalBytes))" } ?? "Download \(size(offer.size))", inst.map { "Installed \(size($0.size))" }, "Data \(inst?.dataVersion ?? offer.dataVersion)"]
                 .compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
+            if let u = inst?.update, status == .installed {
+                Text("Last update downloaded \(size(u.downloadedBytes)) of \(size(u.downloadedBytes + u.reusedBytes)); \(size(u.reusedBytes)) unchanged").font(.footnote).foregroundStyle(.secondary)
+            }
             switch status {
             case .notInstalled:
                 Button("Download") { manager.download(offer) }.buttonStyle(.bordered)

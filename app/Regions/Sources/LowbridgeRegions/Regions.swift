@@ -39,10 +39,12 @@ public struct Region: Codable, Equatable, Identifiable, Sendable {
     public var bbox: [Double]       // west, south, east, north (degrees)
     public var dataVersion: String  // dotted numbers, e.g. "2026.12.15"
     public var files: [RegionFile]
-    public init(id: String, name: String, bbox: [Double], dataVersion: String, files: [RegionFile]) {
-        self.id = id; self.name = name; self.bbox = bbox; self.dataVersion = dataVersion; self.files = files
+    /// Only in `installed.json`, never in a manifest: what the update that installed this version did not download (#135).
+    public var update: UpdateSummary?
+    public init(id: String, name: String, bbox: [Double], dataVersion: String, files: [RegionFile], update: UpdateSummary? = nil) {
+        self.id = id; self.name = name; self.bbox = bbox; self.dataVersion = dataVersion; self.files = files; self.update = update
     }
-    enum CodingKeys: String, CodingKey { case id, name, bbox, dataVersion = "data_version", files }
+    enum CodingKeys: String, CodingKey { case id, name, bbox, dataVersion = "data_version", files, update }
 
     /// Bytes to download, which is also the bytes installed.
     public var size: Int64 { files.reduce(0) { $0 + $1.size } }
@@ -215,6 +217,13 @@ public struct RegionPaths: Sendable {
         (try? Data(contentsOf: staging(id).appending(path: StagedDownload.fileName))).flatMap { try? JSONDecoder().decode(StagedDownload.self, from: $0) }
     }
 
+    /// Bytes of finished files in staging that were downloaded (reused files are links to the installed ones and do not count).
+    public func downloadedBytes(_ id: String, reused: [String]) -> Int64 {
+        let files = (try? FileManager.default.contentsOfDirectory(at: staging(id), includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return files.filter { !["resume", "part"].contains($0.pathExtension) && $0.lastPathComponent != StagedDownload.fileName && !reused.contains($0.lastPathComponent) }
+            .reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
+
     public func delete(_ id: String) throws {
         for u in [dir(id), staging(id)] where FileManager.default.fileExists(atPath: u.path) { try FileManager.default.removeItem(at: u) }
     }
@@ -225,7 +234,12 @@ public struct StagedDownload: Codable, Equatable, Sendable {
     public static let fileName = ".download.json"
     public var region: Region
     public var manifestURL: URL
-    public init(region: Region, manifestURL: URL) { self.region = region; self.manifestURL = manifestURL }
+    /// Names of the files linked from the installed version instead of downloaded (#135); absent in older records.
+    public var reused: [String]?
+    public init(region: Region, manifestURL: URL, reused: [String]? = nil) { self.region = region; self.manifestURL = manifestURL; self.reused = reused }
+
+    /// Bytes this download has to fetch: the region without the reused files.
+    public var fetchBytes: Int64 { region.fetchBytes(reusing: reused ?? []) }
 }
 
 /// SHA-256 of a file as lowercase hex, read in 4 MB pieces.

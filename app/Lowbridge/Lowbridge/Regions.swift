@@ -133,7 +133,7 @@ final class RegionManager: NSObject {
     func refresh() async {
         installed = Dictionary(uniqueKeysWithValues: paths.installedIDs().compactMap { id in paths.installed(id).map { (id, $0) } })
         for id in paths.stagedIDs() where transfers[id] == nil {  // an earlier launch left a partial download
-            transfers[id] = Transfer(.paused, done: stagedBytes(id), total: available(id)?.size ?? 0)
+            transfers[id] = Transfer(.paused, done: stagedBytes(id), total: paths.stagedDownload(id)?.fetchBytes ?? available(id)?.size ?? 0)
         }
         guard let url = manifestURL else { manifest = nil; note = "No manifest URL set: nothing to download."; return }
         do {
@@ -141,26 +141,51 @@ final class RegionManager: NSObject {
             if let h = resp as? HTTPURLResponse, h.statusCode != 200 { throw URLError(.badServerResponse) }
             manifest = try RegionManifest.decode(data)
             note = nil
-            for (id, t) in transfers where t.total == 0 { transfers[id]?.total = available(id)?.size ?? 0 }
+            for (id, t) in transfers where t.total == 0 { transfers[id]?.total = paths.stagedDownload(id)?.fetchBytes ?? available(id)?.size ?? 0 }
         } catch { manifest = nil; note = "Could not load the manifest: \(error.localizedDescription)" }
     }
 
-    private func stagedBytes(_ id: String) -> Int64 {
-        let files = (try? FileManager.default.contentsOfDirectory(at: paths.staging(id), includingPropertiesForKeys: [.fileSizeKey])) ?? []
-        return files.filter { !["resume", "part"].contains($0.pathExtension) && $0.lastPathComponent != StagedDownload.fileName }.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
-    }
+    /// Bytes downloaded so far: finished files in staging, without the ones linked from the installed version (#135).
+    private func stagedBytes(_ id: String) -> Int64 { paths.downloadedBytes(id, reused: context(id)?.reused ?? []) }
 
     // MARK: actions
+
+    /// What an update of `r` would fetch, from the installed version's recorded hashes: nil unless some file can be reused (#135).
+    func updatePlan(_ r: Region) -> UpdatePlan? {
+        let plan = UpdatePlan.make(new: r, installed: installed[r.id])
+        return plan.reuse.isEmpty ? nil : plan
+    }
 
     func download(_ r: Region) {
         guard tasks[r.id] == nil, transfers[r.id]?.phase != .verifying else { return }
         guard let manifestURL else { transfers[r.id] = .failed(URLError(.badURL), total: r.size); return }
         try? paths.prepareRoot()
-        let ctx = StagedDownload(region: r, manifestURL: manifestURL)
+        var ctx = paths.stagedDownload(r.id).flatMap { $0.region == r ? $0 : nil } ?? StagedDownload(region: r, manifestURL: manifestURL)
+        ctx.manifestURL = manifestURL
         contexts[r.id] = ctx
         try? paths.saveStaged(ctx)
-        transfers[r.id] = Transfer(.downloading, done: stagedBytes(r.id), total: r.size)
-        next(r)
+        guard let plan = updatePlan(r) else {
+            transfers[r.id] = Transfer(.downloading, done: stagedBytes(r.id), total: r.size)
+            return next(r)
+        }
+        // Unchanged files are linked from the installed version first. Hashing them takes seconds and the phase set
+        // here keeps a second tap from starting another download meanwhile.
+        transfers[r.id] = Transfer(.verifying, done: 0, total: plan.fetchBytes)
+        let paths = paths
+        Task.detached {
+            let names = paths.stageReusable(plan, region: r.id)
+            await MainActor.run {
+                guard self.transfers[r.id]?.phase == .verifying else { return }  // discarded meanwhile
+                var ctx = self.contexts[r.id] ?? ctx
+                ctx.reused = names
+                self.contexts[r.id] = ctx
+                try? paths.saveStaged(ctx)
+                let skipped = plan.reuse.filter { !names.contains($0.new.name) }.map(\.new.name)
+                regionLog.notice("update \(r.id, privacy: .public): reusing \(names.count) files (\(plan.reuseBytes) bytes) from the installed version, fetching \(ctx.fetchBytes) bytes; not reusable: \(skipped.joined(separator: ","), privacy: .public)")
+                self.transfers[r.id] = Transfer(.downloading, done: self.stagedBytes(r.id), total: ctx.fetchBytes)
+                self.next(r)
+            }
+        }
     }
 
     /// Stops the transfer but keeps what is done: verified files stay, the current file's resume data is saved.
@@ -172,7 +197,7 @@ final class RegionManager: NSObject {
     }
 
     /// Drops a partial download.
-    func discard(_ id: String) { try? FileManager.default.removeItem(at: paths.staging(id)); transfers[id] = nil }
+    func discard(_ id: String) { try? FileManager.default.removeItem(at: paths.staging(id)); transfers[id] = nil; contexts[id] = nil }
 
     /// Stop users of the files, remove the folder, reopen: the app keeps working without a restart (#133).
     func delete(_ id: String) {
@@ -208,7 +233,7 @@ final class RegionManager: NSObject {
             guard let (id, name) = parts(t), let ctx = context(id) else { t.cancel(); continue }  // nothing to finish it with
             guard tasks[id] == nil else { continue }
             tasks[id] = t
-            transfers[id] = Transfer(.downloading, done: stagedBytes(id), total: ctx.region.size)
+            transfers[id] = Transfer(.downloading, done: stagedBytes(id), total: ctx.fetchBytes)
             regionLog.notice("reconnected \(id, privacy: .public)/\(name, privacy: .public) state=\(t.state.rawValue)")
         }
     }
@@ -268,10 +293,12 @@ final class RegionManager: NSObject {
 
     /// All files are staged: verify them (consumers still open, hashing takes seconds), then close, swap, reopen.
     private func finish(_ r: Region) {
-        if transfers[r.id] == nil { transfers[r.id] = Transfer(.verifying, done: r.size, total: r.size) }
+        let reused = context(r.id)?.reused ?? []
+        if transfers[r.id] == nil { transfers[r.id] = Transfer(.verifying, done: r.fetchBytes(reusing: reused), total: r.fetchBytes(reusing: reused)) }
         transfers[r.id]?.phase = .verifying
         beginWork()
         let paths = paths, bg = startBackgroundTask()
+        let r = r.recording(reused: reused)  // installed.json says which files this update took from the previous version
         Task {
             defer { endWork(); UIApplication.shared.endBackgroundTask(bg) }
             do { try await Task.detached { try paths.verifyStaged(r) }.value } catch { fail(r.id, error.localizedDescription); return }
@@ -284,7 +311,9 @@ final class RegionManager: NSObject {
             transfers[r.id] = nil
             contexts[r.id] = nil
             installed[r.id] = r
-            regionLog.notice("installed \(r.id, privacy: .public) \(r.dataVersion, privacy: .public)")
+            if let u = r.update {
+                regionLog.notice("installed \(r.id, privacy: .public) \(r.dataVersion, privacy: .public): reused \(u.reused.count) files (\(u.reusedBytes) bytes), downloaded \(u.downloadedBytes) bytes")
+            } else { regionLog.notice("installed \(r.id, privacy: .public) \(r.dataVersion, privacy: .public)") }
             NotificationCenter.default.post(name: .regionsChanged, object: nil)
         }
     }
@@ -297,7 +326,7 @@ final class RegionManager: NSObject {
         }
         let paths = paths, part = paths.staging(id).appending(path: name + ".part")
         tasks[id] = nil
-        if transfers[id] == nil { transfers[id] = Transfer(.verifying, done: stagedBytes(id), total: r.size) }
+        if transfers[id] == nil { transfers[id] = Transfer(.verifying, done: stagedBytes(id), total: context(id)?.fetchBytes ?? r.size) }
         transfers[id]?.phase = .verifying
         beginWork()
         let bg = startBackgroundTask()
