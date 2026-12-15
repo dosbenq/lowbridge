@@ -1,0 +1,77 @@
+import CoreLocation
+import LowbridgeSearch
+import SwiftUI
+
+/// On-device place search (LowbridgeSearch), on its own serial queue. `nil` result: no index in Documents.
+final class PlaceSearch: @unchecked Sendable {
+    static let url = URL.documentsDirectory.appending(path: "north-carolina.search.sqlite")
+    struct Hit: Identifiable { var id: Int, name: String, context: String, coord: CLLocationCoordinate2D }
+    private let queue = DispatchQueue(label: "app.lowbridge.search", qos: .userInitiated)
+    private var index: SearchIndex?
+
+    func search(_ text: String, near: CLLocationCoordinate2D?) async -> [Hit]? {
+        await withCheckedContinuation { c in
+            queue.async { [self] in
+                if index == nil { index = try? SearchIndex(path: Self.url.path) }
+                guard let index else { return c.resume(returning: nil) }
+                let q = SearchQuery(text: text, focus: near.map { Coordinate(lat: $0.latitude, lon: $0.longitude) }, limit: 6)
+                let hits = (try? index.search(q).results) ?? []
+                c.resume(returning: hits.map {
+                    Hit(id: $0.id, name: $0.name, context: $0.context, coord: .init(latitude: $0.location.lat, longitude: $0.location.lon))
+                })
+            }
+        }
+    }
+}
+
+/// Search field at the top of the map; picking a result sets the destination.
+struct SearchBar: View {
+    var model: RouteModel
+    @State private var text = ""
+    @State private var hits: [PlaceSearch.Hit] = []
+    @State private var note: String?
+    @FocusState private var focused: Bool
+    private static let places = PlaceSearch()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search destination", text: $text)
+                    .focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
+                if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary) }
+            }
+            .padding(10)
+            if focused, let note { Text(note).font(.footnote).foregroundStyle(.secondary).padding(.bottom, 8) }
+            if focused, !hits.isEmpty {
+                Divider()
+                ForEach(hits) { h in
+                    Button {
+                        text = h.name; hits = []; focused = false
+                        model.setDestination(h.coord, name: h.name)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(h.name).foregroundStyle(.primary)
+                            if !h.context.isEmpty { Text(h.context).font(.caption).foregroundStyle(.secondary) }
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .background(.regularMaterial, in: .rect(cornerRadius: 12))
+        .onChange(of: model.destinationName) { _, name in if name == nil { text = "" } }  // cleared or long-pressed
+        .task(id: text) {
+            guard text.count >= 2, focused else { hits = []; note = nil; return }
+            try? await Task.sleep(for: .milliseconds(150))  // debounce typing
+            guard !Task.isCancelled else { return }
+            let r = await Self.places.search(text, near: model.origin)
+            guard !Task.isCancelled else { return }
+            hits = r ?? []
+            note = r == nil ? "Search index missing: run app/scripts/sim_data.sh" : (r!.isEmpty ? "No matches" : nil)
+        }
+    }
+}

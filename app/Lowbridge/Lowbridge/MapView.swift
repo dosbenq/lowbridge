@@ -5,6 +5,17 @@ struct MapView: UIViewRepresentable {
     var look: Look
     var dark: Bool
     var onFrame: ((FrameMeter.Reading) -> Void)?
+    var route = RouteOverlay()
+
+    /// What the map shows of the route; `version` changes when line or pins change.
+    struct RouteOverlay {
+        var line: [CLLocationCoordinate2D] = [], start: CLLocationCoordinate2D?, end: CLLocationCoordinate2D?
+        var next: Int?  // geometry index of the upcoming maneuver
+        var version = 0
+        var camera: CameraCommand?
+        var onLongPress: (CLLocationCoordinate2D) -> Void = { _ in }
+        var onLocation: (CLLocationCoordinate2D) -> Void = { _ in }
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -29,16 +40,23 @@ struct MapView: UIViewRepresentable {
         map.compassViewMargins = CGPoint(x: 12, y: 44)
         map.minimumZoomLevel = 5
         map.maximumZoomLevel = 19
+        map.showsUserLocation = true  // the current (simulated) location is the default start
+        map.addGestureRecognizer(UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.longPress)))
         context.coordinator.key = "\(look)\(dark)"
+        context.coordinator.route = route
         return map
     }
 
     func updateUIView(_ map: MLNMapView, context: Context) {
         let c = context.coordinator
         c.onFrame = onFrame
+        let old = c.route
+        c.route = route
+        if old.version != route.version, let style = map.style { c.drawRoute(style) }
+        if let cam = route.camera, cam != old.camera { c.move(map, cam) }
         if c.key != "\(look)\(dark)" {  // swap style only when the look or color scheme actually changes
             c.key = "\(look)\(dark)"
-            map.styleURL = look.url(dark: dark)
+            map.styleURL = look.url(dark: dark)  // the route is drawn again in didFinishLoading
             if look == .depth && map.camera.pitch < 30 {  // Depth is meant to be seen tilted
                 let cam = map.camera
                 cam.pitch = 50
@@ -50,8 +68,41 @@ struct MapView: UIViewRepresentable {
     final class Coordinator: NSObject, MLNMapViewDelegate {
         var key = ""
         var onFrame: ((FrameMeter.Reading) -> Void)?
+        var route = RouteOverlay()
         private var meter = FrameMeter()
         private var phase = "", benchStarted = false
+
+        @objc func longPress(_ g: UILongPressGestureRecognizer) {
+            guard g.state == .began, let map = g.view as? MLNMapView else { return }
+            route.onLongPress(map.convert(g.location(in: map), toCoordinateFrom: map))
+        }
+
+        func mapView(_ map: MLNMapView, didFinishLoading style: MLNStyle) { drawRoute(style) }  // a look switch reloads the source
+
+        func drawRoute(_ style: MLNStyle) {
+            guard !Look.sampleRoute else { return }
+            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end)
+        }
+
+        func mapView(_ map: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
+            if let c = userLocation?.location?.coordinate { route.onLocation(c) }
+        }
+
+        /// Fits the coordinates between the search bar and the route panel (one coordinate: zooms in on it).
+        func move(_ map: MLNMapView, _ cam: CameraCommand) {
+            guard let first = cam.coords.first else { return }
+            if cam.flySeconds > 0 {
+                let to = MLNMapCamera(lookingAtCenter: first, altitude: 2500, pitch: 45, heading: 180)
+                map.setCamera(to, withDuration: cam.flySeconds, animationTimingFunction: CAMediaTimingFunction(name: .linear))
+                return
+            }
+            var (s, w, n, e) = (first.latitude, first.longitude, first.latitude, first.longitude)
+            for c in cam.coords { s = min(s, c.latitude); n = max(n, c.latitude); w = min(w, c.longitude); e = max(e, c.longitude) }
+            let pad = 0.0025  // a single point ends up around zoom 16
+            let bounds = MLNCoordinateBounds(sw: .init(latitude: s - pad, longitude: w - pad), ne: .init(latitude: n + pad, longitude: e + pad))
+            let insets = UIEdgeInsets(top: 120, left: 40, bottom: map.bounds.height * 0.45 + 20, right: 40)
+            map.setVisibleCoordinateBounds(bounds, edgePadding: insets, animated: true, completionHandler: nil)
+        }
 
         func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
             guard let reading = meter.tick(CACurrentMediaTime()) else { return }

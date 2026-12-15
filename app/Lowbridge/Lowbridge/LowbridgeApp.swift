@@ -13,6 +13,7 @@ struct MapScreen: View {
     @State private var showFPS = ProcessInfo.processInfo.arguments.contains("-fps")
     @State private var fps = FrameMeter.Reading()
     @State private var showAbout = false
+    @State private var model = RouteModel()
     // `-style depth` at launch picks a look; otherwise the last one picked. (A launch argument shadows a stored
     // value of the same key, so the pick is saved under "look".)
     @State private var look = Look(rawValue: UserDefaults.standard.string(forKey: "style")
@@ -21,39 +22,54 @@ struct MapScreen: View {
 
     var body: some View {
         if FileManager.default.fileExists(atPath: tiles.path) {
-            MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { fps = $0 } : nil)
+            MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text) } : nil, route: overlay)
                 .ignoresSafeArea()
-                .overlay(alignment: .topLeading) {
-                    Button(showFPS ? fps.text : "fps") { showFPS.toggle() }
-                        .font(.caption.monospacedDigit())
-                        .padding(6)
-                        .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
-                        .padding(.leading, 12)
-                }
-                .overlay(alignment: .topTrailing) {
-                    VStack(alignment: .trailing, spacing: 8) {
-                        Button { showAbout = true } label: { Image(systemName: "info.circle") }
-                            .font(.title3)
-                            .padding(8)
-                            .background(.ultraThinMaterial, in: .circle)
-                        Picker("Map look", selection: $look) {
-                            ForEach(Look.allCases) { Text($0.title).tag($0) }
+                .overlay(alignment: .top) {
+                    HStack(alignment: .top, spacing: 8) {
+                        Button(showFPS ? fps.text : "fps") { showFPS.toggle() }
+                            .font(.caption.monospacedDigit())
+                            .frame(maxWidth: showFPS ? 70 : nil)
+                            .padding(6)
+                            .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
+                        SearchBar(model: model)
+                        VStack(alignment: .trailing, spacing: 8) {
+                            Button { showAbout = true } label: { Image(systemName: "info.circle") }
+                                .font(.title3)
+                                .padding(8)
+                                .background(.ultraThinMaterial, in: .circle)
+                            Picker("Map look", selection: $look) {
+                                ForEach(Look.allCases) { Text($0.title).tag($0) }
+                            }
+                            .pickerStyle(.menu)
+                            .font(.caption)
+                            .background(.ultraThinMaterial, in: .capsule)
                         }
-                        .pickerStyle(.menu)
-                        .font(.caption)
-                        .background(.ultraThinMaterial, in: .capsule)
                     }
-                    .padding(.trailing, 12)
+                    .padding(.horizontal, 12)
                 }
-                .overlay(alignment: .bottomTrailing) { Credits.link(terrain: look.usesTerrain).padding(.bottom, 26) }
+                .overlay(alignment: .bottom) {
+                    VStack(alignment: .trailing, spacing: 6) {
+                        Credits.link(terrain: look.usesTerrain)
+                        RoutePanel(model: model).padding(.horizontal, 8)
+                    }
+                }
                 .sheet(isPresented: $showAbout) { AboutView() }
                 .preferredColorScheme(look == .night ? .dark : nil)  // dark controls over the night map
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
+                .task { await model.load() }  // graph load and snap-index build run off the main thread
         } else {
             ContentUnavailableView("No map file",
                                    systemImage: "map",
                                    description: Text("Copy \(tiles.lastPathComponent) into the app's Documents folder."))
         }
+    }
+}
+
+extension MapScreen {
+    private var overlay: MapView.RouteOverlay {
+        .init(line: model.line, start: model.origin, end: model.destination, next: model.nextManeuverIndex, version: model.overlayVersion, camera: model.camera,
+              onLongPress: { model.longPress($0) },
+              onLocation: { model.setHere($0) })
     }
 }
 

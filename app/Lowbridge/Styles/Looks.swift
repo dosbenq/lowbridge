@@ -7,6 +7,7 @@ enum Look: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String { ["Classic", "Depth", "Night drive", "Terrain"][Self.allCases.firstIndex(of: self)!] }
 
+    static let sampleRoute = ProcessInfo.processInfo.arguments.contains("-sampleroute")
     static let terrainURL = URL.documentsDirectory.appending(path: "terrain.pmtiles")
     static let terrainCredit = "Terrain: 3DEP, SRTM, GMTED2010 courtesy of the U.S. Geological Survey; ETOPO1 courtesy of NOAA"
     /// True when this look draws the offline elevation pack (and so must credit it).
@@ -85,8 +86,10 @@ enum Look: String, CaseIterable, Identifiable {
 
         // Signature route line: soft glow, deep casing, cyan-to-indigo gradient along the trip, glossy core;
         // the upcoming maneuver is a white segment with an arrowhead. Route sits under labels; markers on top.
-        let assets = "file://" + Bundle.main.bundlePath
-        sources["route"] = ["type": "geojson", "data": assets + "/sample-route.geojson", "lineMetrics": true]
+        // The app fills this source with the live route (RouteSource.swift); `-sampleroute` shows LB-021's demo route.
+        let empty: [String: Any] = ["type": "FeatureCollection", "features": [Any]()]
+        sources["route"] = ["type": "geojson", "lineMetrics": true,
+                            "data": Self.sampleRoute ? "file://" + Bundle.main.bundlePath + "/sample-route.geojson" as Any : empty]
         let role = { (r: String) -> Any in ["==", ["get", "role"], r] }
         let w = { (k: Double) -> Any in ["interpolate", ["exponential", 1.5], ["zoom"], 8, 4 * k, 13, 7 * k, 17, 16 * k] }
         let round: [String: Any] = ["line-cap": "round", "line-join": "round"]
