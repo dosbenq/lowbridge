@@ -104,7 +104,7 @@ def render(name, route, cor, ways, png):
         twoway = w["tags"].get("oneway") not in ("yes", "1", "-1") and w["tags"].get("highway") != "motorway" \
             and not w["tags"].get("highway", "").endswith("_link")
         for p in loc.xy([(lo, la) for la, lo in w["pts"]]):
-            if not any(pp.contains_point(p, radius=1.0) or pp.contains_point(p, radius=-1.0) for pp in polys):
+            if not any(pp.contains_point(p, radius=4.0) or pp.contains_point(p, radius=-4.0) for pp in polys):  # LB-082: 4 m, a way up to a lane off the corridor still counts
                 continue
             dl, dr = dist_to_line(p, edges[0]), dist_to_line(p, edges[1])
             if not twoway:
@@ -146,6 +146,7 @@ def render(name, route, cor, ways, png):
         ax.set_aspect("equal"); ax.tick_params(labelsize=7)
     axes[0].set_title(f"{m['instruction']} ({cor['kind']}, {cor['level']})", fontsize=9)
     axes[1].set_title("junction, 140 m square, metres; red = OSM ways", fontsize=9)
+    fig.text(0.995, 0.005, "© OpenStreetMap contributors", ha="right", va="bottom", fontsize=6, color="#4b5563")
     fig.tight_layout(); fig.savefig(png); plt.close(fig)
     from PIL import Image
     Image.open(png).convert("RGB").quantize(64).save(png, optimize=True)  # small PNGs for results/

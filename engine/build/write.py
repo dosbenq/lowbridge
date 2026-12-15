@@ -1,4 +1,4 @@
-"""Serialise to the binary format in docs/interfaces/graph.md (v1.3)."""
+"""Serialise to the binary format in docs/interfaces/graph.md (v1.4)."""
 import json
 import struct
 import zlib
@@ -37,15 +37,15 @@ def write(path, raw, g, restrictions, meta):
         return len(conds) // 24 - 1
 
     for a in raw.attrs.items:
-        h, wd, ln, wt, wh, ax, acc, nl, tl, cs = a
+        h, wd, ln, wt, wh, ax, acc, nl, tl, cs, bw = a
         if tl not in lane_idx:
             lane_idx[tl] = len(lanes) // 2
             lanes.extend(struct.pack(f"<{len(tl)}H", *tl))
         cf = cond_rec(cs[0]) if cs else NONE
         for r in cs[1:]:
             cond_rec(r)
-        rec.extend(struct.pack("<6HHBBIIH6x", h, wd, ln, wt, wh, ax, acc, nl, min(len(tl), 255), lane_idx[tl],
-                               cf, len(cs)))
+        rec.extend(struct.pack("<6HHBBIIHB5x", h, wd, ln, wt, wh, ax, acc, nl, min(len(tl), 255), lane_idx[tl],
+                               cf, len(cs), bw))
     # turn restrictions
     tr, re_ = bytearray(), bytearray()
     for seq, ap, exc, rule in restrictions:
@@ -64,7 +64,7 @@ def write(path, raw, g, restrictions, meta):
 
     bb = g.node_xy
     meta = dict(meta, elevation=dict(g.elev, source="AWS Terrain Tiles (terrarium) z12") if g.elev and g.grad is not None
-                else dict(available=False), format="lowbridge-graph", version="1.3",
+                else dict(available=False), format="lowbridge-graph", version="1.4",
                 bbox=[round(float(v) * 1e-7, 7) for v in (bb[:, 1].min(), bb[:, 0].min(), bb[:, 1].max(), bb[:, 0].max())],
                 counts=dict(raw.cnt, nodes=g.n, edges=g.m, turn_restrictions=len(restrictions)))
     sections = [  # (id, record_size, bytes)
@@ -84,7 +84,7 @@ def write(path, raw, g, restrictions, meta):
         out.extend(b"\0" * (-len(out) % 16))
         struct.pack_into("<IIQQII", out, 32 + 32 * i, sid, rs, len(out), len(b), zlib.crc32(b), 0)
         out.extend(b)
-    out[:32] = struct.pack("<4sHHIIIIQ", b"LBGR", 1, 3, len(sections), g.n, g.m, 1, len(out))
+    out[:32] = struct.pack("<4sHHIIIIQ", b"LBGR", 1, 4, len(sections), g.n, g.m, 1, len(out))
     with open(path, "wb") as f:
         f.write(out)
     return len(out)

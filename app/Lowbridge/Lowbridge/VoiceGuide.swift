@@ -50,9 +50,37 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     func stop() {
         synth.stopSpeaking(at: .immediate)
         prompter.stop()
+        warner.reset()  // LB-041: a new drive says each warning place again
         end()
     }
 
     private func end() { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { Task { @MainActor in if !s.isSpeaking { end() } } }
+
+    // MARK: road warnings (LB-041)
+    // A separate path from the turn prompts: it never interrupts what is being spoken and holds while a turn prompt is near
+    // (`RoadWarningAnnouncer`). A turn prompt that falls due while a warning plays replaces it, as any newer prompt does.
+    @ObservationIgnored private var warner = RoadWarningAnnouncer()
+    @ObservationIgnored private var lastTurnDue = Date.distantPast
+
+    /// Once per fix, before the turn prompt of the same fix. `route`...`instruction`: the upcoming maneuver, as given to `update`.
+    func announce(_ sel: RoadWarnings.Selection, traveled_m t: Double, route: Int, step: Int, type: String, instruction: String, toStep_m d: Double,
+                  legSpeed: Double, speed_mps: Double, enabled: Bool, metric: Bool) {
+        // Is a turn prompt due on this fix (a copy of the turn prompter, so nothing is used up)? A new step's first prompt is
+        // due at once, which the thresholds alone cannot tell. Then hold for `clearAfter_s`, even while muted.
+        var peek = prompter
+        if peek.update(route: route, step: step, type: type, instruction: instruction, legSpeed: legSpeed, toStep_m: d) != nil { lastTurnDue = Date() }
+        let busy = synth.isSpeaking || Date().timeIntervalSince(lastTurnDue) < RoadWarningAnnouncer.clearAfter_s
+        warner.enabled = enabled; warner.muted = muted
+        guard let p = warner.update(sel, traveled_m: t, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: busy, metric: metric) else { return }
+        print(String(format: "VOICE_WARN t=%.1fs toStep=%.0f m muted=%d: %@", Date().timeIntervalSince(t0), d, p.audible ? 0 : 1, p.text))
+        fflush(stdout)
+        guard p.audible else { return }
+        let u = AVSpeechUtterance(string: p.text)
+        u.voice = voice
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
+        try? s.setActive(true)
+        synth.speak(u)
+    }
 }

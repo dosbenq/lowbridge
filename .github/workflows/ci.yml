@@ -17,9 +17,9 @@ jobs:
     name: Python (ruff, pytest)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
 
       - name: Install dependencies
         run: uv sync
@@ -42,23 +42,54 @@ jobs:
             exit "$code"
           fi
 
-  swift:
-    name: Swift packages
-    runs-on: macos-latest
+  changes:
+    # Decides whether the scarce macOS job is needed at all (a skipped job counts as passing).
+    name: Changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      apple: ${{ steps.filter.outputs.apple }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dorny/paths-filter@de90cc6fb38fc0963ad72b210f1f284cd68cea36 # v3.0.2
+        id: filter
+        with:
+          filters: |
+            apple:
+              - 'app/Regions/**'
+              - 'app/Search/**'
+              - 'app/AlongRoute/**'
+              - 'app/TripPlanner/**'
+              - 'app/Places/**'
+              - 'engine/swift/**'
+              - '.github/workflows/ci.yml'
 
-      - name: Build and test each Swift package
+  swift-linux:
+    # Foundation-only packages (LowbridgeEngine, Guidance, Places, ParserSpike voice rules) plus the route regression and weird-route checks.
+    name: Swift packages (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.2.3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            engine/swift/LowbridgeEngine/.build
+            app/Guidance/.build
+            app/Places/.build
+          key: swiftpm-linux-6.2.3-${{ hashFiles('engine/swift/LowbridgeEngine/Package.swift', 'app/Guidance/Package.swift', 'app/Places/Package.swift') }}-${{ github.sha }}
+          restore-keys: |
+            swiftpm-linux-6.2.3-${{ hashFiles('engine/swift/LowbridgeEngine/Package.swift', 'app/Guidance/Package.swift', 'app/Places/Package.swift') }}-
+            swiftpm-linux-6.2.3-
+
+      - name: Install python3 (the regression scripts are Python; the swift image has none)
+        run: apt-get update -qq && apt-get install -y -qq python3
+
+      - name: Test Linux-capable packages
         run: |
-          # Every Swift package under engine/ and app/ (a folder with Package.swift, not inside .build).
-          pkgs=$(find engine app -name Package.swift -not -path '*/.build/*' -exec dirname {} \; 2>/dev/null | sort)
-          if [ -z "$pkgs" ]; then
-            echo "No Swift packages yet."
-            exit 0
-          fi
-          for pkg in $pkgs; do
+          for pkg in engine/swift/LowbridgeEngine app/Guidance app/Places app/ParserSpike; do
             echo "::group::$pkg"
-            (cd "$pkg" && swift build && swift test)
+            (cd "$pkg" && swift test)
             echo "::endgroup::"
           done
 
@@ -71,3 +102,42 @@ jobs:
         run: |
           python3 tests/rq/weird_routes.py --graph tests/regression/durham.graph --trips tests/regression/trips.json \
             --allowlist tests/rq/weird_allowlist.json --bin engine/swift/LowbridgeEngine/.build/release/lowbridge-route
+
+  swift:
+    # Apple-only packages: SQLite3 module (Search, AlongRoute, TripPlanner) and CryptoKit/Compression (Regions).
+    name: Swift packages
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Swift version
+        id: swiftver
+        run: echo "v=$(swift --version 2>&1 | head -1 | tr -c 'A-Za-z0-9.\n' '_')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            app/Regions/.build
+            app/Search/.build
+            app/AlongRoute/.build
+            app/TripPlanner/.build
+            engine/swift/LowbridgeEngine/.build
+          key: swiftpm-macos-${{ steps.swiftver.outputs.v }}-${{ hashFiles('engine/swift/LowbridgeEngine/Package.swift', 'app/Regions/Package.swift', 'app/Search/Package.swift', 'app/AlongRoute/Package.swift', 'app/TripPlanner/Package.swift', 'app/Places/Package.swift') }}-${{ github.sha }}
+          restore-keys: |
+            swiftpm-macos-${{ steps.swiftver.outputs.v }}-${{ hashFiles('engine/swift/LowbridgeEngine/Package.swift', 'app/Regions/Package.swift', 'app/Search/Package.swift', 'app/AlongRoute/Package.swift', 'app/TripPlanner/Package.swift', 'app/Places/Package.swift') }}-
+            swiftpm-macos-${{ steps.swiftver.outputs.v }}-
+
+      - name: Build and test Apple-only Swift packages
+        run: |
+          for pkg in app/Regions app/Search app/AlongRoute app/TripPlanner; do
+            echo "::group::$pkg"
+            (cd "$pkg" && swift build && swift test)
+            echo "::endgroup::"
+          done
+
+      - name: Apple-only assertions (file backup-exclusion flag; guarded out of the Linux run)
+        run: |
+          (cd engine/swift/LowbridgeEngine && swift test --filter DrivingHistoryTests)
+          (cd app/Places && swift test --filter PlacesTests)
