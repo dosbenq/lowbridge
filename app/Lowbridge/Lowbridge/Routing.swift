@@ -133,6 +133,7 @@ final class RouteModel {
     @ObservationIgnored private var estimator = ArrivalEstimator()  // LB-053
     @ObservationIgnored private(set) var ahead: AheadGuidance?  // LB-047: what's ahead, read from the horizon; no view reads it yet (#71, #72)
     private(set) var arrival: Date?  // smoothed arrival time, updated every fix
+    private(set) var speedBadge: SpeedBadge?  // LB-040: the limit in force and the GPS speed; nil where the limit is unknown or not navigating
     @ObservationIgnored private var offRoute = OffRouteDetector()  // two fixes over 40 m off the line
 
     var origin: CLLocationCoordinate2D? { start ?? here }
@@ -247,6 +248,10 @@ final class RouteModel {
             ahead = ahead ?? AheadGuidance(graph: g)
             ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road,
                            history: DrivingHistoryStore.shared.history)  // #171: the learned turns, empty after Clear
+            let l = ahead?.state.speedLimit, country = g.metadata["country"] as? String ?? "US"
+            let b = SpeedBadge.make(value: l?.value, unit: l?.unit, conditional: l?.conditional ?? false, country: country,
+                                    speed_mps: loc.speed, margin: SpeedBadge.margin)
+            if b != speedBadge { speedBadge = b }
         }
         let confirmed = offRoute.record(offset_m: m.offRouteOffset_m, at: GeoPoint(loc.coordinate), speed_mps: loc.speed,
                                         accuracy_m: loc.horizontalAccuracy)  // LB-049: on another road, or far off the line; LB-081: only while moving
@@ -279,7 +284,7 @@ final class RouteModel {
 
     func stopNavigation() {
         DrivingHistoryStore.shared.endTrip()
-        navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; voice.stop(); overlayVersion += 1
+        navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; voice.stop(); overlayVersion += 1
         if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
     }
 
