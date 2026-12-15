@@ -55,6 +55,8 @@ A road whose limit is below the vehicle's value is closed to it.
 
 A preference, not a ban. In the search an avoided edge costs 10 times its time plus 60 s (capped at 50,000 s), so the route detours when a detour that is not absurdly longer exists, and uses the edge when nothing else reaches the destination. The penalty is never part of `duration_s`, `distance_m` or a maneuver time. Each avoided kind the route still uses gets one warning per road name, `toll_not_avoided`, `highway_not_avoided` or `ferry_not_avoided`, message `Could not avoid the toll road NC 540`, with `location` and `osm_way_id` of its first edge. Origin and destination may snap onto an avoided road. The options combine with `cost_model`, `vehicle` and `start_heading_deg`. A graph built before LB-052 has no ferry edges (nothing to avoid); toll data was always there.
 
+**Ferry time (LB-101).** A car ferry edge's time is the crossing (the OSM `duration` tag when present, else 12 km/h) plus a fixed 20 min boarding wait, once per boarding, built into `weight_ms` (graph.md). So it counts in the search and in `duration_s` and the ferry maneuver's time; a driver is routed onto a ferry only when it beats the road even with the wait. A graph built before LB-101 has ferries without the wait.
+
 ## Response
 
 | Field | Type | Notes |

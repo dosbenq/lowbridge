@@ -19,12 +19,12 @@ struct RoutePanel: View {
                     Button { model.reset() } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary)
                 }
                 if let n = model.destinationName { Text("To \(n)").font(.subheadline).lineLimit(1) }
-                if model.routes.count > 1 { RouteChoices(model: model) }
-                stopList(r)
+                if model.routes.count > 1 && !model.searching { RouteChoices(model: model) }
+                if !model.searching { stopList(r) }  // folded while searching: results and saved places stay above the keyboard
                 ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
                     Label(w.message, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
                 }
-                if expanded {
+                if expanded && !model.searching {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(r.maneuvers.enumerated()), id: \.offset) { _, m in
