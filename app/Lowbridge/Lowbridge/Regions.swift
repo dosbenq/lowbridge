@@ -97,7 +97,7 @@ final class RegionManager: NSObject {
         transfers[r.id]?.phase = .verifying
         let paths = paths
         Task.detached {
-            do { try paths.install(r) } catch { await self.fail(r.id, "install failed: \(error.localizedDescription)"); return }
+            do { try paths.commit(r) } catch { await self.fail(r.id, error is VerifyFailure ? error.localizedDescription : "install failed: \(error.localizedDescription)"); return }
             await MainActor.run {
                 self.transfers[r.id] = nil
                 self.installed[r.id] = r
@@ -110,15 +110,16 @@ final class RegionManager: NSObject {
     /// A file arrived in `part`: check size and sha256 against the manifest, then keep it under its name.
     private func verified(_ id: String, _ name: String) {
         guard let r = available(id) ?? installed[id], let file = r.files.first(where: { $0.name == name }), transfers[id] != nil else { return }
-        let dir = paths.staging(id), part = dir.appending(path: name + ".part")
+        let paths = paths, part = paths.staging(id).appending(path: name + ".part")
         tasks[id] = nil
         transfers[id]?.phase = .verifying
         Task.detached {
-            let size = (try? part.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
-            let ok = size == file.size && (try? sha256Hex(of: part)) == file.sha256
+            let result = Result { try paths.accept(part: part, as: file, region: id) }
             await MainActor.run {
-                if ok { try? FileManager.default.moveItem(at: part, to: dir.appending(path: name)); self.transfers[id]?.phase = .downloading; self.next(r) }
-                else { try? FileManager.default.removeItem(at: part); self.fail(id, "\(name): size or checksum does not match the manifest") }
+                switch result {
+                case .success: self.transfers[id]?.phase = .downloading; self.next(r)
+                case .failure(let error): self.fail(id, error.localizedDescription)
+                }
             }
         }
     }

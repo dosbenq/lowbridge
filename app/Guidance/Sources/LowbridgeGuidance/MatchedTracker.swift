@@ -18,11 +18,7 @@ public struct MatchedRouteTracker {
     public private(set) var tracker: RouteTracker
     public let matcher: MapMatcher?  // shared across reroutes: its state follows the car, not the route
     public var tolerance_m = 5.0, tolerance_deg = 45.0  // matched point to route line, edge to route direction
-    /// A deviation starts with a fix matched to another road that lies within this of that road and more than this off
-    /// the route line (a stray match, or an outlier that fits neither road, is not one); it lasts while fixes match
-    /// other roads, wherever the noise puts them.
-    public var minOffset_m = 10.0
-    private var deviating = false
+    public var gate = DeviationGate()  // when fixes on another road count as a deviation (LB-106)
 
     public init(route: Route, line: [GeoPoint], matcher: MapMatcher?, stopOffset: Int = 0) {
         tracker = RouteTracker(route: route, line: line, stopOffset: stopOffset)
@@ -32,19 +28,38 @@ public struct MatchedRouteTracker {
     public mutating func update(_ fix: GPSFix) -> MatchedProgress? {
         let raw = GeoPoint(latitude: fix.lat, longitude: fix.lon)
         guard let road = matcher?.update(fix) else {
-            deviating = false
+            gate.reset()
             return tracker.update(raw).map { MatchedProgress(progress: $0, offRouteOffset_m: $0.offset_m) }
         }
         var t = tracker
         if var p = t.update(GeoPoint(latitude: road.lat, longitude: road.lon)), p.offset_m <= tolerance_m,
            MapMatcher.angle(p.bearing, road.bearing_deg) <= tolerance_deg {
             tracker = t
-            deviating = false
+            gate.reset()
             p.offset_m = road.distance_m  // the raw fix is that far from the route
             return MatchedProgress(progress: p, road: road, onRoute: true, offRouteOffset_m: 0)
         }
         guard let p = tracker.update(raw) else { return nil }
-        deviating = deviating || (p.offset_m > minOffset_m && road.distance_m < minOffset_m)
+        let deviating = gate.record(offset_m: p.offset_m, road_m: road.distance_m, divergence_deg: MapMatcher.angle(p.bearing, road.bearing_deg))
         return MatchedProgress(progress: p, road: road, onRoute: false, offRouteOffset_m: deviating ? .infinity : p.offset_m)
     }
+}
+
+/// Hysteresis before the matcher alone reports a deviation (LB-106). Feed it each fix the matcher puts on another road
+/// than the route; reset it on the route or with no road. A fix counts when it lies within `nearRoad_m` of that road
+/// (a stray match, or an outlier that fits neither road, does not) and is more than `minOffset_m` off the route line or
+/// that road diverges from the route by more than `minDivergence_deg`. A deviation starts after `fixes` counting fixes
+/// in a row and lasts until reset, wherever the noise puts later fixes.
+public struct DeviationGate {
+    public var nearRoad_m = 10.0, minOffset_m = 15.0, minDivergence_deg = 30.0, fixes = 2
+    public private(set) var streak = 0, deviating = false
+    public init() {}
+    /// True while deviating.
+    public mutating func record(offset_m: Double, road_m: Double, divergence_deg: Double) -> Bool {
+        let counts = road_m < nearRoad_m && (offset_m > minOffset_m || divergence_deg > minDivergence_deg)
+        streak = counts ? streak + 1 : 0
+        deviating = deviating || streak >= fixes
+        return deviating
+    }
+    public mutating func reset() { streak = 0; deviating = false }
 }

@@ -6,7 +6,7 @@ import XCTest
 /// LB-049 evaluation on the NC graph: the noisy drives in app/scripts/drives (make_match_drives.py), nearest road and
 /// route snapping (before) against the matcher (after). Opt-in, as it loads the NC graph (90 s in a debug build):
 ///   LOWBRIDGE_GRAPH=$PWD/data/m3/north-carolina.graph swift test -c release --filter MatchDrivesTests   (from app/Guidance)
-/// Prints the Markdown table of results/m5/LB-049.md.
+/// Prints the Markdown table of results/m5/LB-049.md. LOWBRIDGE_DRIVES=<dir> runs drives made with another seed.
 final class MatchDrivesTests: XCTestCase {
     static let drives = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../../scripts/drives").standardized
 
@@ -23,10 +23,20 @@ final class MatchDrivesTests: XCTestCase {
         return (plan, rows)
     }
 
+    /// LOWBRIDGE_GATE=fixes,offset_m,divergence_deg overrides the deviation gate (LB-106); 1,10,180 is the LB-049 rule.
+    static var gate: DeviationGate {
+        var g = DeviationGate()
+        if let v = ProcessInfo.processInfo.environment["LOWBRIDGE_GATE"]?.split(separator: ",").map({ Double($0)! }) {
+            g.fixes = Int(v[0]); g.minOffset_m = v[1]; g.minDivergence_deg = v[2]
+        }
+        return g
+    }
+
     func testDrives() throws {
         guard let path = ProcessInfo.processInfo.environment["LOWBRIDGE_GRAPH"] else { throw XCTSkip("set LOWBRIDGE_GRAPH to run") }
         let engine = try Engine(graphPath: path)
-        let drives = try FileManager.default.contentsOfDirectory(at: Self.drives, includingPropertiesForKeys: nil)
+        let dir = ProcessInfo.processInfo.environment["LOWBRIDGE_DRIVES"].map { URL(fileURLWithPath: $0) } ?? Self.drives  // other seeds
+        let drives = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "csv" }.sorted { $0.path < $1.path }
         XCTAssertFalse(drives.isEmpty)
         var table = ["| Drive | Fixes (off plan) | Nearest edge: exact / ±1 fix / wrong way | Matcher: exact / ±1 fix / wrong way | ms/fix (max) | Route state correct: before / after | False reroutes: before / after | Reroute delay s: before / after | Reroutes in replay: before / after |",
@@ -62,6 +72,7 @@ final class MatchDrivesTests: XCTestCase {
                                                                 destination: Coordinate(lat: plan[2], lon: plan[3]))).route)
             let line = route.geometry.coordinates.map { GeoPoint(latitude: $0[1], longitude: $0[0]) }
             var old = RouteTracker(route: route, line: line), new = MatchedRouteTracker(route: route, line: line, matcher: engine.makeMatcher())
+            new.gate = Self.gate
             var dOld = OffRouteDetector(), dNew = OffRouteDetector()
             var sn = 0, state = (0, 0), falseRR = (0, 0), firing = (false, false), offSince: Double?, delay: ([Double], [Double]) = ([], [])
             for r in rows {
@@ -82,8 +93,10 @@ final class MatchDrivesTests: XCTestCase {
                 func follow(_ o: Coordinate, _ h: Double?) throws -> MatchedRouteTracker {
                     var q = RouteRequest(origin: o, destination: Coordinate(lat: plan[2], lon: plan[3])); q.start_heading_deg = h
                     let r = try XCTUnwrap(engine.route(q).route)
-                    return MatchedRouteTracker(route: r, line: r.geometry.coordinates.map { GeoPoint(latitude: $0[1], longitude: $0[0]) },
-                                               matcher: matched ? matcher : nil)
+                    var t = MatchedRouteTracker(route: r, line: r.geometry.coordinates.map { GeoPoint(latitude: $0[1], longitude: $0[0]) },
+                                                matcher: matched ? matcher : nil)
+                    t.gate = Self.gate
+                    return t
                 }
                 let matcher = engine.makeMatcher()
                 var t = try follow(Coordinate(lat: plan[0], lon: plan[1]), nil), d = OffRouteDetector(), count = 0

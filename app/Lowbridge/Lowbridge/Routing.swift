@@ -38,7 +38,8 @@ final class RouteService: @unchecked Sendable {
     func matcher() async -> MapMatcher? { await run { [self] in engine?.makeMatcher() } }
 
     /// Returns the response and the wall time in ms (queueing and conversion included).
-    func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil, options: RouteOptions? = nil, heading: Double? = nil, via: [Coordinate] = []) async -> (RouteResponse?, Double) {
+    func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil, options: RouteOptions? = nil, heading: Double? = nil, via: [Coordinate] = [],
+               alternatives: Int = 0) async -> (RouteResponse?, Double) {
         await run { [self] in
             let t0 = CACurrentMediaTime()
             var req = RouteRequest(origin: Coordinate(lat: a.latitude, lon: a.longitude),  // units default to imperial
@@ -49,6 +50,7 @@ final class RouteService: @unchecked Sendable {
             var o = options  // the avoid options, with the learned cost model on top when it is enabled
             if let l = learned { if o == nil { o = l } else { o!.cost_model = l.cost_model } }
             req.options = o
+            if alternatives > 0 { req.options = req.options ?? RouteOptions(); req.options?.alternatives = alternatives }
             let resp = engine?.route(req)
             return (resp, (CACurrentMediaTime() - t0) * 1000)
         }
@@ -85,6 +87,8 @@ final class RouteModel {
     var addingStop = false                        // the next search result or long-press adds a stop
     var route: Route?
     var line: [CLLocationCoordinate2D] = []
+    private(set) var routes: [Route] = []         // best route first, then alternatives (LB-050); empty while navigating
+    private(set) var selected = 0                 // index of `route` in `routes`
     var error: String?
     var busy = false
     /// What the driver is driving (LB-030); saved, sent with every route request, and a change re-routes.
@@ -139,6 +143,7 @@ final class RouteModel {
                 stops = stride(from: 0, to: p.count - 1, by: 2).map { Stop(coord: .init(latitude: p[$0], longitude: p[$0 + 1]), name: "Stop \($0 / 2 + 1)") }
             }
             if destination != nil { await compute() }
+            if args.integer(forKey: "alt") > 0 { choose(args.integer(forKey: "alt")) }  // `-alt i`: select alternative i (screenshots)
             if args.bool(forKey: "navigate") { startNavigation() }
             if args.double(forKey: "fly") > 0 { await flyTest(seconds: args.double(forKey: "fly"), routing: false) }
             if args.double(forKey: "routeloop") > 0 { await flyTest(seconds: args.double(forKey: "routeloop"), routing: true) }
@@ -199,7 +204,7 @@ final class RouteModel {
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.
     func startNavigation() {
         guard let r = route else { return }
-        start = nil; navigating = true; offRoute.reset(); estimator.reset(); overlayVersion += 1
+        start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); overlayVersion += 1
         tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher, stopOffset: stopsReached)
     }
 
@@ -269,8 +274,20 @@ final class RouteModel {
         camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: [.init(latitude: m.location.lat, longitude: m.location.lon)])
     }
 
+    /// Alternatives other than the selected route, for the map.
+    var altLines: [(index: Int, line: [CLLocationCoordinate2D])] {
+        routes.indices.filter { $0 != selected }.map { i in (i, routes[i].geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }) }
+    }
+
+    /// Tap on an alternative (sheet or map): it becomes the route.
+    func choose(_ i: Int) {
+        guard !navigating, routes.indices.contains(i), i != selected else { return }
+        selected = i
+        setRoute(routes[i])
+    }
+
     private func clearRoute() {
-        seq += 1; overlayVersion += 1; route = nil; line = []; error = nil; timing = nil; busy = false
+        seq += 1; overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false
         if navigating { stopNavigation() }
     }
 
@@ -281,23 +298,25 @@ final class RouteModel {
         }
         guard case .ready = engineState else { return }  // load() routes once the engine is ready
         if !vehicle.missing.isEmpty {
-            seq += 1; route = nil; line = []; overlayVersion += 1
+            seq += 1; route = nil; line = []; routes = []; overlayVersion += 1
             error = "Vehicle profile needs its \(vehicle.missing.joined(separator: " and ")) before routing."
             return
         }
         seq += 1
         let mine = seq
         busy = true; error = nil
-        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, via: stops.map(\.waypoint))
+        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, via: stops.map(\.waypoint),
+                                                     alternatives: navigating || !stops.isEmpty ? 0 : 3)  // LB-050: none with stops
         guard mine == seq, let resp else { return }  // a newer request replaced this one
         busy = false
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
         if let r = resp.route {
+            routes = navigating ? [] : resp.routes ?? [r]; selected = 0
             setRoute(r)
             if let n = destinationName { PlacesStore.shared.addRecent(Place(name: n, coord: d)) }  // LB-054: recents
-            if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
+            if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line + altLines.flatMap(\.line)) }
         } else {
-            route = nil; line = []
+            route = nil; line = []; routes = []
             error = Self.message(resp.error)
         }
         overlayVersion += 1
