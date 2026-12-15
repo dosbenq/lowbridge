@@ -1,6 +1,6 @@
 // lowbridge-route: answer a route.md request, or benchmark node-to-node / full routes.
 //   lowbridge-route route <graph> <request.json|->
-//   lowbridge-route bench <graph> <pairs.csv> <out.csv> [--no-restrictions] [--full]
+//   lowbridge-route bench <graph> <pairs.csv> <out.csv> [--no-restrictions] [--full [--vehicle <height_m>,<weight_kg> (hgv)] [--departure <iso8601>]]
 //   lowbridge-route info <graph> [--crc]
 //   lowbridge-route compare <graph> <pairs.csv> <out.csv> --speeds <speed_factors.json> [--depart ISO8601]
 // Any command takes --speeds <file> to enable cost_model "learned" (see docs/interfaces/speeds.md).
@@ -33,23 +33,27 @@ case "route":
     print("")
 case "bench":
     let full = a.contains("--full")
+    func opt(_ k: String) -> String? { a.firstIndex(of: k).map { a[$0 + 1] } }
+    let veh = opt("--vehicle").map { s -> Vehicle in
+        let p = s.split(separator: ",").map { Double($0)! }; return Vehicle(height_m: p[0], weight_kg: p[1], hgv: true) }
     var o = SearchOptions(); o.turnRestrictions = !a.contains("--no-restrictions")
     let rows = try! String(contentsOfFile: a[3], encoding: .utf8).split(separator: "\n").dropFirst()
         .map { $0.split(separator: ",").map(String.init) }
     if full { engine.prepare() }
     let router = Router(graph: engine.graph)
-    var out = full ? "idx,s,t,status,duration_ms,distance_m,maneuvers,compute_ns\n" : "idx,s,t,dist_ms,settled,edges,query_ns\n"
+    var out = full ? "idx,s,t,status,duration_ms,distance_m,maneuvers,warnings,compute_ns\n" : "idx,s,t,dist_ms,settled,edges,query_ns\n"
     var times: [Double] = []
     for r in rows {
         let (s, t) = (Int(r[1])!, Int(r[2])!)
         let q0 = now()
         if full {
-            let req = RouteRequest(origin: Coordinate(lat: Double(r[3])!, lon: Double(r[4])!),
+            var req = RouteRequest(origin: Coordinate(lat: Double(r[3])!, lon: Double(r[4])!),
                                    destination: Coordinate(lat: Double(r[5])!, lon: Double(r[6])!))
+            req.vehicle = veh; req.departure_time = opt("--departure")
             let resp = engine.route(req)
             let dt = now() - q0
             let rt = resp.route
-            out += "\(r[0]),\(s),\(t),\(resp.error?.code ?? "ok"),\(rt.map { Int(($0.duration_s * 1000).rounded()) } ?? -1),\(rt?.distance_m ?? -1),\(rt?.maneuvers.count ?? 0),\(dt)\n"
+            out += "\(r[0]),\(s),\(t),\(resp.error?.code ?? "ok"),\(rt.map { Int(($0.duration_s * 1000).rounded()) } ?? -1),\(rt?.distance_m ?? -1),\(rt?.maneuvers.count ?? 0),\(rt?.warnings.count ?? 0),\(dt)\n"
             times.append(Double(dt) / 1e6)
         } else {
             let res = router.route(from: s, to: t, o)

@@ -93,6 +93,9 @@ public final class Engine {
     let bbox: [Double]?
     public internal(set) var model: CostModel?     // nil when no (valid) speeds file: "learned" falls back to speed limits
     var usedModel = "base"    // cost model of the last request, reported in meta.cost_model
+    /// Edges with a vehicle restriction or conditionals (flag bits 8 / 9), found on first use.
+    lazy var limitEdges: [UInt32] = (0..<graph.edgeCount).filter { graph.flags($0) & 768 != 0 }.map(UInt32.init)
+    lazy var condEdges: [UInt32] = limitEdges.filter { graph.flags(Int($0)) & 512 != 0 }
 
     public init(graphPath: String, speedsPath: String? = nil) throws {
         let g = try Graph(path: graphPath)
@@ -106,7 +109,7 @@ public final class Engine {
     }
 
     /// Build the snap index now instead of on the first request.
-    public func prepare() { _ = snapIndex }
+    public func prepare() { _ = snapIndex; _ = condEdges }
 
     func snap(_ c: Coordinate, _ o: SearchOptions) -> Snap? {
         let p: LL = (c.lat, c.lon)
@@ -114,7 +117,7 @@ public final class Engine {
         var best: Snap?
         for e in snapIndex.near(p) {
             let f = graph.flags(e)
-            if (o.avoidTolls && f & EdgeFlag.toll != 0) || (o.avoidFerries && f & EdgeFlag.ferry != 0) { continue }
+            if (o.avoidTolls && f & EdgeFlag.toll != 0) || (o.avoidFerries && f & EdgeFlag.ferry != 0) || o.blocked.contains(UInt32(e)) { continue }
             let pts = graph.shape(e)
             var along = 0.0, bestHere: (d: Double, at: Double, pt: LL)?
             for i in 1..<pts.count {
@@ -167,7 +170,11 @@ public final class Engine {
         if let v = req.vehicle, [v.height_m, v.width_m, v.length_m, v.weight_kg, v.axle_load_kg].contains(where: { ($0 ?? 0) < 0 }) {
             throw bad("negative vehicle dimension")
         }
-        if let t = req.departure_time, ISO8601DateFormatter().date(from: t) == nil { throw bad("bad departure_time") }
+        var departure = Date()
+        if let t = req.departure_time {
+            guard let d = ISO8601DateFormatter().date(from: t) else { throw bad("bad departure_time") }
+            departure = d
+        }
         let opt = req.options
         let cm = opt?.cost_model ?? "base"
         if !["base", "speed_limit", "learned"].contains(cm) { throw RouteError(code: "unsupported_option", message: "cost_model \(cm)") }
@@ -190,6 +197,12 @@ public final class Engine {
         }
         o.hgv = req.vehicle?.hgv ?? false
         o.avoidTolls = opt?.avoid_tolls ?? false; o.avoidFerries = opt?.avoid_ferries ?? false
+        // Vehicle filter: `o` closes what this vehicle may not use at the departure time; `free` ignores that, for the detour comparison.
+        let vf = VehicleFilter(graph, req.vehicle, at: departure)
+        let vehBlocks = vf.blocks(req.vehicle == nil ? condEdges : limitEdges)
+        o.blocked = Set(vehBlocks.keys); o.inactiveRestrictions = vf.inactiveRestrictions()
+        var free = o
+        free.blocked = []
         guard let so = snap(req.origin, o), let sd = snap(req.destination, o) else {
             throw RouteError(code: "no_road_nearby", message: "no routable edge within 500 m")
         }
@@ -206,14 +219,36 @@ public final class Engine {
             let l = graph.lengthM(sn.edge)
             return (l * sn.frac < 1 ? [graph.source(sn.edge)] : []) + (l * (1 - sn.frac) < 1 ? [graph.target(sn.edge)] : [])
         }
-        var r = router.search(fromEdges: fs, toEdges: bs, fromNodes: ends(so), toNodes: ends(sd), o)
-        // Both points on one edge, destination ahead of the origin: drive along it.
-        for (e, f) in oe { if let g = endFrac[e], g >= f, ms(e, g - f) < r?.costMs ?? .max {
-            r = SearchResult(costMs: ms(e, g - f), edges: [e], settled: r?.settled ?? 0) } }
-        guard let r else { throw RouteError(code: "no_route", message: "origin and destination are not connected") }
+        func run(_ o: SearchOptions) -> SearchResult? {
+            var r = router.search(fromEdges: fs, toEdges: bs, fromNodes: ends(so), toNodes: ends(sd), o)
+            // Both points on one edge, destination ahead of the origin: drive along it.
+            for (e, f) in oe { if let g = endFrac[e], g >= f, ms(e, g - f) < r?.costMs ?? .max, !o.blocked.contains(UInt32(e)) {
+                r = SearchResult(costMs: ms(e, g - f), edges: [e], settled: r?.settled ?? 0) } }
+            return r
+        }
+        // Search without the filter first. If its route avoids every closed edge it is also the vehicle's best route
+        // (one search); else the closed edges it uses explain the detour, and the real search follows.
+        var r = o.blocked.isEmpty ? run(o) : run(free)
+        var hit: [(Int, Block)] = []
+        if !o.blocked.isEmpty, let c = r {
+            var seen = Set<UInt64>()
+            for e in c.edges { if let b = vehBlocks[UInt32(e)], seen.insert(graph.wayId(e)).inserted { hit.append((e, b)) } }
+            if !hit.isEmpty { r = run(o) }
+        }
+        guard let r else {
+            if hit.isEmpty { throw RouteError(code: "no_route", message: "origin and destination are not connected") }
+            throw RouteError(code: "no_legal_route", message: "every route breaks this vehicle's limits",
+                             blocking: hit.prefix(5).map { Blocking(osm_way_id: graph.wayId($0.0), limit: $0.1.limit, value: $0.1.value, vehicle_value: $0.1.vehicle) })
+        }
+        let warn = hit.map { (e, b) -> Warning in
+            let l = graph.label(e), name = l.name.isEmpty ? (l.ref.isEmpty ? "way \(graph.wayId(e))" : l.ref) : l.name
+            let p = graph.coord(node: graph.source(e))
+            return Warning(code: b.assumed ? "conditional_assumed" : "restriction_detour",
+                           message: "Avoids \(name): " + b.text, location: Coordinate(lat: p.lat, lon: p.lon), maneuver_index: nil, osm_way_id: graph.wayId(e))
+        }
         var route = build(r, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs)
         if let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
-        route.warnings += fallback.map { [$0] } ?? []
+        route.warnings += warn + (fallback.map { [$0] } ?? [])
         return route
     }
 

@@ -8,14 +8,17 @@ struct FxEdge {
     var shape: [(Double, Double)] = []  // interior points, in travel order
     var storeReversed = false           // store shape reversed and set flag bit 0
     var shareWith: Int? = nil           // reuse the stored shape of this edge (two-way road)
+    var attr: UInt32 = 0                // index into Fixture.attrs
 }
 
 struct Fixture {
     var nodes: [(Double, Double)] = []  // (lat, lon)
     var edges: [FxEdge] = []
     var restrictions: [[Int]] = []      // sequences of indices into `edges`
-    var hgvOnly: Set<Int> = []
+    var hgvOnly: Set<Int> = [], exceptHgv: Set<Int> = []  // restriction indices
     var signals: Set<Int> = []          // nodes with highway=traffic_signals
+    var restrCond: [Int: UInt32] = [:]  // restriction index -> CONDITIONALS record
+    var attrs: [Data] = [Data(count: 32)], conds: [Data] = [], weekMasks: [Data] = []
     var rawEdges: Data? = nil           // replaces the EDGES section verbatim
     var magic = "LBGR", major: UInt16 = 1
     var dropSection: UInt32? = nil
@@ -66,7 +69,7 @@ struct Fixture {
                 label = UInt32(labels.count / 16)
                 labels += le(str(e.name)) + le(str(e.ref)) + le(UInt32(0)) + le(UInt32(0))
             }
-            edgesD += le(UInt32(e.v)) + le(e.w) + le(e.lenDm) + le(g) + le(UInt32(0)) + le(label)
+            edgesD += le(UInt32(e.v)) + le(e.w) + le(e.lenDm) + le(g) + le(e.attr) + le(label)
             edgesD += le(UInt16(e.shape.count)) + le(e.flags | (e.storeReversed ? 1 : 0)) + Data([e.roadClass, 40]) + le(UInt16(0))
         }
         for u in 0..<n { first[u + 1] += first[u] }
@@ -76,7 +79,7 @@ struct Fixture {
         for v in 0..<n { for i in order where edges[i].v == v { rev += le(UInt32(edges[i].u)) + le(UInt32(id[i])) } }
         var tr = Data(), re = Data()
         for (k, r) in restrictions.enumerated().sorted(by: { id[$0.1[0]] < id[$1.1[0]] }) {
-            tr += le(UInt32(re.count / 4)) + Data([UInt8(r.count), hgvOnly.contains(k) ? 1 : 0]) + le(UInt16(0)) + le(NONE)
+            tr += le(UInt32(re.count / 4)) + Data([UInt8(r.count), hgvOnly.contains(k) ? 1 : 0]) + le(exceptHgv.contains(k) ? UInt16(1) : 0) + le(restrCond[k] ?? NONE)
             for i in r { re += le(UInt32(id[i])) }
         }
         let meta = try JSONSerialization.data(withJSONObject: [
@@ -85,8 +88,8 @@ struct Fixture {
         var secs: [(UInt32, UInt32, Data)] = [
             (1, 8, nodes.reduce(Data()) { $0 + pt($1) }), (2, 2, (0..<n).reduce(Data()) { $0 + le(UInt16(signals.contains($1) ? 1 : 0)) }),
             (3, 4, first.reduce(Data()) { $0 + le($1) }), (4, 32, rawEdges ?? edgesD),
-            (5, 4, revFirst.reduce(Data()) { $0 + le($1) }), (6, 8, rev), (7, 32, Data(count: 32)), (8, 16, labels),
-            (9, 2, Data()), (10, 8, geometry), (11, 24, Data()), (12, 84, Data()), (13, 12, tr), (14, 4, re),
+            (5, 4, revFirst.reduce(Data()) { $0 + le($1) }), (6, 8, rev), (7, 32, attrs.reduce(Data(), +)), (8, 16, labels),
+            (9, 2, Data()), (10, 8, geometry), (11, 24, conds.reduce(Data(), +)), (12, 84, weekMasks.reduce(Data(), +)), (13, 12, tr), (14, 4, re),
             (15, 0, strings), (16, 8, Data(count: 8 * edges.count)), (18, 0, meta), (99, 4, Data(count: 4))]
         secs.removeAll { $0.0 == dropSection }
         var body = Data(), table = Data()
@@ -108,4 +111,29 @@ struct Fixture {
 
 func tmpPath(_ name: String) -> String {
     NSTemporaryDirectory() + "lb011-\(name)-\(UUID().uuidString).graph"
+}
+
+// MARK: record builders for restriction tests
+func le<T: FixedWidthInteger>(_ x: T) -> Data { withUnsafeBytes(of: x.littleEndian) { Data($0) } }
+
+/// EDGE_ATTRS record: limits in cm / 10 kg, access bits, and a run of CONDITIONALS records.
+func attrRecord(height: UInt16 = 0, weight: UInt16 = 0, weightHgv: UInt16 = 0, access: UInt16 = 0, condFirst: UInt32 = NONE, condCount: UInt16 = 0) -> Data {
+    var d = Data()
+    for x in [height, 0, 0, weight, weightHgv, 0, access] { d += le(x) }
+    d += Data(count: 2) + le(NONE) + le(condFirst) + le(condCount) + Data(count: 6)
+    return d
+}
+
+/// CONDITIONALS record (graph.md): key 0 access ... 5 maxheight; value units follow the key.
+func condRecord(key: UInt8 = 0, vehicleCond: UInt8 = 0, parse: UInt8 = 0, value: UInt32 = 0, threshold: UInt32 = 0, weekMask: UInt32 = NONE) -> Data {
+    var d = Data([key, vehicleCond, parse, 0])
+    for x in [value, threshold, weekMask, 0, 0] { d += le(x) }
+    return d
+}
+
+/// WEEK_MASKS record with the quarter-hours [from, to) set on Monday...Friday (days 0-4).
+func weekdayMask(_ from: Int, _ to: Int) -> Data {
+    var d = Data(count: 84)
+    for day in 0..<5 { for q in from..<to { let i = day * 96 + q; d[i / 8] |= 1 << UInt8(i % 8) } }
+    return d
 }
