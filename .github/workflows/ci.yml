@@ -77,9 +77,9 @@ jobs:
             engine/swift/LowbridgeEngine/.build
             app/Guidance/.build
             app/Places/.build
-          key: swiftpm-linux-6.2.3-${{ hashFiles('**/Package.swift') }}-${{ github.sha }}
+          key: swiftpm-linux-6.2.3-${{ hashFiles('engine/swift/LowbridgeEngine/Package.swift', 'app/Guidance/Package.swift', 'app/Places/Package.swift') }}-${{ github.sha }}
           restore-keys: |
-            swiftpm-linux-6.2.3-${{ hashFiles('**/Package.swift') }}-
+            swiftpm-linux-6.2.3-${{ hashFiles('engine/swift/LowbridgeEngine/Package.swift', 'app/Guidance/Package.swift', 'app/Places/Package.swift') }}-
             swiftpm-linux-6.2.3-
 
       - name: Install python3 (the regression scripts are Python; the swift image has none)
@@ -125,9 +125,9 @@ jobs:
             app/AlongRoute/.build
             app/TripPlanner/.build
             engine/swift/LowbridgeEngine/.build
-          key: swiftpm-macos-${{ steps.swiftver.outputs.v }}-${{ hashFiles('**/Package.swift') }}-${{ github.sha }}
+          key: swiftpm-macos-${{ steps.swiftver.outputs.v }}-${{ hashFiles('engine/swift/LowbridgeEngine/Package.swift', 'app/Regions/Package.swift', 'app/Search/Package.swift', 'app/AlongRoute/Package.swift', 'app/TripPlanner/Package.swift', 'app/Places/Package.swift') }}-${{ github.sha }}
           restore-keys: |
-            swiftpm-macos-${{ steps.swiftver.outputs.v }}-${{ hashFiles('**/Package.swift') }}-
+            swiftpm-macos-${{ steps.swiftver.outputs.v }}-${{ hashFiles('engine/swift/LowbridgeEngine/Package.swift', 'app/Regions/Package.swift', 'app/Search/Package.swift', 'app/AlongRoute/Package.swift', 'app/TripPlanner/Package.swift', 'app/Places/Package.swift') }}-
             swiftpm-macos-${{ steps.swiftver.outputs.v }}-
 
       - name: Build and test Apple-only Swift packages
