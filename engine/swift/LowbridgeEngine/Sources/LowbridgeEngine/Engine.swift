@@ -91,9 +91,13 @@ public final class Engine {
     lazy var snapIndex = SnapIndex(graph)
     let info: GraphInfo
     let bbox: [Double]?
+    public internal(set) var model: CostModel?     // nil when no (valid) speeds file: "learned" falls back to speed limits
+    var usedModel = "base"    // cost model of the last request, reported in meta.cost_model
 
-    public init(graphPath: String) throws {
-        graph = try Graph(path: graphPath)
+    public init(graphPath: String, speedsPath: String? = nil) throws {
+        let g = try Graph(path: graphPath)
+        graph = g
+        model = speedsPath.flatMap { try? CostModel(path: $0, graph: g) }
         router = Router(graph: graph)
         let m = graph.metadata
         info = GraphInfo(region: m["region"] as? String ?? "", osm_timestamp: m["osm_timestamp"] as? String ?? "",
@@ -146,9 +150,11 @@ public final class Engine {
     public func route(_ req: RouteRequest) -> RouteResponse {
         let t0 = DispatchTime.now().uptimeNanoseconds
         var resp: RouteResponse
+        usedModel = "base"
         do { resp = RouteResponse(status: "ok", route: try compute(req), meta: Meta(graph: info, compute_ms: 0)) }
         catch let e as RouteError { resp = RouteResponse(status: "error", error: e, meta: Meta(graph: info, compute_ms: 0)) }
         catch { resp = RouteResponse(status: "error", error: RouteError(code: "internal", message: "\(error)"), meta: Meta(graph: info, compute_ms: 0)) }
+        resp.meta.cost_model = usedModel
         resp.meta.compute_ms = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6
         return resp
     }
@@ -163,7 +169,8 @@ public final class Engine {
         }
         if let t = req.departure_time, ISO8601DateFormatter().date(from: t) == nil { throw bad("bad departure_time") }
         let opt = req.options
-        if let cm = opt?.cost_model, cm != "base" { throw RouteError(code: "unsupported_option", message: "cost_model \(cm)") }
+        let cm = opt?.cost_model ?? "base"
+        if !["base", "speed_limit", "learned"].contains(cm) { throw RouteError(code: "unsupported_option", message: "cost_model \(cm)") }
         if let l = opt?.language, l != "en-US" { throw RouteError(code: "unsupported_option", message: "language \(l)") }
         if let u = opt?.units, u != "imperial" && u != "metric" { throw RouteError(code: "unsupported_option", message: "units \(u)") }
         if let b = bbox, b.count == 4 {
@@ -172,6 +179,15 @@ public final class Engine {
             }
         }
         var o = SearchOptions()
+        var fallback: Warning? = nil
+        if cm == "learned" {
+            if let m = model {
+                o.costs = m.costs(departure: req.departure_time.flatMap { ISO8601DateFormatter().date(from: $0) })
+                usedModel = "learned"
+            } else {
+                fallback = Warning(code: "cost_model_fallback", message: "no speeds file loaded; used speed-limit costs")
+            }
+        }
         o.hgv = req.vehicle?.hgv ?? false
         o.avoidTolls = opt?.avoid_tolls ?? false; o.avoidFerries = opt?.avoid_ferries ?? false
         guard let so = snap(req.origin, o), let sd = snap(req.destination, o) else {
@@ -180,7 +196,7 @@ public final class Engine {
         // Seeds: the snapped edge and its twin. Forward cost = rest of the edge after the point,
         // backward cost = the part of the edge before the point.
         var fs: [(Int, Int32)] = [], bs: [(Int, Int32)] = [], startFrac: [Int: Double] = [:], endFrac: [Int: Double] = [:]
-        func ms(_ e: Int, _ f: Double) -> Int32 { Int32((Double(graph.weightMs(e)) * f).rounded()) }
+        func ms(_ e: Int, _ f: Double) -> Int32 { Int32((Double(o.costs?.wt[e] ?? graph.weightMs(e)) * f).rounded()) }
         let oe = [(so.edge, so.frac)] + (graph.twin(so.edge).map { [($0, 1 - so.frac)] } ?? [])
         let de = [(sd.edge, sd.frac)] + (graph.twin(sd.edge).map { [($0, 1 - sd.frac)] } ?? [])
         for (e, f) in oe { fs.append((e, ms(e, 1 - f))); startFrac[e] = f }
@@ -195,12 +211,15 @@ public final class Engine {
         for (e, f) in oe { if let g = endFrac[e], g >= f, ms(e, g - f) < r?.costMs ?? .max {
             r = SearchResult(costMs: ms(e, g - f), edges: [e], settled: r?.settled ?? 0) } }
         guard let r else { throw RouteError(code: "no_route", message: "origin and destination are not connected") }
-        return build(r, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial")
+        var route = build(r, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs)
+        if let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
+        route.warnings += fallback.map { [$0] } ?? []
+        return route
     }
 
     // MARK: response
 
-    func build(_ r: SearchResult, _ sf: [Int: Double], _ ef: [Int: Double], _ so: Snap, _ sd: Snap, units: String) -> Route {
+    func build(_ r: SearchResult, _ sf: [Int: Double], _ ef: [Int: Double], _ so: Snap, _ sd: Snap, units: String, costs: EdgeCosts?) -> Route {
         let g = graph
         // Pieces: (edge, polyline, fraction of the edge used).
         var pieces: [(e: Int, pts: [LL], part: Double)] = []
@@ -287,7 +306,7 @@ public final class Engine {
             }
             let part = pieces[i].part
             mans[mans.count - 1].distance_m += g.lengthM(e) * part
-            mans[mans.count - 1].duration_s += Double(g.weightMs(e)) * part / 1000
+            mans[mans.count - 1].duration_s += Double(costs?.wt[e] ?? g.weightMs(e)) * part / 1000
         }
         mans.append(mk("arrive", nil, pieces.count, lastBearing(pieces.last!.pts), 0, nil))
         for k in mans.indices {
