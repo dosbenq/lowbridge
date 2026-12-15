@@ -27,7 +27,7 @@ func laneTiers(_ type: String, _ mod: String) -> [[String]]? {
     if ["depart", "arrive", "roundabout"].contains(type) { return nil }
     if type == "merge" { return [["through", "none", "merge_to_left", "merge_to_right"]] }
     if type == "u_turn" || mod == "uturn" { return [["reverse"]] }
-    if mod == "straight" { return [["through", "none"]] }
+    if mod == "straight" { return type.hasSuffix("ramp") ? nil : [["through", "none"]] }  // a ramp with no side: unknown lane
     let side = mod.hasSuffix("left") ? "left" : "right"
     if mod.hasPrefix("slight") || mod.hasPrefix("sharp") { return [[mod], [side]] }
     return [[side], ["slight_" + side, "sharp_" + side]]

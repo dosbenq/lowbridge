@@ -148,7 +148,8 @@ How the Swift engine fills it (LB-029):
   - nothing matches;
   - a value is unknown;
   - there are no tags;
-  - the maneuver is `depart`, `arrive` or `roundabout`.
+  - the maneuver is `depart`, `arrive` or `roundabout`;
+  - the maneuver is an on- or off-ramp with modifier `straight` (no side to match).
 
 ### Warning
 

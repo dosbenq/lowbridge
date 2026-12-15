@@ -61,6 +61,7 @@ final class LaneTests: XCTestCase {
     func testTiers() {
         XCTAssertNil(laneTiers("depart", "straight")); XCTAssertNil(laneTiers("roundabout", "right"))
         XCTAssertEqual(laneTiers("u_turn", "uturn"), [["reverse"]])
+        XCTAssertNil(laneTiers("on_ramp", "straight"), "a ramp is never the through lanes")
         XCTAssertEqual(laneTiers("turn", "sharp_left"), [["sharp_left"], ["left"]])
         XCTAssertEqual(laneTiers("merge", "slight_left")?.first?.contains("merge_to_left"), true)
     }
