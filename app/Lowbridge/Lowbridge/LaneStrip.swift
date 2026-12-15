@@ -12,12 +12,12 @@ struct LaneStrip: View {
         if let g = guidance, (distance_m ?? 0) <= Self.showWithin_m {
             HStack(spacing: 0) {
                 ForEach(Array(g.lanes.enumerated()), id: \.offset) { i, lane in
-                    if i > 0 { Rectangle().fill(.white.opacity(0.35)).frame(width: 1, height: 22) }
-                    LaneArrows(lane: lane).frame(width: 30, height: 30)
+                    if i > 0 { Rectangle().fill(Theme.laneArrow.color.opacity(0.35)).frame(width: 1, height: 22) }
+                    LaneArrows(lane: lane).frame(width: Theme.Size.laneCell.width, height: Theme.Size.laneCell.height)
                 }
             }
             .padding(.horizontal, 4).padding(.vertical, 2)
-            .background(.black.opacity(0.8), in: .rect(cornerRadius: 7))
+            .background(Theme.lanePanel.color, in: .rect(cornerRadius: 7))
             .accessibilityElement()
             .accessibilityLabel("Use lane \(ListFormatter.localizedString(byJoining: g.lanes.indices.filter { g.lanes[$0].valid }.map { "\($0 + 1)" })) of \(g.lanes.count)")
         }
@@ -49,7 +49,7 @@ private struct LaneArrows: View {
                     end = CGPoint(x: top.x + dir.dx * len, y: top.y + dir.dy * len)
                 }
                 p.addLine(to: end)
-                let c = Color.white.opacity(ind == lane.active_indication ? 1 : lane.valid ? 0.45 : 0.3)
+                let c = Theme.laneArrow.color.opacity(ind == lane.active_indication ? 1 : lane.valid ? 0.45 : 0.3)
                 ctx.stroke(p, with: .color(c), style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
                 var head = Path()  // triangle with its tip just past the end of the line
                 head.move(to: CGPoint(x: end.x + dir.dx * 4, y: end.y + dir.dy * 4))

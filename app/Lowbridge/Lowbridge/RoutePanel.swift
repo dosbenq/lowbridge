@@ -14,15 +14,15 @@ struct RoutePanel: View {
                     Text(Self.duration(r.duration_s)).font(.title2.bold())
                     Text(Self.distance(r.distance_m)).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Start") { model.startNavigation() }.buttonStyle(.borderedProminent)
-                    Button { expanded.toggle() } label: { Image(systemName: expanded ? "chevron.down" : "chevron.up") }
-                    Button { model.reset() } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary)
+                    Button("Start") { model.startNavigation() }.buttonStyle(DriveButtonStyle())
+                    Button { expanded.toggle() } label: { Image(systemName: expanded ? "chevron.down" : "chevron.up").minTap() }
+                    Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").minTap() }.foregroundStyle(.secondary)
                 }
                 if let n = model.destinationName { Text("To \(n)").font(.subheadline).lineLimit(1) }
                 if model.routes.count > 1 && !model.searching { RouteChoices(model: model) }
                 if !model.searching { stopList(r) }  // folded while searching: results and saved places stay above the keyboard
                 ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
-                    Label(w.message, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
+                    Label(w.message, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum).foregroundStyle(Theme.act.color)
                 }
                 if expanded && !model.searching {
                     ScrollView {
@@ -37,14 +37,14 @@ struct RoutePanel: View {
                 }
             }
             if model.busy { HStack { ProgressView(); Text("Routing…") } }
-            if let e = model.error { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.subheadline) }
+            if let e = model.error { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.stop.color).font(Theme.Text.secondary) }
             if model.isPreparing { PreparingMap(model: model) }
             else if model.route == nil && !model.busy && model.error == nil { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
             if let t = model.timing { Text(t).font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: .rect(cornerRadius: 16))
+        .background(.regularMaterial, in: .rect(cornerRadius: Theme.Size.cardRadius))
     }
 
     /// Stops in driving order (LB-051): drag the handles to reorder, tap the red circle to remove; the leg time is to that stop.
@@ -53,7 +53,7 @@ struct RoutePanel: View {
             List {
                 ForEach(Array(model.stops.enumerated()), id: \.element.id) { i, s in
                     HStack {
-                        Text("\(i + 1)").font(.caption.bold()).frame(width: 20, height: 20).background(.orange, in: .circle).foregroundStyle(.white)
+                        Text("\(i + 1)").font(.caption.bold()).frame(width: 20, height: 20).background(Theme.act.color, in: .circle).foregroundStyle(Theme.signText.color)
                         Text(s.name).lineLimit(1)
                         Spacer()
                         if let l = r.legs?[safe: i] { Text(Self.duration(l.duration_s)).font(.caption).foregroundStyle(.secondary) }
@@ -84,7 +84,7 @@ struct RoutePanel: View {
                 Text(arrival, style: .time).foregroundStyle(.secondary)
             }
             Spacer()
-            Button("End", role: .destructive) { model.stopNavigation() }.buttonStyle(.borderedProminent)
+            Button("End") { model.stopNavigation() }.buttonStyle(DriveButtonStyle(fill: Theme.stopFill))
         }
     }
 
@@ -142,8 +142,8 @@ private struct RouteChoices: View {
                         Text(i == 0 ? "Fastest" : "+\(extra) min").font(.caption).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(8)
-                    .background(i == model.selected ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08), in: .rect(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(i == model.selected ? Color.accentColor : .clear, lineWidth: 1.5))
+                    .background(i == model.selected ? Theme.go.color.opacity(0.18) : Color.secondary.opacity(0.08), in: .rect(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(i == model.selected ? Theme.go.color : .clear, lineWidth: 1.5))
                 }
                 .buttonStyle(.plain)
             }

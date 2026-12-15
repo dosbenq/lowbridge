@@ -61,7 +61,7 @@ struct VehicleProfileView: View {
                     } footer: {
                         VStack(alignment: .leading, spacing: 4) {
                             if !model.vehicle.missing.isEmpty {
-                                Label("A heavy truck needs its \(model.vehicle.missing.joined(separator: " and ")) before routing.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                                Label("A heavy truck needs its \(model.vehicle.missing.joined(separator: " and ")) before routing.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.stop.color)
                             }
                             Text("Rental presets: U-Haul clearance height and maximum gross weight. Axles are saved but not used for routing yet.")
                         }
