@@ -215,7 +215,7 @@ final class SpikeRunner: ObservableObject {
     // MARK: run
 
     static func loadCases(set: String) -> [SpikeCase] {
-        guard let url = Bundle.main.url(forResource: set == "dev" ? "dev_requests" : "requests", withExtension: "jsonl"),
+        guard let url = Bundle.main.url(forResource: ["dev": "dev_requests", "fresh": "fresh_requests"][set] ?? "requests", withExtension: "jsonl"),
               let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         return text.split(separator: "\n").compactMap { line in
             guard let o = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
