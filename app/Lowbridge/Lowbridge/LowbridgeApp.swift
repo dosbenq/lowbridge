@@ -137,6 +137,9 @@ struct AboutView: View {
                 Section("Map data") {
                     NavigationLink("Regions") { RegionsView() }
                 }
+                Section("Privacy") {
+                    NavigationLink("Privacy") { PrivacyView() }
+                }
                 Section("Saved places") {
                     Text("Recent, home, work and favourite destinations are kept only on this device.")
                         .font(.footnote).foregroundStyle(.secondary)

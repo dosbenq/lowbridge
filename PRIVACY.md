@@ -1,0 +1,43 @@
+# Lowbridge privacy
+
+Short version: your location stays on your device. Lowbridge has no accounts, no analytics, no advertising and no crash reporting. Maps, search and routing all run from files stored on the device, so the app works with no connection.
+
+This describes the app as built today. If a later version changes any of it, this file changes in the same pull request.
+
+## What is stored on your device
+
+| What | Where | Notes |
+| --- | --- | --- |
+| Saved places: recents, home, work, favourites | `Application Support/places.json` | Not synced, not backed up to any service of ours. "Clear saved places" in About removes them. |
+| Settings: vehicle profile, avoid options, voice mute, map look, active region, region manifest URL | the app's preferences (`UserDefaults`) | Plain settings. The vehicle profile (height, weight and so on) is used only to choose a route on the device. |
+| Downloaded or copied map data: road graph, search index, map tiles, terrain tiles | `Documents`, and `Documents/regions/<id>` for downloaded regions | Deleting a region in About > Regions frees it. |
+| Map style and credits, fonts, symbols | inside the app, plus a generated style file in `Caches` | Local files only. |
+
+Your position comes from iOS Location Services while the app is in use. It is used on the device to show you on the map, start routes and follow guidance. It is never written to disk by the app and never sent anywhere. Routes and searches are computed on the device, so where you search and where you drive are not sent to anyone.
+
+## What is never collected
+
+- No location history, search history or route history leaves the device.
+- No account, email, phone number, device identifier or advertising identifier.
+- No analytics, telemetry or crash reporting libraries.
+- No third-party SDK that makes its own network calls. The map renderer reads local files only.
+
+## The only outbound network calls
+
+1. **Region downloads.** If you enter a region manifest URL under About > Regions, the app fetches that manifest when you open the Regions screen or pull to refresh, and downloads the region files it lists when you tap Download. There is no manifest URL by default, so a fresh install makes no request. These requests contain no location, only what any web request carries (your IP address and the app's user agent), so the server you point it at can see that. Plain `http` is allowed only for local-network addresses (for development); everything else must be `https`.
+2. **Live traffic (planned, off).** Traffic from TomTom is not in the app yet. When it is added it will be off by default, will need your own TomTom key, and will send TomTom the map area of your route, not your identity. This file will be updated before it ships.
+3. **Links you tap.** The credit links in About and the map's credits open OpenStreetMap, Protomaps and this policy in Safari. Nothing is sent until you tap, and then Safari's own rules apply.
+
+The audit that checks this list against the code is in `results/m6/LB-056.md`.
+
+## Map data
+
+- **OpenStreetMap** road and place data (Open Database License), turned into the road graph and search index.
+- **Protomaps** basemap tiles, built from OpenStreetMap, stored as a PMTiles file.
+- **AWS Terrain Tiles** (USGS 3DEP, SRTM, GMTED2010, NOAA ETOPO1) for the optional Terrain look.
+
+All of it is prepared ahead of time and either copied into the app's Documents folder during development or downloaded as a region from the manifest above. The app never contacts OpenStreetMap, Protomaps or AWS to fetch map data while you use it.
+
+## Questions
+
+Open an issue at https://github.com/dosbenq/lowbridge/issues. This is a plain-language statement, not legal advice.
