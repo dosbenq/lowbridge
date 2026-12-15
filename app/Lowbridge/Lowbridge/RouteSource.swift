@@ -5,7 +5,7 @@ import MapLibre
 /// with `bearing`), `start`, `end`. Call again after every style load: a look switch reloads the source.
 enum RouteSource {
     static func apply(_ style: MLNStyle, line: [CLLocationCoordinate2D], next: Int?, start: CLLocationCoordinate2D?,
-                      end: CLLocationCoordinate2D?) {
+                      end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = []) {
         guard let src = style.source(withIdentifier: "route") as? MLNShapeSource else { return }
         var features: [MLNShape & MLNFeature] = []
         func polyline(_ c: [CLLocationCoordinate2D], _ role: String) {
@@ -27,6 +27,7 @@ enum RouteSource {
             }
         }
         if let start { point(start, ["role": "start"]) }
+        for s in stops { point(s, ["role": "stop"]) }
         if let end { point(end, ["role": "end"]) }
         src.shape = MLNShapeCollectionFeature(shapes: features)
     }
