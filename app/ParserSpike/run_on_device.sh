@@ -6,13 +6,17 @@
 #
 # Env: DEVELOPMENT_TEAM (your Apple team id; omit if Xcode already has a team selected for the project),
 #      ALLOW_PROVISIONING=1 (let xcodebuild create or refresh signing assets through Xcode's own account),
-#      OUT (default data/lb061/device), WAIT_MIN (default 20).
+#      SET (gate|dev), STRATEGY (multipass|oneshot), OUT (default data/lb061/device-SET-STRATEGY), WAIT_MIN (default 20).
 # Needs: iPhone connected by cable, unlocked, trusted, Developer Mode on, Apple Intelligence on (model downloaded).
 # Keep the phone unlocked and the app in front while it runs (about 1-3 minutes).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 BUNDLE=app.lowbridge.ParserSpike
-OUT=${OUT:-data/lb061/device}
+SET=${SET:-gate}              # gate: tests/voice/requests.jsonl (the 60 LB-060 cases); dev: tests/voice/dev_requests.jsonl (tuning set)
+STRATEGY=${STRATEGY:-multipass}  # multipass (route, times, options as three small calls) or oneshot
+OUT=${OUT:-data/lb061/device-$SET-$STRATEGY}
+REQUESTS=tests/voice/requests.jsonl
+[ "$SET" = dev ] && REQUESTS=tests/voice/dev_requests.jsonl
 WAIT_MIN=${WAIT_MIN:-20}
 mkdir -p "$OUT"
 
@@ -58,7 +62,7 @@ APP="$OUT/build/Build/Products/Release-iphoneos/ParserSpike.app"
 
 # 3. install and launch (autorun starts the 60 cases at once)
 xcrun devicectl device install app --device "$DEV" "$APP"
-xcrun devicectl device process launch --device "$DEV" --terminate-existing "$BUNDLE" -autorun
+xcrun devicectl device process launch --device "$DEV" --terminate-existing "$BUNDLE" -- -autorun -set "$SET" -strategy "$STRATEGY"
 
 # 4. wait for lb061-summary.json with "finished": true (poll every 15 s)
 fetch() {
@@ -75,4 +79,4 @@ fetch lb061-outputs.jsonl
 cat "$OUT/lb061-summary.json"
 
 # 5. score
-uv run scripts/voice/score.py "$OUT/lb061-outputs.jsonl" --min-field-accuracy 0.9 | tee "$OUT/score.txt"
+uv run scripts/voice/score.py "$OUT/lb061-outputs.jsonl" --requests "$REQUESTS" --min-field-accuracy 0.9 | tee "$OUT/score.txt"

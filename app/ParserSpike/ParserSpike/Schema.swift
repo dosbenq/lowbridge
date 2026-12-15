@@ -1,153 +1,239 @@
 import FoundationModels
 
-// Guided-generation types mirroring docs/interfaces/trip_request.md v1.0 (TripRequest and TripEdit).
-// Property names are the JSON field names; `where_` is written as "where" (a Swift keyword).
+// Guided-generation types for docs/interfaces/trip_request.md v1.0 (TripRequest and TripEdit).
+//
+// Design (v2, after the first device run): the on-device model fills every property it is given, so a
+// schema full of optional fields produced invented values. Here, absence is an explicit case or a zero
+// ("notSaid", `false`, 0), places and times are small enums with associated values, categories are a
+// real enum, and a clock time is hour 1-12 + minute + AM/PM (mapped to "HH:MM" in Swift). Everything is
+// mapped back to the trip_request.md JSON in `JSONOut`. The request can be generated in one shot or in
+// three small passes (route, times, options); see Runner.swift.
 
-@Generable enum GKind: String { case place, category, brand }
-@Generable enum GWhere: String { case on_the_way, near_destination }
-@Generable enum GBefore: String { case destination }
-@Generable enum GDay: String { case today, tomorrow }
-@Generable enum GOrder: String { case best, given }
+@Generable enum GCategory: String {
+    case fuel, ev_charging, coffee, pharmacy, restaurant, fast_food, pizza, bakery
+    case ice_cream, grocery, convenience, restroom, bank, hospital, car_wash, atm, parking, hotel
+}
+
+@Generable(description: "A place the driver names: a specific named place or town (or the words home or work), a chain brand, or a generic kind of place.")
+enum GPlaceRef {
+    case named(String)
+    case brand(String)
+    case category(GCategory)
+}
+
+@Generable(description: "Where the trip starts.")
+enum GStart {
+    case currentLocation
+    case named(String)
+}
+
+@Generable struct GStopRef {
+    @Guide(description: "The place to stop at, copied as heard.")
+    var place: GPlaceRef
+    @Guide(description: "true only if the stop is near the destination (near there, near the stadium) rather than along the way.")
+    var nearDestination: Bool
+    @Guide(description: "true only if the driver says the stop comes before the destination or event.")
+    var beforeDestination: Bool
+    @Guide(description: "A search distance in miles the driver gave (within 3 miles), otherwise 0.", .range(0...100))
+    var withinMiles: Double
+}
+
+@Generable struct GClock {
+    @Guide(.range(1...12)) var hour: Int
+    @Guide(.range(0...59)) var minute: Int
+    @Guide(description: "true for PM, false for AM. Noon is 12 PM, midnight is 12 AM.")
+    var isPM: Bool
+}
+
+@Generable struct GMinutes {
+    @Guide(.range(1...1440)) var minutes: Int
+}
+
+@Generable enum GWhen {
+    case notSaid
+    case clock(GClock)
+    case inMinutes(GMinutes)
+}
+
+@Generable enum GVehicleType: String { case none, car, van, truck, rv }
+
+@Generable struct GVehicleSpec {
+    @Guide(description: "none if no vehicle type was said.") var type: GVehicleType
+    @Guide(description: "Height in feet, 12 foot 6 is 12.5; 0 if not said.", .range(0...20)) var heightFt: Double
+    @Guide(description: "Length in feet; 0 if not said.", .range(0...100)) var lengthFt: Double
+    @Guide(description: "Weight in pounds; 0 if not said.", .range(0...200000)) var weightLb: Double
+}
+
 @Generable enum GAvoid: String { case tolls, highways, ferries }
-@Generable enum GVehicleType: String { case car, van, truck, rv }
-@Generable enum GClear: String {
-    case arrive_by, arrive_in_min, depart_at, depart_in_min, fuel_range_mi, vehicle, origin
+
+// MARK: request passes
+
+@Generable struct GRoutePass {
+    @Guide(description: "Where the trip ends.") var destination: GPlaceRef
+    var startsFrom: GStart
+    @Guide(description: "Extra places to visit between start and destination, in spoken order. Empty if none.", .maximumCount(4))
+    var stops: [GStopRef]
+    @Guide(description: "true only if the driver says to visit the stops in the spoken order (first, then, in that order).")
+    var visitInSpokenOrder: Bool
 }
 
-@Generable
-struct GPlace {
-    @Guide(description: "The name as spoken, fillers and a leading 'a', 'the' or 'my' dropped, copied as heard and never corrected. A category kind uses a category id.")
-    var query: String
-    @Guide(description: "place: a named place. category: a kind of place (query is a category id). brand: a chain such as Starbucks.")
-    var kind: GKind
+@Generable struct GTimePass {
+    @Guide(description: "A deadline at the destination (be there by, arrive by, in N minutes).") var arrive: GWhen
+    @Guide(description: "When to leave (leave at, leave in N minutes). notSaid means leave now.") var depart: GWhen
+    @Guide(description: "true only if the driver says tomorrow.") var tomorrow: Bool
 }
 
-@Generable
-struct GStop {
-    @Guide(description: "place: a named place. category: a kind of place (query is a category id). brand: a chain such as Starbucks.")
-    var kind: GKind
-    @Guide(description: "For category: exactly one of fuel, ev_charging, coffee, pharmacy, restaurant, fast_food, pizza, bakery, ice_cream, grocery, convenience, restroom, bank, hospital, car_wash, atm, parking, hotel. Otherwise the name as spoken.")
-    var query: String
-    @Guide(description: "on_the_way unless the driver wants it near the destination.")
-    var where_: GWhere
-    @Guide(description: "destination only if the driver explicitly says this stop comes before the destination or event; otherwise null.")
-    var before: GBefore?
-    @Guide(description: "A distance in miles the driver put on the search, else null.")
-    var within_mi: Double?
+@Generable struct GOptionsPass {
+    var avoidTolls: Bool
+    var avoidHighways: Bool
+    var avoidFerries: Bool
+    @Guide(description: "The driver's stated remaining range in miles; 0 if not said.", .range(0...1000))
+    var rangeMiles: Double
+    var vehicle: GVehicleSpec
 }
 
-@Generable
-struct GVehicle {
-    var type: GVehicleType?
-    @Guide(description: "Height in feet as spoken; 12 foot 6 is 12.5.")
-    var height_ft: Double?
-    var length_ft: Double?
-    var weight_lb: Double?
+@Generable struct GOneShot {
+    var route: GRoutePass
+    var times: GTimePass
+    var options: GOptionsPass
 }
 
-@Generable
-struct GTripRequest {
-    @Guide(description: "Where the trip ends. null only if no destination was said.")
-    var destination: GPlace?
-    @Guide(description: "Only when the driver names a start; null means the current location.")
-    var origin: GPlace?
-    @Guide(description: "Places to visit between origin and destination, in spoken order.", .maximumCount(4))
-    var stops: [GStop]
-    @Guide(description: "Deadline at the destination, 24-hour HH:MM, e.g. 20:00. null if not said.")
-    var arrive_by: String?
-    @Guide(description: "Deadline relative to now, whole minutes.", .range(1...1440))
-    var arrive_in_min: Int?
-    @Guide(description: "Leave time, 24-hour HH:MM. null means leave now.")
-    var depart_at: String?
-    @Guide(description: "Leave time relative to now, whole minutes.", .range(1...1440))
-    var depart_in_min: Int?
-    @Guide(description: "The day the times refer to.")
-    var day: GDay
-    @Guide(description: "The driver's stated remaining range in miles.", .range(1...1000))
-    var fuel_range_mi: Double?
-    @Guide(description: "given only if the driver wants the stops visited in the spoken order; otherwise best.")
-    var order: GOrder
-    @Guide(description: "Only the road types the driver wants to avoid. A negated avoid is not listed.", .maximumCount(3))
-    var avoid: [GAvoid]
-    @Guide(description: "Only when the driver described a vehicle.")
-    var vehicle: GVehicle?
+// MARK: edit
+
+@Generable enum GTimeEdit {
+    case unchanged
+    case remove
+    case clock(GClock)
+    case inMinutes(GMinutes)
+}
+@Generable enum GDestEdit { case unchanged; case changeTo(GPlaceRef) }
+@Generable enum GStartEdit { case unchanged; case currentLocation; case named(String) }
+@Generable enum GDayEdit: String { case unchanged, today, tomorrow }
+@Generable enum GOrderEdit: String { case unchanged, spokenOrder, anyOrder }
+@Generable struct GMiles { @Guide(.range(1...1000)) var miles: Double }
+@Generable enum GRangeEdit { case unchanged; case remove; case set(GMiles) }
+@Generable enum GVehicleEdit { case unchanged; case remove; case set(GVehicleSpec) }
+
+@Generable struct GEditPass {
+    var destination: GDestEdit
+    var start: GStartEdit
+    @Guide(description: "0-based numbers of the previous stops to remove. Empty if none.", .maximumCount(4))
+    var removeStops: [Int]
+    @Guide(description: "New stops to add. Empty if none.", .maximumCount(4))
+    var addStops: [GStopRef]
+    var arrive: GTimeEdit
+    var depart: GTimeEdit
+    var day: GDayEdit
+    var range: GRangeEdit
+    var order: GOrderEdit
+    @Guide(.maximumCount(3)) var addAvoid: [GAvoid]
+    @Guide(.maximumCount(3)) var removeAvoid: [GAvoid]
+    var vehicle: GVehicleEdit
 }
 
-@Generable
-struct GTripEdit {
-    var destination: GPlace?
-    var origin: GPlace?
-    @Guide(description: "0-based indexes into the previous request's stops to remove.")
-    var remove_stops: [Int]
-    @Guide(description: "Stops to add after the remaining ones.", .maximumCount(4))
-    var add_stops: [GStop]
-    var arrive_by: String?
-    @Guide(.range(1...1440))
-    var arrive_in_min: Int?
-    var depart_at: String?
-    @Guide(.range(1...1440))
-    var depart_in_min: Int?
-    @Guide(description: "Set only if the driver changes the day.")
-    var day: GDay?
-    @Guide(.range(1...1000))
-    var fuel_range_mi: Double?
-    @Guide(description: "Set only if the driver changes the order.")
-    var order: GOrder?
-    var vehicle: GVehicle?
-    @Guide(description: "Avoid options to add.", .maximumCount(3))
-    var add_avoid: [GAvoid]
-    @Guide(description: "Avoid options to remove.", .maximumCount(3))
-    var remove_avoid: [GAvoid]
-    @Guide(description: "Fields to forget, e.g. 'forget the time'.", .maximumCount(7))
-    var clear: [GClear]
-}
-
-// MARK: JSON (score.py input format; null fields are omitted, which the scorer treats as not said)
+// MARK: JSON (score.py input format; absent fields are omitted, which the scorer treats as not said)
 
 enum JSONOut {
-    static func place(_ p: GPlace?) -> Any? {
-        p.map { ["query": $0.query, "kind": $0.kind.rawValue] as [String: Any] }
-    }
-    static func stop(_ s: GStop) -> [String: Any] {
-        var d: [String: Any] = ["kind": s.kind.rawValue, "query": s.query, "where": s.where_.rawValue]
-        if let b = s.before { d["before"] = b.rawValue }
-        if let w = s.within_mi { d["within_mi"] = w }
-        return d
-    }
-    static func vehicle(_ v: GVehicle?) -> Any? {
-        guard let v else { return nil }
-        var d: [String: Any] = [:]
-        if let t = v.type { d["type"] = t.rawValue }
-        if let x = v.height_ft { d["height_ft"] = x }
-        if let x = v.length_ft { d["length_ft"] = x }
-        if let x = v.weight_lb { d["weight_lb"] = x }
-        return d
-    }
     private static func put(_ d: inout [String: Any], _ k: String, _ v: Any?) { if let v { d[k] = v } }
 
-    static func request(_ r: GTripRequest) -> [String: Any] {
+    static func place(_ p: GPlaceRef) -> [String: Any] {
+        switch p {
+        case .named(let s): return ["query": s, "kind": "place"]
+        case .brand(let s): return ["query": s, "kind": "brand"]
+        case .category(let c): return ["query": c.rawValue, "kind": "category"]
+        }
+    }
+    static func stop(_ s: GStopRef) -> [String: Any] {
+        var d = place(s.place)
+        d["where"] = s.nearDestination ? "near_destination" : "on_the_way"
+        if s.beforeDestination { d["before"] = "destination" }
+        if s.withinMiles > 0 { d["within_mi"] = s.withinMiles }
+        return d
+    }
+    static func hhmm(_ c: GClock) -> String {
+        let h = (c.hour % 12) + (c.isPM ? 12 : 0)
+        return String(format: "%02d:%02d", h, c.minute)
+    }
+    static func vehicle(_ v: GVehicleSpec) -> [String: Any]? {
+        var d: [String: Any] = [:]
+        if v.type != .none { d["type"] = v.type.rawValue }
+        if v.heightFt > 0 { d["height_ft"] = v.heightFt }
+        if v.lengthFt > 0 { d["length_ft"] = v.lengthFt }
+        if v.weightLb > 0 { d["weight_lb"] = v.weightLb }
+        return d.isEmpty ? nil : d
+    }
+
+    static func request(route r: GRoutePass, times t: GTimePass?, options o: GOptionsPass?) -> [String: Any] {
         var d: [String: Any] = [
-            "stops": r.stops.map(stop), "day": r.day.rawValue, "order": r.order.rawValue,
-            "avoid": r.avoid.map(\.rawValue),
+            "destination": place(r.destination), "stops": r.stops.map(stop),
+            "order": r.visitInSpokenOrder ? "given" : "best", "avoid": [String](), "day": "today",
         ]
-        put(&d, "destination", place(r.destination)); put(&d, "origin", place(r.origin))
-        put(&d, "arrive_by", r.arrive_by); put(&d, "arrive_in_min", r.arrive_in_min)
-        put(&d, "depart_at", r.depart_at); put(&d, "depart_in_min", r.depart_in_min)
-        put(&d, "fuel_range_mi", r.fuel_range_mi); put(&d, "vehicle", vehicle(r.vehicle))
+        if case .named(let s) = r.startsFrom { d["origin"] = ["query": s, "kind": "place"] }
+        if let t {
+            if t.tomorrow { d["day"] = "tomorrow" }
+            switch t.arrive {
+            case .clock(let c): d["arrive_by"] = hhmm(c)
+            case .inMinutes(let m): d["arrive_in_min"] = m.minutes
+            case .notSaid: break
+            }
+            switch t.depart {
+            case .clock(let c): d["depart_at"] = hhmm(c)
+            case .inMinutes(let m): d["depart_in_min"] = m.minutes
+            case .notSaid: break
+            }
+        }
+        if let o {
+            var avoid: [String] = []
+            if o.avoidTolls { avoid.append("tolls") }
+            if o.avoidHighways { avoid.append("highways") }
+            if o.avoidFerries { avoid.append("ferries") }
+            d["avoid"] = avoid
+            if o.rangeMiles > 0 { d["fuel_range_mi"] = o.rangeMiles }
+            put(&d, "vehicle", vehicle(o.vehicle))
+        }
         return d
     }
 
-    static func edit(_ e: GTripEdit) -> [String: Any] {
+    /// `context` is the previous request (as JSON); a "remove time" edit clears whichever of the pair is set.
+    static func edit(_ e: GEditPass, context: [String: Any]) -> [String: Any] {
         var d: [String: Any] = [
-            "remove_stops": e.remove_stops, "add_stops": e.add_stops.map(stop),
-            "add_avoid": e.add_avoid.map(\.rawValue), "remove_avoid": e.remove_avoid.map(\.rawValue),
-            "clear": e.clear.map(\.rawValue),
+            "remove_stops": e.removeStops, "add_stops": e.addStops.map(stop),
+            "add_avoid": e.addAvoid.map(\.rawValue), "remove_avoid": e.removeAvoid.map(\.rawValue),
         ]
-        put(&d, "destination", place(e.destination)); put(&d, "origin", place(e.origin))
-        put(&d, "arrive_by", e.arrive_by); put(&d, "arrive_in_min", e.arrive_in_min)
-        put(&d, "depart_at", e.depart_at); put(&d, "depart_in_min", e.depart_in_min)
-        put(&d, "day", e.day?.rawValue); put(&d, "fuel_range_mi", e.fuel_range_mi)
-        put(&d, "order", e.order?.rawValue); put(&d, "vehicle", vehicle(e.vehicle))
+        var clear: [String] = []
+        if case .changeTo(let p) = e.destination { d["destination"] = place(p) }
+        switch e.start {
+        case .named(let s): d["origin"] = ["query": s, "kind": "place"]
+        case .currentLocation: clear.append("origin")
+        case .unchanged: break
+        }
+        func time(_ w: GTimeEdit, clockKey: String, minKey: String) {
+            switch w {
+            case .clock(let c): d[clockKey] = hhmm(c)
+            case .inMinutes(let m): d[minKey] = m.minutes
+            case .remove: clear.append(context[minKey] != nil && context[clockKey] == nil ? minKey : clockKey)
+            case .unchanged: break
+            }
+        }
+        time(e.arrive, clockKey: "arrive_by", minKey: "arrive_in_min")
+        time(e.depart, clockKey: "depart_at", minKey: "depart_in_min")
+        if e.day != .unchanged { d["day"] = e.day.rawValue }
+        switch e.range {
+        case .set(let m): d["fuel_range_mi"] = m.miles
+        case .remove: clear.append("fuel_range_mi")
+        case .unchanged: break
+        }
+        switch e.order {
+        case .spokenOrder: d["order"] = "given"
+        case .anyOrder: d["order"] = "best"
+        case .unchanged: break
+        }
+        switch e.vehicle {
+        case .set(let v): put(&d, "vehicle", vehicle(v))
+        case .remove: clear.append("vehicle")
+        case .unchanged: break
+        }
+        d["clear"] = clear
         return d
     }
 }

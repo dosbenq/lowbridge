@@ -32,43 +32,47 @@ final class SpikeRunner: ObservableObject {
 
     // MARK: prompts
 
-    static let categories = "fuel, ev_charging, coffee, pharmacy, restaurant, fast_food, pizza, bakery, ice_cream, grocery, convenience, restroom, bank, hospital, car_wash, atm, parking, hotel"
+    static func routeInstructions(now: String) -> String { """
+    You read a driver's spoken sentence and extract the route. Current local date and time: \(now).
+    - destination: where the trip ends. Copy the name exactly as heard (never correct it). Drop filler words (um, uh, okay, please) and a leading "a", "the" or "my". Keep qualifiers such as "in Cary". "home" and "work" are named places.
+    - Use brand for a chain (Starbucks, Walgreens, Target, Sheetz). Use category only for a generic kind of place (gas station, pharmacy, coffee shop, somewhere to eat, bathroom, hospital, bank, ATM, parking, hotel). Use named for a specific place, venue, or town.
+    - stops: extra places to visit on the way, in spoken order. The destination is never also a stop. No stops: empty list.
+    - startsFrom is currentLocation unless the driver names a starting point ("from X", "leaving X").
+    - nearDestination only for a stop "near there" or "near the stadium". beforeDestination only if the driver says the stop is before the destination or event. visitInSpokenOrder only for "first ... then ..." or "in that order".
+    Example: "uh get me to the Lakeside Diner, and I need a pharmacy on the way" -> destination named Lakeside Diner, one stop category pharmacy.
+    """ }
 
-    static func instructions(edit: Bool, now: String) -> String {
-        let common = """
-        You turn one spoken sentence from a driver into structured trip data. You never pick real places, \
-        order stops, compute times or judge feasibility. Current local date and time: \(now).
-        Rules:
-        - Copy place names exactly as heard into query. Never correct or complete a name. Drop fillers (um, uh, \
-        okay, please) and a leading "a", "the" or "my". Keep qualifiers like "in Cary". "home" and "work" stay as spoken.
-        - kind: brand for a chain (Starbucks, Walgreens, Sheetz), category for a generic kind of place (the \
-        query is then one category id: \(categories)), place for a named venue or town. "gas", "fill up" mean fuel; \
-        "somewhere to eat", "dinner" mean restaurant; "bathroom" means restroom; "emergency room" means hospital. \
-        A kind of place not in the list is a place with the spoken words.
-        - Times are 24-hour "HH:MM": 8 PM is "20:00", noon "12:00". With no am/pm pick the likelier one. \
-        "in ten minutes" is a relative minutes field, not a clock time. Use at most one of arrive_by and arrive_in_min, and one of depart_at and depart_in_min.
-        - Distances stay in miles, heights and lengths in feet, weights in pounds. Do not convert units.
-        - before is destination only when the driver explicitly says the stop comes before the destination or event. \
-        where is near_destination only for a stop near the destination ("a pharmacy near the stadium").
-        - order is given only if the driver says to visit stops in a spoken order (first, then). Otherwise best.
-        - avoid lists only things the driver wants avoided; "back roads" and "no interstates" mean highways; \
-        "tolls are fine" lists nothing. At most 4 stops.
-        - If the driver corrects themselves, use the final version. Leave a field null or empty when it was not said.
-        """
-        if !edit { return common + "\nOutput a complete trip request." }
-        return common + """
+    static func timeInstructions(now: String) -> String { """
+    You read a driver's spoken sentence and extract only its times. Current local date and time: \(now).
+    - arrive: a deadline at the destination ("be there by 7:30", "get me there in ten minutes"). "by" a clock time is clock, "in N minutes" is inMinutes.
+    - depart: when to leave ("leave at 5", "leave in 20 minutes"). If the driver does not say when to leave, depart is notSaid.
+    - Use notSaid for anything the sentence does not state. Do not invent times.
+    - Clock times are hour 1-12, minute, isPM. With no AM or PM pick the likelier one (a movie or dinner at 8 is PM; "in the morning" is AM). If the driver corrects themselves, use the last time.
+    - tomorrow only if the driver says tomorrow.
+    Example: "be at the airport by 6 tomorrow morning" -> arrive clock 6:00 AM, depart notSaid, tomorrow true.
+    """ }
 
-        The driver already has a trip and is changing it. Output only what changes. Leave every field the driver \
-        did not touch null or empty. remove_stops holds 0-based indexes into the previous stops. A stop replaced \
-        is a remove plus an add. To forget a field, put its name in clear.
-        """
-    }
+    static let optionsInstructions = """
+    You read a driver's spoken sentence and extract only road options, fuel range and vehicle.
+    - avoidTolls, avoidHighways, avoidFerries: true only when the driver asks to avoid them ("back roads" and "no interstates" mean avoidHighways). "Tolls are fine" means false. All false when nothing is said.
+    - rangeMiles: the driver's remaining driving range in miles ("40 miles of range", "25 miles left in the tank"); 0 if not said. Do not use trip distances.
+    - vehicle: only if the driver describes their vehicle (type car, van, truck or rv, and size). Heights and lengths in feet as spoken (12 foot 6 is 12.5), weight in pounds. Everything 0 and type none when no vehicle is described.
+    """
+
+    static func editInstructions(now: String) -> String { """
+    The driver already has a trip and is changing it. Output only what the driver changes; use unchanged, an empty list or false for everything else. Current local date and time: \(now).
+    - removeStops: 0-based numbers from the list of previous stops. Replacing a stop is a remove plus an add.
+    - Copy new place names as heard. brand for a chain, category for a generic kind of place, named for a specific place.
+    - arrive is the deadline; remove it when the driver says to forget the time. Clock times are hour 1-12, minute, isPM.
+    - addAvoid / removeAvoid for tolls, highways, ferries ("tolls are fine now" removes tolls).
+    Example: previous stops 0 Starbucks, 1 fuel; "drop the Starbucks" -> removeStops [0], nothing else.
+    """ }
 
     static func prompt(for c: SpikeCase) -> String {
         guard let ctx = c.context else { return c.text }
         let data = try? JSONSerialization.data(withJSONObject: ctx, options: [.sortedKeys])
         let json = data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-        var lines = "Previous request: \(json)\nStops by index:"
+        var lines = "Previous request: \(json)\nPrevious stops:"
         let stops = (ctx["stops"] as? [[String: Any]]) ?? []
         if stops.isEmpty { lines += " (none)" }
         for (i, s) in stops.enumerated() {
@@ -77,10 +81,33 @@ final class SpikeRunner: ObservableObject {
         return lines + "\nDriver says: \(c.text)"
     }
 
+    /// One case, one or three or four model calls, mapped to trip_request.md JSON.
+    func parse(_ c: SpikeCase, strategy: String, now: String) async throws -> [String: Any] {
+        let model = SystemLanguageModel.default
+        let opts = GenerationOptions(samplingMode: .greedy)
+        func session(_ instructions: String) -> LanguageModelSession {
+            LanguageModelSession(model: model, instructions: instructions)
+        }
+        if let ctx = c.context {
+            let r = try await session(Self.editInstructions(now: now))
+                .respond(to: Self.prompt(for: c), generating: GEditPass.self, options: opts)
+            return JSONOut.edit(r.content, context: ctx)
+        }
+        if strategy == "oneshot" {
+            let ins = Self.routeInstructions(now: now) + "\n" + Self.timeInstructions(now: now) + "\n" + Self.optionsInstructions
+            let r = try await session(ins).respond(to: c.text, generating: GOneShot.self, options: opts)
+            return JSONOut.request(route: r.content.route, times: r.content.times, options: r.content.options)
+        }
+        let route = try await session(Self.routeInstructions(now: now)).respond(to: c.text, generating: GRoutePass.self, options: opts)
+        let times = try await session(Self.timeInstructions(now: now)).respond(to: c.text, generating: GTimePass.self, options: opts)
+        let optsR = try await session(Self.optionsInstructions).respond(to: c.text, generating: GOptionsPass.self, options: opts)
+        return JSONOut.request(route: route.content, times: times.content, options: optsR.content)
+    }
+
     // MARK: run
 
-    static func loadCases() -> [SpikeCase] {
-        guard let url = Bundle.main.url(forResource: "requests", withExtension: "jsonl"),
+    static func loadCases(set: String) -> [SpikeCase] {
+        guard let url = Bundle.main.url(forResource: set == "dev" ? "dev_requests" : "requests", withExtension: "jsonl"),
               let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         return text.split(separator: "\n").compactMap { line in
             guard let o = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
@@ -106,19 +133,19 @@ final class SpikeRunner: ObservableObject {
     func run() async {
         guard !running else { return }
         running = true; results = []; summary = ""
+        try? FileManager.default.removeItem(at: Self.summaryURL)  // so a poller never reads the previous run's summary
         defer { running = false }
         let model = SystemLanguageModel.default
         availability = Self.describe(model.availability)
-        let cases = Self.loadCases()
+        let setName = UserDefaults.standard.string(forKey: "set") ?? "gate"
+        let strategy = UserDefaults.standard.string(forKey: "strategy") ?? "multipass"
+        let cases = Self.loadCases(set: setName)
         total = cases.count
         let device = UIDevice.current
         var info: [String: Any] = [
             "availability": availability, "os": device.systemVersion, "cases": cases.count,
-            "model_identifier": Self.machine(),
+            "model_identifier": Self.machine(), "set": setName, "strategy": strategy,
         ]
-        // Building the schemas fails loudly here if a type is not expressible as guided generation.
-        info["schema_request"] = String(describing: GTripRequest.generationSchema).count > 0
-        info["schema_edit"] = String(describing: GTripEdit.generationSchema).count > 0
         guard case .available = model.availability else {
             status = "Model unavailable"
             info["error"] = availability
@@ -136,21 +163,10 @@ final class SpikeRunner: ObservableObject {
         let clock = ContinuousClock()
         for (i, c) in cases.enumerated() {
             status = "Running \(i + 1) of \(cases.count): \(c.id)"
-            let isEdit = c.context != nil
-            let session = LanguageModelSession(model: model, instructions: Self.instructions(edit: isEdit, now: now))
-            let opts = GenerationOptions(samplingMode: .greedy)
             var output: Any = NSNull()
             var note = ""
             let t0 = clock.now
-            do {
-                if isEdit {
-                    let r = try await session.respond(to: Self.prompt(for: c), generating: GTripEdit.self, options: opts)
-                    output = JSONOut.edit(r.content)
-                } else {
-                    let r = try await session.respond(to: Self.prompt(for: c), generating: GTripRequest.self, options: opts)
-                    output = JSONOut.request(r.content)
-                }
-            } catch {
+            do { output = try await parse(c, strategy: strategy, now: now) } catch {
                 note = String(describing: error)
                 failures += 1
             }
@@ -174,7 +190,7 @@ final class SpikeRunner: ObservableObject {
         info["finished"] = true
         Self.write(info, to: Self.summaryURL)
         status = "Done"
-        summary = "\(cases.count) cases, \(failures) generation failures. Median \(Int(median)) ms, worst \(Int(sorted.last ?? 0)) ms. Score lb061-outputs.jsonl with scripts/voice/score.py."
+        summary = "\(cases.count) cases (\(setName), \(strategy)), \(failures) generation failures. Median \(Int(median)) ms, worst \(Int(sorted.last ?? 0)) ms."
         print("LB061 DONE \(summary)")
     }
 
