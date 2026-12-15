@@ -21,7 +21,7 @@ Renaming or removing a field, or changing a unit, needs `2.0`.
 | Field | Type | Req. | Notes |
 |---|---|---|---|
 | `origin` | coordinate | yes | snapped to the nearest routable edge |
-| `origin.heading_deg` | number | no | direction of travel; prefers a snap that does not need a U-turn (rerouting) |
+| `start_heading_deg` | number | no | direction of travel at the origin, degrees clockwise from true north, 0-360 (else `invalid_request`). For rerouting after a missed turn: a starting edge whose direction at the snapped point is more than 90 degrees off the heading gets a 6 hour penalty, so the route continues forward and turns round later; it U-turns at the start only when nothing else reaches the destination. The penalty is not part of `duration_s`. Omitted: no preference. `origin.heading_deg` is accepted as an alias (`start_heading_deg` wins). |
 | `destination` | coordinate | yes | |
 | `departure_time` | string | no | ISO 8601 with offset, e.g. `2026-12-15T07:30:00-05:00`. Default: now. Conditional restrictions are evaluated at this time for the whole route (v1). |
 | `vehicle` | object | no | omitted: an ordinary car, no size limits checked |

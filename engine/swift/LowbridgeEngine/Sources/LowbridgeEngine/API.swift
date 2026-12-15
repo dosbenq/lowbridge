@@ -25,6 +25,8 @@ public struct RouteOptions: Codable {
 public struct RouteRequest: Codable {
     public var origin: Coordinate, destination: Coordinate
     public var departure_time: String?
+    /// Direction of travel at the origin, degrees clockwise from true north (0-360); see StartHeading.swift. `origin.heading_deg` is an alias.
+    public var start_heading_deg: Double?
     public var vehicle: Vehicle?
     public var options: RouteOptions?
     public init(origin: Coordinate, destination: Coordinate) { self.origin = origin; self.destination = destination }

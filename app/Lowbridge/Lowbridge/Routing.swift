@@ -30,12 +30,13 @@ final class RouteService: @unchecked Sendable {
     }
 
     /// Returns the response and the wall time in ms (queueing and conversion included).
-    func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil) async -> (RouteResponse?, Double) {
+    func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil, heading: Double? = nil) async -> (RouteResponse?, Double) {
         await run { [self] in
             let t0 = CACurrentMediaTime()
             var req = RouteRequest(origin: Coordinate(lat: a.latitude, lon: a.longitude),  // units default to imperial
                                    destination: Coordinate(lat: b.latitude, lon: b.longitude))
             req.vehicle = vehicle
+            req.start_heading_deg = heading
             let resp = engine?.route(req)
             return (resp, (CACurrentMediaTime() - t0) * 1000)
         }
@@ -158,7 +159,8 @@ final class RouteModel {
         guard let d = destination else { return }
         rerouting = true
         defer { rerouting = false }
-        let (resp, _) = await service.route(loc.coordinate, d, vehicle: vehicle.request)
+        let (resp, _) = await service.route(loc.coordinate, d, vehicle: vehicle.request,
+                                            heading: loc.course >= 0 && loc.speed > 1 ? loc.course : nil)  // LB-034: no U-turn after a missed turn
         guard navigating, let resp, let r = resp.route else { return }
         seq += 1  // a route still being computed for the old origin must not replace this one
         setRoute(r)
