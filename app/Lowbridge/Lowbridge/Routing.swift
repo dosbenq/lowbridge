@@ -30,11 +30,12 @@ final class RouteService: @unchecked Sendable {
     }
 
     /// Returns the response and the wall time in ms (queueing and conversion included).
-    func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) async -> (RouteResponse?, Double) {
+    func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil) async -> (RouteResponse?, Double) {
         await run { [self] in
             let t0 = CACurrentMediaTime()
-            let req = RouteRequest(origin: Coordinate(lat: a.latitude, lon: a.longitude),  // units default to imperial
+            var req = RouteRequest(origin: Coordinate(lat: a.latitude, lon: a.longitude),  // units default to imperial
                                    destination: Coordinate(lat: b.latitude, lon: b.longitude))
+            req.vehicle = vehicle
             let resp = engine?.route(req)
             return (resp, (CACurrentMediaTime() - t0) * 1000)
         }
@@ -61,6 +62,10 @@ final class RouteModel {
     var line: [CLLocationCoordinate2D] = []
     var error: String?
     var busy = false
+    /// What the driver is driving (LB-030); saved, sent with every route request, and a change re-routes.
+    var vehicle = VehicleProfile.load() {
+        didSet { vehicle.save(); if vehicle != oldValue, destination != nil { Task { await compute() } } }
+    }
     var timing: String?                           // debug label
     var camera: CameraCommand?
     private(set) var overlayVersion = 0           // bumped when line or pins change; the map redraws only then
@@ -131,10 +136,15 @@ final class RouteModel {
             return
         }
         guard case .ready = engineState else { return }  // load() routes once the engine is ready
+        if !vehicle.missing.isEmpty {
+            seq += 1; route = nil; line = []; overlayVersion += 1
+            error = "Vehicle profile needs its \(vehicle.missing.joined(separator: " and ")) before routing."
+            return
+        }
         seq += 1
         let mine = seq
         busy = true; error = nil
-        let (resp, wallMs) = await service.route(o, d)
+        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request)
         guard mine == seq, let resp else { return }  // a newer request replaced this one
         busy = false
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
@@ -167,7 +177,7 @@ final class RouteModel {
         var n = 0, ok = 0, total = 0.0
         while CACurrentMediaTime() < end {
             guard routing else { try? await Task.sleep(for: .milliseconds(100)); continue }
-            let (r, ms) = await service.route(o, d)
+            let (r, ms) = await service.route(o, d, vehicle: vehicle.request)
             n += 1; total += ms; ok += r?.route != nil ? 1 : 0
         }
         print(String(format: "flytest routing=%@: %d routes (%d ok) in %.1f s, mean %.1f ms", "\(routing)", n, ok, seconds, total / Double(max(n, 1))))
