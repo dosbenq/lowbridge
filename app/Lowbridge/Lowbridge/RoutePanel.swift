@@ -4,19 +4,21 @@ import SwiftUI
 /// Bottom panel: engine state, errors, route summary and the turn list (tap a turn to zoom to it).
 struct RoutePanel: View {
     var model: RouteModel
-    @State private var expanded = true
+    @State private var expanded = false  // the turn list; the lane moments (when there are any) come first
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if model.navigating { guidance } else { VehicleChip(model: model) }
             if let r = model.route, !model.navigating {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(Self.duration(r.duration_s)).font(.title2.bold())
-                    Text(Self.distance(r.distance_m)).foregroundStyle(.secondary)
-                    Spacer()
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Self.duration(r.duration_s)).font(Theme.Text.sheetTitle)
+                        Text("\(Self.distance(r.distance_m)) · arrive \(Date().addingTimeInterval(r.duration_s).formatted(date: .omitted, time: .shortened))")
+                            .font(Theme.Text.secondary).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
                     Button("Start") { model.startNavigation() }.buttonStyle(DriveButtonStyle())
-                    Button { expanded.toggle() } label: { Image(systemName: expanded ? "chevron.down" : "chevron.up").minTap() }
-                    Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").minTap() }.foregroundStyle(.secondary)
+                    Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").minTap() }.foregroundStyle(.secondary).accessibilityLabel("Clear route")
                 }
                 if let n = model.destinationName { Text("To \(n)").font(.subheadline).lineLimit(1) }
                 if model.routes.count > 1 && !model.searching { RouteChoices(model: model) }
@@ -24,16 +26,11 @@ struct RoutePanel: View {
                 ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
                     Label(w.message, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum).foregroundStyle(Theme.act.color)
                 }
-                if expanded && !model.searching {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(r.maneuvers.enumerated()), id: \.offset) { _, m in
-                                Button { model.focus(m) } label: { TurnRow(m: m) }.buttonStyle(.plain)
-                                Divider()
-                            }
-                        }
+                if !model.searching {
+                    ViewThatFits(in: .vertical) {  // short lists show whole; long ones scroll
+                        sheetList(r)
+                        ScrollView { sheetList(r) }.frame(maxHeight: 280)
                     }
-                    .frame(maxHeight: 260)
                 }
             }
             if model.busy { HStack { ProgressView(); Text("Routing…") } }
@@ -44,7 +41,23 @@ struct RoutePanel: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: .rect(cornerRadius: Theme.Size.cardRadius))
+        .drivePanel()
+    }
+
+    /// The lane moments and, folded away by default, the turn list.
+    private func sheetList(_ r: Route) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LaneMomentList(model: model)
+            DisclosureGroup("Turn by turn", isExpanded: $expanded) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(r.maneuvers.enumerated()), id: \.offset) { _, m in
+                        Button { model.focus(m) } label: { TurnRow(m: m) }.buttonStyle(.plain)
+                        Divider()
+                    }
+                }
+            }
+            .font(.subheadline.weight(.semibold)).tint(.secondary)
+        }
     }
 
     /// Stops in driving order (LB-051): drag the handles to reorder, tap the red circle to remove; the leg time is to that stop.
@@ -75,13 +88,15 @@ struct RoutePanel: View {
 
     /// While navigating: time and distance left, arrival time, and End.
     @ViewBuilder private var guidance: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .center, spacing: 12) {
             if let p = model.progress, let arrival = model.arrival {
-                TimelineView(.periodic(from: .now, by: 10)) { c in  // ticks between fixes too (LB-053: at least every 30 s)
-                    Text(Self.duration(max(arrival.timeIntervalSince(c.date), 0))).font(.title2.bold())
+                VStack(alignment: .leading, spacing: 0) {
+                    TimelineView(.periodic(from: .now, by: 10)) { c in  // ticks between fixes too (LB-053: at least every 30 s)
+                        Text(Self.duration(max(arrival.timeIntervalSince(c.date), 0))).font(Theme.Text.sheetTitle)
+                    }
+                    Text("\(Self.distance(p.remaining_m)) · \(arrival.formatted(date: .omitted, time: .shortened))")
+                        .font(Theme.Text.secondary).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Text(Self.distance(p.remaining_m)).foregroundStyle(.secondary)
-                Text(arrival, style: .time).foregroundStyle(.secondary)
             }
             Spacer()
             Button("End") { model.stopNavigation() }.buttonStyle(DriveButtonStyle(fill: Theme.stopFill))
