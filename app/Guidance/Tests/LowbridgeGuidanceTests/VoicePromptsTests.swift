@@ -19,6 +19,8 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertEqual(VoicePrompt.text(instruction: ex, type: "off_ramp", threshold: 200, last: true, d: 190), ex)
         XCTAssertEqual(VoicePrompt.text(instruction: "Turn left onto Main Street", type: "turn", threshold: 805, last: false, d: 300), "In 1000 feet, turn left onto Main Street")  // first sighted close in
         XCTAssertEqual(VoicePrompt.text(instruction: "You have arrived", type: "arrive", threshold: 250, last: false, d: 240), "You have arrived")
+        XCTAssertEqual(VoicePrompt.text(instruction: "You have arrived at stop 1, Duke Chapel", type: "arrive_waypoint", threshold: 250, last: false, d: 240),
+                      "You have arrived at stop 1, Duke Chapel")  // LB-051
     }
 
     func testThresholdsBySpeed() {
@@ -56,6 +58,24 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertNil(say(&p, step: 2, d: 76, speed: 7))   // back to 2 at 76 m (a later threshold than the 250 spoken): the 60 m one is not due yet
         XCTAssertNil(say(&p, step: 2, d: 240, speed: 7))  // 250 m already used for this maneuver
         XCTAssertNil(say(&p, step: 3, d: 240, speed: 7))
+    }
+
+    /// LB-051: a stop is announced once, however the fixes jitter around it or the snap hops back across it.
+    func testStopAnnouncedOnce() {
+        var p = VoicePrompter()
+        let say = { (step: Int, d: Double) in
+            p.update(route: 1, step: step, type: "arrive_waypoint", instruction: "You have arrived at stop 1, Duke Chapel", legSpeed: 7, toStep_m: d)?.text }
+        let spoken = [(1, 80.0), (1, 58), (1, 62), (1, 45), (1, 3), (1, 15), (1, 58), (1, 9), (1, 30)].compactMap { say($0.0, $0.1) }
+        XCTAssertEqual(spoken, ["You have arrived at stop 1, Duke Chapel"])
+    }
+
+    /// LB-058: "You have arrived" was spoken at every threshold (2 mi, half a mile, 200 m) and again as GPS jittered near the end.
+    func testArrivalAnnouncedOnce() {
+        var p = VoicePrompter()
+        let say = { (d: Double) in
+            p.update(route: 1, step: 3, type: "arrive", instruction: "You have arrived", legSpeed: 25, toStep_m: d)?.text }
+        let spoken = [4000.0, 3000, 2000, 800, 700, 190, 150, 210, 120, 30, 60, 25].compactMap { say($0) }
+        XCTAssertEqual(spoken, ["You have arrived"])
     }
 
     func testRerouteStartsOver() {

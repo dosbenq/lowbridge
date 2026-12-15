@@ -4,7 +4,7 @@
 # and allows location for the app; it always (re)launches the app at the end.
 #   app/scripts/sim_data.sh [--build] [launch args...]     e.g. app/scripts/sim_data.sh --build -fps
 #   env: SIM (simulator name or UDID, default "iPhone 17e"), CONFIG (Release (default) or Debug), DD (DerivedData path)
-# Inputs (git-ignored, under data/): m3/north-carolina.graph (graph 1.1: exit numbers and sign text), m2/north-carolina.search.sqlite, lb013/nc-z14.pmtiles.
+# Inputs (git-ignored, under data/): m4/north-carolina.graph (graph 1.2: exit numbers, sign text, speed limits, road features), m2/north-carolina.search.sqlite, lb013/nc-z14.pmtiles.
 set -euo pipefail
 ROOT=${0:A:h:h:h}
 BUNDLE=app.lowbridge.Lowbridge
@@ -30,7 +30,7 @@ copy() {  # clonefile on APFS (instant, no extra space), plain copy otherwise
   cp -c "$1" "$DOCS/$2" 2>/dev/null || cp "$1" "$DOCS/$2"
   echo "copied ${1#$ROOT/} -> Documents/$2"
 }
-copy $ROOT/data/m3/north-carolina.graph north-carolina.graph
+copy $ROOT/data/m4/north-carolina.graph north-carolina.graph
 copy $ROOT/ml/traveltime/speed_factors.json speed_factors.json  # learned costs (LB-023, placeholder Porto fit)
 copy $ROOT/data/m2/north-carolina.search.sqlite north-carolina.search.sqlite
 [[ -f $DOCS/nc.pmtiles ]] || copy $ROOT/data/lb013/nc-z14.pmtiles nc.pmtiles

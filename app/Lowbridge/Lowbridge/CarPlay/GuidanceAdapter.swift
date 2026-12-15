@@ -106,7 +106,7 @@ final class GuidanceAdapter {
     private static func type(_ s: Step) -> CPManeuverType {
         switch s.type {
         case "depart": return .startRoute
-        case "arrive": return .arriveAtDestination
+        case "arrive", "arrive_waypoint": return .arriveAtDestination
         case "u_turn": return .uTurn
         case "on_ramp": return .onRamp
         case "off_ramp": return side(s.modifier) < 0 ? .highwayOffRampLeft : .highwayOffRampRight
@@ -132,7 +132,7 @@ final class GuidanceAdapter {
     private static func symbol(_ s: Step) -> String {
         switch (s.type, s.modifier ?? "") {
         case ("depart", _): return "location.north.fill"
-        case ("arrive", _): return "flag.checkered"
+        case ("arrive", _), ("arrive_waypoint", _): return "flag.checkered"
         case ("roundabout", _): return "arrow.trianglehead.counterclockwise"
         case ("u_turn", _), (_, "uturn"): return "arrow.uturn.left"
         case ("fork", _), ("keep", _): return side(s.modifier) < 0 ? "arrow.up.left" : "arrow.up.right"

@@ -33,23 +33,26 @@ struct SearchBar: View {
     @FocusState private var focused: Bool
     private static let places = PlaceSearch()
 
+    private func pick(_ name: String, _ c: CLLocationCoordinate2D) {
+        text = model.addingStop ? "" : name; hits = []; focused = false  // a stop adds to the route, the field starts over
+        model.setDestination(c, name: name)  // routes to addStop() while adding a stop
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search destination", text: $text)
+                TextField(model.addingStop ? "Search for a stop" : "Search destination", text: $text)
                     .focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
                 if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary) }
             }
             .padding(10)
+            if focused, text.isEmpty { PlacesList { p in pick(p.name, p.coord) } }
             if focused, let note { Text(note).font(.footnote).foregroundStyle(.secondary).padding(.bottom, 8) }
             if focused, !hits.isEmpty {
                 Divider()
                 ForEach(hits) { h in
-                    Button {
-                        text = h.name; hits = []; focused = false
-                        model.setDestination(h.coord, name: h.name)
-                    } label: {
+                    Button { pick(h.name, h.coord) } label: {
                         VStack(alignment: .leading) {
                             Text(h.name).foregroundStyle(.primary)
                             if !h.context.isEmpty { Text(h.context).font(.caption).foregroundStyle(.secondary) }
@@ -59,6 +62,7 @@ struct SearchBar: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu { PlaceMenu(place: Place(name: h.name, coord: h.coord)) }
                 }
             }
         }

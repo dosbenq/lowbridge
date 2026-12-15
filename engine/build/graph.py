@@ -1,9 +1,12 @@
 """Pass 2: ways -> compressed directed graph (numpy), largest SCC, Morton order, CSR."""
+import time
 from types import SimpleNamespace
 
 import numpy as np
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
+
+from . import profile
 
 NONE = 0xFFFFFFFF
 R = 6371008.8
@@ -23,7 +26,7 @@ def morton_order(x, y):
     return np.argsort(_spread(qx) | (_spread(qy) << np.uint64(1)), kind="stable")
 
 
-def assemble(raw):
+def assemble(raw, elevation=None, fetch=False):
     refs = np.frombuffer(raw.refs, np.int64)
     xs, ys = np.frombuffer(raw.xs, np.int32), np.frombuffer(raw.ys, np.int32)
     nref, nway = len(refs), len(raw.ways)
@@ -162,14 +165,21 @@ def assemble(raw):
     np.cumsum(np.bincount(e_tgt, minlength=n), out=rev_first[1:])
 
     e_w = w[o]
+    t0 = time.perf_counter()
+    dem = profile.Dem(elevation, xs, ys, fetch) if elevation else None
+    t1 = time.perf_counter()
+    deck = (fl_f & (1 << 5 | 1 << 6)) != 0               # bridge / tunnel ways: the terrain is not the road
+    curv, grad, gindex = profile.build(dem, cum, xs, ys, wstart, wend, deck, gidx, way_of, pa, plen, e_p, e_b, pw,
+                                       length_dm)
+    elev = dict(requested=dem.requested, tiles=dem.tiles, downloaded_bytes=dem.downloaded) if dem else None
     feats = features(raw, refs, is_g, way_of, pa, pb, pw, cum, node_ref, e_p, e_b, rev_first, ro)
-    return SimpleNamespace(features=feats,
+    return SimpleNamespace(features=feats, curv=curv, grad=grad, grad_index=gindex, elev=elev,
         n=n, m=m, node_xy=node_xy, node_ref=node_ref, node_flags=nf, fwd_first=fwd_first, rev_first=rev_first,
         e_src=e_src, e_tgt=e_tgt, weight=weight, length_dm=length_dm, attr=attr, label=label, flags=flags,
         geom_first=gfirst[e_p], geom_count=gcnt[e_p], road_class=wcls[e_w], speed=np.clip(np.rint(spd[o]), 1, 255),
         way_id=wid[e_w], rev_src=e_src[ro], rev_edge=ro, geom=geom, uniq_nodes=n_osm,
         stats=dict(ways=nway, way_node_refs=nref, nodes_before_scc=n_before, edges_before_scc=m_before,
-                   scc_count=int(ncomp), barrier_copies=int(nbar.sum()), feature_records=len(feats)))
+                   scc_count=int(ncomp), barrier_copies=int(nbar.sum()), feature_records=len(feats), dem_s=round(t1 - t0, 1), profile_s=round(time.perf_counter() - t1, 1)))
 
 
 FEAT_DT = np.dtype([("edge", "<u4"), ("detail", "<u4"), ("frac", "<u2"), ("type", "u1"), ("dir", "u1")])

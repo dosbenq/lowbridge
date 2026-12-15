@@ -1,7 +1,7 @@
 # Route request / response
 
-**Status: v1.3** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
-`route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
+**Status: v1.4** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
+`route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
 
@@ -35,6 +35,7 @@ Renaming or removing a field, or changing a unit, needs `2.0`.
 | `vehicle.hgv` | bool | no | heavy goods vehicle; default `false`. Turns on `hgv=*`, `maxweight:hgv` and truck-only turn restrictions. |
 | `vehicle.articulated` | bool | no | default `false` |
 | `vehicle.hazmat` | bool | no | default `false` |
+| `waypoints` | list of coordinate | no | stops between `origin` and `destination`, driven in the given order (LB-051; at most 20, else `invalid_request`). Each is routed as its own leg with the same `vehicle`, `options` (including the `avoid_*` ones) and `departure_time`; `start_heading_deg` applies to the first leg only. Each may carry a `name`, spoken in the arrival instruction. A leg that fails returns its error with `leg N: ` in front of the message. Omitted or empty: a plain route. |
 | `options.avoid_tolls` | bool | no | default `false`. Edges with `toll=yes` (graph flag bit 3). See "Avoid options". |
 | `options.avoid_highways` | bool | no | default `false`. Motorways and their links (`road_class` 0); trunk and primary roads are not highways here. (1.3) |
 | `options.avoid_ferries` | bool | no | default `false`. Car ferries (graph flag bit 4, built from LB-052 on). |
@@ -66,6 +67,7 @@ A preference, not a ban. In the search an avoided edge costs 10 times its time p
 | `route.geometry` | GeoJSON LineString | from snapped origin to snapped destination |
 | `route.snapped_origin`, `route.snapped_destination` | coordinate | points on the road actually used |
 | `route.maneuvers` | list of maneuver | in order; first is `depart`, last is `arrive` |
+| `route.legs` | list of leg | only with `waypoints` (LB-051): one per leg, `{distance_m, duration_s, arrive_maneuver_index}`, where the index is the `arrive_waypoint` (or last `arrive`) maneuver ending the leg. `distance_m`, `duration_s`, `geometry`, `speed_limits` and `road_features` cover the whole trip. |
 | `route.warnings` | list of warning | may be empty |
 | `route.speed_limits` | list of speed limit | (1.2) posted limits along the route, see "Speed limits"; empty on graphs before 1.2 that have no tagged `maxspeed` |
 | `route.road_features` | list of road feature | (1.2) signs, signals, hazards and vehicle limits ahead, in order of `distance_m`; see "Road features" |
@@ -79,7 +81,7 @@ A preference, not a ban. In the search an avoided edge costs 10 times its time p
 
 | Field | Type | Notes |
 |---|---|---|
-| `type` | string | `depart`, `arrive`, `turn`, `continue` (road changes name, no turn), `merge`, `on_ramp`, `off_ramp`, `fork` (split of a ramp), `keep` (split of a road), `roundabout`, `u_turn`. Continuing on the same road (same name, a shared `ref`, or both unnamed) gives no maneuver. |
+| `type` | string | `depart`, `arrive`, `arrive_waypoint` (the end of a leg before the last, with `instruction` "You have arrived at stop 1, <name>"; the next leg then starts with a `depart` at the same `geometry_index`), `turn`, `continue` (road changes name, no turn), `merge`, `on_ramp`, `off_ramp`, `fork` (split of a ramp), `keep` (split of a road), `roundabout`, `u_turn`. Continuing on the same road (same name, a shared `ref`, or both unnamed) gives no maneuver. |
 | `modifier` | string | `sharp_left`, `left`, `slight_left`, `straight`, `slight_right`, `right`, `sharp_right`, `uturn`; `null` for `depart` / `arrive` |
 | `location` | coordinate | where the maneuver happens |
 | `geometry_index` | int | index into `route.geometry` coordinates of `location` |

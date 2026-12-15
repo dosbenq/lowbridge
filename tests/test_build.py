@@ -22,10 +22,10 @@ def test_fixture_small():
 
 
 def test_header_and_counts(g):
-    assert (g.magic, g.major, g.minor, g.flags) == (b"LBGR", 1, 2, 1)
+    assert (g.magic, g.major, g.minor, g.flags) == (b"LBGR", 1, 3, 1)
     # 6 junction nodes + 1 bollard copy on the main side; island, footway, private service dropped
     assert (g.n, g.m) == (7, 13)
-    assert len(g.sec) == 20 and g.meta["format"] == "lowbridge-graph" and g.meta["version"] == "1.2"
+    assert len(g.sec) == 21 and g.meta["format"] == "lowbridge-graph" and g.meta["version"] == "1.3"
     assert g.meta["counts"]["unparsed_limits"] == 2    # maxheight=tall, both directions
     assert g.meta["timezones"] == ["America/New_York"]
     assert len(g.u32s("FWD_FIRST_OUT")) == g.n + 1 == len(g.u32s("REV_FIRST_IN"))

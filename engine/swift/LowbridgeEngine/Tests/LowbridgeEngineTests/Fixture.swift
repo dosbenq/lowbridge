@@ -26,6 +26,7 @@ struct Fixture {
     var rawEdges: Data? = nil           // replaces the EDGES section verbatim
     var magic = "LBGR", major: UInt16 = 1, minor: UInt16 = 0
     var features: [(edge: Int, frac: Double, type: UInt8, dir: UInt8, detail: String)] = []  // FEATURES (v1.2), edge = index into `edges`
+    var curvature: [Int8] = [], gradient: [Int8] = []  // CURVATURE (per GEOMETRY record) and GRADIENT (graph v1.3; steps in file edge order)
     var country = "US"
     var signs = false                   // write LABEL_SIGNS (graph v1.1)
     var dropSection: UInt32? = nil
@@ -104,6 +105,15 @@ struct Fixture {
             (15, 0, strings), (16, 8, order.reduce(Data()) { $0 + le(edges[$1].way) }), (18, 0, meta), (99, 4, Data(count: 4))]
         if signs { secs.append((19, 8, signsD)) }
         if !features.isEmpty { secs.append((20, 12, featD)) }
+        if !curvature.isEmpty { secs.append((22, 1, Data(curvature.map { UInt8(bitPattern: $0) }))) }
+        if !gradient.isEmpty {
+            var idx = Data(), total = 0
+            for (k, i) in order.enumerated() {
+                if k % 64 == 0 { idx += le(UInt32(total)) }
+                total += max(1, (Int(edges[i].lenDm) + 499) / 500)
+            }
+            secs.append((23, 1, Data(gradient.map { UInt8(bitPattern: $0) }))); secs.append((24, 4, idx))
+        }
         secs.removeAll { $0.0 == dropSection }
         var body = Data(), table = Data()
         var off = 32 + 32 * secs.count

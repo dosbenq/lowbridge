@@ -20,7 +20,7 @@ public enum VoicePrompt {
     /// "In half a mile, take exit 4A toward Chapel Hill Street"; at the turn (the last threshold) just the instruction.
     public static func text(instruction: String, type: String, threshold t: Double, last: Bool, d: Double) -> String {
         let body = speakable(instruction)
-        if last || type == "arrive" { return body }
+        if last || type == "arrive" || type == "arrive_waypoint" { return body }  // "You have arrived at stop 1, Name" (LB-051)
         return "In \(distance(d >= t * 0.8 ? t : d)), " + body.prefix(1).lowercased() + body.dropFirst()
     }
 
@@ -73,6 +73,7 @@ public struct VoicePrompter {
         if halted { return nil }
         let ts = VoicePrompt.thresholds(legSpeed: legSpeed)
         guard let t = VoicePrompt.due(thresholds: ts, spoken: &spoken[step, default: []], d: d) else { return nil }
+        if (type == "arrive" || type == "arrive_waypoint") && t != ts.last { return nil }  // the destination and each stop are announced once, on arrival (LB-058, LB-051)
         return SpokenPrompt(text: VoicePrompt.text(instruction: instruction, type: type, threshold: t, last: t == ts.last, d: d), audible: !muted)
     }
 
