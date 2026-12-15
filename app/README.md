@@ -1,4 +1,12 @@
 # app
 
-The iPhone and CarPlay app. Built last; needs the paid developer account ($99/year).
-Nothing here until the engine is measured.
+The iPhone app (CarPlay later). `Lowbridge/` is a SwiftUI app with an offline vector map of North Carolina:
+MapLibre Native iOS 7.1.0 (Swift Package Manager) draws a Protomaps PMTiles extract kept in the app's Documents folder.
+
+- `Lowbridge/Lowbridge.xcodeproj`: hand-written project, one target, iOS 17+.
+- `Lowbridge/Lowbridge/MapStyle.swift`: small driving style (day and night palettes) for the Protomaps v4 schema; follows the system color scheme.
+- `Lowbridge/Lowbridge/MapAssets/`: Noto Sans glyphs (Latin ranges, SIL OFL, `OFL.txt`) and the Protomaps v4 light sprite (MIT, derived from tangrams/icons), both from [protomaps/basemaps-assets](https://github.com/protomaps/basemaps-assets). Nothing is fetched at runtime.
+- `scripts/get_nc_tiles.sh`: fetches the `pmtiles` CLI (sha256-pinned), extracts NC from the newest Protomaps daily build into `data/lb013/nc.pmtiles`; with `--sim` it builds, installs into the simulator and copies the file into Documents.
+
+Run in the simulator: `app/scripts/get_nc_tiles.sh --sim` (env `SIM="iPhone 18 Pro"`). Launch arguments: `-fps` shows the frame meter, `-camera lat,lon,zoom` sets the start view.
+On a phone: see `results/m2/LB-013.md`. Map data © OpenStreetMap contributors (ODbL); the attribution button stays visible.
