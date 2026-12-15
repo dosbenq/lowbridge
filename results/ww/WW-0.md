@@ -3,14 +3,28 @@
 Gate for worldwide maps on demand: does the map stay smooth when the North Carolina basemap is read over HTTPS
 range requests instead of from the local file?
 
-**Verdict so far: pass on Wi-Fi; cellular pending.** No stall over 250 ms in any streamed run, and the screen
-was fully drawn 0.17 to 0.79 s after each gesture. The final verdict needs the three cellular runs (see "Cellular
-run" below).
+**Verdict: fail, by the letter of the gate. The cause is network wait on cellular, not drawing.**
+
+- **Drawing passes everywhere.** No stall over 250 ms in any of the 9 runs (local, Wi-Fi or cellular). The worst
+  frame or main-thread gap was 37 ms, and frame times were identical in all three modes.
+- **Wi-Fi passes.** The map was fully drawn 0.17 to 0.79 s after each gesture.
+- **Cellular misses "fully drawn within about 1 s after a gesture".**
+  - Two of three runs were at or near the limit: 0.70 to 1.04 s.
+  - One run took 6.5 s after the pan and 7.9 s after the pinch. Its median request time was 3.9 to 4.3 s, against
+    0.3 s in the other cellular runs.
+  - Cold start on cellular was 3.3 to 3.9 s, against 0.7 s on Wi-Fi and 0.2 s local.
+  - The screen was never empty while it waited: coarser parent tiles and LB-078's underlay stayed drawn. What was
+    missing was detail.
+- **What would change the verdict.** The gap is network round trips: each tile read is a redirect plus a range
+  request, and many reads are only revalidations. Removing them (see "Redirect and range findings") is the obvious
+  next step before calling worldwide streaming a no-go. A retest from a redirect-free CDN, and with the
+  revalidations avoided, would show whether cellular can meet 1 s.
 
 ## Setup
 
 - iPhone 15 Pro (iPhone16,1), iOS 26.6.2, thermal state nominal, Low Power Mode off. Release build with the LB-078
-  zoom fix merged in (local branch `story/LB-078`, not yet merged as #229). Voice muted.
+  zoom fix in (LB-078 from its branch, since merged as #229). Voice muted. The cellular runs used the same build,
+  with Wi-Fi switched off on the phone.
 - Local: `nc-z14.pmtiles` in the app's Documents, as today. Streamed: the same file
   (372,156,626 bytes) on the prerelease `test-tiles-nc` on GitHub, `pmtiles://https://github.com/dosbenq/lowbridge/releases/download/test-tiles-nc/nc-z14.pmtiles`, maxzoom 14.
 - `-streambench 1` (`app/Lowbridge/Lowbridge/StreamBench.swift`). Each run is a fresh app launch:
@@ -28,26 +42,27 @@ run" below).
   - **Network:** every request MapLibre made, through a metering URLSession with no HTTP cache, counting bytes,
     redirects and status codes.
 - Before each streamed run the bench deletes MapLibre's ambient cache, so every run starts cold.
-- `app/scripts/ww0_device_runs.sh` ran 3 local and 3 streamed runs, interleaved, unattended. The raw JSON is in
+- `app/scripts/ww0_device_runs.sh` ran 3 local and 3 Wi-Fi runs, interleaved, unattended, then 3 cellular runs
+  (`--cellular`), each checked to have seen a cellular path. The raw JSON is in
   `data/ww0/device/` (not committed).
 
 ## Results (medians of 3 runs each)
 
 | | Local file | Streamed, Wi-Fi | Streamed, cellular |
 |---|---|---|---|
-| Cold start to fully drawn, from process start (from map view) | 0.21 s (0.12 s) | 0.71 s (0.63 s) | pending |
-| Pinch z16→z8: median frame time | 16.7 ms | 16.7 ms | pending |
-| Pinch z16→z8: worst stall | 22 ms | 21 ms | pending |
-| Pinch z16→z8: fully drawn after the gesture | 0.42 s | 0.19 s | pending |
-| Fast pan Raleigh→Durham z13: worst stall | 36 ms | 34 ms | pending |
-| Fast pan: fully drawn after the gesture | 0.72 s | 0.77 s | pending |
-| Longest time a probe point showed no tile (pan, pinch) | 0, 0 ms | 0, 0 ms | pending |
-| Bytes fetched per run | 0 | 4.7 MB | pending |
-| Requests per run (redirected) | 0 | 220 (208) | pending |
-| Request time, median / p95 / max | – | 52 / 80 / 393 ms | pending |
-| Stalls over 250 ms | 0 | 0 | pending |
+| Cold start to fully drawn, from process start (from map view) | 0.21 s (0.12 s) | 0.71 s (0.63 s) | 3.47 s (3.38 s) |
+| Pinch z16→z8: median frame time | 16.7 ms | 16.7 ms | 16.7 ms |
+| Pinch z16→z8: worst stall | 22 ms | 21 ms | 21 ms |
+| Pinch z16→z8: fully drawn after the gesture | 0.42 s | 0.19 s | 1.04 s (0.70 to 7.86) |
+| Fast pan Raleigh→Durham z13: worst stall | 36 ms | 34 ms | 34 ms |
+| Fast pan: fully drawn after the gesture | 0.72 s | 0.77 s | 0.89 s (0.84 to 6.55) |
+| Longest time a probe point showed no tile (pan, pinch) | 0, 0 ms | 0, 0 ms | 0, 0 ms |
+| Bytes fetched per run | 0 | 4.7 MB | 4.2 MB |
+| Requests per run (redirected) | 0 | 220 (208) | 177 (172) |
+| Request time, median / p95 / max | – | 52 / 80 / 393 ms | 376 / 984 / 1490 ms (run 3: 2772 / 5113 / 6193) |
+| Stalls over 250 ms | 0 | 0 | 0 |
 
-Per run (all 6 runs within a few percent of each other):
+Per run:
 
 | run | cold s | pan worst ms | pan drawn +s | pinch median ms | pinch worst ms | pinch drawn +s | MB | requests |
 |---|---|---|---|---|---|---|---|---|
@@ -57,14 +72,21 @@ Per run (all 6 runs within a few percent of each other):
 | Wi-Fi 1 | 0.88 | 34 | 0.77 | 16.7 | 21 | 0.17 | 4.7 | 222 |
 | Wi-Fi 2 | 0.69 | 34 | 0.79 | 16.7 | 21 | 0.19 | 4.7 | 220 |
 | Wi-Fi 3 | 0.71 | 33 | 0.77 | 16.7 | 20 | 0.19 | 4.7 | 217 |
+| cellular 1 | 3.28 | 34 | 0.84 | 16.7 | 22 | 0.70 | 4.2 | 177 |
+| cellular 2 | 3.89 | 34 | 0.89 | 16.7 | 21 | 1.04 | 4.3 | 180 |
+| cellular 3 | 3.47 | 35 | 6.55 | 16.7 | 20 | 7.86 | 3.8 | 140 |
 
 Reading:
 
 - **Drawing.** Streaming does not change it. Frame times are identical (60 fps, worst 20 to 37 ms in both modes),
   because MapLibre fetches and parses tiles off the main and render threads.
-- **Cold start.** It is the only clear cost: about 0.5 s more, for the PMTiles header, root directory and about
-  20 first tiles, each a ranged request behind a redirect.
-- **After a gesture.** Times until the map is fully drawn are the same as local, within noise. The pan's 0.7 to
+- **Cold start.** It is the clearest cost: about 0.5 s more on Wi-Fi and about 3.3 s more on cellular. The first
+  draw waits for the PMTiles header, the root directory and about 20 first tiles, each a ranged request behind a
+  redirect. On cellular those 22 to 29 requests had a median of 0.4 to 0.6 s each.
+- **After a gesture, on cellular.** Runs 1 and 2 drew within 0.70 to 1.04 s, close to Wi-Fi. In run 3 the
+  cellular network slowed (requests 4 s each), so detail took 6.5 to 7.9 s while the frame rate stayed at 60 fps.
+  The tail is network wait.
+- **After a gesture, on Wi-Fi.** Times until the map is fully drawn are the same as local, within noise. The pan's 0.7 to
   0.8 s is parse and placement time in both modes. Streamed pinch finished sooner than local in these runs
   (0.19 s against 0.42 s), most likely because the streamed runs fetch from a cold start in a different order. It
   is not a real advantage.
@@ -95,23 +117,16 @@ Reading:
   revalidate. That removes the redirect hop and most of the 304 round trips. GitHub releases are fine for this
   test, but not for production (no SLA, and the extra hop on every tile).
 
-## Cellular run
+## Rerunning
 
-Pending. It needs Aditya to switch Wi-Fi off on the iPhone, with the phone still on the cable to the Mac. Then run
-from the repo root (device id from `xcrun devicectl list devices`):
+From the repo root, with the iPhone on the cable:
 
-```
-DEVICE=<iPhone devicectl id> nohup app/scripts/ww0_device_runs.sh --cellular >/dev/null 2>&1 &
-```
+- Local and Wi-Fi (build, install, 6 runs):
+  `DEVICE=<devicectl id> DEVELOPMENT_TEAM=<team> nohup app/scripts/ww0_device_runs.sh >/dev/null 2>&1 &`
+- Cellular, with Wi-Fi off on the phone first:
+  `DEVICE=<devicectl id> nohup app/scripts/ww0_device_runs.sh --cellular >/dev/null 2>&1 &`
 
-- **What it does.** It reuses the build already made under `data/ww0/DerivedData-device`, reinstalling it only if
-  another build replaced it. It runs 3 streamed runs and keeps only those where the app saw a cellular path. It
-  rewrites `data/ww0/device/summary.md` and logs to `data/ww0/device/run.log`.
-- **Time.** About 2 minutes, plus up to 4 minutes if another agent's app was just launched on the phone.
-
-**Gate:** pass if there is no stall over 250 ms in any streamed run and the map is fully drawn within about 1 s
-after each gesture on cellular. Otherwise it fails, with the cause read from the request times (network wait)
-against the local drawn times (drawing).
+Results go to `data/ww0/device/summary.md`, and the log to `data/ww0/device/run.log`.
 
 ## Not done
 
