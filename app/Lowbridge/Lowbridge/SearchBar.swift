@@ -4,7 +4,7 @@ import SwiftUI
 
 /// On-device place search (LowbridgeSearch), on its own serial queue. `nil` result: no index in Documents.
 final class PlaceSearch: @unchecked Sendable {
-    static let url = URL.documentsDirectory.appending(path: "north-carolina.search.sqlite")
+    static var url: URL { DataFiles.url(.search) }
     struct Hit: Identifiable { var id: Int, name: String, context: String, coord: CLLocationCoordinate2D }
     private let queue = DispatchQueue(label: "app.lowbridge.search", qos: .userInitiated)
     private var index: SearchIndex?
