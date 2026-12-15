@@ -128,8 +128,8 @@ pick one.
    - A `fuel` stop only within the safe range: of the stations whose detour leaves the route within the safe range, the best detour
      among those the driver reaches within it **by road** (the station itself can be farther along its side road than where the
      detour leaves the route; a station well inside the range is accepted without checking). With none within the range, the best
-     detour is kept and the plan has `fuel_unreachable` with the nearest station by road as an option (#186). The check at the end
-     (`PlanFuel.status`) compares the unrounded drive with the safe range.
+     detour is kept and the plan has `fuel_unreachable` with the nearest station by road as an option (#186). Distances are compared
+     at the 0.1 mi precision the plan reports, like `PlanFuel.status`.
    - A brand must match the name or the `brand` tag with similarity ≥ 0.5.
 4. **Order.**
    - `order: best` with 2 to 4 stops: every order is tried (at most 24) on a leg matrix. That is one engine route per ordered pair of
