@@ -1,0 +1,113 @@
+import SwiftUI
+
+/// Design tokens (LB-075, concept UI-11): every color, text size and button size the app uses, in one place.
+/// Each color has a Light and a Dark value and follows the iPhone's appearance live (SwiftUI and UIKit resolve
+/// it from the trait collection; the map style gets the matching hex from `Token.hex(dark:)`).
+///
+/// Color means one thing (concept doc): blue is where to go, amber is act now, red is stop or danger,
+/// green appears only on road signs. Every cue also carries text or an arrow, never color alone.
+/// Views never write a color literal: add a token here instead.
+enum Theme {
+    // MARK: colors
+
+    /// A color with a Light and a Dark value, as hex strings so the map style can use the same ones.
+    struct Token {
+        let light: String
+        let dark: String
+        func hex(dark isDark: Bool) -> String { isDark ? dark : light }
+        var ui: UIColor { UIColor { $0.userInterfaceStyle == .dark ? Self.parse(dark) : Self.parse(light) } }
+        var color: Color { Color(ui) }
+
+        private static func parse(_ hex: String) -> UIColor {
+            let v = UInt32(hex.dropFirst(), radix: 16) ?? 0
+            return UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255,
+                           blue: CGFloat(v & 255) / 255, alpha: 1)
+        }
+    }
+
+    /// Where to go: the route, the selected choice, primary buttons.
+    static let go = Token(light: "#1D6FE0", dark: "#4C8DFF")
+    /// Fills for driving buttons with white text: same in both appearances so the text keeps 4.5:1.
+    static let goFill = Token(light: "#1D6FE0", dark: "#1D6FE0")
+    static let stopFill = Token(light: "#D93A40", dark: "#D93A40")
+    /// Act now: lane changes, warnings, stops on the route.
+    static let act = Token(light: "#B45F06", dark: "#FFB347")
+    /// Stop or danger: errors, hazards (#D93A40 passes 4.5:1 on white, per the concept doc).
+    static let stop = Token(light: "#D93A40", dark: "#FF6B72")
+    /// The only green: the body of a road sign (freeway exit badge).
+    static let signGreen = Token(light: "#1D5D3A", dark: "#1D5D3A")
+    static let signText = Token(light: "#FFFFFF", dark: "#F2F5FA")
+
+    /// Lane stage on the card: panel behind the lanes and the arrows drawn on it.
+    static let lanePanel = Token(light: "#E6E9EF", dark: "#10151F")
+    static let laneArrow = Token(light: "#0B1220", dark: "#FFFFFF")
+
+    /// The position puck and its ring.
+    static let puck = go
+    static let puckRing = Token(light: "#FFFFFF", dark: "#0B1220")
+
+    /// Route line on the map (gradient start, middle, end; casing; glow), handed to the style JSON.
+    static let routeStart = Token(light: "#22D3EE", dark: "#22D3EE")
+    static let routeMid = Token(light: "#3B82F6", dark: "#3B82F6")
+    static let routeEnd = Token(light: "#6366F1", dark: "#6366F1")
+    static let routeCasing = Token(light: "#1E3A8A", dark: "#020617")
+    static let routeGlow = Token(light: "#60A5FA", dark: "#38BDF8")
+    static let routeAlt = Token(light: "#CBD5E1", dark: "#64748B")
+    static let routeAltCasing = Token(light: "#64748B", dark: "#0F172A")
+    static let maneuverLine = Token(light: "#FFFFFF", dark: "#FFFFFF")
+    static let maneuverCasing = Token(light: "#172554", dark: "#172554")
+    static let stopDot = Token(light: "#F59E0B", dark: "#F59E0B")
+    static let routeEndDot = Token(light: "#6366F1", dark: "#6366F1")
+    static let startDot = Token(light: "#FFFFFF", dark: "#FFFFFF")
+    static let startDotRing = Token(light: "#0891B2", dark: "#0891B2")
+
+    // MARK: type scale (concept doc: "never under 13 pt while driving")
+
+    enum Text {
+        /// Distance to the maneuver.
+        static let distance = Font.system(size: 34, weight: .bold).monospacedDigit()
+        /// The instruction line.
+        static let instruction = Font.system(size: 20, weight: .semibold)
+        /// Cues: lane pill, exit badge, "Move 2 lanes right".
+        static let cue = Font.system(size: 17, weight: .bold)
+        /// Secondary lines: road name, summaries.
+        static let secondary = Font.system(size: 15)
+        /// Smallest size allowed on a driving screen.
+        static let minimum = Font.system(size: 13)
+        static let minimumPoints: CGFloat = 13
+    }
+
+    // MARK: sizes in points
+
+    enum Size {
+        /// Driving actions (Start, End, Mute, lane pill).
+        static let driveButton: CGFloat = 56
+        /// Apple's minimum touch target.
+        static let minTap: CGFloat = 44
+        /// Space between neighboring controls.
+        static let controlGap: CGFloat = 12
+        static let cardRadius: CGFloat = 16
+        static let laneCell = CGSize(width: 30, height: 30)
+    }
+}
+
+/// A primary action sized for driving: at least `Theme.Size.driveButton` tall, blue by default, with text.
+struct DriveButtonStyle: ButtonStyle {
+    var fill = Theme.goFill
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Theme.Text.cue)
+            .lineLimit(1).fixedSize()
+            .foregroundStyle(.white)
+            .padding(.horizontal, 20)
+            .frame(minHeight: Theme.Size.driveButton)
+            .background(fill.color.opacity(configuration.isPressed ? 0.8 : 1), in: .capsule)
+    }
+}
+
+extension View {
+    /// Grows a small control (icon button) to Apple's 44 pt minimum touch target.
+    func minTap() -> some View {
+        frame(minWidth: Theme.Size.minTap, minHeight: Theme.Size.minTap).contentShape(.rect)
+    }
+}

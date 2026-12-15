@@ -47,7 +47,7 @@ struct RegionsView: View {
             case .installed:
                 Button("Delete", role: .destructive) { deleting = r }.buttonStyle(.bordered)
             case .updateAvailable(let from):
-                Text("Update available: \(from) → \(offer.dataVersion)").font(.footnote).foregroundStyle(.orange)
+                Text("Update available: \(from) → \(offer.dataVersion)").font(.footnote).foregroundStyle(Theme.act.color)
                 HStack {
                     Button("Update") { manager.download(offer) }.buttonStyle(.borderedProminent)
                     Button("Delete", role: .destructive) { deleting = r }.buttonStyle(.bordered)

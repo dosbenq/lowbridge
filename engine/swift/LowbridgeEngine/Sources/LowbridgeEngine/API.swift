@@ -1,4 +1,4 @@
-// Request / response types, one-to-one with docs/interfaces/route.md (v1.8).
+// Request / response types, one-to-one with docs/interfaces/route.md (v1.9).
 import Foundation
 
 public struct Coordinate: Codable, Equatable {
@@ -25,7 +25,7 @@ public struct RouteOptions: Codable {
     public var avoid_tolls, avoid_highways, avoid_ferries: Bool?
     public var cost_model, units, language: String?
     public var alternatives: Int?  // 0-3 alternatives besides the best route (LB-050)
-    /// Turn and intersection costs (route.md 1.8, LB-197): default false until the regression suite is re-recorded (#198).
+    /// Turn and intersection costs (route.md 1.9, LB-197): default false until the regression suite is re-recorded (#198).
     public var intersection_costs: Bool?
     public init(avoid_tolls: Bool? = nil, avoid_highways: Bool? = nil, avoid_ferries: Bool? = nil, cost_model: String? = nil, units: String? = nil, language: String? = nil,
                 alternatives: Int? = nil, intersection_costs: Bool? = nil) {
@@ -87,6 +87,7 @@ public struct Route: Codable {
     public var road_features: [RoadFeature]? = nil // route.md 1.2: signs, signals, hazards, vehicle limits
     public var edge_ids: [Int]? = nil              // route.md 1.6: graph edges driven, in order (LB-047)
     public var start_offset_m: Double? = nil       // route.md 1.6: where the route starts on edge_ids[0]
+    public var lane_moments: [LaneMoment]? = nil   // route.md 1.8: where to be in which lane before exits and forks (LB-067)
 }
 
 /// One stretch between two stops; `arrive_maneuver_index` is the `arrive_waypoint` (or final `arrive`) maneuver that ends it.
@@ -106,7 +107,7 @@ public struct Meta: Codable {
     public var engine_version = "0.1.0"
     public var graph: GraphInfo
     public var cost_model = "base"
-    public var intersection_costs: Bool? = nil  // route.md 1.8: true when turn and intersection costs were applied
+    public var intersection_costs: Bool? = nil  // route.md 1.9: true when turn and intersection costs were applied
     public var compute_ms: Double
 }
 

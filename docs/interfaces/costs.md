@@ -2,7 +2,7 @@
 
 **Status: v1** (LB-197). The base cost model's time lost at turns, traffic signals, stop and give-way signs and on town
 streets, on top of the graph's speed-limit `weight_ms` ([graph.md](graph.md)). Requested per route with
-`options.intersection_costs: true` ([route.md](route.md) 1.8); default `false` until the regression suite is re-recorded
+`options.intersection_costs: true` ([route.md](route.md) 1.9); default `false` until the regression suite is re-recorded
 under it (#198), when it becomes the default. Code: `engine/swift/LowbridgeEngine/Sources/LowbridgeEngine/TurnCosts.swift`
 (model) and `SearchTurns.swift` (search). No graph format change: everything comes from graph 1.2+ sections that exist
 already (`FEATURES`, `NODE_FLAGS`, `EDGES`, `METADATA.country`).
@@ -62,7 +62,7 @@ reported on the odd half: [results/rq/LB-197.md](../../results/rq/LB-197.md)). A
 | `oncoming_penalty_s` | 4 | OSRM 2; a left across oncoming traffic at a junction (90 degrees: +3.9 s, so a left is about 11 s against 2.8 s for a right) |
 | `u_turn_s` | 40 | OSRM and Valhalla 20; "U-turn heavy": a U-turn at a junction costs 50 to 54 s with the angle cost. Turning round mid-road (a bend node) is not allowed at all |
 | `service_penalty_s` | 15 | Valhalla `kDefaultServicePenalty` 15 s; entering a service road from another class |
-| `traffic_signals_s` | 2 | OSRM and Valhalla 2 s. 3, 5 and 8 s were tried: each lowered route agreement with both references (share of trips at >=80% overlap fell 2 to 5 points) for little time gain; the urban factor closes the city gap instead |
+| `traffic_signals_s` | 2 | OSRM and Valhalla 2 s. 3, 5 and 8 s were tried: each lowered route agreement with both references (share of trips at >=80% overlap fell about 2 to 6 points) for little time gain; the urban factor closes the city gap instead |
 | `stop_s` / `all_way_stop_s` / `give_way_s` | 3 / 4 / 1 | OSRM 2 / 2 / 1 |
 | `urban_junctions_per_km2` | 25 | 40 marked too few town streets (city ratio 0.96) |
 | `urban_time_factor` | tertiary and unclassified 1.15, residential, living_street and service 1.25 | LB-192: Lowbridge's median city speed was 59 km/h against Valhalla's 51 (factor 1.16); 1.1 / 1.15 left city at 0.96 |
