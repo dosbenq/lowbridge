@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lane stage in motion</title>
+<meta name="claude:search" content="An animated 3D prototype of a navigation app's lane-level guidance at night. A car on a four-lane freeway is told to move two lanes right, changes lanes and takes an exit while the interface updates its maneuver card, lane cue and lane ruler. Viewers can play, pause, scrub, slow down and switch between a known and an uncertain lane position.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#070a10;--ink:#f2f5fa;--mute:#9aa6b8;--blue:#4c8dff;--amber:#ffb547}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1200px 700px at 30% 40%,#121a2b 0%,var(--bg) 70%);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;min-height:100vh;overflow-x:clip}
+main{display:flex;flex-wrap:wrap;gap:40px;align-items:center;justify-content:center;min-height:100vh;padding:24px}
+#phonewrap{flex:0 1 auto;width:min(100%,460px);height:min(94vh,940px);display:flex;align-items:center;justify-content:center}
+#phone{position:relative;width:414px;height:868px;flex:none;border-radius:58px;padding:12px;background:linear-gradient(145deg,#2a3140,#0c0f15 40%,#1d2330);box-shadow:0 40px 120px rgba(0,0,0,.6),inset 0 0 0 1.5px #3a4252}
+#screen{position:relative;width:390px;height:844px;border-radius:46px;overflow:hidden;background:#0b1220}
+#gl{position:absolute;inset:0}#gl canvas{width:390px!important;height:844px!important;display:block}
+.ov{position:absolute;font-family:Inter,system-ui,sans-serif}
+.card{left:12px;right:12px;top:14px;padding:16px;border-radius:24px;background:rgba(16,21,31,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.08);display:flex;gap:14px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.card svg{flex:none}
+#dist{font:700 34px/1.02 'Space Grotesk',Inter,sans-serif;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+#instr{font-size:18px;font-weight:600;line-height:1.28;margin-top:3px;transition:opacity .3s}
+#badge{align-self:flex-start;padding:4px 8px;border-radius:7px;background:#1e6b43;font-size:13px;font-weight:800;letter-spacing:.04em;transition:opacity .4s}
+#pill{left:0;right:0;top:150px;display:flex;justify-content:center;pointer-events:none;opacity:0;transform:translateY(-10px) scale(.96);transition:opacity .35s,transform .35s}
+#pill.show{opacity:1;transform:none}
+#pill>div{display:flex;align-items:center;gap:10px;padding:11px 20px;border-radius:999px;font-size:17px;font-weight:800;box-shadow:0 8px 30px rgba(0,0,0,.35);transition:background .3s,color .3s}
+#pill.act>div{background:var(--amber);color:#1a1206;box-shadow:0 0 0 6px rgba(255,181,71,.18),0 8px 30px rgba(0,0,0,.35)}
+#pill.ok>div{background:#1d3e7a;color:#e6eeff;box-shadow:0 0 0 6px rgba(76,141,255,.22),0 8px 30px rgba(0,0,0,.35)}
+#pill.info>div{background:rgba(38,46,62,.92);color:var(--ink)}
+#pill.pop>div{animation:pop .26s ease-out}
+@keyframes pop{0%{transform:scale(.92)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+#heads{left:12px;right:12px;top:150px;padding:10px 14px;border-radius:16px;background:rgba(23,29,42,.86);border:1px solid rgba(255,255,255,.07);display:flex;gap:10px;align-items:center;font-size:14px;color:#c9d2de;transition:opacity .5s}
+#heads b{width:24px;height:24px;border-radius:50%;background:var(--amber);color:#1a1206;font-size:12px;display:grid;place-items:center;flex:none}
+.bar{left:12px;right:12px;bottom:16px;padding:14px 14px 14px 18px;border-radius:24px;background:rgba(16,21,31,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:12px}
+#eta{font-size:22px;font-weight:800;white-space:nowrap}#etasub{font-size:14px;color:var(--mute);white-space:nowrap}#note{font-size:12px;color:var(--mute);min-height:0}
+#ruler{position:relative;display:flex;gap:5px;width:150px;max-width:0;overflow:hidden;opacity:0;transition:max-width .5s,opacity .4s}
+#ruler i{flex:1;height:40px;border-radius:8px;background:#1b2130;border:1px solid #2a3244;display:flex;justify-content:center;padding-top:4px;font-style:normal;font-weight:800;color:#7f8ba0;font-size:15px}
+#ruler i.t{background:#2d5fb8;border-color:#7db2ff;color:#fff}
+#dot{position:absolute;bottom:6px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px var(--blue),0 0 12px var(--blue);transition:opacity .3s}
+#uband{position:absolute;left:0;width:75%;bottom:4px;height:9px;border-radius:5px;background:rgba(255,255,255,.28);opacity:0;transition:opacity .3s}
+#end{height:46px;padding:0 18px;border:0;border-radius:23px;background:#d93a40;color:#fff;font:700 16px Inter,sans-serif}
+#speed{left:16px;bottom:116px;display:flex;align-items:flex-end;gap:8px}
+#limbox{width:60px;height:74px;border-radius:9px;background:#fff;border:3px solid #11151c;box-shadow:0 0 0 2px #fff,0 8px 20px rgba(0,0,0,.4);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#11151c}
+#limbox small{font-size:9px;font-weight:800;line-height:1.05;text-align:center}#lim{font-size:27px;font-weight:800;line-height:1}
+#spdbox{padding:6px 10px;border-radius:12px;background:rgba(16,21,31,.86);border:1px solid rgba(255,255,255,.08);text-align:center}#spd{font:700 22px/1 'Space Grotesk',Inter;font-variant-numeric:tabular-nums}#spdbox small{display:block;font-size:11px;color:var(--mute)}
+#fade{position:absolute;inset:0;background:#05070b;pointer-events:none}
+aside{flex:0 1 380px;max-width:420px}
+h1{font:700 40px/1.05 'Space Grotesk',Inter,sans-serif;margin:0 0 12px;letter-spacing:-.5px}
+aside p{color:#c9d2de;margin:0 0 18px}
+#phases{list-style:none;margin:0 0 20px;padding:0;display:grid;gap:6px}
+#phases li{padding:10px 14px;border-radius:12px;background:#101624;border:1px solid #1e2636;color:var(--mute);transition:all .3s}
+#phases li b{color:var(--ink);font-weight:700}
+#phases li.on{background:#14213b;border-color:var(--blue);color:#dbe6ff}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+button.c{height:44px;padding:0 16px;border-radius:22px;border:1px solid #2a3244;background:#151c2a;color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}
+button.c:hover{border-color:var(--blue)}button.c:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button.c[aria-pressed=true]{background:#1d3e7a;border-color:var(--blue)}
+#scrub{width:100%;accent-color:var(--blue);height:28px}
+.fine{font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<div id="phonewrap"><div id="phone"><div id="screen">
+<div id="gl"></div>
+<div class="ov card">
+<svg id="i-up" width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 36V5M11 13l9-9 9 9" stroke="#f2f5fa" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg id="i-exit" width="38" height="38" viewBox="0 0 40 40" aria-hidden="true" style="display:none"><path d="M12 36V18q0-8 8-10l10-3M23 2l8 3-5 7" stroke="#f2f5fa" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg id="i-left" width="38" height="38" viewBox="0 0 40 40" aria-hidden="true" style="display:none"><path d="M26 36V20q0-6-6-6H6M13 7l-7 7 7 7" stroke="#f2f5fa" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div style="flex:1"><div id="dist">2.4 mi</div><div id="instr">Stay on NC-147 North</div></div>
+<div id="badge" style="opacity:0">EXIT 4A</div>
+</div>
+<div class="ov" id="heads"><b>1</b><span>Exit 4A ahead: right lane from 0.5 mi before</span></div>
+<div class="ov" id="pill"><div>
+<svg id="p-arrows" width="34" height="18" viewBox="0 0 34 18" aria-hidden="true"><path d="M2 9h10M8 4l5 5-5 5M18 9h10M24 4l5 5-5 5" stroke="currentColor" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg id="p-check" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" style="display:none"><path d="M4 10.5 8.5 15 16 5.5" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span id="pilltxt"></span></div></div>
+<div class="ov" id="speed"><div id="limbox" role="img" aria-label="Speed limit"><small>SPEED<br>LIMIT</small><span id="lim">55</span></div><div id="spdbox"><span id="spd">58</span><small>mph</small></div></div>
+<div class="ov bar">
+<div style="flex:1"><div id="eta">9 min</div><div id="etasub">4.1 mi · 10:29</div><div id="note"></div></div>
+<div id="ruler" aria-hidden="true"><i>↑</i><i>↑</i><i>↑</i><i class="t">↱</i><span id="uband"></span><span id="dot"></span></div>
+<button id="end" type="button">End</button>
+</div>
+<div id="fade"></div>
+</div></div></div>
+<aside>
+<h1>The lane stage, in motion</h1>
+<p>Half a mile before exit 4A off NC-147 in Durham, Lowbridge drops the camera to road level, draws every lane, and shows you which lane to be in and how to get there.</p>
+<ol id="phases">
+<li><b>Cruise.</b> Calm map, one heads-up for the next lane moment.</li>
+<li><b>Swoop in.</b> Camera drops low; lanes, markings and the sign appear.</li>
+<li><b>Move over.</b> Amber cue and path; the cue counts down as you change lanes.</li>
+<li><b>Exit.</b> Blue lane with flowing chevrons carries you onto the ramp.</li>
+<li><b>Back to cruise.</b> The map rises again for the next turn.</li>
+</ol>
+<div class="ctl">
+<button class="c" id="play" type="button">Pause</button>
+<button class="c" id="restart" type="button">Restart</button>
+<button class="c" id="slow" type="button" aria-pressed="false">Half speed</button>
+<button class="c" id="conf" type="button" aria-pressed="false">Lane: known</button>
+</div>
+<label class="fine" for="scrub">Timeline</label>
+<input id="scrub" type="range" min="0" max="26" step="0.01" value="0">
+<p class="fine">Concept prototype rendered in the browser, not the app itself. "Lane: not sure" shows how the screen behaves when the phone can't tell which lane you're in.</p>
+</aside>
+</main>
+<script>/*BUNDLE*/</script>
+</body>
+</html>
