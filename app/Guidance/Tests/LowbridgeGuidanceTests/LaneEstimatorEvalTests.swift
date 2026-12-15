@@ -63,10 +63,16 @@ final class LaneEstimatorEvalTests: XCTestCase {
     }
 
     /// Per-fix outcome: the true lane, the estimate, and whether the fix is in the lane stage (the last 805 m).
-    struct Sample { var truth: Int; var est: LaneEstimate; var stage: Bool }
+    struct Sample { var truth: Int; var est: LaneEstimate; var stage: Bool; var offLine = false }  // offLine: the fix snapped > 30 m away
 
     struct Geometry {
         var route: Route, line: [GeoPoint], along: [Double]
+        /// A tracker that has followed the route up to `s` (it searches only about 600 m ahead of its last snap).
+        func tracker(upTo s: Double) -> RouteTracker {
+            var t = RouteTracker(route: route, line: line), x = 0.0
+            while x < s { _ = t.update(point(at: x, lateral: 0)); x += 100 }
+            return t
+        }
         func point(at s: Double, lateral: Double) -> GeoPoint {
             let i = min(max((along.firstIndex { $0 > s } ?? along.count - 1) - 1, 0), line.count - 2)
             let (a, b) = (line[i], line[i + 1]), seg = max(along[i + 1] - along[i], 1e-9), t = (s - along[i]) / seg
@@ -85,7 +91,8 @@ final class LaneEstimatorEvalTests: XCTestCase {
     }
 
     /// One simulated approach to moment `m`, 1 Hz fixes. Returns the samples.
-    static func simulate(_ m: Moment, _ g: Geometry, _ sc: Scenario, _ rng: inout RNG, params: LaneEstimator.Params = .init()) -> [Sample] {
+    static func simulate(_ m: Moment, _ g: Geometry, _ sc: Scenario, _ rng: inout RNG, params: LaneEstimator.Params = .init(),
+                         tracker warm: RouteTracker? = nil) -> [Sample] {
         let man = g.route.maneuvers[m.maneuver], lanes = man.lane_guidance!.lanes
         let n = lanes.count, valid = lanes.indices.filter { lanes[$0].valid }, w = 3.6
         let end = g.along[man.geometry_index], start = max(end - min(man.distance_before_m, 3000), 0), length = end - start
@@ -120,9 +127,9 @@ final class LaneEstimatorEvalTests: XCTestCase {
 
         var est = LaneEstimator(laneCount: n, params: params)
         if m.anchored { est.anchor(lanes: [n - 1], laneCount: n) }
-        var tracker = RouteTracker(route: g.route, line: g.line)
+        var tracker = warm ?? g.tracker(upTo: start)
         let mapOffset = sc.mapSigma * rng.gauss()
-        var bias = sc.biasSigma * rng.gauss(), out: [Sample] = [], r = 0, t = 0.0
+        var bias = sc.biasSigma * rng.gauss(), out: [Sample] = [], r = 0, t = 0.0, offLine = 0
         let a = exp(-1 / sc.tau)
         while t * speed < length {
             let pos = t * speed
@@ -135,10 +142,13 @@ final class LaneEstimatorEvalTests: XCTestCase {
             if t > 0 { est.advance(dt_s: 1, distance_m: speed) }
             bias = a * bias + sc.biasSigma * (1 - a * a).squareRoot() * rng.gauss()
             let fix = g.point(at: start + pos, lateral: lat + bias + mapOffset + sc.white * rng.gauss())
-            if let p = tracker.update(fix) {
+            // A fix the tracker snaps more than 30 m away is not on this road's cross-section (the app would skip it too).
+            // It happens only in the last 30 m before the US-70 exit, where the tracker jumps ahead onto the ramp.
+            if let p = tracker.update(fix), p.offset_m <= 30 || { offLine += 1; return false }() {
                 est.gps(lateral_m: LaneEstimator.lateralOffset(fix: fix, snapped: p.snappedPoint, bearing: p.bearing), accuracy_m: sc.accuracy)
             }
-            out.append(Sample(truth: truth, est: est.estimate, stage: length - pos <= 805))
+            out.append(Sample(truth: truth, est: est.estimate, stage: length - pos <= 805, offLine: offLine > 0))
+            offLine = 0
             t += 1
         }
         return out
@@ -147,13 +157,14 @@ final class LaneEstimatorEvalTests: XCTestCase {
     // MARK: Metrics
 
     struct Stats {
+        var offLine = 0
         var fixes = 0, shown = 0, right = 0, confSum = 0.0, brier = 0.0
         var stageFixes = 0, stageShown = 0, stageRight = 0, stageConf = 0.0
         var bins = [(n: Int, conf: Double, right: Int)](repeating: (0, 0, 0), count: 5)  // argmax confidence 0.5-0.6 ... 0.9-1.0
         var targetCalls = 0, targetRight = 0  // lane stage, shown: "you are in an exit lane" or not, right?
         mutating func add(_ s: Sample, valid: Set<Int>) {
             let pr = s.est.probabilities, top = pr.firstIndex(of: s.est.confidence)!
-            fixes += 1
+            fixes += 1; offLine += s.offLine ? 1 : 0
             brier += pr.indices.reduce(0) { $0 + pow($1 == s.truth ? 1 - pr[$1] : pr[$1], 2) }
             if s.est.confidence >= 0.5 {
                 let b = min(Int((s.est.confidence - 0.5) * 10), 4)
@@ -193,7 +204,8 @@ final class LaneEstimatorEvalTests: XCTestCase {
             let g = try geometry(m.route)
             let valid = Set(g.route.maneuvers[m.maneuver].lane_guidance!.lanes.indices.filter { g.route.maneuvers[m.maneuver].lane_guidance!.lanes[$0].valid })
             var st = Stats(), rng = RNG(s: seed &+ UInt64(mi) &* 1_000_003)
-            for _ in 0..<drives { for s in simulate(m, g, sc, &rng, params: params) { st.add(s, valid: valid); all.add(s, valid: valid) } }
+            let man = g.route.maneuvers[m.maneuver], warm = g.tracker(upTo: max(g.along[man.geometry_index] - min(man.distance_before_m, 3000), 0))
+            for _ in 0..<drives { for s in simulate(m, g, sc, &rng, params: params, tracker: warm) { st.add(s, valid: valid); all.add(s, valid: valid) } }
             each.append((m.name, st))
         }
         return (all, each)
@@ -205,9 +217,10 @@ final class LaneEstimatorEvalTests: XCTestCase {
 
     /// Always on: a small sample of the two main scenarios, on the exits that start at an on-ramp, must clear the floors.
     func testFloor() throws {
-        for (i, min) in [(0, (shown: 0.3, right: 0.9)), (1, (shown: 0.25, right: 0.8))] {
+        for (i, min) in [(0, (shown: 0.6, right: 0.88)), (1, (shown: 0.5, right: 0.83))] {
             let sc = Self.scenarios[i], st = try Self.run(sc, drives: 10, seed: 1, only: [0, 1, 4]).all
             print("| \(sc.name) | \(st.row) |")
+            XCTAssertEqual(st.offLine, 0, "fixes snapped more than 30 m from the route: the tracker lost the route")
             XCTAssertGreaterThanOrEqual(Double(st.stageRight) / Double(max(st.stageShown, 1)), min.right, sc.name)
             XCTAssertGreaterThanOrEqual(Double(st.stageShown) / Double(max(st.stageFixes, 1)), min.shown, sc.name)
         }
@@ -218,10 +231,12 @@ final class LaneEstimatorEvalTests: XCTestCase {
         guard let v = ProcessInfo.processInfo.environment["LB_LANE_EVAL"], let drives = Int(v) else { throw XCTSkip("set LB_LANE_EVAL") }
         var md = ["# LB-069 lane estimator evaluation (\(drives) simulated drives per exit, \(Self.moments.count) exits, seed 69)", "",
                   "## Scenarios", "", Self.header]
-        var reliability: [String] = [], perMoment: [String] = []
+        var reliability: [String] = [], perMoment: [String] = [], offLine = 0, fixes = 0
         for (i, sc) in Self.scenarios.enumerated() {
             let (all, each) = try Self.run(sc, drives: drives, seed: 69)
             md.append("| \(sc.name) | \(all.row) |")
+            XCTAssertLessThan(Double(all.offLine), 0.001 * Double(all.fixes), "\(sc.name): fixes snapped more than 30 m from the route")
+            offLine += all.offLine; fixes += all.fixes
             if i == 0 || i == 1 {
                 reliability.append("\n### Reliability: \(sc.name)\n\n| Confidence bin | Fixes | Mean confidence | Correct |\n|---|---|---|---|")
                 for (b, x) in all.bins.enumerated() where x.n > 0 {
@@ -231,7 +246,7 @@ final class LaneEstimatorEvalTests: XCTestCase {
                 for (name, st) in each { perMoment.append("| \(name) | \(st.row) |") }
             }
         }
-        md += reliability + perMoment
+        md += reliability + perMoment + ["", "Fixes skipped as more than 30 m from the route line: \(offLine) of \(fixes)."]
         let text = md.joined(separator: "\n") + "\n"
         print(text)
         let dir = Self.repo.appending(path: "data/lb069")
