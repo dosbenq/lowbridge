@@ -16,7 +16,7 @@
 {"id": "vr-016", "output": {"destination": {"query": "North Carolina Museum of Art"}, "stops": [{"kind": "category", "query": "fuel", "where": "on_the_way"}], "order": "best", "avoid": []}}
 {"id": "vr-017", "output": {"destination": {"query": "Morrisville"}, "stops": [{"kind": "category", "query": "pharmacy", "where": "on_the_way"}], "order": "best", "avoid": []}}
 {"id": "vr-018", "output": {"destination": {"query": "Dorothea Dix Park"}, "stops": [{"kind": "category", "query": "coffee", "where": "on_the_way"}], "order": "best", "avoid": []}}
-{"id": "vr-019", "output": {"destination": {"query": "Apex"}, "stops": [{"kind": "category", "query": "atm", "where": "on_the_way", "before": "destination"}], "order": "best", "avoid": []}}
+{"id": "vr-019", "output": {"destination": {"query": "Apex"}, "stops": [{"kind": "category", "query": "bank", "where": "on_the_way", "before": "destination"}], "order": "best", "avoid": []}}
 {"id": "vr-020", "output": {"destination": {"query": "Durham Bulls Athletic Park"}, "stops": [{"kind": "category", "query": "restaurant", "where": "near_destination"}], "order": "best", "avoid": []}}
 {"id": "vr-021", "output": {"destination": {"query": "Eno River State Park"}, "stops": [{"kind": "category", "query": "restroom", "where": "on_the_way"}], "order": "best", "avoid": []}}
 {"id": "vr-022", "output": {"destination": {"query": "Chapel Hill"}, "stops": [{"kind": "category", "query": "fuel", "where": "near_destination", "within_mi": 3}], "order": "best", "avoid": []}}

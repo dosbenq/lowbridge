@@ -73,26 +73,32 @@ resolves them from saved places before searching.
 
 ### Categories
 
-Category `query` values are a closed list, so the model maps spoken words to them ("gas
-station", "gas", "fill up" to `fuel`) and the engine maps each to OSM tags
-([search.md](search.md)). This list is provisional and **must be aligned with LB-062 (#112)**,
-the user-word to OSM tag mapping in `app/Search`, which had not landed when this was written;
-rename here and in the test set together if it differs.
+Category `query` values are a closed list: the ids of `StopCategories.all` in `app/Search`
+(LB-062, [search.md](search.md) "Stop categories and brands"). The model maps spoken words to
+an id ("gas station", "gas", "fill up" to `fuel`); the app passes the id to search as
+`category`. The list is not duplicated by hand: if `StopCategories.all` changes, change the
+enum here, in `scripts/voice/score.py` (`CATEGORIES`) and in the test set together.
 
 | Category | Spoken words (examples) |
 |---|---|
 | `fuel` | gas, gas station, fill up, petrol |
+| `ev_charging` | charger, charging station (EV charging stops are out of scope for the planner, so the engine rejects it; the id stays so it parses faithfully) |
 | `coffee` | coffee, coffee shop, cafe |
-| `restaurant` | somewhere to eat, a restaurant, dinner, lunch |
-| `fast_food` | fast food, drive-through, a burger |
-| `grocery` | groceries, supermarket, grocery store |
 | `pharmacy` | pharmacy, drugstore |
-| `atm` | ATM, cash machine |
-| `bank` | bank |
+| `restaurant` | somewhere to eat, a restaurant, lunch, dinner |
+| `fast_food` | fast food, drive-through, a burger |
+| `pizza` | pizza |
+| `bakery` | bakery, donuts |
+| `ice_cream` | ice cream |
+| `grocery` | groceries, supermarket |
+| `convenience` | convenience store, snacks |
 | `restroom` | restroom, bathroom, toilet |
-| `parking` | parking, a place to park |
-| `hospital` | hospital, ER |
-| `hotel` | hotel, motel |
+| `bank` | bank |
+| `hospital` | hospital, ER, emergency room |
+| `car_wash` | car wash |
+
+A spoken kind of place that is not in the list (an ATM, parking, a hotel) is not a category;
+it is passed as a `place` stop with the spoken words, and search matches it as text.
 
 Brands are open-ended and are not mapped by the model: `{"kind": "brand", "query": "Starbucks"}`.
 A category word spoken as a chain's generic ("a Starbucks") is a brand; "coffee" is a category.
