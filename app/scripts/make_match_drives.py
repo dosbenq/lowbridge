@@ -4,7 +4,8 @@ Each drive follows engine routes through waypoints (the true path), sampled once
                   2% outliers (25 m);
   course noise 6 degrees (none below 3 m/s), speed noise 0.5 m/s; two dropouts of 8 to 15 s.
 The planned route (first to last waypoint) is the route guidance follows; `on_plan` marks true points on it.
-  uv run python app/scripts/make_match_drives.py <lowbridge-route binary> <graph>
+  uv run python app/scripts/make_match_drives.py <lowbridge-route binary> <graph> [seed base, default 49] [out dir]
+Other seed bases (1049, 2049 in LB-049 and LB-106) go to another directory, for MatchDrivesTests' LOWBRIDGE_DRIVES.
 """
 import csv, json, math, random, subprocess, sys
 from pathlib import Path
@@ -122,14 +123,15 @@ def noisy(truth, seed):
 
 
 def main():
-    out = Path(__file__).with_name("drives")
-    out.mkdir(exist_ok=True)
+    base = int(sys.argv[3]) if len(sys.argv) > 3 else 49
+    out = Path(sys.argv[4]) if len(sys.argv) > 4 else Path(__file__).with_name("drives")
+    out.mkdir(parents=True, exist_ok=True)
     for seed, (name, (wps, plan_ends)) in enumerate(DRIVES.items()):
         # the LB-027 track is already a true path
         pts, speed = true_path(wps) if wps else gpx_path(Path(__file__).with_name("durham-drive.gpx"))
         plan_ends = plan_ends or (wps[0], wps[-1])
         plan = [(c[1], c[0]) for c in route(*plan_ends)["geometry"]["coordinates"]]
-        rows = [r + (int(on_line((r[5], r[6]), r[7], plan)),) for r in noisy(sample(pts, speed), 49 + seed)]
+        rows = [r + (int(on_line((r[5], r[6]), r[7], plan)),) for r in noisy(sample(pts, speed), base + seed)]
         with open(out / f"{name}.csv", "w", newline="") as f:
             f.write(f"# plan {plan_ends[0][0]},{plan_ends[0][1]},{plan_ends[1][0]},{plan_ends[1][1]}\n")
             w = csv.writer(f, lineterminator="\n")
