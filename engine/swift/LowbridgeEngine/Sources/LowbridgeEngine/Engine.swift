@@ -205,7 +205,7 @@ public final class Engine {
         o.hgv = req.vehicle?.hgv ?? false
         let avoid = Avoid(tolls: opt?.avoid_tolls ?? false, highways: opt?.avoid_highways ?? false, ferries: opt?.avoid_ferries ?? false)
         if avoid.any { o.searchCosts = avoidCosts(avoid, base: o.costs) }  // Avoid.swift
-        func ex(_ e: Int) -> Int32 { o.searchCosts.map { Int32($0.wt[e]) - Int32(o.costs?.wt[e] ?? graph.weightMs(e)) } ?? 0 }  // penalty on edge e
+        func ex(_ e: Int) -> Int64 { o.searchCosts.map { Int64($0.wt[e]) - Int64(o.costs?.wt[e] ?? graph.weightMs(e)) } ?? 0 }  // penalty on edge e
         // Vehicle filter: `o` closes what this vehicle may not use at the departure time; `free` ignores that, for the detour comparison.
         let vf = VehicleFilter(graph, req.vehicle, at: departure)
         let vehBlocks = vf.blocks(req.vehicle == nil ? condEdges : limitEdges)
@@ -221,8 +221,8 @@ public final class Engine {
         o.blocked.formUnion(destClosed)
         // Seeds: the snapped edge and its twin. Forward cost = rest of the edge after the point,
         // backward cost = the part of the edge before the point.
-        var fs: [(Int, Int32)] = [], bs: [(Int, Int32)] = [], startFrac: [Int: Double] = [:], endFrac: [Int: Double] = [:]
-        func ms(_ e: Int, _ f: Double) -> Int32 { Int32((Double(o.costs?.wt[e] ?? graph.weightMs(e)) * f).rounded()) }
+        var fs: [(Int, Int64)] = [], bs: [(Int, Int64)] = [], startFrac: [Int: Double] = [:], endFrac: [Int: Double] = [:]
+        func ms(_ e: Int, _ f: Double) -> Int64 { Int64((Double(o.costs?.wt[e] ?? graph.weightMs(e)) * f).rounded()) }
         let oe = [(so.edge, so.frac)] + (graph.twin(so.edge).map { [($0, 1 - so.frac)] } ?? [])
         let de = [(sd.edge, sd.frac)] + (graph.twin(sd.edge).map { [($0, 1 - sd.frac)] } ?? [])
         let pen = heading.map { startPenalties(oe.map { $0.0 }, at: so.point, heading: $0) } ?? [:]  // StartHeading.swift

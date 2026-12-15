@@ -11,6 +11,7 @@ extension Engine {
     /// A leg starts where the previous one ended (its snapped point, so nothing is snapped twice). A failing leg reports its error with "leg N: ".
     func computeVia(_ req: RouteRequest, _ waypoints: [Coordinate]) throws -> Route {
         guard waypoints.count <= Self.maxWaypoints else { throw RouteError(code: "invalid_request", message: "more than \(Self.maxWaypoints) waypoints") }
+        if waypoints.contains(where: { ($0.number ?? 1) < 1 }) { throw RouteError(code: "invalid_request", message: "waypoint number must be at least 1") }
         let points = [req.origin] + waypoints + [req.destination]
         var legs: [Route] = [], from = req.origin
         let learned = req.options?.cost_model == "learned" ? model : nil
@@ -29,10 +30,10 @@ extension Engine {
             let s = legs[i].snapped_destination
             from = Coordinate(lat: s.lat, lon: s.lon)
         }
-        return Self.join(legs, names: waypoints.map { $0.name })
+        return Self.join(legs, stops: waypoints)
     }
 
-    static func join(_ legs: [Route], names: [String?]) -> Route {
+    static func join(_ legs: [Route], stops: [Coordinate]) -> Route {
         var out = legs[0]
         out.maneuvers = []; out.warnings = []; out.speed_limits = nil; out.road_features = nil; out.edge_ids = legs.allSatisfy { $0.edge_ids != nil } ? [] : nil
         var before = 0.0  // metres driven before this leg: limits and features are measured from the route start
@@ -44,9 +45,13 @@ extension Engine {
             for k in ms.indices { ms[k].geometry_index += shift }
             if i < legs.count - 1 {
                 ms[ms.count - 1].type = "arrive_waypoint"
-                ms[ms.count - 1].instruction = "You have arrived at stop \(i + 1)" + (names[i].map { $0.isEmpty ? "" : ", " + $0 } ?? "")
+                let number = stops[i].number ?? i + 1, label = stops[i].name
+                ms[ms.count - 1].instruction = "You have arrived at stop \(number)" + (label.map { $0.isEmpty ? "" : ", " + $0 } ?? "")
+                ms[ms.count - 1].waypoint_index = i; ms[ms.count - 1].waypoint_number = number; ms[ms.count - 1].waypoint_label = label
             }
-            summary.append(RouteLeg(distance_m: l.distance_m, duration_s: l.duration_s, arrive_maneuver_index: out.maneuvers.count + ms.count - 1))
+            var leg = RouteLeg(distance_m: l.distance_m, duration_s: l.duration_s, arrive_maneuver_index: out.maneuvers.count + ms.count - 1)
+            if i < legs.count - 1 { leg.waypoint_index = i; leg.waypoint_number = stops[i].number ?? i + 1; leg.waypoint_label = stops[i].name }
+            summary.append(leg)
             out.warnings += l.warnings.filter { w in !(w.code == "cost_model_fallback" && out.warnings.contains { $0.code == w.code }) }
                 .map { var w = $0; w.maneuver_index = w.maneuver_index.map { $0 + out.maneuvers.count }; return w }
             out.maneuvers += ms

@@ -38,10 +38,19 @@ final class RouteService: @unchecked Sendable {
     /// A map matcher on the loaded graph (LB-049); it is used from the main actor from then on.
     func matcher() async -> MapMatcher? { await run { [self] in engine?.makeMatcher() } }
 
-    /// Returns the response and the wall time in ms (queueing and conversion included).
+    /// Set to cancel a request still waiting in the queue (a search already running cannot be interrupted).
+    final class Cancel: @unchecked Sendable {
+        private let lock = NSLock()
+        private var on = false
+        func cancel() { lock.withLock { on = true } }
+        var isCancelled: Bool { lock.withLock { on } }
+    }
+
+    /// Returns the response and the wall time in ms (queueing and conversion included). Nil response: cancelled or no engine.
     func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil, options: RouteOptions? = nil, heading: Double? = nil, via: [Coordinate] = [],
-               alternatives: Int = 0) async -> (RouteResponse?, Double) {
+               alternatives: Int = 0, cancel: Cancel? = nil) async -> (RouteResponse?, Double) {
         await run { [self] in
+            if cancel?.isCancelled == true { return (nil, 0) }
             let t0 = CACurrentMediaTime()
             var req = RouteRequest(origin: Coordinate(lat: a.latitude, lon: a.longitude),  // units default to imperial
                                    destination: Coordinate(lat: b.latitude, lon: b.longitude))
@@ -63,7 +72,7 @@ struct Stop: Identifiable, Equatable {
     let id = UUID()
     var coord: CLLocationCoordinate2D, name: String
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
-    var waypoint: Coordinate { Coordinate(lat: coord.latitude, lon: coord.longitude, name: name) }
+    func waypoint(number: Int? = nil) -> Coordinate { Coordinate(lat: coord.latitude, lon: coord.longitude, name: name, number: number) }
 }
 
 /// Camera request for the map: fit these coordinates (one coordinate zooms in on it).
@@ -105,6 +114,7 @@ final class RouteModel {
     private(set) var overlayVersion = 0           // bumped when line or pins change; the map redraws only then
     private var nextPressIsStart = true
     private var seq = 0
+    @ObservationIgnored private var altsCancel: RouteService.Cancel?  // the background alternatives request (#145)
     private let service = RouteService()
     // Live guidance (LB-027): `progress` changes on every fix while navigating.
     private(set) var navigating = false
@@ -145,7 +155,10 @@ final class RouteModel {
                 stops = stride(from: 0, to: p.count - 1, by: 2).map { Stop(coord: .init(latitude: p[$0], longitude: p[$0 + 1]), name: "Stop \($0 / 2 + 1)") }
             }
             if destination != nil { await compute() }
-            if args.integer(forKey: "alt") > 0 { choose(args.integer(forKey: "alt")) }  // `-alt i`: select alternative i (screenshots)
+            if args.integer(forKey: "alt") > 0 {
+                for _ in 0..<100 where routes.count <= args.integer(forKey: "alt") { try? await Task.sleep(for: .milliseconds(100)) }  // #145: alternatives arrive after the route
+                choose(args.integer(forKey: "alt"))
+            }  // `-alt i`: select alternative i (screenshots)
             if args.bool(forKey: "navigate") { startNavigation() }
             if args.double(forKey: "fly") > 0 { await flyTest(seconds: args.double(forKey: "fly"), routing: false) }
             if args.double(forKey: "routeloop") > 0 { await flyTest(seconds: args.double(forKey: "routeloop"), routing: true) }
@@ -211,7 +224,7 @@ final class RouteModel {
     func startNavigation() {
         guard let r = route else { return }
         start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); overlayVersion += 1
-        tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher, stopOffset: stopsReached)
+        tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
     }
 
     func stopNavigation() {
@@ -231,7 +244,7 @@ final class RouteModel {
         let (resp, _) = await service.route(road.map { .init(latitude: $0.lat, longitude: $0.lon) } ?? loc.coordinate, d,
                                             vehicle: vehicle.request, options: avoid.request,
                                             heading: road?.bearing_deg ?? (loc.course >= 0 && loc.speed > 1 ? loc.course : nil),  // LB-034: no U-turn after a missed turn
-                                            via: stops.dropFirst(passed).map(\.waypoint))
+                                            via: stops.dropFirst(passed).enumerated().map { $1.waypoint(number: stopsReached + passed + $0 + 1) })  // original stop numbers (#121)
         guard navigating, let resp, let r = resp.route else { return }
         seq += 1  // a route still being computed for the old origin must not replace this one
         stops.removeFirst(min(passed, stops.count))
@@ -246,11 +259,10 @@ final class RouteModel {
     }
 
     private func setRoute(_ r: Route) {
-        let r = r.numberingStops(from: stopsReached)
         route = r
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
         routeID += 1; overlayVersion += 1
-        if navigating { tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher, stopOffset: stopsReached) }
+        if navigating { tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher) }
     }
 
     func addStop(_ c: CLLocationCoordinate2D, name: String?) {
@@ -293,7 +305,7 @@ final class RouteModel {
     }
 
     private func clearRoute() {
-        seq += 1; overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false
+        seq += 1; altsCancel?.cancel(); overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false
         if navigating { stopNavigation() }
     }
 
@@ -310,22 +322,38 @@ final class RouteModel {
         }
         seq += 1
         let mine = seq
+        altsCancel?.cancel(); altsCancel = nil  // #145: alternatives for the old request are no longer wanted
         busy = true; error = nil
-        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, via: stops.map(\.waypoint),
-                                                     alternatives: navigating || !stops.isEmpty ? 0 : 3)  // LB-050: none with stops
+        // #145: the best route first, without alternatives; they follow in the background.
+        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, via: stops.map { $0.waypoint() })
         guard mine == seq, let resp else { return }  // a newer request replaced this one
         busy = false
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
+        print("ROUTE_FIRST", timing!)
         if let r = resp.route {
-            routes = navigating ? [] : resp.routes ?? [r]; selected = 0
+            routes = [r]; selected = 0
             setRoute(r)
             if let n = destinationName { PlacesStore.shared.addRecent(Place(name: n, coord: d)) }  // LB-054: recents
-            if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line + altLines.flatMap(\.line)) }
+            if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
+            if !navigating && stops.isEmpty { Task { await addAlternatives(mine, o, d) } }  // LB-050: none with stops
         } else {
             route = nil; line = []; routes = []
             error = Self.message(resp.error)
         }
         overlayVersion += 1
+    }
+
+    /// Asks for alternatives in the background (#145) and adds them after the route already shown. The shown route and the
+    /// selection stay as they are; a result for a request that has since changed (`seq`) or started navigating is dropped.
+    private func addAlternatives(_ mine: Int, _ o: CLLocationCoordinate2D, _ d: CLLocationCoordinate2D) async {
+        let cancel = RouteService.Cancel()
+        altsCancel = cancel
+        let (resp, ms) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, alternatives: 3, cancel: cancel)
+        guard mine == seq, !cancel.isCancelled, !navigating, let alts = resp?.routes, alts.count > 1, selected == 0, routes.count == 1 else { return }
+        routes += alts.dropFirst()  // alts[0] is the route already shown
+        timing = (timing ?? "") + String(format: " · alternatives +%.0f ms", ms)
+        print("ROUTE_ALTS", String(format: "%.0f ms, %d alternatives", ms, alts.count - 1))
+        overlayVersion += 1  // the map draws the grey lines
     }
 
     static func message(_ e: RouteError?) -> String {
