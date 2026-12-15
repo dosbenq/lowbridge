@@ -5,7 +5,7 @@ import SwiftUI
 /// On-device place search (LowbridgeSearch), on its own serial queue. `nil` result: no index in Documents.
 final class PlaceSearch: @unchecked Sendable {
     static let url = URL.documentsDirectory.appending(path: "north-carolina.search.sqlite")
-    struct Hit: Identifiable { var id: Int, name: String, context: String, coord: CLLocationCoordinate2D }
+    struct Hit: Identifiable { var id: Int, name: String, context: String, line: String, coord: CLLocationCoordinate2D }
     private let queue = DispatchQueue(label: "app.lowbridge.search", qos: .userInitiated)
     private var index: SearchIndex?
 
@@ -16,8 +16,9 @@ final class PlaceSearch: @unchecked Sendable {
                 guard let index else { return c.resume(returning: nil) }
                 let q = SearchQuery(text: text, focus: near.map { Coordinate(lat: $0.latitude, lon: $0.longitude) }, limit: 6)
                 let hits = (try? index.search(q).results) ?? []
-                c.resume(returning: hits.map {
-                    Hit(id: $0.id, name: $0.name, context: $0.context, coord: .init(latitude: $0.location.lat, longitude: $0.location.lon))
+                let lines = ResultLines.secondaryLines(for: hits)  // town / nearest place; duplicates always differ
+                c.resume(returning: zip(hits, lines).map { h, line in
+                    Hit(id: h.id, name: h.name, context: h.context, line: line, coord: .init(latitude: h.location.lat, longitude: h.location.lon))
                 })
             }
         }
@@ -55,7 +56,7 @@ struct SearchBar: View {
                     Button { pick(h.name, h.coord) } label: {
                         VStack(alignment: .leading) {
                             Text(h.name).foregroundStyle(.primary)
-                            if !h.context.isEmpty { Text(h.context).font(.caption).foregroundStyle(.secondary) }
+                            Text(h.line).font(.caption).foregroundStyle(.secondary)
                         }
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
