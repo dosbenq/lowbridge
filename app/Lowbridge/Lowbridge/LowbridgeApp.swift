@@ -13,7 +13,7 @@ struct MapScreen: View {
     @State private var showFPS = ProcessInfo.processInfo.arguments.contains("-fps")
     @State private var fps = FrameMeter.Reading()
     @State private var showAbout = false
-    @State private var model = RouteModel()
+    @State private var model = RouteModel.shared  // shared with the CarPlay scene
     // `-style depth` at launch picks a look; otherwise the last one picked. (A launch argument shadows a stored
     // value of the same key, so the pick is saved under "look".)
     @State private var look = Look(rawValue: UserDefaults.standard.string(forKey: "style")
@@ -56,7 +56,7 @@ struct MapScreen: View {
                 .sheet(isPresented: $showAbout) { AboutView() }
                 .preferredColorScheme(look == .night ? .dark : nil)  // dark controls over the night map
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
-                .task { await model.load() }  // graph load and snap-index build run off the main thread
+                .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
         } else {
             ContentUnavailableView("No map file",
                                    systemImage: "map",
