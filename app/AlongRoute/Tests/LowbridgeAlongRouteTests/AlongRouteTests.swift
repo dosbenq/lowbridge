@@ -217,5 +217,10 @@ final class AlongRouteTests: XCTestCase {
         XCTAssertNil(AlongRouteQuery.parse("on my route"))
         XCTAssertNil(AlongRouteQuery.parse("coffee on the wayside"))
         XCTAssertNil(AlongRouteQuery.parse("coffee near me"))
+        // LB-079: food words are search-only categories; "burgers" is no longer fast food
+        XCTAssertEqual(AlongRouteQuery.parse("burgers on my route"), .category("burger"))
+        XCTAssertEqual(AlongRouteQuery.parse("thai food along the way"), .category("thai"))
+        XCTAssertEqual(AlongRouteQuery.parse("thai on my route")?.label, "Thai")
+        XCTAssertEqual(AlongRouteQuery.parse("burgers on my route")?.label, "Burgers")
     }
 }
