@@ -76,6 +76,7 @@ struct MapView: UIViewRepresentable {
         var route = RouteOverlay()
         private var meter = FrameMeter()
         private var phase = "", benchStarted = false
+        private var pinch: PinchBench?
         private var puck: UIView?, lastFix = 0.0
 
         @objc func longPress(_ g: UILongPressGestureRecognizer) {
@@ -147,7 +148,9 @@ struct MapView: UIViewRepresentable {
         }
 
         func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
-            guard let reading = meter.tick(CACurrentMediaTime()) else { return }
+            let now = CACurrentMediaTime()
+            pinch?.frame(now)
+            guard let reading = meter.tick(now) else { return }
             onFrame?(reading)
             if !phase.isEmpty { print("BENCH \(key) \(phase) \(reading.fps) \(Int(reading.worstMs.rounded())) \(reading.slow)") }
         }
@@ -159,6 +162,18 @@ struct MapView: UIViewRepresentable {
                 benchStarted = true
                 bench(mapView)
             }
+            if fullyRendered && pinch == nil && PinchBench.enabled {  // after the graph load at launch has settled
+                let b = PinchBench(map: mapView, look: key)
+                pinch = b
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { b.start() }
+            }
+        }
+
+        func mapViewDidBecomeIdle(_ mapView: MLNMapView) { pinch?.idle() }
+
+        func mapView(_ mapView: MLNMapView, tileDidTriggerAction operation: MLNTileOperation, x: Int, y: Int, z: Int,
+                     wrap: Int, overscaledZ: Int, sourceID: String) {
+            pinch?.tile(operation, x: x, y: y, z: z, overscaledZ: overscaledZ)
         }
 
         /// `-bench`: scripted pan, zoom in 2 levels, then pitch to 60° and turn (4 s each), one log line per second.
