@@ -15,6 +15,8 @@
 		AB0000000000000000000107 /* sample-route.geojson in Resources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000207 /* sample-route.geojson */; };
 		AB0000000000000000000105 /* MapLibre in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000901 /* MapLibre */; };
 		AB000000000000000000010B /* RouteSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000020B /* RouteSource.swift */; };
+		AB000000000000000000301B /* VehicleProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000302B /* VehicleProfile.swift */; };
+		AB000000000000000000311B /* VehicleProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000312B /* VehicleProfileView.swift */; };
 		AB000000000000000000010A /* Routing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000020A /* Routing.swift */; };
 		AB0000000000000000000108 /* SearchBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000208 /* SearchBar.swift */; };
 		AB0000000000000000000109 /* RoutePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000209 /* RoutePanel.swift */; };
@@ -34,6 +36,8 @@
 		AB0000000000000000000207 /* sample-route.geojson */ = {isa = PBXFileReference; lastKnownFileType = text; path = "sample-route.geojson"; sourceTree = "<group>"; };
 		AB0000000000000000000205 /* Lowbridge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lowbridge.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AB000000000000000000020B /* RouteSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteSource.swift; sourceTree = "<group>"; };
+		AB000000000000000000302B /* VehicleProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleProfile.swift; sourceTree = "<group>"; };
+		AB000000000000000000312B /* VehicleProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleProfileView.swift; sourceTree = "<group>"; };
 		AB000000000000000000020A /* Routing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Routing.swift; sourceTree = "<group>"; };
 		AB0000000000000000000208 /* SearchBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchBar.swift; sourceTree = "<group>"; };
 		AB0000000000000000000209 /* RoutePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePanel.swift; sourceTree = "<group>"; };
@@ -75,6 +79,8 @@
 				AB0000000000000000000203 /* MapStyle.swift */,
 				AB000000000000000000020A /* Routing.swift */,
 				AB000000000000000000020B /* RouteSource.swift */,
+				AB000000000000000000302B /* VehicleProfile.swift */,
+				AB000000000000000000312B /* VehicleProfileView.swift */,
 				AB0000000000000000000208 /* SearchBar.swift */,
 				AB0000000000000000000209 /* RoutePanel.swift */,
 				AB0000000000000000000204 /* MapAssets */,
@@ -193,6 +199,8 @@
 				AB0000000000000000000103 /* MapStyle.swift in Sources */,
 				AB000000000000000000010A /* Routing.swift in Sources */,
 				AB000000000000000000010B /* RouteSource.swift in Sources */,
+				AB000000000000000000301B /* VehicleProfile.swift in Sources */,
+				AB000000000000000000311B /* VehicleProfileView.swift in Sources */,
 				AB0000000000000000000108 /* SearchBar.swift in Sources */,
 				AB0000000000000000000109 /* RoutePanel.swift in Sources */,
 				AB0000000000000000000106 /* Looks.swift in Sources */,
