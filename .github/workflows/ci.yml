@@ -78,11 +78,13 @@ jobs:
             swiftpm-linux-6.0.3-${{ hashFiles('**/Package.swift') }}-
             swiftpm-linux-6.0.3-
 
-      - name: Build and test Linux-capable packages
+      - name: Test Linux-capable packages
+        # `swift test` only, not `swift build`: building every product trips a swift 6.0 compiler crash (signal 11)
+        # in the lowbridge-horizon bench tool on Linux; the library and test targets build fine.
         run: |
           for pkg in engine/swift/LowbridgeEngine app/Guidance app/Places; do
             echo "::group::$pkg"
-            (cd "$pkg" && swift build && swift test)
+            (cd "$pkg" && swift test)
             echo "::endgroup::"
           done
 
