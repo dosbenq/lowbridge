@@ -64,6 +64,16 @@ final class RegionsTests: XCTestCase {
         XCTAssertEqual(Transfer(.paused, done: 0, total: 0).fraction, 0)
     }
 
+    /// #147: the regions folder is excluded from backups (the files can be downloaded again).
+    func testRegionsFolderIsExcludedFromBackup() throws {
+        let docs = tmp(), p = RegionPaths(documents: docs)
+        defer { try? FileManager.default.removeItem(at: docs) }
+        try p.prepareRoot()
+        try p.prepareRoot()  // safe to repeat
+        let values = try docs.appending(path: "regions").resourceValues(forKeys: [.isExcludedFromBackupKey])
+        XCTAssertEqual(values.isExcludedFromBackup, true)
+    }
+
     func testInstallSwapDeleteAndResolution() throws {
         let docs = tmp(), p = RegionPaths(documents: docs), fm = FileManager.default
         // Nothing installed: the flat legacy file in Documents.
