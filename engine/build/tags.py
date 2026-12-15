@@ -58,6 +58,20 @@ def parse_speed(s, bare_mph=False, zones=None):
     return v if 5 <= v <= 150 else None
 
 
+def speed_is_mph(s, bare_mph=False):
+    """True when a maxspeed value is in mph: an explicit `mph`, or a bare number where bare numbers are mph."""
+    m = re.fullmatch(NUM + r"\s*(mph|knots?|kn|km/h|kmh|kph)?", (s or "").strip().lower())
+    return bool(m) and (m[2] == "mph" or (m[2] is None and bare_mph))
+
+
+DIRECTION = {"forward": "f", "backward": "b", "both": "all", "all": "all"}
+
+
+def parse_direction(s):
+    """Sign `direction` tag -> 'f' / 'b' (relative to the way), 'all', or None (untagged or a compass value)."""
+    return DIRECTION.get((s or "").strip().lower())
+
+
 def parse_int(s):
     m = re.match(r"\s*(\d+)", s or "")
     return min(255, int(m[1])) if m else 0
@@ -145,7 +159,9 @@ VEHICLE = {"weight": 1, "maxweight": 1, "length": 2, "maxlength": 2, "width": 3,
 def parse_condition(cond):
     """-> (vehicle_cond, threshold, mask|None, parse_flag). parse_flag 1 if any part was not understood."""
     vc, thr, mask, bad = 0, 0, None, 0
-    cond = cond.strip()
+    # "07:30-08:30, 14:30-15:30" lists times; "; PH off; SH off" exempts holidays, ignored (the rule then applies on
+    # holidays too: the cautious reading). Common in school-zone maxspeed:conditional.
+    cond = re.sub(r",\s+", ",", re.sub(r";\s*[ps]h\s+off\b", "", cond.strip(), flags=re.I))
     if cond.startswith("(") and cond.endswith(")"):
         cond = cond[1:-1]
     for part in re.split(r"\s+and\s+", cond, flags=re.I):

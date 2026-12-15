@@ -74,10 +74,12 @@ struct RoutePanel: View {
     /// While navigating: time and distance left, arrival time, and End.
     @ViewBuilder private var guidance: some View {
         HStack(alignment: .firstTextBaseline) {
-            if let p = model.progress {
-                Text(Self.duration(p.remaining_s)).font(.title2.bold())
+            if let p = model.progress, let arrival = model.arrival {
+                TimelineView(.periodic(from: .now, by: 10)) { c in  // ticks between fixes too (LB-053: at least every 30 s)
+                    Text(Self.duration(max(arrival.timeIntervalSince(c.date), 0))).font(.title2.bold())
+                }
                 Text(Self.distance(p.remaining_m)).foregroundStyle(.secondary)
-                Text(Date.now.addingTimeInterval(p.remaining_s), style: .time).foregroundStyle(.secondary)
+                Text(arrival, style: .time).foregroundStyle(.secondary)
             }
             Spacer()
             Button("End", role: .destructive) { model.stopNavigation() }.buttonStyle(.borderedProminent)

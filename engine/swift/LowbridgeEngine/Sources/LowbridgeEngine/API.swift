@@ -1,4 +1,4 @@
-// Request / response types, one-to-one with docs/interfaces/route.md (v1).
+// Request / response types, one-to-one with docs/interfaces/route.md (v1.2).
 import Foundation
 
 public struct Coordinate: Codable, Equatable {
@@ -68,6 +68,8 @@ public struct Route: Codable {
     public var maneuvers: [Maneuver]
     public var warnings: [Warning]
     public var legs: [RouteLeg]? = nil  // only when the request has waypoints (LB-051)
+    public var speed_limits: [SpeedLimit]? = nil   // route.md 1.2: posted limits along the route
+    public var road_features: [RoadFeature]? = nil // route.md 1.2: signs, signals, hazards, vehicle limits
 }
 
 /// One stretch between two stops; `arrive_maneuver_index` is the `arrive_waypoint` (or final `arrive`) maneuver that ends it.

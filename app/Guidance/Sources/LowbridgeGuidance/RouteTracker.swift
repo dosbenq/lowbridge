@@ -44,7 +44,7 @@ public struct RouteTracker {
         func xy(_ c: GeoPoint) -> (Double, Double) { ((c.longitude - fix.longitude) * k, (c.latitude - fix.latitude) * 111_195) }
         var best = (d: Double.infinity, i: seg, t: 0.0)
         var i = max(seg - 2, 0)
-        while i < line.count - 1 && (i <= seg || along[i] - along[seg] < 600) {
+        while i < line.count - 1 && (i <= seg + 1 || along[i] - along[seg] < 600) {
             let (ax, ay) = xy(line[i]), (bx, by) = xy(line[i + 1])
             let (dx, dy) = (bx - ax, by - ay), len2 = dx * dx + dy * dy
             let t = len2 > 0 ? min(max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
