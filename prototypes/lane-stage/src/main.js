@@ -80,11 +80,18 @@ const grain = (() => { const c = document.createElement('canvas'); c.width = c.h
   let a = 11; const r = () => (a = (a * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 256 * 256; i++) { const v = 150 + r() * 70 + (r() < 0.02 ? 40 : 0); im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = Math.min(255, v); im.data[i * 4 + 3] = 255; }
   x.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; })();
-const asphalt = new THREE.MeshStandardMaterial({ color: '#3a465c', roughness: 0.42, roughnessMap: grain, metalness: 0.15, map: grain, side: THREE.DoubleSide });
+const asphalt = new THREE.MeshStandardMaterial({ color: '#3a465c', roughness: 0.42, roughnessMap: grain, metalness: 0.15, map: grain, emissive: '#141c2b', emissiveIntensity: 1, side: THREE.DoubleSide });
 grain.repeat.set(4, 0.25);
 scene.add(new THREE.Mesh(ribbon(main, -80, R0 + 30, 7.8, 7.8), asphalt));
 scene.add(new THREE.Mesh(ribbon(main, R0 + 30, 1800, 7.8, 4.2), asphalt));
 scene.add(new THREE.Mesh(ribbon(ramp, R0 - 4, 900, 2.4, 2.6, 0.004), asphalt));
+
+// city street grid beside the ramp (so the route never floats over black ground)
+{
+  const street = new THREE.MeshStandardMaterial({ color: '#2a3446', roughness: 0.6, emissive: '#111827', side: THREE.DoubleSide });
+  for (let zs = 430; zs <= 1000; zs += 75) { const m = new THREE.Mesh(new THREE.PlaneGeometry(700, 9), street); m.rotation.x = -Math.PI / 2; m.position.set(380, -0.01, -zs); scene.add(m); }
+  for (let xs = 70; xs <= 720; xs += 90) { const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 600), street); m.rotation.x = -Math.PI / 2; m.position.set(xs, -0.01, -710); scene.add(m); }
+}
 
 // markings (one material, fades in with lane stage)
 const markMat = new THREE.MeshBasicMaterial({ color: '#dfe6f0', transparent: true, opacity: 1, fog: true, side: THREE.DoubleSide });
