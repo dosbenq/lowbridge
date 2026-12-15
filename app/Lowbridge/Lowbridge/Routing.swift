@@ -10,7 +10,7 @@ import QuartzCore
 final class RouteService: @unchecked Sendable {
     static var graphURL: URL { DataFiles.url(.graph) }
     private let queue = DispatchQueue(label: "app.lowbridge.route", qos: .userInitiated)
-    static let speedsURL = URL.documentsDirectory.appending(path: "speed_factors.json")  // LB-023: learned costs when present
+    static var speedsURL: URL { DataFiles.url(.speeds) }  // LB-023: learned costs when present
     private var engine: Engine?
     private var learned: RouteOptions?
 
@@ -103,7 +103,7 @@ final class RouteModel {
     var busy = false
     /// What the driver is driving (LB-030); saved, sent with every route request, and a change re-routes.
     var vehicle = VehicleProfile.load() {
-        didSet { vehicle.save(); if vehicle != oldValue, destination != nil { Task { await compute() } } }
+        didSet { vehicle.save(); matcher?.vehicle = vehicle.request; if vehicle != oldValue, destination != nil { Task { await compute() } } }
     }
     /// Tolls, highways and ferries to avoid (LB-052); saved, sent with every route request, and a change re-routes.
     var avoid = AvoidOptions.load() {
@@ -126,6 +126,7 @@ final class RouteModel {
     @ObservationIgnored private var tracker: MatchedRouteTracker?
     @ObservationIgnored private var matcher: MapMatcher?  // LB-049; nil until the engine is loaded
     @ObservationIgnored private var estimator = ArrivalEstimator()  // LB-053
+    @ObservationIgnored private(set) var ahead: AheadGuidance?  // LB-047: what's ahead, read from the horizon; no view reads it yet (#71, #72)
     private(set) var arrival: Date?  // smoothed arrival time, updated every fix
     @ObservationIgnored private var offRoute = OffRouteDetector()  // two fixes over 40 m off the line
 
@@ -143,6 +144,7 @@ final class RouteModel {
         case .success(let (loadMs, indexMs)):
             engineState = .ready(String(format: "graph %.0f ms · snap index %.0f ms", loadMs, indexMs))
             matcher = await service.matcher()
+            matcher?.vehicle = vehicle.request  // #162: truck-only turn bans apply while matching
             // Debug launch arguments: `-route lat,lon,lat,lon` (repeatable screenshots),
             // `-fly <s>` / `-routeloop <s>` (fps test: camera fly-over, without / with routes running).
             let args = UserDefaults.standard
@@ -195,6 +197,10 @@ final class RouteModel {
         progress = p
         arrival = estimate(p)
         onProgress?(p)
+        if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
+            ahead = ahead ?? AheadGuidance(graph: g)
+            ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road)
+        }
         let confirmed = offRoute.record(offset_m: m.offRouteOffset_m)  // LB-049: on another road, or far off the line
         if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
         if m.offRouteOffset_m <= offRoute.threshold_m { speak(p) }  // no new prompt on a fix that may be the first off-route one
