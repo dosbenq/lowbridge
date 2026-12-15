@@ -63,8 +63,9 @@ final class ManeuverTests: XCTestCase {
             ("280", (35.900019, -78.8738392), (35.8932582, -78.8607096), ["Take exit 280 toward Davis Drive"]),
             ("259", (36.0547035, -79.123562), (36.059141, -79.1179337),
              ["Take exit 259 for I-85 N toward Durham", "Merge onto I-85 N / NC-86 Truck"]),
-            ("273", (35.9068129, -78.9751439), (35.9081734, -78.9922058),
-             ["Take exit 273B for NC-54 E toward Durham", "Turn left onto Raleigh Road"]),  // revised, see LB-026.md
+            ("273A", (35.9068129, -78.9751439), (35.9144729, -78.9812802), ["Take exit 273A for NC-54 W toward Chapel Hill"]),
+            ("273B", (35.9068129, -78.9751439), (35.9081734, -78.9922058),  // extra: the route the first #4 took
+             ["Take exit 273B for NC-54 E toward Durham", "Turn left onto Raleigh Road"]),
             ("283", (35.880758, -78.838548), (35.8793612, -78.8250361),
              ["Take exit 283 for I-540 E / NC-540 W", "Keep left for I-540 E toward Raleigh North"]),
             ("on-ramp", (35.9124394, -78.9830887), (35.9094434, -78.9788324),

@@ -57,9 +57,12 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
             } else if lkA && !lkB {
                 type = g.roadClass(e) <= 1 ? "merge" : (abs(turn) < 20 ? "continue" : "turn")
             } else if abs(turn) < 45 && altTurns.contains(where: { abs($0) < 45 }) {
-                // Staying on the road past a ramp is silent; a real split (I-40 / I-85) is a keep.
-                let onlyRamps = zip(alts, altTurns).allSatisfy { abs($1) >= 45 || g.flags($0) & EdgeFlag.link != 0 }
-                type = lkA ? "fork" : (sameRoad && abs(turn) < 20 && onlyRamps ? nil : "keep")
+                // Staying on the road past a ramp, or past a smaller road that branches off at a sharper angle, is
+                // silent; a real split (I-40 / I-85) is a keep.
+                let close = zip(alts, altTurns).filter { abs($0.1) < 45 }
+                let onlyRamps = close.allSatisfy { g.flags($0.0) & EdgeFlag.link != 0 }
+                let minor = close.allSatisfy { (g.flags($0.0) & EdgeFlag.link != 0 || g.roadClass($0.0) > g.roadClass(e)) && abs(turn) <= abs($0.1) }
+                type = lkA ? "fork" : (sameRoad && ((abs(turn) < 20 && onlyRamps) || minor) ? nil : "keep")
             } else if lkA {
                 type = nil
             } else if sameRoad {
@@ -84,11 +87,19 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
     mans.append(mk("arrive", nil, pieces.count, lastBearing(pieces.last!.pts), 0, nil))
     collapseTiny(&mans, &cls)
     for k in mans.indices {
+        let hints = signRefs(mans[k].destination_ref) + (mans[k].type == "merge" ? signRefs(mans[k - 1].destination_ref) : [])
+        mans[k].road = roadName(mans[k], motorway: cls[k] == 0, hints: hints)
+    }
+    var k = 1  // continuing straight onto an unnamed road or the road already driven says nothing: fold it back
+    while k < mans.count - 1 {
+        guard mans[k].type == "continue", mans[k].road.isEmpty || mans[k].road == mans[k - 1].road else { k += 1; continue }
+        mans[k - 1].distance_m += mans[k].distance_m; mans[k - 1].duration_s += mans[k].duration_s
+        mans.remove(at: k)
+    }
+    for k in mans.indices {
         mans[k].distance_m = (mans[k].distance_m * 10).rounded() / 10
         mans[k].duration_s = (mans[k].duration_s * 10).rounded() / 10
         mans[k].distance_before_m = k > 0 ? mans[k - 1].distance_m : 0
-        let hints = signRefs(mans[k].destination_ref) + (k > 0 ? signRefs(mans[k - 1].destination_ref) : [])
-        mans[k].road = roadName(mans[k], motorway: cls[k] == 0, hints: hints)
     }
     for k in mans.indices {  // an unsigned on-ramp is named by the road it merges into
         let next = k + 1 < mans.count && mans[k + 1].type == "merge" ? mans[k + 1].road : ""
