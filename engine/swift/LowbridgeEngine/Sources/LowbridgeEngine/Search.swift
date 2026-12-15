@@ -12,8 +12,9 @@
 // its node to the destination. pfE/pbE: the edge into / out of the state's node on its path.
 
 public struct SearchOptions {
-    public var turnRestrictions = true, hgv = false, avoidTolls = false, avoidFerries = false
+    public var turnRestrictions = true, hgv = false
     public var costs: EdgeCosts? = nil  // nil: graph weight_ms (speed limits)
+    public var searchCosts: EdgeCosts? = nil  // when set, the weights the search minimises (costs + avoid penalties, Avoid.swift)
     /// Vehicle filter (VehicleFilter.swift): edges closed to the vehicle, turn restrictions that do not apply.
     public var blocked = Set<UInt32>(), inactiveRestrictions = Set<Int>()
     public init() {}
@@ -91,13 +92,9 @@ public final class Router {
     }
 
     func search(fwd: [(Int, UInt32, Int32)], bwd: [(Int, UInt32, Int32)], _ o: SearchOptions) -> SearchResult? {
-        let n = n, m = g.edgeCount, hgv = o.hgv, useR = o.turnRestrictions && !g.restrPairs.isEmpty
-        let useSkip = o.avoidTolls || o.avoidFerries || !o.blocked.isEmpty
-        let wts = o.costs?.wt ?? g.wt, rws = o.costs?.revW ?? g.revW  // the one cost hook
-        if o.avoidTolls || o.avoidFerries {
-            let mask = (o.avoidTolls ? EdgeFlag.toll : 0) | (o.avoidFerries ? EdgeFlag.ferry : 0)
-            for e in 0..<m { skip[e] = g.flags(e) & mask != 0 }
-        }
+        let n = n, hgv = o.hgv, useR = o.turnRestrictions && !g.restrPairs.isEmpty
+        let useSkip = !o.blocked.isEmpty
+        let sc = o.searchCosts ?? o.costs, wts = sc?.wt ?? g.wt, rws = sc?.revW ?? g.revW  // the one cost hook
         for e in o.blocked { skip[Int(e)] = true }
         for r in o.inactiveRestrictions { inactive[r] = true }
         var hf = MinHeap(), hb = MinHeap(), touched: [UInt32] = []
@@ -190,7 +187,6 @@ public final class Router {
             touched.removeAll(keepingCapacity: true)
             hf.a.removeAll(keepingCapacity: true); hb.a.removeAll(keepingCapacity: true)
             swap(&hf, &self.hf); swap(&hb, &self.hb); swap(&touched, &self.touched)
-            if o.avoidTolls || o.avoidFerries { for e in 0..<m { skip[e] = false } }
             for e in o.blocked { skip[Int(e)] = false }
             for r in o.inactiveRestrictions { inactive[r] = false }
         }
