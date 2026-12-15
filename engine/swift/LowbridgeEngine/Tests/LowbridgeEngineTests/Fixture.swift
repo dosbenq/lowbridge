@@ -11,6 +11,7 @@ struct FxEdge {
     var attr: UInt32 = 0                // index into Fixture.attrs
     var dest = "", destRef = "", exitRef = ""  // LABELS destination / exit_ref, LABEL_SIGNS destination_ref
     var way: UInt64 = 0                 // EDGE_WAY_IDS
+    var speedKmh: UInt8 = 40
 }
 
 struct Fixture {
@@ -23,7 +24,9 @@ struct Fixture {
     var attrs: [Data] = [Data(count: 32)], conds: [Data] = [], weekMasks: [Data] = []
     var lanes: [UInt16] = []            // LANES section
     var rawEdges: Data? = nil           // replaces the EDGES section verbatim
-    var magic = "LBGR", major: UInt16 = 1
+    var magic = "LBGR", major: UInt16 = 1, minor: UInt16 = 0
+    var features: [(edge: Int, frac: Double, type: UInt8, dir: UInt8, detail: String)] = []  // FEATURES (v1.2), edge = index into `edges`
+    var country = "US"
     var signs = false                   // write LABEL_SIGNS (graph v1.1)
     var dropSection: UInt32? = nil
     var corruptCRC = false
@@ -75,7 +78,7 @@ struct Fixture {
                 signsD += le(str(e.destRef)) + le(UInt32(0))
             }
             edgesD += le(UInt32(e.v)) + le(e.w) + le(e.lenDm) + le(g) + le(e.attr) + le(label)
-            edgesD += le(UInt16(e.shape.count)) + le(e.flags | (e.storeReversed ? 1 : 0)) + Data([e.roadClass, 40]) + le(UInt16(0))
+            edgesD += le(UInt16(e.shape.count)) + le(e.flags | (e.storeReversed ? 1 : 0)) + Data([e.roadClass, e.speedKmh]) + le(UInt16(0))
         }
         for u in 0..<n { first[u + 1] += first[u] }
         var revFirst = [UInt32](repeating: 0, count: n + 1), rev = Data()
@@ -89,7 +92,10 @@ struct Fixture {
         }
         let meta = try JSONSerialization.data(withJSONObject: [
             "format": "lowbridge-graph", "version": "1.0", "region": "test", "osm_timestamp": "2026-12-14T00:00:00Z",
-            "built_at": "2026-12-14T00:00:00Z", "bbox": bbox, "timezones": ["America/New_York"]])
+            "built_at": "2026-12-14T00:00:00Z", "bbox": bbox, "timezones": ["America/New_York"], "country": country])
+        let featD = features.sorted { (id[$0.edge], $0.frac) < (id[$1.edge], $1.frac) }.reduce(Data()) {
+            $0 + le(UInt32(id[$1.edge])) + le(str($1.detail)) + le(UInt16(($1.frac * 65535).rounded())) + Data([$1.type, $1.dir])
+        }
         var secs: [(UInt32, UInt32, Data)] = [
             (1, 8, nodes.reduce(Data()) { $0 + pt($1) }), (2, 2, (0..<n).reduce(Data()) { $0 + le(UInt16(signals.contains($1) ? 1 : 0)) }),
             (3, 4, first.reduce(Data()) { $0 + le($1) }), (4, 32, rawEdges ?? edgesD),
@@ -97,6 +103,7 @@ struct Fixture {
             (9, 2, lanes.reduce(Data()) { $0 + le($1) }), (10, 8, geometry), (11, 24, conds.reduce(Data(), +)), (12, 84, weekMasks.reduce(Data(), +)), (13, 12, tr), (14, 4, re),
             (15, 0, strings), (16, 8, order.reduce(Data()) { $0 + le(edges[$1].way) }), (18, 0, meta), (99, 4, Data(count: 4))]
         if signs { secs.append((19, 8, signsD)) }
+        if !features.isEmpty { secs.append((20, 12, featD)) }
         secs.removeAll { $0.0 == dropSection }
         var body = Data(), table = Data()
         var off = 32 + 32 * secs.count
@@ -108,7 +115,7 @@ struct Fixture {
             body += d + Data(count: padded - d.count); off += padded
         }
         let headerLen = (32 + 32 * secs.count + 15) / 16 * 16
-        var file = Data(magic.utf8) + le(major) + le(UInt16(0)) + le(UInt32(secs.count)) + le(UInt32(n))
+        var file = Data(magic.utf8) + le(major) + le(minor) + le(UInt32(secs.count)) + le(UInt32(n))
         file += le(UInt32(rawEdges.map { $0.count / 32 } ?? edges.count)) + le(UInt32(0)) + le(UInt64(headerLen + body.count))
         file += table + Data(count: headerLen - 32 - table.count) + body
         try file.write(to: URL(fileURLWithPath: path))
