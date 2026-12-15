@@ -264,7 +264,7 @@ public final class Engine {
             throw RouteError(code: "no_road_nearby", message: "no routable edge within 500 m")
         }
         // Destination-only roads stay open only at the two ends (VehicleAccess.swift); `free` keeps them closed too.
-        let sides = { (s: Snap) in [s.edge] + (self.graph.twin(s.edge).map { [$0] } ?? []) }
+        let sides = { (s: Snap) -> [Int] in [s.edge] + (self.graph.twin(s.edge).map { [$0] } ?? []) }
         let destClosed = vf.closedDestinationOnly(limitEdges, origin: sides(so), destination: sides(sd))
         var free = o
         free.blocked = destClosed
@@ -324,6 +324,7 @@ public final class Engine {
             if let e = r.edges.first, let p = pen[e] { found.costMs -= p }  // a U-turn start was chosen: report the real time
             var route = build(found, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs, turns: o.turns, vf: vf)
             if addTripConstant, let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
+            if opt?.lane_corridors == true { route.lane_corridors = laneCorridors(graph, route) }  // LaneCorridor.swift (LB-066)
             route.warnings += warn + dest + vf.windowWarnings(r.edges, departure: departure, durationS: route.duration_s) + (fallback.map { [$0] } ?? []) + avoidWarnings(avoid, r.edges)
             return route
         }
