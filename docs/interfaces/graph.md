@@ -1,0 +1,354 @@
+# Road graph file format (`.graph`)
+
+**Status: v1.** Contract between the graph builder (Python, LB-010) and the route engine
+(Swift, LB-011 onward). The stage 0 prototype `graph.bin` (`"LBG1"`, LB-003) is a different,
+throwaway format; readers must reject it.
+
+## Goals
+
+- One file per region (`data/<region>.graph`), built offline from a Geofabrik extract.
+- Loads by memory-mapping: every section is a flat array of fixed-size little-endian records,
+  so Swift can read it with `UnsafeRawBufferPointer` and no parsing step.
+- Carries everything routing, restrictions, maneuvers and lane guidance need. Costs from live
+  traffic or ML are **not** in this file (see "Cost overlays").
+
+## Conventions
+
+- **Byte order:** little-endian for every integer and float.
+- **Alignment:** every section starts at an offset that is a multiple of 16. Padding bytes are 0.
+- **Coordinates:** WGS84, stored as `int32` in units of 1e-7 degree (`lat_e7`, `lon_e7`),
+  about 1 cm. Not float32, which loses up to about 1 m at North Carolina's longitudes.
+- **Ids:** node ids are `0..node_count-1`, edge ids are `0..edge_count-1` in forward CSR order.
+  `0xFFFFFFFF` (`NONE`) means "no value" in any `u32` reference field.
+- **Restriction units:** height, width, length in whole **centimetres** (`u16`); weights in units
+  of **10 kg** (`u16`, max 655.35 t). `0` means "no restriction tagged". The builder converts
+  imperial tags (`12'4"`, `13 ft`, `7.5 st`) and **rounds toward caution**: limits round down.
+- **Strings:** UTF-8, referenced by byte offset into the `STRINGS` section. Each string is a
+  `u16` length followed by that many bytes. Offset 0 holds the empty string (`00 00`).
+
+## File layout
+
+```
++---------------------------+  offset 0
+| Header (32 bytes)         |
++---------------------------+  offset 32
+| Section table             |  section_count x 32 bytes
++---------------------------+
+| Sections, each 16-aligned |
++---------------------------+
+```
+
+### Header (32 bytes)
+
+| Offset | Size | Type | Field | Notes |
+|---|---|---|---|---|
+| 0 | 4 | `char[4]` | magic | `"LBGR"` (`4C 42 47 52`) |
+| 4 | 2 | `u16` | version_major | `1`. Bumped when any existing layout changes; readers reject a different major. |
+| 6 | 2 | `u16` | version_minor | `0`. Bumped when sections or enum values are added; readers accept any minor. |
+| 8 | 4 | `u32` | section_count | entries in the section table |
+| 12 | 4 | `u32` | node_count | `n` |
+| 16 | 4 | `u32` | edge_count | `m`, directed edges |
+| 20 | 4 | `u32` | flags | bit 0: nodes are in Morton (Z-curve) order. Others 0. |
+| 24 | 8 | `u64` | file_size | total bytes, for truncation checks |
+
+### Section table entry (32 bytes)
+
+| Offset | Size | Type | Field | Notes |
+|---|---|---|---|---|
+| 0 | 4 | `u32` | id | section id, table below |
+| 4 | 4 | `u32` | record_size | bytes per record; `0` for blobs (`STRINGS`, `METADATA`) |
+| 8 | 8 | `u64` | offset | from file start, multiple of 16 |
+| 16 | 8 | `u64` | length | bytes, excluding padding; a multiple of `record_size` |
+| 24 | 4 | `u32` | crc32 | CRC-32 (IEEE, as zlib) of the section bytes |
+| 28 | 4 | `u32` | reserved | 0 |
+
+Readers ignore unknown section ids. A file missing a **required** section is invalid.
+
+### Sections
+
+| Id | Name | Req. | Record size | Count | Content |
+|---|---|---|---|---|---|
+| 1 | `NODES` | yes | 8 | n | node coordinates |
+| 2 | `NODE_FLAGS` | yes | 2 | n | per-node flags |
+| 3 | `FWD_FIRST_OUT` | yes | 4 | n + 1 | forward CSR offsets |
+| 4 | `EDGES` | yes | 32 | m | forward edges, sorted by source |
+| 5 | `REV_FIRST_IN` | yes | 4 | n + 1 | reverse CSR offsets |
+| 6 | `REV_EDGES` | yes | 8 | m | incoming edges, sorted by target |
+| 7 | `EDGE_ATTRS` | yes | 32 | any | deduplicated restriction and lane attributes |
+| 8 | `LABELS` | yes | 16 | any | deduplicated names and signs |
+| 9 | `LANES` | yes | 2 | any | turn-lane indications |
+| 10 | `GEOMETRY` | yes | 8 | any | shape points between nodes |
+| 11 | `CONDITIONALS` | yes | 24 | any | conditional restrictions |
+| 12 | `WEEK_MASKS` | yes | 84 | any | weekly time windows |
+| 13 | `TURN_RESTRICTIONS` | yes | 12 | any | banned edge sequences |
+| 14 | `RESTRICTION_EDGES` | yes | 4 | any | edge ids used by turn restrictions |
+| 15 | `STRINGS` | yes | 0 | blob | string pool |
+| 16 | `EDGE_WAY_IDS` | yes | 8 | m | OSM way id per edge (`u64`) |
+| 17 | `NODE_OSM_IDS` | no | 8 | n | OSM node id per node (`u64`) |
+| 18 | `METADATA` | yes | 0 | blob | UTF-8 JSON, see "Metadata" |
+
+Empty sections are still listed, with `length` 0.
+
+## Records
+
+### `NODES` (8 bytes)
+
+| Offset | Type | Field |
+|---|---|---|
+| 0 | `i32` | lat_e7 |
+| 4 | `i32` | lon_e7 |
+
+A graph node is an intersection or a way end (an OSM node shared by two or more kept ways, or
+the end of a way), as in LB-003. Points in between are shape points in `GEOMETRY`.
+
+### `NODE_FLAGS` (`u16`)
+
+| Bit | Meaning |
+|---|---|
+| 0 | `highway=traffic_signals` |
+| 1 | `highway=stop` |
+| 2 | `highway=give_way` |
+| 3 | `highway=mini_roundabout` |
+| 4 | barrier that motor vehicles cannot pass (edges through it are not built) |
+| 5-15 | reserved, 0 |
+
+### Forward CSR: `FWD_FIRST_OUT` and `EDGES`
+
+The outgoing edges of node `u` are `EDGES[FWD_FIRST_OUT[u] ..< FWD_FIRST_OUT[u+1]]`.
+`FWD_FIRST_OUT[n] == m`.
+
+`EDGES` record (32 bytes). One record per **direction** of travel: a two-way road is two edges.
+
+| Offset | Size | Type | Field | Notes |
+|---|---|---|---|---|
+| 0 | 4 | `u32` | target | node id |
+| 4 | 4 | `u32` | weight_ms | base (free-flow) travel time in ms, `round(length / speed)`, min 1 |
+| 8 | 4 | `u32` | length_dm | length in decimetres along the shape |
+| 12 | 4 | `u32` | geom_first | index of first shape point in `GEOMETRY`, or `NONE` |
+| 16 | 4 | `u32` | attr | index into `EDGE_ATTRS`; `0` is the all-empty record |
+| 20 | 4 | `u32` | label | index into `LABELS`; `0` is the all-empty record |
+| 24 | 2 | `u16` | geom_count | number of shape points, excluding both end nodes |
+| 26 | 2 | `u16` | flags | table below |
+| 28 | 1 | `u8` | road_class | enum below |
+| 29 | 1 | `u8` | speed_kmh | speed behind `weight_ms`, rounded; display and ML feature only |
+| 30 | 2 | `u16` | reserved | 0 |
+
+The full polyline of an edge is `source node, shape points, target node`. Shape points are
+stored once per road piece and shared by both directions: with flag bit 0 set, read the
+`geom_count` points from `geom_first` in reverse order.
+
+Edge `flags`:
+
+| Bit | Meaning |
+|---|---|
+| 0 | shape points are stored in the opposite direction (read reversed) |
+| 1 | `_link` road (ramp, slip road) |
+| 2 | roundabout (`junction=roundabout/circular`) |
+| 3 | toll |
+| 4 | ferry (`route=ferry`) |
+| 5 | tunnel |
+| 6 | bridge |
+| 7 | speed from a `maxspeed` tag (else from the road-class default) |
+| 8 | `attr` has any vehicle restriction (fast check: when 0, skip the restriction filter) |
+| 9 | `attr` has conditionals |
+| 10 | way has an `oneway` tag or implied one-way (no edge exists the other way) |
+| 11-15 | reserved, 0 |
+
+`road_class`: `0` motorway, `1` trunk, `2` primary, `3` secondary, `4` tertiary,
+`5` unclassified, `6` residential, `7` living_street, `8` service, `9` track, `255` other.
+Which classes are kept is the builder's policy (LB-010), not part of this format.
+
+### Reverse CSR: `REV_FIRST_IN` and `REV_EDGES`
+
+Incoming edges of node `v` are `REV_EDGES[REV_FIRST_IN[v] ..< REV_FIRST_IN[v+1]]`, used by the
+backward half of a bidirectional search. `REV_EDGES` record (8 bytes):
+
+| Offset | Type | Field | Notes |
+|---|---|---|---|
+| 0 | `u32` | source | node id the edge leaves from |
+| 4 | `u32` | edge | id of the same edge in `EDGES`; read weight and attributes there |
+
+### `EDGE_ATTRS` (32 bytes)
+
+Records are deduplicated: most edges point at record 0 (no restrictions, no lanes).
+Attributes are **per direction**: the builder resolves `:forward` / `:backward` suffixes.
+
+| Offset | Size | Type | Field | Source tags (most restrictive wins) |
+|---|---|---|---|---|
+| 0 | 2 | `u16` | maxheight_cm | `maxheight`, `maxheight:physical`, and `maxheight` on a node inside the edge |
+| 2 | 2 | `u16` | maxwidth_cm | `maxwidth`, `maxwidth:physical` |
+| 4 | 2 | `u16` | maxlength_cm | `maxlength` |
+| 6 | 2 | `u16` | maxweight_10kg | `maxweight` (all vehicles) |
+| 8 | 2 | `u16` | maxweight_hgv_10kg | `maxweight:hgv`, `maxweightrating:hgv` (heavy goods vehicles only) |
+| 10 | 2 | `u16` | maxaxleload_10kg | `maxaxleload` |
+| 12 | 2 | `u16` | access | bit field below |
+| 14 | 1 | `u8` | lanes | lanes in this direction; `0` unknown |
+| 15 | 1 | `u8` | turn_lane_count | entries in `LANES`; `0` none |
+| 16 | 4 | `u32` | turn_lane_first | index into `LANES`, or `NONE` |
+| 20 | 4 | `u32` | cond_first | index into `CONDITIONALS`, or `NONE` |
+| 24 | 2 | `u16` | cond_count | |
+| 26 | 6 | | reserved | 0 |
+
+`access` bits:
+
+| Bit | Meaning | Tags |
+|---|---|---|
+| 0 | heavy goods vehicles banned | `hgv=no` |
+| 1 | heavy goods vehicles: destination only | `hgv=destination/delivery` |
+| 2 | all motor vehicles: destination only | `access`, `motor_vehicle`, `motorcar` `=destination` |
+| 3 | articulated trucks banned | `hgv_articulated=no` |
+| 4 | hazardous material banned | `hazmat=no` |
+| 5 | truck route | `hgv=designated` |
+| 6-15 | reserved, 0 |
+
+A maxheight or other limit that comes from `maxheight=none` / `default` / unparseable text is
+stored as `0` and does not set flag bit 8. The builder writes a count of unparseable values to
+`METADATA`.
+
+### `LANES` (`u16` per lane)
+
+`turn:lanes` (or `turn:lanes:forward/backward`) for one direction, **left to right as seen by
+the driver**, one entry per lane. Bit mask of indications:
+
+| Bit | Value | Bit | Value |
+|---|---|---|---|
+| 0 | `through` | 6 | `sharp_right` |
+| 1 | `left` | 7 | `reverse` |
+| 2 | `slight_left` | 8 | `merge_to_left` |
+| 3 | `sharp_left` | 9 | `merge_to_right` |
+| 4 | `right` | 10 | `none` (empty or explicit `none`) |
+| 5 | `slight_right` | 15 | unknown value present |
+
+`left;through` is `0x0003`. If `turn_lane_count` and `lanes` disagree, `turn_lane_count`
+wins for guidance.
+
+### `LABELS` (16 bytes)
+
+| Offset | Type | Field | Tag |
+|---|---|---|---|
+| 0 | `u32` | name | `name` (string offset) |
+| 4 | `u32` | ref | `ref`, e.g. `I 40;US 15` |
+| 8 | `u32` | destination | `destination` (or the per-direction variant), for signposts |
+| 12 | `u32` | exit_ref | `junction:ref` of the node the ramp leaves from |
+
+`0` (the empty string) means not tagged.
+
+### `GEOMETRY` (8 bytes)
+
+Same layout as `NODES`: `i32 lat_e7, i32 lon_e7`.
+
+### `CONDITIONALS` (24 bytes)
+
+One record per rule of a `*:conditional` tag, e.g.
+`hgv:conditional=no @ (Mo-Fr 07:00-09:00)` or `maxweight:conditional=10 @ (wet)`.
+A rule **applies** when its time window (if any) contains the evaluation time **and** its
+vehicle condition (if any) holds. When it applies, its value replaces the base value of `key`.
+
+| Offset | Size | Type | Field | Notes |
+|---|---|---|---|---|
+| 0 | 1 | `u8` | key | enum below |
+| 1 | 1 | `u8` | vehicle_cond | `0` none, `1` weight >, `2` length >, `3` width >, `4` height >, `5` axles > |
+| 2 | 1 | `u8` | parse | `0` fully parsed, `1` partly unparsed (see below) |
+| 3 | 1 | `u8` | timezone | index into `METADATA.timezones` |
+| 4 | 4 | `u32` | value | for access keys: `0` no, `1` destination, `2` yes; for limits: cm, 10 kg or km/h |
+| 8 | 4 | `u32` | vehicle_threshold | same units as `vehicle_cond`; axles as a count |
+| 12 | 4 | `u32` | week_mask | index into `WEEK_MASKS`, or `NONE` for "any time" |
+| 16 | 4 | `u32` | raw | string offset of the original tag value, for warnings and debugging |
+| 20 | 4 | `u32` | reserved | 0 |
+
+`key`: `0` access (all motor vehicles), `1` hgv, `2` hgv_articulated, `3` maxweight,
+`4` maxweight_hgv, `5` maxheight, `6` maxlength, `7` maxspeed.
+
+**Unparsed conditions:** anything not expressible here (public holidays, dates, `wet`,
+`sunrise`) is stored with `parse = 1` and `week_mask = NONE`, so the engine treats it as
+**always applying**. Unknown data may only make a route more cautious, never open a road. The
+engine reports a `conditional_assumed` warning when such a rule changes the route.
+
+### `WEEK_MASKS` (84 bytes)
+
+672 bits: 7 days x 96 quarter-hours, in the **local time** of the rule's timezone.
+Bit `i` is byte `i / 8`, bit `i % 8`; `i = day * 96 + quarter`, Monday is day 0, quarter 0 is
+00:00-00:15. Times are rounded outward to the quarter hour (cautious).
+
+### `TURN_RESTRICTIONS` (12 bytes) and `RESTRICTION_EDGES` (`u32`)
+
+Each record bans driving the exact edge sequence
+`RESTRICTION_EDGES[first ..< first + count]`. A via-node restriction has `count = 2`
+(from, to); a via-way restriction has `count >= 3`. The builder turns `only_*` relations into
+the equivalent set of bans. U-turn policy is the engine's, not the file's.
+
+| Offset | Size | Type | Field | Notes |
+|---|---|---|---|---|
+| 0 | 4 | `u32` | first | index into `RESTRICTION_EDGES` |
+| 4 | 1 | `u8` | count | edges in the sequence, at least 2 |
+| 5 | 1 | `u8` | applies_to | `0` all motor vehicles, `1` hgv only (`restriction:hgv`) |
+| 6 | 2 | `u16` | except | bit 0 hgv, bit 1 bus, bit 2 delivery (`except=` tag) |
+| 8 | 4 | `u32` | cond | index into `CONDITIONALS` for `restriction:conditional`, or `NONE` (always) |
+
+Records are sorted by the first edge id, so the engine can binary-search "restrictions
+starting at edge e".
+
+### `STRINGS`
+
+Blob: concatenation of `u16 length, bytes`. Strings are deduplicated.
+
+### `METADATA`
+
+UTF-8 JSON object. Required keys:
+
+```json
+{
+  "format": "lowbridge-graph",
+  "version": "1.0",
+  "region": "north-carolina",
+  "source": "north-carolina-latest.osm.pbf",
+  "source_md5": "7d0015fe650e7b8afb6d10fb4a720734",
+  "osm_timestamp": "2026-12-14T21:21:00Z",
+  "built_at": "2026-12-15T10:00:00Z",
+  "builder": "engine.build 0.1.0",
+  "bbox": [-84.33, 33.84, -75.46, 36.59],
+  "timezones": ["America/New_York"],
+  "default_speeds_kmh": {"motorway": 105, "residential": 40},
+  "counts": {"unparsed_limits": 71, "unparsed_conditionals": 12}
+}
+```
+
+`bbox` is `[min_lon, min_lat, max_lon, max_lat]`.
+
+## Cost overlays (not in this file)
+
+Live traffic and learned (ML) travel times are separate files keyed by edge id: a `u32`
+`weight_ms` per edge for the same `graph` (matched by its `METADATA` `source_md5` and
+`built_at`). The base `weight_ms` above is the fallback. That overlay format is defined by the
+story that first needs it.
+
+## Example: one edge, byte by byte
+
+South Gregson Street northbound (way 165260269, one-way, 2 lanes, `maxheight=12'4"`,
+`turn:lanes=through|through;right`), suppose edge 1000 from node 500 to node 501, 180 m long
+at 25 mph (40 km/h), 3 shape points stored forward, attribute record 7, label record 42:
+
+```
+EDGES[1000]:
+  F5 01 00 00   target       501
+  EA 3E 00 00   weight_ms    16106   (180 m / 11.176 m/s, in ms, rounded)
+  08 07 00 00   length_dm    1800
+  10 27 00 00   geom_first   10000
+  07 00 00 00   attr         7
+  2A 00 00 00   label        42
+  03 00         geom_count   3
+  80 05         flags        0x0580 = speed tagged (7) | has restriction (8) | oneway (10)
+  03            road_class   secondary
+  28            speed_kmh    40
+  00 00         reserved
+
+EDGE_ATTRS[7]:
+  77 01         maxheight_cm   375   (12'4" = 375.92 cm, rounded down)
+  00 00 ...     other limits   0
+  00 00         access         0
+  02            lanes          2
+  02            turn_lane_count 2
+  xx xx xx xx   turn_lane_first -> LANES: 01 00 (through), 11 00 (through;right)
+  FF FF FF FF   cond_first     NONE
+  00 00         cond_count     0
+```
