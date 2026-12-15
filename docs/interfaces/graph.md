@@ -149,7 +149,7 @@ Edge `flags`:
 | 1 | `_link` road (ramp, slip road) |
 | 2 | roundabout (`junction=roundabout/circular`) |
 | 3 | toll |
-| 4 | ferry (`route=ferry`; built from LB-052: car ferries only, i.e. `motorcar`, `motor_vehicle` or `vehicle` is `yes`/`designated`/`permissive`; `road_class` 255, two-way, 12 km/h) |
+| 4 | ferry (`route=ferry`; built from LB-052: car ferries only, i.e. `motorcar`, `motor_vehicle` or `vehicle` is `yes`/`designated`/`permissive`; `road_class` 255, two-way). **Time (LB-101):** `weight_ms` is the crossing time plus a boarding wait. The crossing is `length / speed_kmh`, where the speed is the OSM `duration=*` of the ferry way spread over its whole length (`HH:MM[:SS]`, ISO `PT..` or bare minutes; used when it gives 2 to 60 km/h), else 12 km/h. The wait is a fixed 20 min (waiting for the next sailing plus loading) added **once per boarding**: to the edge that leaves the way's start (forward) or end (backward), not to the other edges a way is split into. No format change: older graphs simply have no wait |
 | 5 | tunnel |
 | 6 | bridge |
 | 7 | speed from a `maxspeed` tag (else from the road-class default) |

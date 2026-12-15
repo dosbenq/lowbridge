@@ -189,6 +189,33 @@ def test_car_ferry_edges(tmp_path):
     ferry = [e for e in E if e["way"] == 2]
     assert len(ferry) == 2 and all(e["flags"] & 16 and e["road_class"] == 255 for e in ferry)
     assert not any(e["flags"] & 16 for e in E if e["way"] != 2)
+    # no duration tag: 12 km/h over 3.65 km (13.2 min) plus the 20 min boarding wait, in both directions
+    assert all(abs(e["weight"] / 1000 - (e["length_dm"] / 10 / (12 / 3.6) + 1200)) < 1 and e["speed"] == 12 for e in ferry)
+
+
+def test_ferry_duration_and_boarding_once(tmp_path):
+    osm = tmp_path / "ferry2.osm"
+    osm.write_text("""<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="hand"><bounds minlat="35.0" minlon="-76.0" maxlat="35.1" maxlon="-75.9"/>
+  <node id="1" version="1" lat="35.00" lon="-76.00"/><node id="2" version="1" lat="35.00" lon="-75.99"/>
+  <node id="3" version="1" lat="35.00" lon="-75.97"/><node id="4" version="1" lat="35.00" lon="-75.95"/>
+  <node id="5" version="1" lat="35.00" lon="-75.94"/><node id="6" version="1" lat="35.01" lon="-75.97"/>
+  <way id="1" version="1"><nd ref="1"/><nd ref="2"/><tag k="highway" v="primary"/></way>
+  <way id="2" version="1"><nd ref="2"/><nd ref="3"/><nd ref="4"/><tag k="route" v="ferry"/><tag k="motor_vehicle" v="yes"/><tag k="duration" v="00:30"/></way>
+  <way id="3" version="1"><nd ref="4"/><nd ref="5"/><tag k="highway" v="primary"/></way>
+  <way id="4" version="1"><nd ref="3"/><nd ref="6"/><tag k="highway" v="primary"/></way>
+</osm>""")  # the ferry way is split into two edges per direction by the road at node 3
+    out = tmp_path / "ferry2.graph"
+    main([str(osm), str(out), "--country", "US"])
+    g = Graph(out)
+    E, osm_id = g.edges(), [x for (x,) in g.rows("NODE_OSM_IDS", "<Q")]
+    ferry = [(osm_id[e["source"]], osm_id[e["target"]], e["weight"] / 1000, e["length_dm"] / 10) for e in E if e["way"] == 2]
+    assert len(ferry) == 4
+    # the crossing takes the tagged 30 min over the whole way, split by length, and only the edge that boards adds 20 min
+    total = sum(f[3] for f in ferry) / 2
+    for a, b, secs, length in ferry:
+        boards = (a, b) in ((2, 3), (4, 3))
+        assert abs(secs - (length / total * 1800 + (1200 if boards else 0))) < 1
 
 def test_speed_units_and_features(tmp_path):
     out = tmp_path / "signs.graph"
