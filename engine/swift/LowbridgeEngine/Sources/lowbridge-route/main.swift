@@ -8,6 +8,7 @@
 //     start on the queue. --cancel: the request also cancels the alternatives, as the app does now.
 //   lowbridge-route batch <graph> <requests.jsonl> <responses.jsonl>: one route.md request per line in, one response per line out, same order
 //     (LB-192: scripts/rq/compare.py; one process and one snap index for all the trips)
+//   lowbridge-route serve <graph>: like batch, but reads requests from stdin until it closes and answers each at once (LB-194 compare page)
 //   lowbridge-route info <graph> [--crc]
 //   lowbridge-route compare <graph> <pairs.csv> <out.csv> --speeds <speed_factors.json> [--depart ISO8601]
 // Any command takes --speeds <file> to enable cost_model "learned" (see docs/interfaces/speeds.md).
@@ -112,6 +113,12 @@ case "batch":
     var out = Data()
     for l in lines { out.append(engine.route(json: Data(l.utf8))); out.append(10) }
     try! out.write(to: URL(fileURLWithPath: a[4]))
+case "serve":  // LB-194: stay up; one route.md request per stdin line, one response per stdout line (graph and snap index load once)
+    engine.prepare()
+    while let l = readLine() {
+        var o = engine.route(json: Data(l.utf8)); o.append(10)
+        FileHandle.standardOutput.write(o)
+    }
 case "preempt":
     engine.prepare()
     var req = RouteRequest(origin: Coordinate(lat: 35.5951, lon: -82.5515), destination: Coordinate(lat: 34.2257, lon: -77.9447))  // Asheville to Wilmington
