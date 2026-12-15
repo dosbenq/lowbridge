@@ -79,7 +79,7 @@ extension MapScreen {
     }
 
     private var overlay: MapView.RouteOverlay {
-        .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, next: model.nextManeuverIndex,
+        .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), next: model.nextManeuverIndex,
               version: model.overlayVersion, camera: model.camera, follow: model.progress,
               onLongPress: { model.longPress($0) },
               onLocation: { model.fix($0) })
@@ -104,6 +104,8 @@ enum Credits {
 }
 
 struct AboutView: View {
+    @State private var confirmClear = false
+
     var body: some View {
         NavigationStack {
             List {
@@ -118,9 +120,17 @@ struct AboutView: View {
                     Text(Look.terrainCredit + " (AWS Terrain Tiles, Terrain look only).")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+                Section("Saved places") {
+                    Text("Recent, home, work and favourite destinations are kept only on this device.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("Clear saved places", role: .destructive) { confirmClear = true }
+                }
             }
             .navigationTitle("About")
             .navigationBarTitleDisplayMode(.inline)
+            .confirmationDialog("Clear recents, home, work and favourites?", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Clear", role: .destructive) { PlacesStore.shared.clearAll() }
+            }
         }
     }
 }

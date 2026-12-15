@@ -35,7 +35,8 @@ public final class Graph {
 
     static let required: [UInt32: Int] = [1: 8, 2: 2, 3: 4, 4: 32, 5: 4, 6: 8, 7: 32, 8: 16, 9: 2,
                                           10: 8, 11: 24, 12: 84, 13: 12, 14: 4, 15: 0, 16: 8, 18: 0]
-    static let optional: [UInt32: Int] = [17: 8, 19: 8, 20: 12]  // NODE_OSM_IDS, LABEL_SIGNS (v1.1), FEATURES (v1.2)
+    static let optional: [UInt32: Int] = [17: 8, 19: 8, 20: 12, 22: 1, 23: 1, 24: 4]
+    // NODE_OSM_IDS, LABEL_SIGNS (v1.1), FEATURES (v1.2), CURVATURE, GRADIENT, GRADIENT_INDEX (v1.3)
 
     public init(path: String, verifyCRC: Bool = false) throws {
         let fd = open(path, O_RDONLY)
@@ -80,7 +81,7 @@ public final class Graph {
         } catch { munmap(p, mapLen); throw error }
         let s = sec
         self.sec = sec
-        offs = (0...20).map { sec[UInt32($0)]?.off ?? 0 }
+        offs = (0...24).map { sec[UInt32($0)]?.off ?? 0 }
         hasSigns = sec[19].map { $0.len / 8 == sec[8]!.len / 16 } ?? false
         func arr(_ id: UInt32, _ count: Int, stride: Int = 4, at f: Int = 0) -> [UInt32] {
             let o = s[id]!.off
@@ -226,6 +227,34 @@ public final class Graph {
             lo += 1
         }
         return out
+    }
+
+    /// Curvature (1/m, positive = curving right of travel, 0 = straighter than a 1000 m radius) at each shape point of
+    /// edge e in travel order (graph.md v1.3). Empty when the edge has no shape points or the file predates 1.3.
+    public func curvature(_ e: Int) -> [Double] {
+        guard sec[22] != nil else { return [] }
+        let first = ld(rec(4, e, 32, 12), UInt32.self), cnt = Int(ld(rec(4, e, 32, 24), UInt16.self))
+        guard first != NONE, cnt > 0 else { return [] }
+        let back = flags(e) & EdgeFlag.reversedShape != 0
+        var k = (0..<cnt).map { i -> Double in
+            let q = Int(ld(rec(22, Int(first) + i, 1, 0), Int8.self))
+            return q == 0 ? 0 : Double(q.signum()) * 0.001 * pow(100.0, Double(abs(q) - 1) / 126)
+        }
+        if back { k = k.reversed().map { -$0 } }
+        return k
+    }
+
+    /// Gradient in percent (positive = uphill in travel direction) of each 50 m step of edge e, nil where unknown;
+    /// the last step may be shorter. Returns nil when the file has no elevation data (graph.md v1.3).
+    public func gradient(_ e: Int) -> [Double?]? {
+        guard let g = sec[23], let ix = sec[24] else { return nil }
+        let steps = { (i: Int) in max(1, (Int(self.ld(self.rec(4, i, 32, 8), UInt32.self)) + 499) / 500) }
+        var o = Int(ld(ix.off + 4 * (e / 64), UInt32.self))
+        for i in (e / 64 * 64)..<e { o += steps(i) }
+        return (0..<steps(e)).map { j in
+            let q = ld(g.off + o + j, Int8.self)
+            return q == -128 ? nil : Double(q) * 0.5
+        }
     }
 
     /// Twin of e: the edge on the same road piece in the opposite direction, if any.

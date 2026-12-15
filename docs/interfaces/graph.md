@@ -1,6 +1,6 @@
 # Road graph file format (`.graph`)
 
-**Status: v1.2** (1.1 adds the optional `LABEL_SIGNS` section, LB-026; 1.2 adds the optional `FEATURES` section,
+**Status: v1.3** (1.3 adds the optional `CURVATURE`, `GRADIENT` and `GRADIENT_INDEX` sections, LB-044, additive; 1.1 adds the optional `LABEL_SIGNS` section, LB-026; 1.2 adds the optional `FEATURES` section,
 the mph flag on edges and the unit of conditional speed limits, LB-039. 1.2 is the "graph v2" of LB-039: every change is
 additive, so no major bump was needed and 1.0 / 1.1 readers load 1.2 files unchanged). Contract between the graph builder (Python, LB-010) and the route engine
 (Swift, LB-011 onward). The stage 0 prototype `graph.bin` (`"LBG1"`, LB-003) is a different,
@@ -46,7 +46,7 @@ throwaway format; readers must reject it.
 |---|---|---|---|---|
 | 0 | 4 | `char[4]` | magic | `"LBGR"` (`4C 42 47 52`) |
 | 4 | 2 | `u16` | version_major | `1`. Bumped when any existing layout changes; readers reject a different major. |
-| 6 | 2 | `u16` | version_minor | `2` (`1` from LB-026, `0` before). Bumped when sections or enum values are added; readers accept any minor. |
+| 6 | 2 | `u16` | version_minor | `3` (`2` from LB-039, `1` from LB-026, `0` before). Bumped when sections or enum values are added; readers accept any minor. |
 | 8 | 4 | `u32` | section_count | entries in the section table |
 | 12 | 4 | `u32` | node_count | `n` |
 | 16 | 4 | `u32` | edge_count | `m`, directed edges |
@@ -90,6 +90,11 @@ Readers ignore unknown section ids. A file missing a **required** section is inv
 | 18 | `METADATA` | yes | 0 | blob | UTF-8 JSON, see "Metadata" |
 | 19 | `LABEL_SIGNS` | no (1.1) | 8 | same as `LABELS` | more signpost text, parallel to `LABELS` |
 | 20 | `FEATURES` | no (1.2) | 12 | any | signs, signals and hazards along edges, sorted by edge |
+| 22 | `CURVATURE` | no (1.3) | 1 | same as `GEOMETRY` | signed curvature at each shape point |
+| 23 | `GRADIENT` | no (1.3) | 1 | any | slope of each 50 m step of every edge, absent without elevation data |
+| 24 | `GRADIENT_INDEX` | no (1.3) | 4 | ceil(m / 64) | first `GRADIENT` step of every 64th edge, present with `GRADIENT` |
+
+Id 21 is unused.
 
 Empty sections are still listed, with `length` 0.
 
@@ -291,6 +296,43 @@ How the engine reads `dir` 0 is route.md's ("Road features"); the file does not 
 Vehicle limits (height, width, length, weight, axle load) are edge attributes already (`EDGE_ATTRS`, per direction),
 and posted speed limits are `speed_kmh` with flag bits 7 and 11 plus `CONDITIONALS` key 7; neither is repeated here.
 
+### `CURVATURE` (1 byte, optional, v1.3)
+
+One `i8` per `GEOMETRY` record, same index: the curvature of the road at that shape point, in the order the shape
+is **stored** (the drawn direction of the way). An edge with flag bit 0 (reversed) reads its points in reverse order
+and **negates** the sign; the result is in travel order. Positive = the road curves to the right of travel, negative =
+left. Edges with no shape points have no value (read as straight; a bend exactly at a graph node is a junction, not a
+curve). End nodes carry no value: a reader holds the nearest shape point's value to the edge ends.
+
+Code `c` is a log scale of `1 / radius`: `0` = straighter than a 1000 m radius, else
+`|curvature| = (1/1000) * 100^((|c| - 1) / 126)` per metre, so `|c|` 1 is a 1000 m radius, 64 about 100 m, and 127 a
+10 m radius (the largest; tighter bends saturate). Steps are 3.7 %, so a radius is good to about 2 %. The value is
+the circle through the points 30 m behind, at and 30 m ahead of the shape point on the OSM polyline (resampled every
+10 m), averaged over three samples (30 m). Radii above about 300 m are therefore approximate: one metre of position
+noise in OSM shifts a 30 m chord by about 1 m. The profile is computed on the whole OSM way, so it runs through graph
+nodes inside a way and stops at its ends.
+
+A curve warning (LB-045) takes the run of one sign over the shape points, the smallest radius in it (the apex), and its
+start and end from the shape point coordinates. This file does not store a speed advice.
+
+### `GRADIENT` and `GRADIENT_INDEX` (optional, v1.3)
+
+Both sections are omitted when the builder had no elevation data; then every gradient is unknown
+(`METADATA.elevation.available` is `false`). Elevation: AWS Terrain Tiles (terrarium, zoom 12, about 31 m per pixel;
+3DEP, SRTM, GMTED2010 courtesy of USGS), sampled every 30 m along the OSM way, bilinear.
+
+`GRADIENT` holds `i8` steps for **every directed edge** (each direction separately, in **travel order**; no flag
+handling). Edge `e` has `max(1, ceil(length_dm / 500))` steps, the last one covering what is left of the edge. Step
+`j` covers `50 j` to `50 (j + 1)` m along the edge. The value is the slope, in units of 0.5 %, over a 150 m window
+centred on the step's centre (shifted to stay inside the way, at least 40 m long), positive = uphill in the direction
+of travel; `-128` = unknown (a missing elevation tile, or a way shorter than 40 m). On a bridge or tunnel (`bridge` /
+`tunnel` way) the terrain is not the road: the value is the straight slope between the way's end points (unknown if the
+way is under 150 m). Values are clipped to +-63.5 %.
+
+To find edge `e`'s first step, take `GRADIENT_INDEX[e / 64]` and add the step counts of the edges from `e - e % 64` up
+to `e - 1`. The elevation is 31 m cells of bare earth with a vertical error of a few metres, so single steps are good
+to about +-2 %; treat the sequence, not one step, as the gradient (the 150 m window already does).
+
 ### `GEOMETRY` (8 bytes)
 
 Same layout as `NODES`: `i32 lat_e7, i32 lon_e7`.
@@ -358,7 +400,7 @@ UTF-8 JSON object. Required keys:
 ```json
 {
   "format": "lowbridge-graph",
-  "version": "1.2",
+  "version": "1.3",
   "region": "north-carolina",
   "source": "north-carolina-latest.osm.pbf",
   "source_md5": "7d0015fe650e7b8afb6d10fb4a720734",
@@ -373,7 +415,9 @@ UTF-8 JSON object. Required keys:
 }
 ```
 
-`bbox` is `[min_lon, min_lat, max_lon, max_lat]`.
+`bbox` is `[min_lon, min_lat, max_lon, max_lat]`. 1.3 adds `elevation`: `{"available": false}` when the build had no
+elevation tiles (no `GRADIENT` sections), else `{"source", "requested", "tiles", "downloaded_bytes"}` (tiles needed
+by the road network, tiles found; the gap reads as unknown gradient).
 
 ### Speed units and country defaults (builder policy, LB-019)
 

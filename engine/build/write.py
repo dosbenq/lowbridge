@@ -1,4 +1,4 @@
-"""Serialise to the binary format in docs/interfaces/graph.md (v1.2)."""
+"""Serialise to the binary format in docs/interfaces/graph.md (v1.3)."""
 import json
 import struct
 import zlib
@@ -63,7 +63,8 @@ def write(path, raw, g, restrictions, meta):
     rev[:, 0], rev[:, 1] = g.rev_src, g.rev_edge
 
     bb = g.node_xy
-    meta = dict(meta, format="lowbridge-graph", version="1.2",
+    meta = dict(meta, elevation=dict(g.elev, source="AWS Terrain Tiles (terrarium) z12") if g.elev and g.grad is not None
+                else dict(available=False), format="lowbridge-graph", version="1.3",
                 bbox=[round(float(v) * 1e-7, 7) for v in (bb[:, 1].min(), bb[:, 0].min(), bb[:, 1].max(), bb[:, 0].max())],
                 counts=dict(raw.cnt, nodes=g.n, edges=g.m, turn_restrictions=len(restrictions)))
     sections = [  # (id, record_size, bytes)
@@ -74,14 +75,16 @@ def write(path, raw, g, restrictions, meta):
         (11, 24, bytes(conds)), (12, 84, bytes(masks)), (13, 12, bytes(tr)), (14, 4, bytes(re_)),
         (15, 0, bytes(pool.blob)), (16, 8, _arr(g.way_id, "<u8")), (17, 8, _arr(g.node_ref, "<u8")),
         (18, 0, json.dumps(meta, indent=1).encode()), (19, 8, signs),
-        (20, 12, g.features.tobytes())]
+        (20, 12, g.features.tobytes()), (22, 1, g.curv.tobytes())]
+    if g.grad is not None:
+        sections += [(23, 1, g.grad.tobytes()), (24, 4, _arr(g.grad_index, "<u4"))]
     out = bytearray(32 + 32 * len(sections))
     for i, (sid, rs, b) in enumerate(sections):
         assert rs == 0 or len(b) % rs == 0
         out.extend(b"\0" * (-len(out) % 16))
         struct.pack_into("<IIQQII", out, 32 + 32 * i, sid, rs, len(out), len(b), zlib.crc32(b), 0)
         out.extend(b)
-    out[:32] = struct.pack("<4sHHIIIIQ", b"LBGR", 1, 2, len(sections), g.n, g.m, 1, len(out))
+    out[:32] = struct.pack("<4sHHIIIIQ", b"LBGR", 1, 3, len(sections), g.n, g.m, 1, len(out))
     with open(path, "wb") as f:
         f.write(out)
     return len(out)
