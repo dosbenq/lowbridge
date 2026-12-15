@@ -12,7 +12,7 @@ MapLibre Native iOS 7.1.0 (Swift Package Manager) draws a Protomaps PMTiles extr
 Vehicle profile (LB-030, `results/m3/LB-030.md`): the chip at the top of the route sheet opens `VehicleProfileView` (car, van, three U-Haul truck presets, custom; ft/in/lb or metric); `VehicleProfile.swift` holds the model, persistence and the engine `Vehicle`.
 
 Routing (LB-022, `results/m2/LB-022.md`): the app links `engine/swift/LowbridgeEngine` and `app/Search` as local packages and reads `north-carolina.graph` and `north-carolina.search.sqlite` from Documents.
-`scripts/sim_data.sh [--build] [launch args]` copies both (and the tiles if missing) into a simulator (env `SIM`, name or UDID; `--build` builds Release, installs and allows location). Long-press sets the start, a second long-press the destination; the search field sets the destination from the current location.
+`scripts/sim_data.sh [--build] [launch args]` copies both (and the tiles if missing; the graph comes from `data/m3/`, graph 1.1 from the LB-026 builder, so maneuvers carry exit numbers and sign text) into a simulator (env `SIM`, name or UDID; `--build` builds Release, installs and allows location). Long-press sets the start, a second long-press the destination; the search field sets the destination from the current location.
 Engine and search run on their own background queues; `RouteSource.swift` feeds the live route into the looks' signature route source (`-sampleroute` shows the LB-021 demo route instead). More launch arguments: `-route lat,lon,lat,lon`, `-fly <s>`, `-routeloop <s>`.
 
 Run in the simulator: `app/scripts/get_nc_tiles.sh --sim` (env `SIM="iPhone 18 Pro"`). Launch arguments: `-fps` shows the frame meter, `-camera lat,lon,zoom` sets the start view.
@@ -24,3 +24,10 @@ Terrain credit (3DEP, SRTM, GMTED2010 courtesy of the U.S. Geological Survey; ET
 `app/scripts/make_sprite.py` adds the dark night shields and the route arrowhead to the bundled sprite; `app/scripts/make_sample_route.py` makes the sample route from the NC OSM extract.
 
 CarPlay (LB-032, `results/m3/LB-032.md`): `Lowbridge/CarPlay/` holds a CarPlay navigation scene (map, trip preview, guidance from the route's maneuvers via `GuidanceAdapter`). It needs Apple's `com.apple.developer.carplay-maps` entitlement (#8) to run; the entitlement file is applied to simulator builds only.
+
+Guidance (LB-027, `results/m3/LB-027.md`): **Start** on the route sheet (or `-navigate` at launch) follows the location with a heading-up, tilted camera.
+`Guidance.swift` snaps each fix to the route and finds the upcoming maneuver; `ManeuverCard.swift` shows it (distance, instruction, road; the lane strip goes in its marked slot).
+Two fixes in a row more than 40 m off the route reroute from the current position. CarPlay's `GuidanceAdapter` gets one `update` per fix.
+Simulated drive: `app/scripts/play_drive.sh` plays `scripts/durham-drive.gpx` (2.9 km through Durham, with one missed turn) with `simctl location` (env `SIM`); launch with
+`-route 36.004622,-78.919453,35.9917,-78.9046 -navigate YES`. `scripts/make_drive_gpx.py` regenerates the GPX from engine routes.
+

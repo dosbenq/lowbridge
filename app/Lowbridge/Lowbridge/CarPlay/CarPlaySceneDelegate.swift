@@ -14,6 +14,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private var model: RouteModel { .shared }
     private var trip: CPTrip?
     private var guidance: GuidanceAdapter?
+    private var guidedRoute = -1  // `model.routeID` the adapter was built from
     private var shownVersion = -1
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didConnect interface: CPInterfaceController, to window: CPWindow) {
@@ -26,12 +27,14 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                                button("minus.magnifyingglass") { $0.mapVC.zoom(by: -1) }]
         template.trailingNavigationBarButtons = [CPBarButton(title: "Overview") { [weak self] _ in self?.mapVC.overview() }]
         interface.setRootTemplate(template, animated: false, completion: nil)
+        model.onProgress = { [weak self] p in self?.guide(p) }
         observe()
         Task { await model.loadOnce() }  // CarPlay can start without the phone UI
     }
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnect interface: CPInterfaceController, from window: CPWindow) {
         guidance?.session.cancelTrip()
+        model.onProgress = nil
         (self.interface, self.window, guidance, trip) = (nil, nil, nil, nil)
     }
 
@@ -43,17 +46,19 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     /// Redraws and re-previews whenever the shared route changes.
     private func observe() {
-        withObservationTracking { _ = model.overlayVersion } onChange: { [weak self] in
+        withObservationTracking { _ = (model.overlayVersion, model.navigating) } onChange: { [weak self] in
             Task { @MainActor in self?.routeChanged(); self?.observe() }
         }
         routeChanged()
     }
 
     private func routeChanged() {
-        guard interface != nil, model.overlayVersion != shownVersion else { return }
+        guard interface != nil else { return }
+        syncGuidance()
+        guard model.overlayVersion != shownVersion else { return }
         shownVersion = model.overlayVersion
         mapVC.show(line: model.line, next: model.nextManeuverIndex, start: model.origin, end: model.destination)
-        guard guidance == nil else { return }  // a new route during guidance is LB-027's reroute
+        guard guidance == nil else { return }  // a reroute during guidance reaches `guide` with the next fix
         template.hideTripPreviews()
         guard let r = model.route, let o = model.origin, let d = model.destination else { trip = nil; return }
         let trip = Self.trip(r, from: o, to: d, name: model.destinationName)
@@ -76,23 +81,39 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     // MARK: CPMapTemplateDelegate
 
+    /// Go on CarPlay and Start on the phone both start the phone's guidance; this mirrors it in the car.
     func mapTemplate(_ t: CPMapTemplate, startedTrip trip: CPTrip, using choice: CPRouteChoice) {
-        guard let r = model.route else { return }
-        t.hideTripPreviews()
-        let session = t.startNavigationSession(for: trip)
-        let g = GuidanceAdapter(session: session, steps: r.maneuvers.map(GuidanceAdapter.Step.init))
-        guidance = g
-        t.updateEstimates(g.start(distance_m: r.distance_m, duration_s: r.duration_s), for: trip)
-        t.leadingNavigationBarButtons = [CPBarButton(title: "End") { [weak self] _ in self?.endGuidance() }]
-        mapVC.follow()
+        model.startNavigation()
+        syncGuidance()
     }
 
-    private func endGuidance() {
-        guidance?.session.cancelTrip()
-        guidance = nil
-        template.leadingNavigationBarButtons = []
-        shownVersion = -1
-        routeChanged()  // back to the preview of the same route
+    private func syncGuidance() {
+        if model.navigating, guidance == nil, let trip, let r = model.route {
+            template.hideTripPreviews()
+            let g = GuidanceAdapter(session: template.startNavigationSession(for: trip), steps: r.maneuvers.map(GuidanceAdapter.Step.init))
+            (guidance, guidedRoute) = (g, model.routeID)
+            template.updateEstimates(g.start(distance_m: r.distance_m, duration_s: r.duration_s), for: trip)
+            template.leadingNavigationBarButtons = [CPBarButton(title: "End") { [weak self] _ in self?.model.stopNavigation() }]
+            mapVC.follow()
+        } else if !model.navigating, let g = guidance {
+            g.session.cancelTrip()
+            guidance = nil
+            template.leadingNavigationBarButtons = []
+            shownVersion = -1
+            routeChanged()  // back to the preview of the same route
+        }
+    }
+
+    /// One fix of live guidance: rebuild the maneuvers after a reroute, then update the session and the camera.
+    private func guide(_ p: GuidanceProgress) {
+        guard var g = guidance, let trip, let r = model.route else { return }
+        if guidedRoute != model.routeID {
+            g = GuidanceAdapter(session: g.session, steps: r.maneuvers.map(GuidanceAdapter.Step.init))
+            (guidance, guidedRoute) = (g, model.routeID)
+        }
+        template.updateEstimates(g.update(step: p.step, toStep_m: p.toStep_m, toStep_s: p.toStep_s,
+                                          remaining_m: p.remaining_m, remaining_s: p.remaining_s), for: trip)
+        mapVC.track(p.snapped, heading: p.bearing)
     }
 
     func mapTemplateShouldProvideNavigationMetadata(_ t: CPMapTemplate) -> Bool { true }

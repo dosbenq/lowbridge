@@ -51,13 +51,18 @@ final class CarMapViewController: UIViewController, MLNMapViewDelegate {
                                        animated: true, completionHandler: nil)
     }
 
-    /// Guidance view: tilted, looking along the route from its start. No live position yet: LB-027 moves this
-    /// camera (or switches to `userTrackingMode = .followWithCourse`) as the car drives.
+    /// Guidance view: tilted, looking along the route from its start, until the first fix moves it (`track`).
     func follow() {
         guard line.count > 1 else { return }
         let (a, b) = (line[0], line[min(3, line.count - 1)])
         let heading = atan2((b.longitude - a.longitude) * cos(a.latitude * .pi / 180), b.latitude - a.latitude) * 180 / .pi
         map.setCamera(MLNMapCamera(lookingAtCenter: a, altitude: 600, pitch: 45, heading: heading), animated: true)
+    }
+
+    /// Live guidance: follow the snapped position, heading up.
+    func track(_ c: CLLocationCoordinate2D, heading: Double) {
+        map.setCamera(MLNMapCamera(lookingAtCenter: c, altitude: 600, pitch: 45, heading: heading), withDuration: 1,
+                      animationTimingFunction: CAMediaTimingFunction(name: .linear))
     }
 
     func zoom(by d: Double) { map.setZoomLevel(map.zoomLevel + d, animated: true) }

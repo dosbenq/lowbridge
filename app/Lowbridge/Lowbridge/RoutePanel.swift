@@ -8,12 +8,13 @@ struct RoutePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            VehicleChip(model: model)
-            if let r = model.route {
+            if model.navigating { guidance } else { VehicleChip(model: model) }
+            if let r = model.route, !model.navigating {
                 HStack(alignment: .firstTextBaseline) {
                     Text(Self.duration(r.duration_s)).font(.title2.bold())
                     Text(Self.distance(r.distance_m)).foregroundStyle(.secondary)
                     Spacer()
+                    Button("Start") { model.startNavigation() }.buttonStyle(.borderedProminent)
                     Button { expanded.toggle() } label: { Image(systemName: expanded ? "chevron.down" : "chevron.up") }
                     Button { model.reset() } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary)
                 }
@@ -43,6 +44,19 @@ struct RoutePanel: View {
         .background(.regularMaterial, in: .rect(cornerRadius: 16))
     }
 
+    /// While navigating: time and distance left, arrival time, and End.
+    @ViewBuilder private var guidance: some View {
+        HStack(alignment: .firstTextBaseline) {
+            if let p = model.progress {
+                Text(Self.duration(p.remaining_s)).font(.title2.bold())
+                Text(Self.distance(p.remaining_m)).foregroundStyle(.secondary)
+                Text(Date.now.addingTimeInterval(p.remaining_s), style: .time).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("End", role: .destructive) { model.stopNavigation() }.buttonStyle(.borderedProminent)
+        }
+    }
+
     private var hint: String {
         switch model.engineState {
         case .loading: return "Loading the road graph and snap index…"
@@ -70,7 +84,7 @@ private struct TurnRow: View {
     var m: Maneuver
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.title3).frame(width: 28)
+            Image(systemName: m.symbol).font(.title3).frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(m.instruction)
                 if m.distance_m > 0 { Text(RoutePanel.distance(m.distance_m)).font(.caption).foregroundStyle(.secondary) }
@@ -80,19 +94,5 @@ private struct TurnRow: View {
         }
         .padding(.vertical, 8)
         .contentShape(.rect)
-    }
-
-    private var icon: String {
-        switch (m.type, m.modifier ?? "") {
-        case ("depart", _): return "location.circle"
-        case ("arrive", _): return "flag.checkered"
-        case ("roundabout", _): return "arrow.triangle.turn.up.right.circle"
-        case (_, "uturn"), ("u_turn", _): return "arrow.uturn.down"
-        case (_, "sharp_left"), (_, "left"): return "arrow.turn.up.left"
-        case (_, "sharp_right"), (_, "right"): return "arrow.turn.up.right"
-        case (_, "slight_left"): return "arrow.up.left"
-        case (_, "slight_right"): return "arrow.up.right"
-        default: return "arrow.up"
-        }
     }
 }
