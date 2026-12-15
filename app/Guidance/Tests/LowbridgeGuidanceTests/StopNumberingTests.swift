@@ -55,3 +55,21 @@ final class StopNumberingTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(tracker.update(GeoPoint(latitude: 35.0049, longitude: -78.9))).stopArrival, 1)
     }
 }
+
+/// #161: any recompute while navigating keeps the trip's own numbers, not only a reroute.
+final class RecomputeNumberingTests: XCTestCase {
+    /// Stop 1 reached, then a stop is added: the two remaining stops are sent as 2 and 3, so the next arrivals say stop 2 and stop 3.
+    func testAddingAStopAfterStopOneKeepsOriginalNumbers() {
+        XCTAssertEqual(StopNumbering.numbers(reached: 1, count: 2), [2, 3])
+        XCTAssertEqual(StopNumbering.numbers(reached: 0, count: 3), [1, 2, 3])
+        XCTAssertEqual(StopNumbering.numbers(reached: 2, count: 0), [])
+    }
+
+    /// A route with stop 1 behind the tracker counts it as passed; a route without stops counts none.
+    func testPassedCountsArrivalsBehindTheStep() throws {
+        let (route, _) = try StopNumberingTests().rerouted(stopText: "You have arrived at stop 2, Duke Chapel")
+        XCTAssertEqual(StopNumbering.passed(route: route, step: 1), 0)
+        XCTAssertEqual(StopNumbering.passed(route: route, step: 2), 1)
+        XCTAssertEqual(StopNumbering.passed(route: nil, step: 5), 0)
+    }
+}

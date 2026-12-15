@@ -235,11 +235,11 @@ final class RouteModel {
         rerouting = true
         defer { rerouting = false }
         // Stops already reached are dropped; the reroute goes through the rest (LB-051).
-        let passed = (route?.maneuvers.prefix(progress?.step ?? 0) ?? []).filter { $0.type == "arrive_waypoint" }.count
+        let passed = StopNumbering.passed(route: route, step: progress?.step ?? 0)
         let (resp, _) = await service.route(road.map { .init(latitude: $0.lat, longitude: $0.lon) } ?? loc.coordinate, d,
                                             vehicle: vehicle.request, options: avoid.request,
                                             heading: road?.bearing_deg ?? (loc.course >= 0 && loc.speed > 1 ? loc.course : nil),  // LB-034: no U-turn after a missed turn
-                                            via: stops.dropFirst(passed).enumerated().map { $1.waypoint(number: stopsReached + passed + $0 + 1) })  // original stop numbers (#121)
+                                            via: remainingStops(passed: passed))  // original stop numbers (#121)
         guard navigating, let resp, let r = resp.route else { return }
         seq += 1  // a route still being computed for the old origin must not replace this one
         stops.removeFirst(min(passed, stops.count))
@@ -251,6 +251,12 @@ final class RouteModel {
         offRoute.reset()
         timing = String(format: "reroute %.0f ms (engine %.0f ms)", (CACurrentMediaTime() - t0) * 1000, resp.meta.compute_ms)
         print("REROUTE", timing!, "from", loc.coordinate.latitude, loc.coordinate.longitude)
+    }
+
+    /// The stops still to drive after `passed` more were reached, each with its trip number (#121, #161): every request made while navigating uses this.
+    private func remainingStops(passed: Int) -> [Coordinate] {
+        let rest = stops.dropFirst(passed)
+        return zip(rest, StopNumbering.numbers(reached: stopsReached + passed, count: rest.count)).map { $0.waypoint(number: $1) }
     }
 
     private func setRoute(_ r: Route) {
@@ -320,7 +326,9 @@ final class RouteModel {
         altsCancel?.cancel(); altsCancel = nil  // #145: alternatives for the old request are no longer wanted
         busy = true; error = nil
         // #145: the best route first, without alternatives; they follow in the background.
-        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, via: stops.map { $0.waypoint() })
+        // #161: while navigating, stops already reached are not routed again and the rest keep their original numbers.
+        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request,
+                                                 via: remainingStops(passed: navigating ? StopNumbering.passed(route: route, step: progress?.step ?? 0) : 0))
         guard mine == seq, let resp else { return }  // a newer request replaced this one
         busy = false
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
