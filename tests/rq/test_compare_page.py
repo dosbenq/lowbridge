@@ -129,3 +129,10 @@ def test_tomtom_is_off_without_the_flag():
     src = (ROOT / "scripts/rq/compare_page.py").read_text()
     assert 'ap.add_argument("--tomtom", action="store_true"' in src
     assert "self.tomtom = TomTom() if a.tomtom else None" in src
+
+
+def test_tomtom_routes_are_attributed_on_the_map_and_in_the_table():
+    html = (ROOT / "scripts/rq/compare_page_static/index.html").read_text()
+    assert "attribution: '&copy; TomTom'" in html  # the TomTom route sources carry the attribution
+    assert "k.startsWith('tomtom') ? {attribution" in html
+    assert 'id="ttattr" hidden' in html and "$('ttattr').hidden" in html  # the note under the table
