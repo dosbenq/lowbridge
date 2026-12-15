@@ -75,7 +75,7 @@ def built(tmp_path_factory):
 
 def test_curvature_sign_radius_and_direction(built):
     g, _ = built
-    assert (g.minor, g.meta["version"], len(g.sec)) == (3, "1.3", 23)
+    assert (g.minor, g.meta["version"], len(g.sec)) == (4, "1.4", 23)
     E, geom = g.edges(), g.rows("GEOMETRY", "<ii")
     curv = np.array([c for (c,) in g.rows("CURVATURE", "<b")])
     assert len(curv) == len(geom)

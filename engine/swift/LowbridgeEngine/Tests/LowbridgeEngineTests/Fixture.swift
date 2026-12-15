@@ -143,10 +143,10 @@ func le<T: FixedWidthInteger>(_ x: T) -> Data { withUnsafeBytes(of: x.littleEndi
 
 /// EDGE_ATTRS record: limits in cm / 10 kg, access bits, and a run of CONDITIONALS records.
 func attrRecord(height: UInt16 = 0, weight: UInt16 = 0, weightHgv: UInt16 = 0, access: UInt16 = 0, condFirst: UInt32 = NONE, condCount: UInt16 = 0, lanes: UInt8? = nil,
-                turnLanes: (first: UInt32, count: UInt8)? = nil) -> Data {
+                turnLanes: (first: UInt32, count: UInt8)? = nil, bothWays: UInt8 = 0) -> Data {
     var d = Data()
     for x in [height, 0, 0, weight, weightHgv, 0, access] { d += le(x) }
-    d += Data([lanes ?? turnLanes?.count ?? 0, turnLanes?.count ?? 0]) + le(turnLanes?.first ?? NONE) + le(condFirst) + le(condCount) + Data(count: 6)
+    d += Data([lanes ?? turnLanes?.count ?? 0, turnLanes?.count ?? 0]) + le(turnLanes?.first ?? NONE) + le(condFirst) + le(condCount) + Data([bothWays]) + Data(count: 5)
     return d
 }
 
