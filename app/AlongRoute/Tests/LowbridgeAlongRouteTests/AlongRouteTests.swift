@@ -113,6 +113,101 @@ final class AlongRouteTests: XCTestCase {
         XCTAssertTrue(rest.stops.allSatisfy { $0.distance_along_route_m <= route.distance_m - half + 1 })
     }
 
+    /// #179: ranking uses the search cost, the label and `detour_real_min` the clock time. Without avoid options they are the same;
+    /// with one the real minutes are never above the cost (the engine test `testRealMinutesExcludeAvoidPenalty` has a case where they differ).
+    func testRealMinutesAndLabel() throws {
+        let (e, index, route, req, _) = try setUp()
+        let finder = AlongRoute(engine: e, index: index)
+        let plain = try finder.stopsAlongRoute(route: route, query: .category("coffee"), n: 50, maxDetourMin: 15, request: req)
+        XCTAssertTrue(plain.stops.allSatisfy { $0.detour_real_min == $0.detour_min })
+        var avoid = req; avoid.options = RouteOptions(avoid_tolls: true, avoid_highways: true)
+        let r = try finder.stopsAlongRoute(route: route, query: .category("coffee"), n: 50, maxDetourMin: 15, request: avoid)
+        XCTAssertFalse(r.stops.isEmpty)
+        XCTAssertTrue(r.stops.allSatisfy { $0.detour_real_min <= $0.detour_min + 0.001 })
+        var s = AlongRouteStop(id: 1, osm: "n1", name: "Cafe", category: "coffee", categoryLabel: "Coffee", brand: nil, lat: 0, lon: 0,
+                               detour_min: 30.2, detour_real_min: 3.4, distance_along_route_m: 0, rejoin_along_route_m: 0, distance_from_route_m: 0, on_route: false)
+        XCTAssertEqual(s.detourLabel, "+3 min")   // not "+30 min": the penalty is not time
+        s.detour_real_min = 0.2
+        XCTAssertEqual(s.detourLabel, "+1 min")
+        s.on_route = true
+        XCTAssertEqual(s.detourLabel, "on route")
+    }
+
+    /// #178: the 100 nearest places by straight-line distance used to be all there was. 130 places hug the first 1.2 km of the route; a
+    /// place on a side street at a later turn is farther from the line than all of them, so it was dropped. It is a candidate now,
+    /// and a short detour.
+    func testJunctionPlaceIsNotDroppedInDenseCategory() throws {
+        let (e, _, route, req, _) = try setUp()
+        let g = e.graph
+        let line = Polyline(route.geometry.coordinates.map { (lat: $0[1], lon: $0[0]) }, routeLength: route.distance_m)
+        func distToLine(_ lat: Double, _ lon: Double) -> Double { line.nearest(lat: lat, lon: lon, chunk: 0).dist }
+        func pointAt(_ along: Double) -> (lat: Double, lon: Double) {
+            let i = (1..<line.cum.count).first { line.cum[$0] >= along } ?? line.cum.count - 1
+            let f = (along - line.cum[i - 1]) / max(line.cum[i] - line.cum[i - 1], 1e-9)
+            return (line.pts[i - 1].lat + f * (line.pts[i].lat - line.pts[i - 1].lat), line.pts[i - 1].lon + f * (line.pts[i].lon - line.pts[i - 1].lon))
+        }
+        // A graph node 60 to 500 m beside a turn that is more than 1.5 km along, with a detour under 3 minutes.
+        var target: (lat: Double, lon: Double)?
+        outer: for m in route.maneuvers where m.type != "depart" && m.type != "arrive" && line.cum[m.geometry_index] > 1500 {
+            for k in 0..<g.nodeCount {
+                let c = g.coord(node: k)
+                let dm = (((c.lat - m.location.lat) * 110_574) * ((c.lat - m.location.lat) * 110_574) + ((c.lon - m.location.lon) * 91_000) * ((c.lon - m.location.lon) * 91_000)).squareRoot()
+                guard dm < 500, distToLine(c.lat, c.lon) > 60 else { continue }
+                if let d = try e.detours(route: route, points: [Coordinate(lat: c.lat, lon: c.lon)], request: req, maxDetourS: 180)[0], !d.on_route {
+                    target = (c.lat, c.lon); break outer
+                }
+            }
+        }
+        let t = try XCTUnwrap(target, "no side street at a turn on the test route")
+        var pois: [Poi] = []
+        for k in 0..<130 {  // 130 cafes within 40 m of the first 1.2 km
+            let p = pointAt(Double(k) * 1200 / 130 + 5)
+            pois.append(Poi(id: 1000 + k, name: "Dense \(k)", lat: p.lat + (1 + Double(k % 10) * 3) / 110_574, lon: p.lon, amenity: "cafe"))
+        }
+        pois.append(Poi(id: 7, name: "Junction Cafe", lat: t.lat, lon: t.lon, amenity: "cafe"))
+        let finder = AlongRoute(engine: e, index: try makeIndex(pois))
+        finder.junctionAwareCandidates = false
+        let before = try finder.stopsAlongRoute(route: route, query: .category("coffee"), n: 50, maxDetourMin: 10, request: req)
+        XCTAssertEqual(before.candidates, AlongRoute.maxCandidates)
+        XCTAssertFalse(before.candidateIds.contains(7), "the nearest-100 preselection should drop the junction place")
+        finder.junctionAwareCandidates = true
+        let after = try finder.stopsAlongRoute(route: route, query: .category("coffee"), n: 50, maxDetourMin: 10, request: req)
+        XCTAssertTrue(after.candidateIds.contains(7))
+        XCTAssertLessThanOrEqual(after.candidates, AlongRoute.maxTotal)
+        XCTAssertEqual(Set(after.candidateIds).count, after.candidates)
+        let found = try XCTUnwrap(try finder.stopsAlongRoute(route: route, query: .text("junction"), n: 5, maxDetourMin: 10, request: req).stops.first)
+        XCTAssertEqual(found.id, 7)
+        XCTAssertLessThanOrEqual(found.detour_min, 3)
+    }
+
+    /// The selection rules on their own: per-stretch quota and nearest-to-maneuver, no duplicates, never above `maxTotal`.
+    func testSelectKeepsEveryStretchAndEveryJunction() {
+        var coords: [[Double]] = []
+        for i in 0...200 { coords.append([-78.9 + Double(i) * 0.0005, 36.0]) }  // ~9 km east
+        let line = Polyline(coords.map { (lat: $0[1], lon: $0[0]) }, routeLength: 9000)
+        func place(_ id: Int, _ along: Double, _ dist: Double) -> AlongRoute.Candidate {
+            let json = "{\"id\":\(id),\"kind\":\"poi\",\"name\":\"P\(id)\",\"context\":\"\",\"location\":{\"lat\":\(36.0 + dist / 110_574),\"lon\":\(-78.9 + along / 90_000)},\"distance_m\":null,\"score\":0,\"osm\":\"n\(id)\"}"
+            return .init(place: try! JSONDecoder().decode(LowbridgeSearch.SearchResult.self, from: Data(json.utf8)), dist: dist, along: along)
+        }
+        // 150 places within 20 m of the first 2 km, then one place per 400 m farther out at 300 m from the line.
+        var pool = (0..<150).map { place($0, Double($0) * 13, Double($0 % 20)) }
+        for k in 0..<17 { pool.append(place(500 + k, 2500 + Double(k) * 400, 300)) }
+        pool.sort { ($0.dist, $0.place.id) < ($1.dist, $1.place.id) }
+        let json = """
+            {"type":"turn","modifier":"right","location":{"lat":36.0,"lon":\(-78.9 + 7000 / 90_000)},"geometry_index":155,"bearing_before_deg":90,"bearing_after_deg":180,
+             "distance_m":0,"duration_s":0,"street_name":"","ref":"","destination":"","destination_ref":"","exit_ref":"","instruction":"","road":"","distance_before_m":0}
+            """
+        let man = try! JSONDecoder().decode(Maneuver.self, from: Data(json.utf8))
+        let old = Array(pool.prefix(AlongRoute.maxCandidates))
+        XCTAssertFalse(old.contains { $0.place.id >= 500 })
+        let sel = AlongRoute.select(pool, line: line, maneuvers: [man], corridor: 3000, lo: 0, hi: 9000)
+        XCTAssertEqual(Set(sel.map { $0.place.id }).count, sel.count)
+        XCTAssertLessThanOrEqual(sel.count, AlongRoute.maxTotal)
+        for bucket in 0...2 { XCTAssertTrue(sel.contains { Int($0.along / AlongRoute.chunkM) == bucket }, "stretch \(bucket) has no candidate") }
+        XCTAssertEqual(sel.filter { $0.place.id >= 500 && $0.along >= 4000 }.count, 13)  // the far stretches keep all of theirs
+        XCTAssertTrue(sel.contains { $0.place.id >= 500 && abs($0.along - 7000) < 500 })   // and the ones at the junction
+    }
+
     func testTypedPhrases() {
         XCTAssertEqual(AlongRouteQuery.parse("coffee on my route"), .category("coffee"))
         XCTAssertEqual(AlongRouteQuery.parse("Gas station along the way"), .category("fuel"))
