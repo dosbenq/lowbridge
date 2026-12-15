@@ -38,7 +38,7 @@ output field; the app stamps it.
 | `depart_in_min` | int or null | null | leave time relative to now ("leave in 20 minutes"), 1 to 1440. At most one of `depart_at` and `depart_in_min`. |
 | `day` | `"today"` or `"tomorrow"` | `"today"` | the day the times above refer to. |
 | `fuel_range_mi` | number or null | null | the driver's stated remaining range, miles, 1 to 1000. The engine decides whether a fuel stop is needed and how much of the range is safe to use; a spoken range does not by itself add a stop. |
-| `order` | `"best"` or `"given"` | `"best"` | `"given"`: visit stops in the spoken order (the driver said first, then, in that order). `"best"`: the engine picks the order. |
+| `order` | `"best"` or `"given"` | `"best"` | `"given"`: visit stops in the spoken order (the driver said first, then, in that order). `"best"`: the engine picks the order. Only meaningful with two or more stops; with fewer, the scorer and the engine ignore it. |
 | `avoid` | list of enum | `[]` | any of `"tolls"`, `"highways"`, `"ferries"`; no duplicates. |
 | `vehicle` | Vehicle or null | null | only when the driver described a vehicle. |
 
@@ -56,7 +56,7 @@ options"). "Back roads" and "no interstates" mean `"highways"`. An avoid the dri
 | Field | Type | Default | Notes |
 |---|---|---|---|
 | `query` | string | | non-empty, at most 80 characters |
-| `kind` | `"place"`, `"category"` or `"brand"` | `"place"` | for "take me to the nearest Walgreens": `"brand"`. Same meaning as in Stop. |
+| `kind` | `"place"`, `"category"` or `"brand"` | `"place"` | "take me to the nearest Walgreens" is `{"query": "Walgreens", "kind": "brand"}`, "the nearest hospital" is `{"query": "hospital", "kind": "category"}`. Same meaning and category list as in Stop. |
 
 `"home"`, `"work"` and other saved-place words are passed through as `query` (`"home"`); the app
 resolves them from saved places before searching.
@@ -125,7 +125,8 @@ below, and the result is a new `TripRequest`.
 | `remove_avoid` | list of avoid enum | `[]` | removed from `avoid` |
 | `clear` | list of enum | `[]` | any of `"arrive_by"`, `"arrive_in_min"`, `"depart_at"`, `"depart_in_min"`, `"fuel_range_mi"`, `"vehicle"`, `"origin"`: "forget the time" |
 
-Application order: `clear`, then `remove_stops`, then every other field. A field named in
+Application order: `clear`, then `remove_stops`, then every other field. Setting a field to the value it already has is a harmless
+no-op (guided generation fills every field, so a model may restate one); the scorer ignores it. A field named in
 `clear` must not also be set; a `remove_stops` index outside the previous list is invalid and
 the app asks the driver again. A stop to replace is a `remove_stops` plus an `add_stops`
 ("a Dunkin' instead of the Starbucks"). There is no way to insert a stop at a position: an added
@@ -133,14 +134,14 @@ stop goes last, which matters only when `order` is `"given"`.
 
 ## Example
 
-"Take me to South Point Mall, with a Starbucks on the way and gas, I've got about 40 miles of
-range, and I need to be there by 8 PM for a movie":
+"Take me to South Point Mall, I want a Starbucks before the movie and I need gas along the way,
+I've got about 40 miles of range, and I have to be there by 8 PM" (this is test case `vr-024`):
 
 ```json
 {
   "destination": {"query": "South Point Mall"},
   "stops": [
-    {"kind": "brand", "query": "Starbucks", "where": "on_the_way"},
+    {"kind": "brand", "query": "Starbucks", "where": "on_the_way", "before": "destination"},
     {"kind": "category", "query": "fuel", "where": "on_the_way"}
   ],
   "arrive_by": "20:00",
@@ -150,9 +151,7 @@ range, and I need to be there by 8 PM for a movie":
 }
 ```
 
-(The decision doc's illustration also sets `"before": "destination"` on the Starbucks stop;
-under the rule above that needs the driver to say "before the movie".) Then "actually skip the
-coffee":
+This is the decision doc's example JSON. Then "actually skip the coffee":
 
 ```json
 {"remove_stops": [0]}

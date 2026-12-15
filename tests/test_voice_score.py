@@ -199,3 +199,47 @@ def test_cli_exit_code_gate(tmp_path, capsys):
     capsys.readouterr()
     sc.main([perfect, "--json"])
     assert json.loads(capsys.readouterr().out)["overall"]["whole_exact"] == 1.0
+
+
+# ---- review follow-ups
+
+def test_doc_example_is_vr_024_verbatim(cases):
+    """vr-024 expects exactly the JSON of the decision doc's example."""
+    doc = {
+        "destination": {"query": "South Point Mall"},
+        "stops": [
+            {"kind": "brand", "query": "Starbucks", "where": "on_the_way", "before": "destination"},
+            {"kind": "category", "query": "fuel", "where": "on_the_way"},
+        ],
+        "arrive_by": "20:00",
+        "fuel_range_mi": 40,
+        "order": "best",
+        "avoid": [],
+    }
+    assert next(c for c in cases if c["id"] == "vr-024")["expected"] == doc
+    text = (ROOT / "docs" / "interfaces" / "trip_request.md").read_text()
+    assert '"stops": [' in text and '"before": "destination"' in text and '"fuel_range_mi": 40' in text
+
+
+def test_edit_with_restated_fields_still_scores_right(cases):
+    c = next(c for c in cases if c["id"] == "vr-051")          # "actually skip the coffee"
+    chatty = {"remove_stops": [0], "order": "best", "day": "today", "arrive_by": "20:00",
+              "destination": {"query": "The Streets at Southpoint"}, "fuel_range_mi": 40}
+    r = sc.score([c], [{"id": "vr-051", "output": chatty}])
+    assert r["edit"]["whole_exact"] == 1.0
+    assert r["overall"]["field_accuracy_exact"] == 1.0
+    wrong = sc.score([c], [{"id": "vr-051", "output": {"remove_stops": [1]}}])
+    assert wrong["edit"]["whole_exact"] == 0.0
+
+
+def test_order_is_ignored_below_two_stops():
+    assert sc.canon_request({"destination": {"query": "A"}, "order": "given"})["order"] == "best"
+    one = {"kind": "brand", "query": "X", "where": "on_the_way"}
+    assert sc.canon_request({"stops": [one], "order": "given"})["order"] == "best"
+    assert sc.canon_request({"stops": [one, one], "order": "given"})["order"] == "given"
+
+
+def test_category_destination_must_use_the_category_list():
+    assert not sc.validate_request({"destination": {"query": "hospital", "kind": "category"}})
+    assert sc.validate_request({"destination": {"query": "emergency room", "kind": "category"}})
+    assert sc.validate_edit({"destination": {"query": "gas", "kind": "category"}})
