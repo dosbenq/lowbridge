@@ -1,0 +1,425 @@
+{
+  "region": "north-carolina",
+  "file": "north-carolina-latest.osm.pbf",
+  "file_bytes": 432317623,
+  "scopes": [
+    {
+      "scope": "full",
+      "bbox_minlon_minlat_maxlon_maxlat": null,
+      "highway_ways_in_scope": 2020339,
+      "major_road": {
+        "ways": 132721,
+        "ways_with_maxspeed": 74394,
+        "way_share_with_maxspeed_pct": 56.053,
+        "length_km": 76121.379,
+        "maxspeed_length_km": 44052.637,
+        "length_share_with_maxspeed_pct": 57.872,
+        "ways_with_crossing_tag": 0
+      },
+      "point_and_way_tags": {
+        "any key/value mentioning school": {
+          "node": 2938,
+          "way": 8993,
+          "total": 11931
+        },
+        "hazard=*": {
+          "node": 12,
+          "way": 91,
+          "total": 103
+        },
+        "hazard=school_zone": {
+          "node": 0,
+          "way": 12,
+          "total": 12
+        },
+        "highway=crossing": {
+          "node": 90903,
+          "way": 4,
+          "total": 90907
+        },
+        "highway=give_way": {
+          "node": 1540,
+          "way": 0,
+          "total": 1540
+        },
+        "highway=speed_camera": {
+          "node": 6,
+          "way": 0,
+          "total": 6
+        },
+        "highway=stop": {
+          "node": 18809,
+          "way": 0,
+          "total": 18809
+        },
+        "highway=traffic_signals": {
+          "node": 17073,
+          "way": 0,
+          "total": 17073
+        },
+        "maxspeed:conditional with clock time": {
+          "node": 0,
+          "way": 79,
+          "total": 79
+        },
+        "maxspeed:conditional=*": {
+          "node": 0,
+          "way": 83,
+          "total": 83
+        },
+        "railway=level_crossing": {
+          "node": 7279,
+          "way": 0,
+          "total": 7279
+        },
+        "traffic_calming=*": {
+          "node": 5100,
+          "way": 792,
+          "total": 5892
+        }
+      },
+      "stop_give_way_direction": {
+        "stop": {
+          "nodes": 18809,
+          "nodes_with_direction": 16351,
+          "direction_share_pct": 86.932
+        },
+        "give_way": {
+          "nodes": 1540,
+          "nodes_with_direction": 738,
+          "direction_share_pct": 47.922
+        }
+      },
+      "size_limits": {
+        "all_highway_ways": {
+          "maxheight": {
+            "ways": 760,
+            "share_of_highway_ways_pct": 0.038
+          },
+          "maxweight": {
+            "ways": 241,
+            "share_of_highway_ways_pct": 0.012
+          },
+          "maxwidth": {
+            "ways": 7,
+            "share_of_highway_ways_pct": 0.0
+          }
+        },
+        "major_ways": {
+          "maxheight": {
+            "ways": 595,
+            "share_of_major_ways_pct": 0.448
+          },
+          "maxweight": {
+            "ways": 188,
+            "share_of_major_ways_pct": 0.142
+          },
+          "maxwidth": {
+            "ways": 0,
+            "share_of_major_ways_pct": 0.0
+          }
+        }
+      },
+      "hazard_values_top20": [
+        [
+          "landslide",
+          27
+        ],
+        [
+          "curves",
+          21
+        ],
+        [
+          "school_zone",
+          12
+        ],
+        [
+          "dangerous_junction",
+          11
+        ],
+        [
+          "curve",
+          10
+        ],
+        [
+          "stop",
+          3
+        ],
+        [
+          "contamination",
+          3
+        ],
+        [
+          "traffic_signals",
+          3
+        ],
+        [
+          "children",
+          2
+        ],
+        [
+          "shooting_range",
+          2
+        ],
+        [
+          "slippery",
+          2
+        ],
+        [
+          "turn",
+          2
+        ],
+        [
+          "maxspeed",
+          1
+        ],
+        [
+          "roundabout",
+          1
+        ],
+        [
+          "ice",
+          1
+        ],
+        [
+          "merge",
+          1
+        ],
+        [
+          "nuclear",
+          1
+        ]
+      ],
+      "maxspeed_conditional_top20": [
+        [
+          "25 mph @ (Mo-Fr 07:00-09:05, 14:05-16:05)",
+          15
+        ],
+        [
+          "35 @ (mo-fr 08:15-09:15, 15:15-16:15; PH off; SH off)",
+          7
+        ],
+        [
+          "35 mph @ (Mo-Fr 07:45-08:45,14:15-15:15)",
+          7
+        ],
+        [
+          "35 mph @ (Mo-Fr 07:00-08:00,14:00-13:00)",
+          6
+        ],
+        [
+          "30 mph @ (Mo-Fr 07:05-07:50,15:00-15:45; PH off; SH off)",
+          6
+        ],
+        [
+          "35 mph @ (Mo-Fr 07:30-08:30, 14:30-15:30; PH off; SH off)",
+          6
+        ],
+        [
+          "25 mph @ Mo-Fr 07:30-15:30",
+          5
+        ],
+        [
+          "25 mph @ (Mo-Fr 08:15-09:15, 15:10-16:10)",
+          4
+        ],
+        [
+          "35 mph",
+          4
+        ],
+        [
+          "25 mph @ (Mo-Fr 08:00-09:00; Mo-Fr 15:00-16:00)",
+          4
+        ],
+        [
+          "25 mph @ (Mo-Fr 08:45-09:30,15:30-16:15; PH off; SH off)",
+          4
+        ],
+        [
+          "35 mph @ (Mo-Fr 07:30-08:30, 14:30-15:30)",
+          3
+        ],
+        [
+          "25 mph @ (Mo-Fr 07:00-08:00, 14:15-15:15; PH off; SH off)",
+          3
+        ],
+        [
+          "45 mph @ (Mo-Fr 07:30-08:30; Mo-Fr 14:30-15:30; PH off; SH off)",
+          2
+        ],
+        [
+          "30 mph @ (Mo-Fr 07:20-08:20, 14:35-15:35; PH off; SH off)",
+          2
+        ],
+        [
+          "25 @ Mo-Fr 19:00-31:00,Sa,Su",
+          1
+        ],
+        [
+          "35 mph @ (Mo-Fr 07:30-08:30, 14:00-15:00; PH off; SH off)",
+          1
+        ],
+        [
+          "30 mph @ (Mo-Fr 08:10-09:10, 15:10-16:10; PH off; SH off)",
+          1
+        ],
+        [
+          "35 mph @ (Mo-Fr 07:30-08:30,14:35-15:35; PH off; SH off)",
+          1
+        ],
+        [
+          "25 mph @ (Mo-Fr 06:00-17:30; PH off; SH off)",
+          1
+        ]
+      ],
+      "maxspeed_conditional_distinct": 20,
+      "enforcement_relations_in_scope": null,
+      "enforcement_relations_whole_extract": 2,
+      "enforcement_member_types": {
+        "n": 5
+      }
+    },
+    {
+      "scope": "triangle",
+      "bbox_minlon_minlat_maxlon_maxlat": [
+        -79.25,
+        35.55,
+        -78.45,
+        36.2
+      ],
+      "highway_ways_in_scope": 358586,
+      "major_road": {
+        "ways": 25172,
+        "ways_with_maxspeed": 20766,
+        "way_share_with_maxspeed_pct": 82.496,
+        "length_km": 6488.563,
+        "maxspeed_length_km": 5420.013,
+        "length_share_with_maxspeed_pct": 83.532,
+        "ways_with_crossing_tag": 0
+      },
+      "point_and_way_tags": {
+        "any key/value mentioning school": {
+          "node": 575,
+          "way": 1168,
+          "total": 1743
+        },
+        "hazard=*": {
+          "node": 1,
+          "way": 4,
+          "total": 5
+        },
+        "highway=crossing": {
+          "node": 25295,
+          "way": 1,
+          "total": 25296
+        },
+        "highway=give_way": {
+          "node": 428,
+          "way": 0,
+          "total": 428
+        },
+        "highway=speed_camera": {
+          "node": 2,
+          "way": 0,
+          "total": 2
+        },
+        "highway=stop": {
+          "node": 4590,
+          "way": 0,
+          "total": 4590
+        },
+        "highway=traffic_signals": {
+          "node": 4403,
+          "way": 0,
+          "total": 4403
+        },
+        "maxspeed:conditional with clock time": {
+          "node": 0,
+          "way": 10,
+          "total": 10
+        },
+        "maxspeed:conditional=*": {
+          "node": 0,
+          "way": 10,
+          "total": 10
+        },
+        "railway=level_crossing": {
+          "node": 381,
+          "way": 0,
+          "total": 381
+        },
+        "traffic_calming=*": {
+          "node": 1976,
+          "way": 281,
+          "total": 2257
+        }
+      },
+      "stop_give_way_direction": {
+        "stop": {
+          "nodes": 4590,
+          "nodes_with_direction": 4135,
+          "direction_share_pct": 90.087
+        },
+        "give_way": {
+          "nodes": 428,
+          "nodes_with_direction": 186,
+          "direction_share_pct": 43.458
+        }
+      },
+      "size_limits": {
+        "all_highway_ways": {
+          "maxheight": {
+            "ways": 300,
+            "share_of_highway_ways_pct": 0.084
+          },
+          "maxweight": {
+            "ways": 28,
+            "share_of_highway_ways_pct": 0.008
+          },
+          "maxwidth": {
+            "ways": 0,
+            "share_of_highway_ways_pct": 0.0
+          }
+        },
+        "major_ways": {
+          "maxheight": {
+            "ways": 245,
+            "share_of_major_ways_pct": 0.973
+          },
+          "maxweight": {
+            "ways": 24,
+            "share_of_major_ways_pct": 0.095
+          },
+          "maxwidth": {
+            "ways": 0,
+            "share_of_major_ways_pct": 0.0
+          }
+        }
+      },
+      "hazard_values_top20": [
+        [
+          "contamination",
+          3
+        ],
+        [
+          "curve",
+          2
+        ]
+      ],
+      "maxspeed_conditional_top20": [
+        [
+          "30 mph @ (Mo-Fr 07:05-07:50,15:00-15:45; PH off; SH off)",
+          6
+        ],
+        [
+          "25 mph @ (Mo-Fr 08:45-09:30,15:30-16:15; PH off; SH off)",
+          4
+        ]
+      ],
+      "maxspeed_conditional_distinct": 2,
+      "enforcement_relations_in_scope": 0
+    }
+  ],
+  "script": "scripts/m4/lb-038/count_signs.py",
+  "generated_utc": "2026-12-15T04:02:44.532360+00:00"
+}
