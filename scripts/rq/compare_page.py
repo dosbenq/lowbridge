@@ -8,11 +8,12 @@ pyproj live there. The map reads the local PMTiles file (data/lb013/nc-z14.pmtil
 service. Typed places come from the search index (data/m8/north-carolina.search.sqlite). OSRM is started with
 `routers.sh start` if it is not already up. Google Maps and Apple Maps buttons are plain links; nothing is fetched from them.
 
-TomTom (LB-196 gate: the owner has not yet cleared TomTom's caching and storage terms): off unless --tomtom is given. When on,
-each press of "Fetch TomTom" makes two Routing API calls (traffic=false, traffic=true). Responses are held in memory for the page
-view only, never written to disk or logged; only the call count is kept (shown on the page). The key is read from
-~/.config/lowbridge/tomtom.key inside this process, sent to TomTom in the TomTom-Api-Key header (the `key` query parameter
-only if the header is rejected), and never sent to the browser or printed.
+TomTom (LB-196): off unless --tomtom is given. When on, each press of "Fetch TomTom" makes two Routing API calls
+(traffic=false, traffic=true). Under TomTom's terms (clause 11.4, as read 2026-12-15) responses are held in memory for the
+current page view only: never written to disk, logged, or cached beyond Cache-Control, and every response this server sends is
+no-store. Only the call count is kept (shown on the page). TomTom-derived routes and times are labelled "© TomTom" on the map
+and in the table. The key is read from ~/.config/lowbridge/tomtom.key inside this process, sent as the `key` query parameter
+(the TomTom-Api-Key header was rejected), and never sent to the browser or printed.
 """
 import argparse
 import csv
