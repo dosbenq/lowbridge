@@ -103,7 +103,7 @@ final class RouteModel {
     var busy = false
     /// What the driver is driving (LB-030); saved, sent with every route request, and a change re-routes.
     var vehicle = VehicleProfile.load() {
-        didSet { vehicle.save(); if vehicle != oldValue, destination != nil { Task { await compute() } } }
+        didSet { vehicle.save(); matcher?.vehicle = vehicle.request; if vehicle != oldValue, destination != nil { Task { await compute() } } }
     }
     /// Tolls, highways and ferries to avoid (LB-052); saved, sent with every route request, and a change re-routes.
     var avoid = AvoidOptions.load() {
@@ -143,6 +143,7 @@ final class RouteModel {
         case .success(let (loadMs, indexMs)):
             engineState = .ready(String(format: "graph %.0f ms · snap index %.0f ms", loadMs, indexMs))
             matcher = await service.matcher()
+            matcher?.vehicle = vehicle.request  // #162: truck-only turn bans apply while matching
             // Debug launch arguments: `-route lat,lon,lat,lon` (repeatable screenshots),
             // `-fly <s>` / `-routeloop <s>` (fps test: camera fly-over, without / with routes running).
             let args = UserDefaults.standard

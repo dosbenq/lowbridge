@@ -75,7 +75,7 @@ final class MapMatcherTests: XCTestCase {
 
     /// #108. West road A-J, east road J-B, and a road J-N leaving J to the north-east. Turning from A onto J-N is banned
     /// (a left turn) when `ban` is set.
-    func junction(ban: Bool) throws -> (MapMatcher, jn: Int, jb: Int) {
+    func junction(ban: Bool, hgvOnly: Bool = false) throws -> (MapMatcher, jn: Int, jb: Int) {
         var f = Fixture()
         let L = Self.lat
         func at(_ x: Double, _ y: Double) -> (Double, Double) { (L + y / 111_195, -78.900 + x / Self.mPerLon) }
@@ -85,7 +85,7 @@ final class MapMatcherTests: XCTestCase {
             return UInt32(10 * 111_195 * hypot(p.0 - q.0, (p.1 - q.1) * cos(L * .pi / 180)))
         }
         let aj = f.road(0, 1, dm(0, 1)).0, jb = f.road(1, 2, dm(1, 2)).0, jn = f.road(1, 3, dm(1, 3)).0
-        if ban { f.restrictions = [[aj, jn]] }
+        if ban { f.restrictions = [[aj, jn]]; if hgvOnly { f.hgvOnly = [0] } }
         let p = tmpPath("matcher-ban"); try f.write(p)
         let ids = f.ids
         return (try Engine(graphPath: p).makeMatcher(), ids[jn], ids[jb])
@@ -101,6 +101,18 @@ final class MapMatcherTests: XCTestCase {
             let r = try XCTUnwrap(m.update(fix(1, x: 20, y: 14, course: nil, speed: nil)))
             XCTAssertEqual(r.edge, ban ? jb : jn, "ban \(ban)")
             XCTAssertEqual(m.recentPath.count, 2, "no restart: the transition was found")
+        }
+    }
+
+    /// #162. A truck-only ban: the car may turn onto J-N, a truck profile may not.
+    func testTruckOnlyBanAppliesToTruckProfile() throws {
+        for (hgv, vehicle) in [("car", nil), ("truck-flagged-false", Vehicle(hgv: false)), ("truck", Vehicle(hgv: true))] as [(String, Vehicle?)] {
+            let (m, jn, jb) = try junction(ban: true, hgvOnly: true)
+            m.vehicle = vehicle
+            _ = try XCTUnwrap(m.update(fix(0, x: -20, y: 0)))
+            let r = try XCTUnwrap(m.update(fix(1, x: 20, y: 14, course: nil, speed: nil)))
+            XCTAssertEqual(r.edge, hgv == "truck" ? jb : jn, hgv)
+            XCTAssertEqual(m.recentPath.count, 2, hgv)
         }
     }
 }
