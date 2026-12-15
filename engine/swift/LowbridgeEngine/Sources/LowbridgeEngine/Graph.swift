@@ -19,7 +19,7 @@ public final class Graph {
     public let metadata: [String: Any]
     public let versionMinor: UInt16
     private let base: UnsafeRawPointer, mapLen: Int
-    private let sec: [UInt32: (off: Int, len: Int)]
+    let sec: [UInt32: (off: Int, len: Int)]
     private let offs: [Int]  // section offset by id, for field access
     private let hasSigns: Bool  // LABEL_SIGNS present and parallel to LABELS (graph v1.1)
     // Hot-path copies (compact, cache friendly): forward CSR targets/weights, source per edge,
