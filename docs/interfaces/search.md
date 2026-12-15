@@ -1,6 +1,6 @@
 # On-device search (addresses and places)
 
-**Status: v1.1** (LB-062, additive: stop categories and brands; a v1.0 index and v1.0 client calls keep working). Contract between the search index builder (Python, `scripts/`), the Swift
+**Status: v1.2** (I-168 adds the `tourism` column and the atm, parking and hotel categories; v1.1 is LB-062, stop categories and brands, both additive; a v1.0 index and v1.0 client calls keep working). Contract between the search index builder (Python, `scripts/`), the Swift
 module `LowbridgeSearch` and the app. Search runs fully offline on the phone against one
 SQLite FTS5 file per region, as prototyped in LB-006 (`scripts/stage0/lb-006/build_fts.py`).
 
@@ -11,7 +11,7 @@ SQLite 3 with FTS5 (ships with iOS). The app opens it read-only.
 ```sql
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
 -- required keys: format='lowbridge-search', version='1', region, osm_timestamp, built_at
--- v1.1 adds version_minor='1' (absent in v1.0 files); `version` stays '1'
+-- v1.1 adds version_minor='1', v1.2 version_minor='2' (absent in v1.0 files); `version` stays '1'
 
 CREATE TABLE place(
   id      INTEGER PRIMARY KEY,
@@ -42,9 +42,11 @@ CREATE TABLE poi_tag(
   id INTEGER PRIMARY KEY,          -- = place.id
   amenity TEXT NOT NULL, shop TEXT NOT NULL,   -- "" when absent
   cuisine TEXT NOT NULL,           -- semicolon list as tagged: "american;coffee_shop"
-  brand TEXT NOT NULL, brand_wikidata TEXT NOT NULL);
+  brand TEXT NOT NULL, brand_wikidata TEXT NOT NULL,
+  tourism TEXT NOT NULL);          -- v1.2: "hotel", "motel", "guest_house", ...; absent column in v1.1 files
 CREATE INDEX poi_tag_amenity ON poi_tag(amenity);
 CREATE INDEX poi_tag_shop ON poi_tag(shop);
+CREATE INDEX poi_tag_tourism ON poi_tag(tourism);   -- v1.2
 -- brand words the name does not contain (name "Family Fare", brand "Shell"); contentless, rowid = place.id
 CREATE VIRTUAL TABLE brand_fts USING fts5(brand, content='', tokenize='unicode61 remove_diacritics 2', prefix='2 3');
 ```
@@ -52,7 +54,8 @@ CREATE VIRTUAL TABLE brand_fts USING fts5(brand, content='', tokenize='unicode61
 `place.detail` is unchanged (first of amenity, tourism, healthcare, shop, ... as before); the new tables keep every
 tag. Readers must treat a missing `poi_tag` / `brand_fts` as "no tags" and fall back to name search.
 Unnamed POIs are indexed when they are useful stops: the name is the `brand`, else the `operator`, else a label
-(`amenity=fuel` "Gas station", `charging_station` "EV charging station", `toilets` "Restroom"); any other unnamed POI
+(`amenity=fuel` "Gas station", `charging_station` "EV charging station", `toilets` "Restroom", `atm` "ATM", and
+`parking` "Parking" unless its `access` is private, no, customers, permit or delivery, v1.2); any other unnamed POI
 with a `brand` is named after it.
 
 The builder stores names as tagged (OSM spells out `Street`, `Road`). Abbreviations are handled
@@ -87,7 +90,8 @@ the voice trip planner calls `StopCategories.resolve(_:)` on a spoken stop and p
 A place is in a category when its `amenity` or `shop` is listed, or it is a food place (`restaurant`, `fast_food`,
 `cafe`, `ice_cream`, `food_court`, `bar`, `pub`) whose `cuisine` list contains a listed cuisine (coffee = `amenity=cafe`
 or `shop=coffee` or `cuisine=coffee_shop`; pharmacy = `amenity=pharmacy` or `shop=chemist`; fuel = `amenity=fuel`;
-EV charging = `amenity=charging_station`).
+EV charging = `amenity=charging_station`; atm = `amenity=atm`; parking = `amenity=parking`; hotel = `tourism` hotel, motel
+or guest_house, v1.2). A v1.1 file has no `tourism` column, so "hotel" falls back to a text search there.
 
 Category results are **nearest first** (by `distance_m`; without `focus`, by name), found by a SQL scan of `poi_tag`
 in a growing box around `focus`, so the nearest hit is never cut off. `bbox` and `limit` apply; `kinds` without
@@ -120,7 +124,7 @@ order: results are deterministic.
 | `results[].score` | number | 0..1, for debugging and tests |
 | `results[].osm` | string | e.g. `"w123456"` |
 | `results[].category` | string or null | v1.1. Category id when the result came from a category query, else `null` |
-| `results[].poi` | object or null | v1.1. `{amenity, shop, cuisine, brand, brand_wikidata}` (each string or `null`) for POIs of an index with `poi_tag`, else `null` |
+| `results[].poi` | object or null | v1.1. `{amenity, shop, cuisine, brand, brand_wikidata, tourism}` (each string or `null`) for POIs of an index with `poi_tag`, else `null` |
 | `meta.compute_ms` | number | |
 | `meta.index` | object | `region`, `osm_timestamp` from the `meta` table |
 

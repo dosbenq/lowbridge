@@ -7,7 +7,7 @@ final class StopSearchTests: XCTestCase {
     static let focus = Coordinate(lat: 35.9940, lon: -78.8986)   // downtown Durham
 
     struct Poi { var id: Int; var name: String; var lat: Double; var lon: Double
-        var amenity = "", shop = "", cuisine = "", brand = "", wikidata = "" }
+        var amenity = "", shop = "", cuisine = "", brand = "", wikidata = "", tourism = "" }
 
     /// v1.1 fixture: POIs with poi_tag and brand_fts; row 9 is a street named like a category word.
     func makeIndex(withTags: Bool = true) throws -> SearchIndex {
@@ -22,6 +22,10 @@ final class StopSearchTests: XCTestCase {
             Poi(id: 8, name: "Walgreens", lat: 35.9900, lon: -78.9100, shop: "chemist", brand: "Walgreens", wikidata: "Q1591889"),
             Poi(id: 10, name: "EV charging station", lat: 35.9960, lon: -78.8970, amenity: "charging_station"),
             Poi(id: 11, name: "Pizza Planet", lat: 35.9930, lon: -78.8950, amenity: "restaurant", cuisine: "pizza"),
+            Poi(id: 13, name: "ATM", lat: 35.9955, lon: -78.8990, amenity: "atm"),
+            Poi(id: 14, name: "Parking", lat: 35.9942, lon: -78.8988, amenity: "parking"),
+            Poi(id: 15, name: "Unscripted Hotel", lat: 35.9970, lon: -78.8990, tourism: "hotel"),
+            Poi(id: 16, name: "Road Rest Motel", lat: 36.0100, lon: -78.9000, tourism: "motel"),
             Poi(id: 12, name: "Coffee Cuisine", lat: 35.9935, lon: -78.8960, amenity: "restaurant", cuisine: "italian"),   // name only
         ]
         let path = NSTemporaryDirectory() + UUID().uuidString + ".search.sqlite"
@@ -41,11 +45,11 @@ final class StopSearchTests: XCTestCase {
         sql += "INSERT INTO place_fts(rowid,name,context) SELECT id,name,context FROM place;"
         if withTags {
             sql += """
-                CREATE TABLE poi_tag(id INTEGER PRIMARY KEY, amenity TEXT NOT NULL, shop TEXT NOT NULL, cuisine TEXT NOT NULL, brand TEXT NOT NULL, brand_wikidata TEXT NOT NULL);
+                CREATE TABLE poi_tag(id INTEGER PRIMARY KEY, amenity TEXT NOT NULL, shop TEXT NOT NULL, cuisine TEXT NOT NULL, brand TEXT NOT NULL, brand_wikidata TEXT NOT NULL, tourism TEXT NOT NULL);
                 CREATE VIRTUAL TABLE brand_fts USING fts5(brand, content='', tokenize='unicode61 remove_diacritics 2', prefix='2 3');
                 """
             for p in pois {
-                sql += "INSERT INTO poi_tag VALUES(\(p.id),'\(p.amenity)','\(p.shop)','\(p.cuisine)','\(p.brand)','\(p.wikidata)');"
+                sql += "INSERT INTO poi_tag VALUES(\(p.id),'\(p.amenity)','\(p.shop)','\(p.cuisine)','\(p.brand)','\(p.wikidata)','\(p.tourism)');"
             }
             sql += "INSERT INTO brand_fts(rowid,brand) VALUES(2,'Shell');"   // builder rule: only brands the name lacks
         }
@@ -70,6 +74,9 @@ final class StopSearchTests: XCTestCase {
         XCTAssertEqual(StopCategories.resolve("the nearest coffee shop near me")?.id, "coffee")
         XCTAssertEqual(StopCategories.resolve("stop for coffee")?.id, "coffee")
         XCTAssertEqual(StopCategories.resolve("pharmacy nearby")?.id, "pharmacy")
+        XCTAssertEqual(StopCategories.resolve("ATM")?.id, "atm")
+        XCTAssertEqual(StopCategories.resolve("find me parking")?.id, "parking")
+        XCTAssertEqual(StopCategories.resolve("motel")?.id, "hotel")
     }
 
     func testResolveDoesNotHijackNamesAndBrands() {
@@ -82,7 +89,7 @@ final class StopSearchTests: XCTestCase {
         XCTAssertEqual(Set(StopCategories.all.map(\.id)).count, StopCategories.all.count, "duplicate id")
         var seen: [String: String] = [:]
         for c in StopCategories.all {
-            XCTAssertFalse(c.amenities.isEmpty && c.shops.isEmpty && c.cuisines.isEmpty, c.id)
+            XCTAssertFalse(c.amenities.isEmpty && c.shops.isEmpty && c.cuisines.isEmpty && c.tourisms.isEmpty, c.id)
             for p in c.phrases {
                 XCTAssertEqual(p, StopCategories.normalise(p).joined(separator: " "), "\(c.id): '\(p)' is not normalised")
                 XCTAssertNil(seen[p], "'\(p)' is in both \(seen[p] ?? "") and \(c.id)")
@@ -90,6 +97,7 @@ final class StopSearchTests: XCTestCase {
                 XCTAssertEqual(StopCategories.resolve(p)?.id, c.id, p)
             }
         }
+        XCTAssertTrue(StopCategories.category(id: "hotel")!.matches(amenity: "", shop: "", cuisine: "", tourism: "guest_house"))
         XCTAssertTrue(StopCategories.category(id: "coffee")!.matches(amenity: "restaurant", shop: "", cuisine: "american; coffee_shop"))
         XCTAssertFalse(StopCategories.category(id: "coffee")!.matches(amenity: "fuel", shop: "", cuisine: "coffee_shop"))
     }
@@ -108,6 +116,12 @@ final class StopSearchTests: XCTestCase {
         XCTAssertEqual(try ids(idx, "pharmacy"), [8])                   // shop=chemist
         XCTAssertEqual(try ids(idx, "ev charging"), [10])
         XCTAssertEqual(try ids(idx, "pizza"), [11])                     // cuisine-only category
+        XCTAssertEqual(try ids(idx, "atm"), [13])                       // I-168
+        XCTAssertEqual(try ids(idx, "cash machine"), [13])
+        XCTAssertEqual(try ids(idx, "parking lot"), [14])
+        XCTAssertEqual(try ids(idx, "hotel"), [15, 16])                 // tourism=hotel, then tourism=motel, nearest first
+        XCTAssertEqual(try ids(idx, "place to stay"), [15, 16])
+        XCTAssertEqual(try idx.search(SearchQuery(text: "hotel", focus: Self.focus, limit: 1)).results[0].poi?.tourism, "hotel")
         let r = try idx.search(SearchQuery(text: "fuel", focus: Self.focus, limit: 1)).results[0]
         XCTAssertEqual(r.category, "fuel")
         XCTAssertEqual(r.poi, PoiTags(amenity: "fuel", shop: "convenience", cuisine: nil, brand: "BP", brandWikidata: "Q152057"))
@@ -159,12 +173,12 @@ final class StopSearchTests: XCTestCase {
 
     // MARK: real index
 
-    /// Index built by scripts/build_search_index.py into data/lb062/ (or LOWBRIDGE_SEARCH_INDEX). Skipped if absent.
+    /// Index built by scripts/build_search_index.py into data/i168/ (or LOWBRIDGE_STOP_INDEX). Skipped if absent.
     func realIndexPath() throws -> String {
         let env = ProcessInfo.processInfo.environment["LOWBRIDGE_STOP_INDEX"]
         let path = env ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("data/lb062/north-carolina.search.sqlite").path
+            .appendingPathComponent("data/i168/north-carolina.search.sqlite").path
         try XCTSkipUnless(FileManager.default.fileExists(atPath: path), "no stop index at \(path)")
         return path
     }

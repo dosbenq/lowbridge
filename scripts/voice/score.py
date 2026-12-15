@@ -40,7 +40,7 @@ KINDS = ("place", "category", "brand")
 # Stop category ids: the ids of StopCategories.all (app/Search, LB-062, search.md v1.1).
 CATEGORIES = (
     "fuel", "ev_charging", "coffee", "pharmacy", "restaurant", "fast_food", "pizza", "bakery",
-    "ice_cream", "grocery", "convenience", "restroom", "bank", "hospital", "car_wash",
+    "ice_cream", "grocery", "convenience", "restroom", "bank", "hospital", "car_wash", "atm", "parking", "hotel",
 )
 VEHICLE_TYPES = ("car", "van", "truck", "rv")
 CLEARS = ("arrive_by", "arrive_in_min", "depart_at", "depart_in_min", "fuel_range_mi", "vehicle", "origin")
