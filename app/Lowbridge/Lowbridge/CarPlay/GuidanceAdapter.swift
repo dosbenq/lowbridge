@@ -151,7 +151,7 @@ extension GuidanceAdapter.Step {
         var turn = (m.bearing_after_deg - m.bearing_before_deg).truncatingRemainder(dividingBy: 360)
         if turn > 180 { turn -= 360 } else if turn < -180 { turn += 360 }
         self.init(type: m.type, modifier: m.modifier, roundaboutExit: m.roundabout_exit, instruction: m.instruction,
-                  road: m.ref.isEmpty ? m.street_name : m.ref, exitRef: m.exit_ref,
+                  road: m.road, exitRef: m.exit_ref,
                   distance_m: m.distance_m, duration_s: m.duration_s, turnAngle: turn)
     }
 }
