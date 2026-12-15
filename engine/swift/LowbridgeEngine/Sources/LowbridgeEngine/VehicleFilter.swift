@@ -4,7 +4,8 @@
 // Policy (LB-010 interpretations): limits the builder could not parse are 0 = unrestricted; a
 // vehicle dimension the request omits is not checked (also in vehicle conditions); a conditional
 // rule is an extra constraint and never opens a road; rules with parse=1 (week_mask NONE) always
-// apply. Destination-only access is not enforced.
+// apply. Axle-count conditions use `vehicle.axles`; with no count they are assumed to hold (see
+// `holds`). Destination-only access and the conditional_window warning: VehicleAccess.swift.
 import Foundation
 
 /// Why an edge is closed to the vehicle (limits in metres / kilograms).
@@ -44,22 +45,30 @@ struct VehicleFilter {
         lim = [("maxheight", 0, (v.height_m ?? 0) * 100, 0.01), ("maxwidth", 2, (v.width_m ?? 0) * 100, 0.01),
                ("maxlength", 4, (v.length_m ?? 0) * 100, 0.01), ("maxweight", 6, w, 10),
                ("maxweight_hgv", 8, hgv ? w : 0, 10), ("maxaxleload", 10, (v.axle_load_kg ?? 0) / 10, 10)]
-        weekBit = ((g.metadata["timezones"] as? [String]) ?? ["America/New_York"]).map { z in
+        weekBit = Self.weekBits(g, date)
+    }
+
+    /// Week-mask bit of `date` in each of the graph's timezones.
+    static func weekBits(_ g: Graph, _ date: Date) -> [Int] {
+        ((g.metadata["timezones"] as? [String]) ?? ["America/New_York"]).map { z in
             var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: z) ?? .gmt
             let c = cal.dateComponents([.weekday, .hour, .minute], from: date)
             return ((c.weekday! + 5) % 7) * 96 + c.hour! * 4 + c.minute! / 15  // Monday = 0
         }
     }
 
-    /// Does CONDITIONALS record i hold now for this vehicle (time window and vehicle condition)?
-    func holds(_ i: Int) -> Bool {
+    /// Does CONDITIONALS record i hold for this vehicle (time window and vehicle condition) at the
+    /// week-mask bits `wb` (default: the departure time)?
+    func holds(_ i: Int, _ wb: [Int]? = nil) -> Bool {
+        let weekBit = wb ?? self.weekBit
         let o = g.rec(11, i, 24, 0), wm = g.ld(o + 12, UInt32.self), c = Int(g.ld(o + 1, UInt8.self))
         if wm != NONE {
             let bit = weekBit[min(Int(g.ld(o + 3, UInt8.self)), weekBit.count - 1)]
             if g.ld(g.rec(12, Int(wm), 84, bit / 8), UInt8.self) >> UInt8(bit % 8) & 1 == 0 { return false }
         }
         if c == 0 { return true }
-        // 1 weight, 2 length, 3 width, 4 height (file units); 5 axle count: not in the request
+        // 1 weight, 2 length, 3 width, 4 height (file units), 5 axle count
+        if c == 5 { return axlesHold(Int(g.ld(o + 8, UInt32.self))) }
         guard c <= 4 else { return false }
         let x = lim[[3, 2, 1, 0][c - 1]].2
         return x > 0 && x > Double(g.ld(o + 8, UInt32.self))
@@ -79,18 +88,22 @@ struct VehicleFilter {
         }
         guard f & 512 != 0 else { return nil }
         let first = Int(g.ld(a + 20, UInt32.self)), cnt = Int(g.ld(a + 24, UInt16.self))
-        for i in first..<(first + cnt) where holds(i) {
-            let o = g.rec(11, i, 24, 0), key = Int(g.ld(o, UInt8.self)), val = Double(g.ld(o + 4, UInt32.self))
-            let assumed = g.ld(o + 2, UInt8.self) == 1
-            switch key {
-            case 0 where val == 0: return Block(limit: "access", value: 0, conditional: true, assumed: assumed)
-            case 1 where val == 0 && hgv: return Block(limit: "hgv", value: 0, conditional: true, assumed: assumed)
-            case 2 where val == 0 && articulated: return Block(limit: "hgv_articulated", value: 0, conditional: true, assumed: assumed)
-            case 3...6:  // maxweight, maxweight_hgv, maxheight, maxlength
-                let (name, _, x, s) = lim[[3, 4, 0, 2][key - 3]]
-                if val > 0 && x - val > 1e-6 { return Block(limit: name, value: val * s, vehicle: x * s, conditional: true, assumed: assumed) }
-            default: break
-            }
+        for i in first..<(first + cnt) where holds(i) { if let b = ruleBlock(i) { return b } }
+        return nil
+    }
+
+    /// What CONDITIONALS record i closes to this vehicle once its time window and condition hold.
+    func ruleBlock(_ i: Int) -> Block? {
+        let o = g.rec(11, i, 24, 0), key = Int(g.ld(o, UInt8.self)), val = Double(g.ld(o + 4, UInt32.self))
+        let assumed = g.ld(o + 2, UInt8.self) == 1
+        switch key {
+        case 0 where val == 0: return Block(limit: "access", value: 0, conditional: true, assumed: assumed)
+        case 1 where val == 0 && hgv: return Block(limit: "hgv", value: 0, conditional: true, assumed: assumed)
+        case 2 where val == 0 && articulated: return Block(limit: "hgv_articulated", value: 0, conditional: true, assumed: assumed)
+        case 3...6:  // maxweight, maxweight_hgv, maxheight, maxlength
+            let (name, _, x, s) = lim[[3, 4, 0, 2][key - 3]]
+            if val > 0 && x - val > 1e-6 { return Block(limit: name, value: val * s, vehicle: x * s, conditional: true, assumed: assumed) }
+        default: break
         }
         return nil
     }
