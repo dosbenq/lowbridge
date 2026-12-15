@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (ruff, pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install dependencies
+        run: uv sync
+
+      - name: Lint (ruff, bug-class rules)
+        # Syntax errors, undefined names and invalid comparisons. The broader default
+        # rule set flags style issues in the existing scripts; widen it in a later story.
+        run: uvx ruff@0.16.9 check --select E9,F63,F7,F82 .
+
+      - name: Test (pytest)
+        run: |
+          set +e
+          uv run --with pytest pytest -q
+          code=$?
+          set -e
+          # Exit code 5 means no tests were collected yet; that is not a failure.
+          if [ "$code" -eq 5 ]; then
+            echo "No tests collected yet."
+          elif [ "$code" -ne 0 ]; then
+            exit "$code"
+          fi
+
+  swift:
+    name: Swift packages
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and test each Swift package
+        run: |
+          found=0
+          for pkg in engine/swift app/Search; do
+            if [ ! -f "$pkg/Package.swift" ]; then
+              echo "$pkg not present yet; skipping."
+              continue
+            fi
+            found=1
+            echo "::group::$pkg"
+            (cd "$pkg" && swift build && swift test)
+            echo "::endgroup::"
+          done
+          [ "$found" -eq 1 ] || echo "No Swift packages yet."

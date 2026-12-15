@@ -1,0 +1,108 @@
+import XCTest
+import SQLite3
+@testable import LowbridgeSearch
+
+final class SearchTests: XCTestCase {
+    /// Tiny index with the contract schema, built in a temp file.
+    func makeIndex(version: String = "1") throws -> SearchIndex {
+        let path = NSTemporaryDirectory() + UUID().uuidString + ".search.sqlite"
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        let rows = [ // id, kind, name, context, lat, lon, rank
+            (1, 0, "101 West Main Street", "Durham 27701", 35.9964, -78.9019, 10),
+            (2, 0, "101 West Main Street", "Carrboro 27510", 35.9103, -79.0756, 10),
+            (3, 1, "West Main Street", "Durham 27701", 35.9971, -78.9034, 30),
+            (4, 2, "Durham", "", 35.9940, -78.8986, 95),
+            (5, 3, "Café Müller", "Durham 27701", 35.9950, -78.9000, 25),
+        ]
+        var sql = """
+            CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+            INSERT INTO meta VALUES('format','lowbridge-search'),('version','\(version)'),('region','test'),('osm_timestamp','2026-01-01T00:00:00Z');
+            CREATE TABLE place(id INTEGER PRIMARY KEY, kind INT, name TEXT, context TEXT, detail TEXT, lat_e7 INT, lon_e7 INT, rank INT, osm_type TEXT, osm_id INT);
+            CREATE VIRTUAL TABLE place_fts USING fts5(name, context, content='place', content_rowid='id', tokenize='unicode61 remove_diacritics 2', prefix='2 3');
+            """
+        for r in rows {
+            sql += "INSERT INTO place VALUES(\(r.0),\(r.1),'\(r.2)','\(r.3)','',\(Int(r.4 * 1e7)),\(Int(r.5 * 1e7)),\(r.6),'n',\(r.0 * 100));"
+        }
+        sql += "INSERT INTO place_fts(rowid,name,context) SELECT id,name,context FROM place;"
+        XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
+        return try SearchIndex(path: path)
+    }
+
+    func testMatchExpression() {
+        XCTAssertEqual(SearchIndex.matchExpression("101 w main s"), "\"101\" AND (\"w\" OR \"west\") AND \"main\" AND \"s\"*")
+        XCTAssertEqual(SearchIndex.matchExpression("Main St "), "\"main\" AND (\"st\" OR \"street\")")  // trailing space: no prefix
+        XCTAssertNil(SearchIndex.matchExpression("  "))
+        XCTAssertNil(SearchIndex.matchExpression("d"))  // lone 1-char prefix: too broad
+        XCTAssertNil(SearchIndex.matchExpression("-- ''"))
+    }
+
+    func testAbbreviationsAndPrefixAndFocus() throws {
+        let idx = try makeIndex()
+        let focus = Coordinate(lat: 35.9940, lon: -78.8986)
+        let r = try idx.search(SearchQuery(text: "101 w main s", focus: focus, limit: 3))
+        XCTAssertEqual(r.results.map(\.id), [1, 2])             // Durham first (near), Carrboro second
+        XCTAssertEqual(r.results[0].osm, "n100")
+        XCTAssertEqual(r.results[0].kind, .address)
+        XCTAssertNotNil(r.results[0].distanceM)
+        XCTAssertEqual(r.meta.index.region, "test")
+        XCTAssertEqual(try idx.search(SearchQuery(text: "main st")).results.map(\.kind).first, .street)  // no focus, street ranks higher
+        XCTAssertNil(try idx.search(SearchQuery(text: "main st")).results[0].distanceM)
+    }
+
+    func testFiltersAndDiacritics() throws {
+        let idx = try makeIndex()
+        XCTAssertEqual(try idx.search(SearchQuery(text: "cafe muller")).results.map(\.id), [5])
+        XCTAssertEqual(try idx.search(SearchQuery(text: "main", kinds: [.street])).results.map(\.id), [3])
+        let carrboro = [-79.2, 35.8, -79.0, 36.0]
+        XCTAssertEqual(try idx.search(SearchQuery(text: "101", bbox: carrboro)).results.map(\.id), [2])
+        XCTAssertEqual(try idx.search(SearchQuery(text: "   ")).results.count, 0)
+        XCTAssertEqual(try idx.search(SearchQuery(text: "zzzz")).results.count, 0)
+    }
+
+    func testErrors() throws {
+        XCTAssertThrowsError(try SearchIndex(path: "/nonexistent.sqlite")) { XCTAssertEqual(($0 as? SearchError)?.code, "index_missing") }
+        XCTAssertThrowsError(try makeIndex(version: "2")) { XCTAssertEqual(($0 as? SearchError)?.code, "index_version") }
+        let idx = try makeIndex()
+        for q in [SearchQuery(text: "a", limit: 0), SearchQuery(text: "a", limit: 51),
+                  SearchQuery(text: "a", bbox: [1, 2, 3]), SearchQuery(text: "a", focus: Coordinate(lat: 99, lon: 0))] {
+            XCTAssertThrowsError(try idx.search(q)) { XCTAssertEqual(($0 as? SearchError)?.code, "invalid_query") }
+        }
+        XCTAssertTrue(SearchError.invalidQuery("x").json.contains("invalid_query"))
+    }
+
+    func testJSONForm() throws {
+        let q = try JSONDecoder().decode(SearchQuery.self, from: Data(#"{"text":"101 w main s","focus":{"lat":35.994,"lon":-78.8986},"limit":3}"#.utf8))
+        let json = String(data: try JSONEncoder().encode(try makeIndex().search(q)), encoding: .utf8)!
+        XCTAssertTrue(json.contains("\"compute_ms\"") && json.contains("\"distance_m\"") && json.contains("\"osm_timestamp\""))
+    }
+
+    /// Real NC index (data/m2/north-carolina.search.sqlite, built by scripts/build_search_index.py). Skipped if absent.
+    func testDurhamQueriesOnRealIndex() throws {
+        let env = ProcessInfo.processInfo.environment["LOWBRIDGE_SEARCH_INDEX"]
+        let path = env ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("data/m2/north-carolina.search.sqlite").path
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: path), "no NC index at \(path)")
+        struct Suite: Codable { struct Q: Codable { var text, kind, osm, expect: String }; var focus: Coordinate; var queries: [Q] }
+        let url = Bundle.module.url(forResource: "durham_queries", withExtension: "json")!
+        let suite = try JSONDecoder().decode(Suite.self, from: Data(contentsOf: url))
+        let idx = try SearchIndex(path: path)
+        var worstMedian = 0.0
+        for q in suite.queries {
+            let query = SearchQuery(text: q.text, focus: suite.focus)
+            var ms: [Double] = []
+            for _ in 0..<5 {
+                let r = try idx.search(query)
+                XCTAssertEqual(r.results.first?.osm, q.osm, q.text)
+                XCTAssertEqual(r.results.first?.kind.rawValue, q.kind, q.text)
+                ms.append(r.meta.computeMs)
+            }
+            print("\(q.text): first call \(ms[0]) ms, median of 5 \(ms.sorted()[2]) ms")
+            worstMedian = max(worstMedian, ms.sorted()[2])
+        }
+        print("worst per-query median of 5: \(worstMedian) ms")
+        XCTAssertLessThan(worstMedian, 50)  // debug build; noisy when the machine is busy
+    }
+}

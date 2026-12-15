@@ -1,29 +1,240 @@
 # Route request / response
 
-**Status: DRAFT.** Stub for discussion; names and units may change.
+**Status: v1.** Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
+the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
+one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
+
+Changes: additive fields bump the minor version (`1.x`) and callers ignore unknown fields.
+Renaming or removing a field, or changing a unit, needs `2.0`.
+
+## Conventions
+
+- Coordinates are objects `{"lat": .., "lon": ..}` in WGS84 degrees, except `geometry`, which
+  is a GeoJSON `LineString` (`[lon, lat]` pairs, 6 decimals) so MapLibre can draw it directly.
+- Units are SI and named in the field: `_m` metres, `_s` seconds, `_kg` kilograms,
+  `_deg` degrees clockwise from north (0-359). Display conversion to feet, miles and mph is the
+  app's job, using `options.units`.
+- Optional fields may be omitted or `null`; both mean "not set".
 
 ## Request
 
-| Field | Type | Notes |
-|---|---|---|
-| origin | lat, lon | WGS84 degrees |
-| destination | lat, lon | WGS84 degrees |
-| vehicle.height_m | number | metres |
-| vehicle.weight_kg | number | gross weight |
-| vehicle.width_m | number | metres |
-| vehicle.length_m | number | metres |
-| departure_time | ISO 8601 | local time with offset; drives time-conditional restrictions |
+| Field | Type | Req. | Notes |
+|---|---|---|---|
+| `origin` | coordinate | yes | snapped to the nearest routable edge |
+| `origin.heading_deg` | number | no | direction of travel; prefers a snap that does not need a U-turn (rerouting) |
+| `destination` | coordinate | yes | |
+| `departure_time` | string | no | ISO 8601 with offset, e.g. `2026-12-15T07:30:00-05:00`. Default: now. Conditional restrictions are evaluated at this time for the whole route (v1). |
+| `vehicle` | object | no | omitted: an ordinary car, no size limits checked |
+| `vehicle.height_m` | number | no | |
+| `vehicle.width_m` | number | no | |
+| `vehicle.length_m` | number | no | |
+| `vehicle.weight_kg` | number | no | gross weight |
+| `vehicle.axle_load_kg` | number | no | |
+| `vehicle.hgv` | bool | no | heavy goods vehicle; default `false`. Turns on `hgv=*`, `maxweight:hgv` and truck-only turn restrictions. |
+| `vehicle.articulated` | bool | no | default `false` |
+| `vehicle.hazmat` | bool | no | default `false` |
+| `options.avoid_tolls` | bool | no | default `false` |
+| `options.avoid_ferries` | bool | no | default `false` |
+| `options.cost_model` | string | no | `"base"` (default). `"traffic"` and `"learned"` are reserved; v1 returns `unsupported_option`. |
+| `options.units` | string | no | `"imperial"` (default) or `"metric"`: units in `instruction` text only |
+| `options.language` | string | no | BCP 47; v1 supports `"en-US"` only |
+
+A road whose limit is below the vehicle's value is closed to it. Destination-only roads
+(`access` bit 2, and bit 1 when `vehicle.hgv` is true, in [graph.md](graph.md)) may be used only at the start or end of a route.
 
 ## Response
 
 | Field | Type | Notes |
 |---|---|---|
-| polyline | list of lat, lon | route geometry |
-| distance_m | number | metres |
-| duration_s | number | seconds |
-| maneuvers | list | each: instruction, position, distance_m |
-| lane_guidance | list | per maneuver: lanes and which are valid |
-| warnings | list | e.g. inferred restriction, unverified clearance, no legal route found |
+| `status` | string | `"ok"` or `"error"` |
+| `route` | object | present when `status` is `"ok"` |
+| `route.distance_m` | number | |
+| `route.duration_s` | number | sum of edge times under `cost_model`, plus turn costs |
+| `route.geometry` | GeoJSON LineString | from snapped origin to snapped destination |
+| `route.snapped_origin`, `route.snapped_destination` | coordinate | points on the road actually used |
+| `route.maneuvers` | list of maneuver | in order; first is `depart`, last is `arrive` |
+| `route.warnings` | list of warning | may be empty |
+| `error` | object | present when `status` is `"error"`, see "Errors" |
+| `meta.engine_version` | string | |
+| `meta.graph` | object | `region`, `osm_timestamp`, `built_at` from the graph `METADATA` |
+| `meta.cost_model` | string | the model actually used |
+| `meta.compute_ms` | number | engine time, excluding JSON encoding |
+
+### Maneuver
+
+| Field | Type | Notes |
+|---|---|---|
+| `type` | string | `depart`, `arrive`, `turn`, `continue` (road changes name, no turn), `merge`, `on_ramp`, `off_ramp`, `fork`, `keep`, `roundabout`, `u_turn` |
+| `modifier` | string | `sharp_left`, `left`, `slight_left`, `straight`, `slight_right`, `right`, `sharp_right`, `uturn`; `null` for `depart` / `arrive` |
+| `location` | coordinate | where the maneuver happens |
+| `geometry_index` | int | index into `route.geometry` coordinates of `location` |
+| `bearing_before_deg`, `bearing_after_deg` | number | |
+| `distance_m` | number | from this maneuver to the next one |
+| `duration_s` | number | from this maneuver to the next one |
+| `street_name` | string | name of the road taken after the maneuver; `""` if unnamed |
+| `ref` | string | route number after the maneuver, e.g. `"I 40"`; `""` if none |
+| `destination` | string | signpost text (`destination` tag); `""` if none |
+| `exit_ref` | string | exit number for `off_ramp`; `""` if none |
+| `roundabout_exit` | int | for `roundabout` only: 1-based exit number |
+| `instruction` | string | ready-to-speak text, e.g. `"Turn right onto Main Street"` |
+| `lane_guidance` | object | `null` when the approach has no `turn:lanes` data |
+
+### Lane guidance
+
+Describes the lanes on the approach to the maneuver, **left to right as seen by the driver**.
+
+| Field | Type | Notes |
+|---|---|---|
+| `lanes` | list | one entry per lane |
+| `lanes[].indications` | list of string | values from [graph.md](graph.md) `LANES`: `through`, `left`, `slight_left`, `sharp_left`, `right`, `slight_right`, `sharp_right`, `reverse`, `merge_to_left`, `merge_to_right`, `none` |
+| `lanes[].valid` | bool | this lane allows the maneuver |
+| `lanes[].preferred` | bool | among valid lanes, the one(s) that also set up the next maneuver; at least one valid lane is preferred |
+| `lanes[].active_indication` | string | the indication used by this maneuver, or `null` if not valid |
+| `starts_at_m` | number | distance before `location` where these lanes begin (start of the approach edge); `0` if unknown |
+| `source` | string | `"osm_turn_lanes"` in v1 |
+
+### Warning
+
+| Field | Type | Notes |
+|---|---|---|
+| `code` | string | table below |
+| `message` | string | human-readable, English |
+| `location` | coordinate | where it applies, or `null` |
+| `maneuver_index` | int | maneuver it is attached to, or `null` |
+| `osm_way_id` | int | way involved, or `null` |
+
+| Code | When |
+|---|---|
+| `restriction_detour` | the route avoids a road the vehicle may not use, and the unrestricted route would have used it. Message names the limit, e.g. `"Avoids S Gregson St: 12 ft 4 in clearance, vehicle 13 ft 0 in"`. |
+| `conditional_assumed` | a conditional rule the graph could not parse was treated as applying (graph `parse = 1`) and changed the route |
+| `conditional_window` | the route uses a road with a time-conditional ban that starts within 60 minutes of `departure_time` |
+| `destination_only` | origin or destination is on a destination-only road for this vehicle |
+| `far_snap` | origin or destination snapped more than 100 m away |
+| `unverified_limits` | `vehicle` was given but the route uses an edge whose limit tag could not be parsed |
+
+## Errors
+
+`status` is `"error"`, `route` is absent, and `error` is `{"code": .., "message": ..}`.
+
+| Code | When |
+|---|---|
+| `invalid_request` | missing or malformed field, coordinate out of range, negative dimension, bad `departure_time` |
+| `unsupported_option` | `cost_model`, `language` or another option value this engine does not support |
+| `out_of_region` | origin or destination is outside the loaded graph's `bbox` |
+| `no_road_nearby` | no routable edge within 500 m of origin or destination |
+| `no_route` | origin and destination are not connected even for a car |
+| `no_legal_route` | a car route exists but every route breaks this vehicle's limits. `error.blocking` lists up to 5 `{osm_way_id, limit, value, vehicle_value}` on the car route that block it. |
+| `internal` | engine bug; message has detail |
 
 Routes are best effort. Predicted or inferred restrictions may only make a route more
 cautious; they never open a road the map closes.
+
+## Worked example
+
+A 13 ft (3.96 m) box truck from Durham Station north to Duke Street, at 07:30 on a Tuesday.
+S Gregson St (12 ft 4 in clearance) is avoided. Numbers are illustrative, not engine output.
+
+Request:
+
+```json
+{
+  "origin": {"lat": 35.99280, "lon": -78.90570},
+  "destination": {"lat": 36.00290, "lon": -78.90640},
+  "departure_time": "2026-12-15T07:30:00-05:00",
+  "vehicle": {"height_m": 3.96, "weight_kg": 9000, "hgv": true},
+  "options": {"units": "imperial"}
+}
+```
+
+Response:
+
+```json
+{
+  "status": "ok",
+  "route": {
+    "distance_m": 1520.4,
+    "duration_s": 212.6,
+    "geometry": {"type": "LineString", "coordinates": [
+      [-78.905700, 35.992810], [-78.903950, 35.993600], [-78.903400, 35.996900],
+      [-78.903300, 36.000100], [-78.906400, 36.002900]
+    ]},
+    "snapped_origin": {"lat": 35.992810, "lon": -78.905700},
+    "snapped_destination": {"lat": 36.002900, "lon": -78.906400},
+    "maneuvers": [
+      {
+        "type": "depart", "modifier": null,
+        "location": {"lat": 35.992810, "lon": -78.905700}, "geometry_index": 0,
+        "bearing_before_deg": 0, "bearing_after_deg": 62,
+        "distance_m": 180.0, "duration_s": 27.1,
+        "street_name": "West Ramseur Street", "ref": "", "destination": "", "exit_ref": "",
+        "instruction": "Head northeast on West Ramseur Street",
+        "lane_guidance": null
+      },
+      {
+        "type": "turn", "modifier": "left",
+        "location": {"lat": 35.993600, "lon": -78.903950}, "geometry_index": 1,
+        "bearing_before_deg": 62, "bearing_after_deg": 355,
+        "distance_m": 1010.2, "duration_s": 139.0,
+        "street_name": "North Duke Street", "ref": "", "destination": "", "exit_ref": "",
+        "instruction": "Turn left onto North Duke Street",
+        "lane_guidance": {
+          "lanes": [
+            {"indications": ["left"], "valid": true, "preferred": true, "active_indication": "left"},
+            {"indications": ["through"], "valid": false, "preferred": false, "active_indication": null},
+            {"indications": ["through", "right"], "valid": false, "preferred": false, "active_indication": null}
+          ],
+          "starts_at_m": 120.0,
+          "source": "osm_turn_lanes"
+        }
+      },
+      {
+        "type": "turn", "modifier": "left",
+        "location": {"lat": 36.000100, "lon": -78.903300}, "geometry_index": 3,
+        "bearing_before_deg": 358, "bearing_after_deg": 300,
+        "distance_m": 330.2, "duration_s": 46.5,
+        "street_name": "West Main Street", "ref": "", "destination": "", "exit_ref": "",
+        "instruction": "Turn left onto West Main Street",
+        "lane_guidance": null
+      },
+      {
+        "type": "arrive", "modifier": null,
+        "location": {"lat": 36.002900, "lon": -78.906400}, "geometry_index": 4,
+        "bearing_before_deg": 300, "bearing_after_deg": 0,
+        "distance_m": 0, "duration_s": 0,
+        "street_name": "", "ref": "", "destination": "", "exit_ref": "",
+        "instruction": "You have arrived",
+        "lane_guidance": null
+      }
+    ],
+    "warnings": [
+      {
+        "code": "restriction_detour",
+        "message": "Avoids S Gregson St: 12 ft 4 in clearance, vehicle 13 ft 0 in",
+        "location": {"lat": 35.999119, "lon": -78.910099},
+        "maneuver_index": null,
+        "osm_way_id": 165260269
+      }
+    ]
+  },
+  "meta": {
+    "engine_version": "0.1.0",
+    "graph": {"region": "north-carolina", "osm_timestamp": "2026-12-14T21:21:00Z", "built_at": "2026-12-15T10:00:00Z"},
+    "cost_model": "base",
+    "compute_ms": 3.2
+  }
+}
+```
+
+Error example:
+
+```json
+{
+  "status": "error",
+  "error": {
+    "code": "no_legal_route",
+    "message": "No route fits a 4.50 m tall vehicle",
+    "blocking": [{"osm_way_id": 165260269, "limit": "maxheight", "value": 3.75, "vehicle_value": 4.5}]
+  },
+  "meta": {"engine_version": "0.1.0", "graph": {"region": "north-carolina", "osm_timestamp": "2026-12-14T21:21:00Z", "built_at": "2026-12-15T10:00:00Z"}, "cost_model": "base", "compute_ms": 41.0}
+}
+```

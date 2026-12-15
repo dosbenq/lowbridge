@@ -1,0 +1,28 @@
+from engine.build import tags as T
+
+
+def test_limits_round_down():
+    assert T.parse_len("12'4\"") == 375          # 375.92 cm
+    assert T.parse_len("13 ft") == 396
+    assert T.parse_len("3.5") == 350 and T.parse_len("2.3 m") == 230   # float noise must not floor to 229
+    assert T.parse_len("none") == 0 and T.parse_len("tall") is None
+    assert T.parse_weight("7.5") == 750 and T.parse_weight("10 st") == 907
+    assert T.parse_weight("5000 kg") == 500 and T.parse_weight("lots") is None
+
+
+def test_turn_lanes():
+    assert T.parse_turn_lanes("left;through|through|") == (0b11, 0b1, 1 << 10)
+    assert T.parse_turn_lanes("weird") == (1 << 15,)
+
+
+def test_conditions():
+    vc, thr, mask, bad = T.parse_condition("(Mo-Fr 07:00-09:00)")
+    assert (vc, bad) == (0, 0) and bin(mask).count("1") == 5 * 8
+    assert mask >> (0 * 96 + 28) & 1 and not mask >> (0 * 96 + 27) & 1 and not mask >> (5 * 96 + 28) & 1
+    assert T.parse_condition("weight>7.5")[:2] == (1, 750)
+    vc, thr, mask, bad = T.parse_condition("wet")
+    assert bad == 1 and mask is None                       # unknown -> always applies
+    m = T.parse_time_window("22:00-06:00")                 # overnight runs into next day
+    assert m >> (0 * 96 + 95) & 1 and m >> (1 * 96 + 0) & 1 and m >> (6 * 96 + 95) & 1 and m >> (0 * 96 + 0) & 1
+    assert T.parse_time_window("07:10-08:50") == T.parse_time_window("07:00-09:00")  # rounded outward
+    assert [r.split("@")[0].strip() for r in T.split_rules("no @ (a; b); 10 @ (c)")] == ["no", "10"]
