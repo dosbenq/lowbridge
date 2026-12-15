@@ -1,0 +1,30 @@
+graph: north-carolina.graph (    261.7 MB) -> north-carolina.graph (    282.4 MB)
+whole file                           282.4 MB   100.0%
+block dedup (4 KB blocks)             281.5 MB    99.7%
+positional (4 KB blocks)              282.0 MB    99.8%
+  section NODES                   11.0 MB  changed  lzma       6.6 MB
+  section NODE_FLAGS               2.8 MB  changed  lzma       0.0 MB
+  section FWD_FIRST_OUT            5.5 MB  changed  lzma       0.6 MB
+  section EDGES                  102.0 MB  changed  lzma      20.7 MB
+  section REV_FIRST_IN             5.5 MB  changed  lzma       0.6 MB
+  section REV_EDGES               25.5 MB  changed  lzma       6.6 MB
+  section EDGE_ATTRS               0.0 MB  same    
+  section LABELS                   3.0 MB  changed  lzma       0.2 MB
+  section LANES                    0.0 MB  same    
+  section GEOMETRY                63.8 MB  changed  lzma      39.3 MB
+  section CONDITIONALS             0.0 MB  changed  lzma       0.0 MB
+  section WEEK_MASKS               0.0 MB  same    
+  section TURN_RESTRICTIONS        0.1 MB  same    
+  section RESTRICTION_EDGES        0.1 MB  changed  lzma       0.0 MB
+  section STRINGS                  3.3 MB  changed  lzma       1.2 MB
+  section EDGE_WAY_IDS            25.5 MB  changed  lzma       4.3 MB
+  section NODE_OSM_IDS            11.0 MB  changed  lzma       3.6 MB
+  section METADATA                 0.0 MB  changed  lzma       0.0 MB
+  section LABEL_SIGNS              1.5 MB  changed  lzma       0.0 MB
+  section FEATURES                 1.0 MB  changed  lzma       0.3 MB
+  section CURVATURE                8.0 MB  new      lzma       6.3 MB
+  section GRADIENT                12.5 MB  new      lzma       6.6 MB
+  section GRADIENT_INDEX           0.2 MB  new      lzma       0.1 MB
+per section (changed or new)         282.2 MB    99.9%   lzma of those      97.1 MB
+lzma proxy, compressed(old+new)-compressed(old)       35.6 MB    12.6%   (compressed(old) alone      85.3 MB, compressed(new) alone      98.6 MB = 34.9%)
+[150 s]
