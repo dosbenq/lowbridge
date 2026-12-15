@@ -64,8 +64,9 @@ extension RouteModel {
     /// Once per fix (after the progress is published): a spoken alert for the chip's warning, if one is due and no turn
     /// prompt is near (`RoadWarningAnnouncer`).
     func announceRoadWarning(speed_mps: Double) {
-        guard let s = roadWarnings, let p = progress, !rerouting else { return }
-        voice.announce(s, toStep_m: p.toStep_m, legSpeed: legSpeed, speed_mps: speed_mps >= 0 ? speed_mps : legSpeed,
+        guard let s = roadWarnings, let p = progress, let ms = route?.maneuvers, p.step > 0, p.step < ms.count, !rerouting else { return }
+        voice.announce(s, route: routeID, step: p.step, type: ms[p.step].type, instruction: ms[p.step].instruction, toStep_m: p.toStep_m,
+                       legSpeed: legSpeed, speed_mps: speed_mps >= 0 ? speed_mps : legSpeed,
                        enabled: RoadWarningSettings.spoken, metric: !RoadWarningSettings.imperial(country))
     }
 }
@@ -140,7 +141,7 @@ enum RoadWarningText {
         if w.emphasis == .tight {
             let room = lim - mine
             let spare = w.kind == .height || w.kind == .width
-                ? (imperial ? "\(Int((room / 0.0254).rounded(.down))) in" : "\(Int((room * 100).rounded(.down))) cm")
+                ? (imperial ? "\(Int((lim / 0.0254).rounded()) - Int((mine / 0.0254).rounded())) in" : "\(Int((room * 100).rounded(.down))) cm")  // inches as the two values are shown
                 : fmt(room)
             return "Tight: your vehicle \(fmt(mine)), \(spare) to spare"
         }
