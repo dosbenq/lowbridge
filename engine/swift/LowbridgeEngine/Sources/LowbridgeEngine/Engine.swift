@@ -163,7 +163,8 @@ public final class Engine {
         return resp
     }
 
-    func compute(_ req: RouteRequest) throws -> Route {
+    /// `at` replaces the request's departure time (a later waypoint leg, Waypoints.swift); `addTripConstant: false` leaves the learned per-trip constant to the caller.
+    func compute(_ req: RouteRequest, at override: Date? = nil, addTripConstant: Bool = true) throws -> Route {
         if let w = req.waypoints, !w.isEmpty { return try computeVia(req, w) }  // Waypoints.swift
         func bad(_ m: String) -> RouteError { RouteError(code: "invalid_request", message: m) }
         let heading = req.start_heading_deg ?? req.origin.heading_deg
@@ -179,6 +180,7 @@ public final class Engine {
             guard let d = ISO8601DateFormatter().date(from: t) else { throw bad("bad departure_time") }
             departure = d
         }
+        if let d = override { departure = d }
         let opt = req.options
         let cm = opt?.cost_model ?? "base"
         if !["base", "speed_limit", "learned"].contains(cm) { throw RouteError(code: "unsupported_option", message: "cost_model \(cm)") }
@@ -194,7 +196,7 @@ public final class Engine {
         var fallback: Warning? = nil
         if cm == "learned" {
             if let m = model {
-                o.costs = m.costs(departure: req.departure_time.flatMap { ISO8601DateFormatter().date(from: $0) })
+                o.costs = m.costs(departure: override ?? req.departure_time.flatMap { ISO8601DateFormatter().date(from: $0) })
                 usedModel = "learned"
             } else {
                 fallback = Warning(code: "cost_model_fallback", message: "no speeds file loaded; used speed-limit costs")
@@ -269,7 +271,7 @@ public final class Engine {
             if o.searchCosts != nil { found.costMs -= r.edges.reduce(0) { $0 + ex($1) } }  // avoid penalties are not travel time
             if let e = r.edges.first, let p = pen[e] { found.costMs -= p }  // a U-turn start was chosen: report the real time
             var route = build(found, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs, vf: vf)
-            if let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
+            if addTripConstant, let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
             route.warnings += warn + dest + vf.windowWarnings(r.edges, departure: departure, durationS: route.duration_s) + (fallback.map { [$0] } ?? []) + avoidWarnings(avoid, r.edges)
             return route
         }

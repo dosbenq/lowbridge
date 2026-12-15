@@ -74,6 +74,90 @@ final class WaypointTests: XCTestCase {
         XCTAssertEqual(r.legs?.count, 2)
     }
 
+    // MARK: leg timing (LB-103)
+
+    /// Row 0 between nodes 1 and 2 is closed Mo-Fr 07:00-09:00 (access:conditional=no). Leg 1 runs node 3 -> node 0 (10 s),
+    /// leg 2 node 0 -> node 2: 20 s along Row 0, or 40 s round the closed edge.
+    func conditionalEngine() throws -> Engine {
+        var f = grid(); f.attrs.append(attrRecord(condFirst: 0, condCount: 1)); f.conds = [condRecord(key: 0, value: 0, weekMask: 0)]; f.weekMasks = [weekdayMask(28, 36)]
+        for i in [2, 3] { f.edges[i].attr = 1; f.edges[i].flags = 0x200 }
+        let p = tmpPath("waypoints-cond"); try f.write(p); return try Engine(graphPath: p)
+    }
+    func viaStop(_ e: Engine, at t: String?) throws -> Route {
+        var req = RouteRequest(origin: Coordinate(lat: 35.991, lon: -78.900), destination: b)
+        req.waypoints = [Coordinate(lat: 35.990, lon: -78.900)]; req.departure_time = t
+        return try XCTUnwrap(e.route(req).route)
+    }
+
+    func testLaterLegUsesItsOwnDepartureTime() throws {
+        let e = try conditionalEngine()
+        // Leaves 06:59:55, before the ban; leg 1 takes 10 s, so leg 2 leaves at 07:00:05, inside it, and goes round.
+        let r = try viaStop(e, at: "2026-12-15T06:59:55-05:00")
+        XCTAssertEqual(r.legs?.map { $0.duration_s }, [10, 40])
+        XCTAssertEqual(r.duration_s, 50, accuracy: 0.1)
+        XCTAssertTrue(r.warnings.contains { $0.code == "restriction_detour" })
+        // Leaves 06:59:30: leg 2 at 06:59:40 is still before the ban. Leaves 07:00:00: leg 1 is already inside it (it does not use Row 0).
+        XCTAssertEqual(try viaStop(e, at: "2026-12-15T06:59:30-05:00").legs?.map { $0.duration_s }, [10, 20])
+        XCTAssertEqual(try viaStop(e, at: "2026-12-15T06:59:30-05:00").warnings.filter { $0.code == "restriction_detour" }.count, 0)
+        XCTAssertEqual(try viaStop(e, at: "2026-12-15T07:00:00-05:00").legs?.map { $0.duration_s }, [10, 40])
+        // The same instant in another offset gives the same route; the ban is over by 09:00.
+        XCTAssertEqual(try viaStop(e, at: "2026-12-15T11:59:55Z").legs?.map { $0.duration_s }, [10, 40])
+        XCTAssertEqual(try viaStop(e, at: "2026-12-15T08:59:55-05:00").legs?.map { $0.duration_s }, [10, 20])
+    }
+
+    /// Speed limits on a later leg are read at that leg's departure: 25 mph from 07:00 on edge 2, which is leg 2 (SignsTests fixture).
+    func testLaterLegSpeedLimitConditionalUsesItsDepartureTime() throws {
+        var f = grid(); f.minor = 2
+        for i in 0...3 { f.edges[i].flags = 0x80 | 0x800; f.edges[i].speedKmh = 56 }
+        var c = condRecord(key: 7, value: 40, weekMask: 0); c[20] = 1
+        f.conds = [c]; f.weekMasks = [weekdayMask(28, 36)]
+        f.attrs.append(attrRecord(condFirst: 0, condCount: 1)); f.edges[2].attr = 1; f.edges[2].flags |= 0x200
+        let p = tmpPath("waypoints-limits"); try f.write(p); let e = try Engine(graphPath: p)
+        func limits(_ t: String) throws -> [String] {
+            var req = RouteRequest(origin: a, destination: b); req.waypoints = [Coordinate(lat: 35.990, lon: -78.899)]; req.departure_time = t
+            return try XCTUnwrap(e.route(req).route?.speed_limits).map { "\($0.value) \($0.source)" }
+        }
+        // Leg 1 (node 0 -> 1) takes about 10 s; leaving at 06:59:58, leg 2 (edge 2) starts after 07:00:00. Limits are listed per leg.
+        XCTAssertEqual(try limits("2026-12-15T06:59:58-05:00"), ["35 maxspeed", "25 maxspeed:conditional"])
+        XCTAssertEqual(try limits("2026-12-15T06:59:00-05:00"), ["35 maxspeed", "35 maxspeed"])
+    }
+
+    func testNoDepartureTimeStillOffsetsLaterLegs() throws {
+        let e = try conditionalEngine()
+        let r = try viaStop(e, at: nil)  // "now" is not a fixed instant, so only check the shape: both legs routed and they add up
+        XCTAssertEqual(r.legs?.count, 2)
+        XCTAssertEqual(r.legs?.map { $0.duration_s }.reduce(0, +) ?? 0, r.duration_s, accuracy: 0.01)
+    }
+
+    // MARK: learned trip constant (LB-104)
+
+    func testLearnedTripConstantOncePerTrip() throws {
+        // diamond(): 0 -> 3 and 3 -> 0 over the learned costs (midday band, constant 100 s).
+        let p = tmpPath("waypoints-learned"); try diamond().write(p)
+        let e = try Engine(graphPath: p, speedsPath: try speedsFile())
+        let o = Coordinate(lat: 35.990, lon: -78.900), m = Coordinate(lat: 35.990, lon: -78.898)
+        let t = "2026-12-15T12:00:00-05:00"
+        func one(_ from: Coordinate, _ to: Coordinate) throws -> Double {
+            var r = RouteRequest(origin: from, destination: to); r.departure_time = t; r.options = RouteOptions(cost_model: "learned")
+            return try XCTUnwrap(e.route(r).route).duration_s
+        }
+        let constant = try XCTUnwrap(e.model).costs(departure: ISO8601DateFormatter().date(from: t)).tripConstantS
+        XCTAssertEqual(constant, 100)
+        let search = [try one(o, m), try one(m, o), try one(o, m)].map { $0 - constant }  // each single trip has the constant once
+        var req = RouteRequest(origin: o, destination: m); req.departure_time = t; req.options = RouteOptions(cost_model: "learned")
+        req.waypoints = [m, o]
+        let r = try XCTUnwrap(e.route(req).route)
+        XCTAssertEqual(r.legs?.count, 3)
+        XCTAssertEqual(r.duration_s, search.reduce(0, +) + constant, accuracy: 0.01)
+        XCTAssertEqual(r.legs?.map { $0.duration_s }.reduce(0, +) ?? 0, r.duration_s, accuracy: 0.01)
+        XCTAssertEqual(r.legs?[1].duration_s ?? 0, search[1], accuracy: 0.01)
+        XCTAssertEqual(r.legs?[0].duration_s ?? 0, search[0] + constant, accuracy: 0.01)
+        // Not learned (base costs): no constant anywhere.
+        req.options = nil
+        let base = try XCTUnwrap(e.route(req).route)
+        XCTAssertEqual(base.legs?.map { $0.duration_s }.reduce(0, +) ?? 0, base.duration_s, accuracy: 0.01)
+    }
+
     func testErrors() throws {
         var req = RouteRequest(origin: a, destination: b)
         req.waypoints = [Coordinate(lat: 40, lon: -78.9)]  // far from any road
