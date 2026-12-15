@@ -122,7 +122,7 @@ extension MapScreen {
 
     private var overlay: MapView.RouteOverlay {
         .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
-              next: model.nextManeuverIndex, version: model.overlayVersion, camera: model.camera, follow: model.progress,
+              next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress,
               onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
               onLocation: { model.fix($0) })
     }
