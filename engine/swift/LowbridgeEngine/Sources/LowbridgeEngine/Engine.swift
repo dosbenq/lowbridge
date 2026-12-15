@@ -178,7 +178,12 @@ public final class Engine {
         let de = [(sd.edge, sd.frac)] + (graph.twin(sd.edge).map { [($0, 1 - sd.frac)] } ?? [])
         for (e, f) in oe { fs.append((e, ms(e, 1 - f))); startFrac[e] = f }
         for (e, f) in de { bs.append((e, ms(e, f))); endFrac[e] = f }
-        var r = router.search(fromEdges: fs, toEdges: bs, o)
+        // A point on a junction (within 1 m of an edge end) may leave or arrive over any of its edges.
+        func ends(_ sn: Snap) -> [Int] {
+            let l = graph.lengthM(sn.edge)
+            return (l * sn.frac < 1 ? [graph.source(sn.edge)] : []) + (l * (1 - sn.frac) < 1 ? [graph.target(sn.edge)] : [])
+        }
+        var r = router.search(fromEdges: fs, toEdges: bs, fromNodes: ends(so), toNodes: ends(sd), o)
         // Both points on one edge, destination ahead of the origin: drive along it.
         for (e, f) in oe { if let g = endFrac[e], g >= f, ms(e, g - f) < r?.costMs ?? .max {
             r = SearchResult(costMs: ms(e, g - f), edges: [e], settled: r?.settled ?? 0) } }
@@ -197,6 +202,7 @@ public final class Engine {
             pieces.append((e, cut(g.shape(e), a, b), max(b - a, 0)))
         }
         if pieces.count > 1 { pieces.removeAll { $0.part == 0 } }  // zero-length ends from snapping on a node
+        if pieces.isEmpty { pieces = [(so.edge, [so.point, sd.point], 0)] }  // both points on one junction
         var coords: [LL] = [], startIdx: [Int] = []
         for p in pieces {
             startIdx.append(max(coords.count - 1, 0))

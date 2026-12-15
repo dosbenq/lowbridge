@@ -80,9 +80,11 @@ public final class Router {
     }
 
     /// Edge seeds: forward (edge, cost to reach its end), backward (edge, cost from its start).
-    public func search(fromEdges f: [(Int, Int32)], toEdges b: [(Int, Int32)], _ o: SearchOptions) -> SearchResult? {
-        search(fwd: f.map { (fState($0.0, o.turnRestrictions), UInt32($0.0), $0.1) },
-               bwd: b.map { (bState($0.0, o.turnRestrictions), UInt32($0.0), $0.1) }, o)
+    /// Nodes seed with cost 0 (a point exactly on a junction).
+    public func search(fromEdges f: [(Int, Int32)], toEdges b: [(Int, Int32)], fromNodes fn: [Int] = [], toNodes tn: [Int] = [],
+                       _ o: SearchOptions) -> SearchResult? {
+        search(fwd: f.map { (fState($0.0, o.turnRestrictions), UInt32($0.0), $0.1) } + fn.map { ($0, NONE, 0) },
+               bwd: b.map { (bState($0.0, o.turnRestrictions), UInt32($0.0), $0.1) } + tn.map { ($0, NONE, 0) }, o)
     }
 
     func search(fwd: [(Int, UInt32, Int32)], bwd: [(Int, UInt32, Int32)], _ o: SearchOptions) -> SearchResult? {

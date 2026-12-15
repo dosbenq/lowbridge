@@ -206,6 +206,18 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(RouteResponse.self, from: js).status, "ok")
     }
 
+    func testSnapOnJunctionIsNotForcedOntoOneWay() throws {
+        var f = Fixture()
+        f.nodes = [(35.99, -78.90), (35.99, -78.899), (35.991, -78.899)]
+        f.edge(0, 1, 7_000, name: "One Way")   // A -> B only; listed first, so it wins the snap tie at B
+        f.road(1, 2, 9_000, name: "Two Way")
+        let e = try engine(f)
+        let r = e.route(RouteRequest(origin: Coordinate(lat: 35.991, lon: -78.899), destination: Coordinate(lat: 35.99, lon: -78.899)))
+        XCTAssertEqual(r.route?.duration_s ?? -1, 9, accuracy: 0.01, "\(String(describing: r.error))")
+        let same = e.route(RouteRequest(origin: Coordinate(lat: 35.99, lon: -78.899), destination: Coordinate(lat: 35.99, lon: -78.899)))
+        XCTAssertEqual(same.route?.duration_s, 0)
+    }
+
     func testErrors() throws {
         var f = grid(); f.bbox = [-79, 35, -78, 37]
         f.nodes += [(35.5, -78.5), (35.5001, -78.5)]; f.road(9, 10, 10)
