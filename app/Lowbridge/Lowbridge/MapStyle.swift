@@ -39,7 +39,8 @@ enum MapStyle {
             // One sprite for both schemes: in the simulator, a live light/dark swap kept the old sprite
             // images (same names), so shields came out wrong after a switch.
             "sprite": assets + "/sprites/light",
-            "sources": ["pm": ["type": "vector", "url": "pmtiles://file://" + tilesURL.path]],
+            "sources": ["pm": ["type": "vector", "url": "pmtiles://file://" + tilesURL.path,
+                                 "attribution": Credits.html]],
             "layers": layers(p),
         ]
     }

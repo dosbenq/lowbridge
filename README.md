@@ -39,6 +39,7 @@ See [results/stage0.md](results/stage0.md) (written when Stage 0 finishes).
 ## Data attribution
 
 Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available
-under the Open Database License (ODbL). Files in `results/` that list roads or ways are
+under the Open Database License (ODbL). The iPhone app's basemap is built from [Protomaps](https://protomaps.com)
+PMTiles. The credit is shown on the map and in the app's About screen. Files in `results/` that list roads or ways are
 derived from it. Travel-time results in `results/stage0/LB-004.md` use the Porto taxi
 trajectory dataset (CC BY 4.0).
