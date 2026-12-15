@@ -35,6 +35,22 @@ import FoundationModels
     var location: NLocation
 }
 
+/// LB-080 dev run 2: a stop without the location question; `where` is set by StopRules.assignWhere.
+@Generable struct NStopNoWhere {
+    @Guide(description: "The driver's own words for this stop, copied from the sentence.")
+    var words: String
+    var kind: NKind
+    @Guide(description: "Used only when kind is typeOfPlace: the category that matches the driver's words.")
+    var category: GCategory
+}
+
+@Generable struct NTripNoWhere {
+    @Guide(description: "The place where the trip ends.")
+    var destination: NPlace
+    @Guide(description: "Other places the driver explicitly asks to stop at. Empty when the driver asks for no stop.", .maximumCount(4))
+    var stops: [NStopNoWhere]
+}
+
 @Generable struct NTrip {
     @Guide(description: "The place where the trip ends.")
     var destination: NPlace
@@ -55,6 +71,9 @@ extension SpikeRunner {
     kind: specificPlace for a named place, town, street, building, park or venue; brandOrChain for the name of a business with many branches; typeOfPlace for a generic kind of business or service that has no name.
     """
 
+    /// Dev run 2 addition: the "X on the way to Y" shape, with no place names.
+    static let destinationHint = "\nWhen the sentence says one place is on the way to another place, the place after \"to\" is the destination and the other one is a stop."
+
     static func modelPlace(_ p: NPlace) -> ModelPlace { ModelPlace(words: p.words, kind: kind(p.kind), category: p.category.rawValue) }
     static func kind(_ k: NKind) -> PlaceKind { k == .specificPlace ? .place : (k == .brandOrChain ? .brand : .category) }
     static func modelStop(_ s: NStop) -> ModelStop {
@@ -63,7 +82,10 @@ extension SpikeRunner {
     }
 
     /// (output with the rules, raw output: the model's answer plus the time rules, no stop rules).
-    /// "narrow": one call for destination and stops. "narrowsplit": a destination call, then a stops call that is told the destination.
+    /// "narrowlex" (dev run 3): "narrow" plus StopRules' category-word recovery.
+    /// "narrow1" (dev run 1): one call for destination, stops and each stop's location. "narrowsplit" (dev run 1): a destination
+    /// call, then a stops call that is told the destination. "narrow" / "narrowplain": one call without the location question,
+    /// with / without the destination hint; `where` by rule.
     func parseNarrow(_ c: SpikeCase, strategy: String) async throws -> (rules: [String: Any], raw: [String: Any]) {
         let opts = GenerationOptions(samplingMode: .greedy)
         let (times, rest) = TimeRules.extract(c.text)
@@ -73,7 +95,15 @@ extension SpikeRunner {
             return try await s.respond(to: prompt, generating: type, options: opts).content
         }
         let dest: NPlace, stops: [NStop]
-        if strategy == "narrowsplit" {
+        let byRule = strategy != "narrow1" && strategy != "narrowsplit"
+        if byRule {
+            // "narrow" (with the destination hint) and "narrowplain" (without): one call, no location question
+            let s = LanguageModelSession(model: SystemLanguageModel.default,
+                                         instructions: Self.narrowInstructions + (strategy == "narrowplain" ? "" : Self.destinationHint))
+            let trip = try await s.respond(to: sentence, generating: NTripNoWhere.self, options: opts).content
+            dest = trip.destination
+            stops = trip.stops.map { NStop(words: $0.words, kind: $0.kind, category: $0.category, location: .alongTheRoute) }
+        } else if strategy == "narrowsplit" {
             dest = try await ask(NPlace.self, sentence + "\nWhere does the trip end?")
             stops = try await ask(NStops.self, sentence + "\nThe trip ends at \"\(dest.words)\". Which other places does the driver explicitly ask to stop at?").stops
         } else {
@@ -83,7 +113,8 @@ extension SpikeRunner {
         let mp = Self.modelPlace(dest)
         let d = StopRules.place(mp, utterance: c.text)
         var rules: [String: Any] = ["destination": d,
-                                    "stops": StopRules.stops(stops.map(Self.modelStop), destination: d, destinationWords: dest.words, utterance: c.text)]
+                                    "stops": StopRules.stops(stops.map(Self.modelStop), destination: d, destinationWords: dest.words, utterance: c.text,
+                                                             whereByRule: byRule, recover: strategy == "narrowlex")]
         var raw: [String: Any] = ["destination": StopRules.rawPlace(mp), "stops": StopRules.rawStops(stops.map(Self.modelStop))]
         for (k, v) in times.json { rules[k] = v; raw[k] = v }
         return (rules, raw)

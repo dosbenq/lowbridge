@@ -60,4 +60,40 @@ final class StopRulesTests: XCTestCase {
         let got = StopRules.stops(model, destination: ["query": "Wake Forest", "kind": "place"], destinationWords: "Wake Forest", utterance: u)
         XCTAssertEqual(got.first as NSDictionary?, ["query": "Dunkin'", "kind": "brand", "where": "on_the_way"])
     }
+
+    func testWhereByRule() {
+        func wh(_ u: String, _ words: [String]) -> [String] {
+            let stops = words.map { ["query": $0, "kind": "brand"] as [String: Any] }
+            return StopRules.assignWhere(stops, spokenWords: words, utterance: u).map { $0["where"] as! String }
+        }
+        XCTAssertEqual(wh("going to Southpoint, I also need a Home Depot near there", ["Home Depot"]), ["near_destination"])
+        XCTAssertEqual(wh("take me to the Raleigh Convention Center, and somewhere to park near the building", ["somewhere to park"]),
+                       ["near_destination"])
+        XCTAssertEqual(wh("I'm going to Fuquay-Varina and I need to hit an ATM before I get there", ["ATM"]), ["on_the_way"])
+        XCTAssertEqual(wh("take me to Garner, stop at a Wendy's and then a CVS, in that order", ["Wendy's", "CVS"]), ["on_the_way", "on_the_way"])
+        XCTAssertEqual(wh("head to the lake, get gas on the way and a hotel close to the lake", ["gas", "a hotel"]), ["on_the_way", "near_destination"])
+        XCTAssertEqual(wh("drive to the arena and find food within 2 miles of where we're going", ["food"]), ["near_destination"])
+    }
+
+    func testFillerBeforeCategoryWords() {
+        XCTAssertEqual(StopRules.category(for: "like a donut place"), "bakery")
+        XCTAssertEqual(StopRules.cleanQuery("like a Panera"), "Panera")
+    }
+
+    func testCategoryRecovery() {
+        let u = "drive me to Jordan Lake and find a grocery store on the way, and gas"
+        let got = StopRules.stops([], destination: ["query": "Jordan Lake", "kind": "place"], destinationWords: "Jordan Lake",
+                                  utterance: u, whereByRule: true, recover: true)
+        XCTAssertEqual(got.map { $0["query"] as! String }, ["grocery", "fuel"])
+        // not from inside the destination, not twice, not from ambiguous words
+        XCTAssertTrue(StopRules.recoverCategories([], destinationWords: "Duke University Hospital", utterance: "uh, er, take me to Duke University Hospital").isEmpty)
+        XCTAssertTrue(StopRules.recoverCategories([["query": "fuel", "kind": "category"]], destinationWords: "Wilson",
+                                                  utterance: "take me to Wilson and get me gas").isEmpty)
+        XCTAssertTrue(StopRules.recoverCategories([], destinationWords: "Cary", utterance: "take me to Cary, grab lunch, snacks too").isEmpty)
+        XCTAssertTrue(StopRules.recoverCategories([], destinationWords: "Falls Lake", utterance: "from Duke University Hospital take me to Falls Lake").isEmpty)
+        XCTAssertEqual(StopRules.recoverCategories([], destinationWords: "Apex", utterance: "Apex, and an ATM first").map { $0.1 }, ["atm"])
+        let park = StopRules.stops([], destination: ["query": "Raleigh Convention Center", "kind": "place"], destinationWords: "Raleigh Convention Center",
+                                   utterance: "take me to the Raleigh Convention Center, and somewhere to park near the building", whereByRule: true, recover: true)
+        XCTAssertEqual(park.first as NSDictionary?, ["query": "parking", "kind": "category", "where": "near_destination"])
+    }
 }
