@@ -61,3 +61,8 @@ jobs:
             (cd "$pkg" && swift build && swift test)
             echo "::endgroup::"
           done
+
+      - name: Route regression (50 trips on the committed Durham graph)
+        run: |
+          (cd engine/swift/LowbridgeEngine && swift build -c release --product lowbridge-route)
+          python3 tests/regression/run.py --bin engine/swift/LowbridgeEngine/.build/release/lowbridge-route
