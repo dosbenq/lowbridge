@@ -8,7 +8,7 @@ import Observation
 @MainActor @Observable
 final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     var muted = UserDefaults.standard.bool(forKey: "voiceMuted") {
-        didSet { UserDefaults.standard.set(muted, forKey: "voiceMuted"); prompter.muted = muted; if muted { stop() } }
+        didSet { UserDefaults.standard.set(muted, forKey: "voiceMuted"); prompter.muted = muted; if muted { silence() } }
     }
     @ObservationIgnored private let synth = AVSpeechSynthesizer()
     @ObservationIgnored private var prompter = VoicePrompter()  // timing, wording, once-only and mute (LowbridgeGuidance)
@@ -19,8 +19,8 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     override init() { super.init(); synth.delegate = self; prompter.muted = muted }
 
     /// Once per fix. A new route (a reroute) starts with nothing spoken.
-    func update(route: Int, step: Int, type: String, instruction: String, legSpeed: Double, toStep_m d: Double) {
-        guard let p = prompter.update(route: route, step: step, type: type, instruction: instruction, legSpeed: legSpeed, toStep_m: d) else { return }
+    func update(route: Int, step: Int, type: String, instruction: String, legSpeed: Double, toStep_m d: Double, at: GeoPoint) {
+        guard let p = prompter.update(route: route, step: step, type: type, instruction: instruction, legSpeed: legSpeed, toStep_m: d, at: at) else { return }
         speak(p.text, audible: p.audible, d: d)
     }
 
@@ -44,9 +44,12 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         end()
     }
 
+    /// Cuts the prompt being spoken. What was already said stays said, so unmuting does not repeat it.
+    private func silence() { synth.stopSpeaking(at: .immediate); end() }
+
     func stop() {
         synth.stopSpeaking(at: .immediate)
-        prompter.reset()
+        prompter.stop()
         end()
     }
 
