@@ -107,6 +107,39 @@ def parse_turn_lanes(s):
     return tuple(out)
 
 
+def split_lanes(t):
+    """Per-direction lane counts of a two-way way -> (forward, backward); 0 = unknown. Rule (docs/interfaces/graph.md, `lanes`):
+    1. `lanes:forward` / `lanes:backward` are used as tagged.
+    2. One tagged, `lanes` known: the other is lanes - tagged - lanes:both_ways (unknown if that is below 1).
+    3. Neither tagged, `lanes` known: take away `lanes:both_ways` (the shared centre turn lane, which counts in `lanes`),
+       then an even rest splits evenly (OSM wiki convention).
+    4. An odd rest uses the `turn:lanes:forward/backward` entry counts as evidence: a direction whose count is
+       1..rest-1 takes it, the other direction gets the remainder (both given: they must add up to rest).
+    5. An odd rest with no evidence stays unknown: either 2+3 or 3+2 is a coin toss, and a wrong count is worse for lane guidance than none."""
+    n = lambda k: parse_int(t.get(k)) if t.get(k) else 0
+    total, f, b, bw = n("lanes"), n("lanes:forward"), n("lanes:backward"), n("lanes:both_ways")
+    if f and b:
+        return f, b
+    if f or b:
+        rest = total - bw - (f or b)
+        other = rest if total and rest >= 1 else 0
+        return (f, other) if f else (other, b)
+    rest = total - bw
+    if rest < 2:
+        return 0, 0
+    if rest % 2 == 0:
+        return rest // 2, rest // 2
+    cf, cb = (len(parse_turn_lanes(t[k])) if t.get(k) else 0 for k in ("turn:lanes:forward", "turn:lanes:backward"))
+    ok = lambda c: 1 <= c < rest
+    if ok(cf) and ok(cb) and cf + cb == rest:
+        return cf, cb
+    if ok(cf):
+        return cf, rest - cf
+    if ok(cb):
+        return rest - cb, cb
+    return 0, 0
+
+
 # ---- conditionals -------------------------------------------------------------------------
 def split_rules(s):
     """Split 'a @ (x); b @ (y)' on ';' outside parentheses."""
