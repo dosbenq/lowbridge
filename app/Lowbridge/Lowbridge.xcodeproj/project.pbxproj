@@ -36,6 +36,7 @@
 		AB0000000000000000000110 /* LowbridgeEngine in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000902 /* LowbridgeEngine */; };
 		AB0000000000000000000111 /* LowbridgeSearch in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000903 /* LowbridgeSearch */; };
 		AB0000000000000000000112 /* LowbridgeGuidance in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000904 /* LowbridgeGuidance */; };
+		AB000000000000000000908B /* LowbridgeAlongRoute in Frameworks */ = {isa = PBXBuildFile; productRef = AB000000000000000000908 /* LowbridgeAlongRoute */; };
 		CB3200000000000000000101 /* CarPlaySceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3200000000000000000201 /* CarPlaySceneDelegate.swift */; };
 		CB3200000000000000000102 /* CarMapViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3200000000000000000202 /* CarMapViewController.swift */; };
 		CB3200000000000000000103 /* GuidanceAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3200000000000000000203 /* GuidanceAdapter.swift */; };
@@ -82,6 +83,7 @@
 				AB000000000000000000603B /* LowbridgeHorizon in Frameworks */,
 				AB0000000000000000000111 /* LowbridgeSearch in Frameworks */,
 				AB0000000000000000000112 /* LowbridgeGuidance in Frameworks */,
+				AB000000000000000000908B /* LowbridgeAlongRoute in Frameworks */,
 				AB000000000000000000572B /* LowbridgePlaces in Frameworks */,
 				AB000000000000000000571B /* LowbridgeRegions in Frameworks */,
 			);
@@ -177,6 +179,7 @@
 				AB0000000000000000000902 /* LowbridgeEngine */,
 				AB0000000000000000000903 /* LowbridgeSearch */,
 				AB0000000000000000000904 /* LowbridgeGuidance */,
+				AB000000000000000000908 /* LowbridgeAlongRoute */,
 				AB000000000000000000905 /* LowbridgeRegions */,
 				AB000000000000000000906 /* LowbridgePlaces */,
 				AB000000000000000000907 /* LowbridgeHorizon */,
@@ -209,6 +212,7 @@
 				AB0000000000000000000802 /* XCLocalSwiftPackageReference "../../engine/swift/LowbridgeEngine" */,
 				AB0000000000000000000803 /* XCLocalSwiftPackageReference "../Search" */,
 				AB0000000000000000000804 /* XCLocalSwiftPackageReference "../Guidance" */,
+				AB000000000000000000807 /* XCLocalSwiftPackageReference "../AlongRoute" */,
 				AB000000000000000000805 /* XCLocalSwiftPackageReference "../Regions" */,
 				AB000000000000000000806 /* XCLocalSwiftPackageReference "../Places" */,
 			);
@@ -393,6 +397,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../Guidance;
 		};
+		AB000000000000000000807 /* XCLocalSwiftPackageReference "../AlongRoute" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../AlongRoute;
+		};
 		AB000000000000000000805 /* XCLocalSwiftPackageReference "../Regions" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../Regions;
@@ -431,6 +439,10 @@
 		AB0000000000000000000904 /* LowbridgeGuidance */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LowbridgeGuidance;
+		};
+		AB000000000000000000908 /* LowbridgeAlongRoute */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LowbridgeAlongRoute;
 		};
 		AB000000000000000000905 /* LowbridgeRegions */ = {
 			isa = XCSwiftPackageProductDependency;

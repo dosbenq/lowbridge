@@ -1,4 +1,6 @@
 import CoreLocation
+import LowbridgeAlongRoute
+import LowbridgeEngine
 import LowbridgePlaces
 import LowbridgeSearch
 import SwiftUI
@@ -6,16 +8,30 @@ import SwiftUI
 /// On-device place search (LowbridgeSearch), on its own serial queue. `nil` result: no index in Documents.
 final class PlaceSearch: @unchecked Sendable {
     static var url: URL { DataFiles.url(.search) }
-    struct Hit: Identifiable { var id: Int, name: String, context: String, line: String, coord: CLLocationCoordinate2D }
+    struct Hit: Identifiable { var id: Int, name: String, context: String, line: String, coord: CLLocationCoordinate2D; var onRoute = false }
+    /// The current route for "coffee on my route" (LB-063): the route, the request it was made with and the metres already driven.
+    struct Along { var route: Route, request: RouteRequest, from_m: Double, engine: Engine }
     private let queue = DispatchQueue(label: "app.lowbridge.search", qos: .userInitiated)
     private var index: SearchIndex?
+    private var finder: AlongRoute?
 
-    func search(_ text: String, near: CLLocationCoordinate2D?) async -> [Hit]? {
+    /// With `along` and a typed phrase such as "coffee on my route": the stops that add the fewest minutes to that route instead.
+    func search(_ text: String, near: CLLocationCoordinate2D?, along: Along? = nil) async -> [Hit]? {
         await withCheckedContinuation { c in
             queue.async { [self] in
                 if index == nil { index = try? SearchIndex(path: Self.url.path) }
                 guard let index else { return c.resume(returning: nil) }
-                let q = SearchQuery(text: text, focus: near.map { Coordinate(lat: $0.latitude, lon: $0.longitude) }, limit: 6)
+                if let a = along, let q = AlongRouteQuery.parse(text) {
+                    if finder == nil || finder?.engine !== a.engine { finder = AlongRoute(engine: a.engine, index: index) }
+                    let r = try? finder?.stopsAlongRoute(route: a.route, query: q, n: 5, maxDetourMin: 10, request: a.request,
+                                                         alongRangeM: a.from_m > 0 ? a.from_m...a.route.distance_m : nil)
+                    return c.resume(returning: (r?.stops ?? []).map { s in
+                        let mi = s.distance_along_route_m / 1609.344
+                        return Hit(id: s.id, name: s.name, context: "", line: "\(s.detourLabel) · \(s.categoryLabel ?? q.label) · \(String(format: "%.1f", mi)) mi ahead",
+                                   coord: .init(latitude: s.lat, longitude: s.lon), onRoute: true)
+                    })
+                }
+                let q = SearchQuery(text: text, focus: near.map { LowbridgeSearch.Coordinate(lat: $0.latitude, lon: $0.longitude) }, limit: 6)
                 let hits = (try? index.search(q).results) ?? []
                 let lines = ResultLines.secondaryLines(for: hits)  // town / nearest place; duplicates always differ
                 c.resume(returning: zip(hits, lines).map { h, line in
@@ -35,7 +51,8 @@ struct SearchBar: View {
     @FocusState private var focused: Bool
     private static let places = PlaceSearch()
 
-    private func pick(_ name: String, _ c: CLLocationCoordinate2D) {
+    private func pick(_ name: String, _ c: CLLocationCoordinate2D, onRoute: Bool = false) {
+        if onRoute { text = ""; hits = []; focused = false; model.addStop(c, name: name); return }  // a stop along the route is added to the trip
         text = model.addingStop ? "" : name; hits = []; focused = false  // a stop adds to the route, the field starts over
         model.setDestination(c, name: name)  // routes to addStop() while adding a stop
     }
@@ -57,7 +74,7 @@ struct SearchBar: View {
             if focused, !hits.isEmpty {
                 Divider()
                 ForEach(hits) { h in
-                    Button { pick(h.name, h.coord) } label: {
+                    Button { pick(h.name, h.coord, onRoute: h.onRoute) } label: {
                         VStack(alignment: .leading) {
                             Text(h.name).foregroundStyle(.primary)
                             Text(h.line).font(.caption).foregroundStyle(.secondary)
@@ -78,10 +95,11 @@ struct SearchBar: View {
             guard text.count >= 2, focused else { hits = []; note = nil; return }
             try? await Task.sleep(for: .milliseconds(150))  // debounce typing
             guard !Task.isCancelled else { return }
-            let r = await Self.places.search(text, near: model.origin)
+            let a = model.alongRoute, e = model.engine
+            let r = await Self.places.search(text, near: model.origin, along: a.flatMap { x in e.map { .init(route: x.route, request: x.request, from_m: x.from_m, engine: $0) } })
             guard !Task.isCancelled else { return }
             hits = r ?? []
-            note = r == nil ? "Search index missing: run app/scripts/sim_data.sh" : (r!.isEmpty ? "No matches" : nil)
+            note = r == nil ? "Search index missing: run app/scripts/sim_data.sh" : (r!.isEmpty ? (AlongRouteQuery.parse(text) != nil ? (model.route == nil ? "No route yet" : "Nothing on your route") : "No matches") : nil)
         }
     }
 }
