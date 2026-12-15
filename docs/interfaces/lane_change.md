@@ -37,6 +37,9 @@ if let e = detector.push(sample) { estimator.laneChange(e) }
 | `peakHeading` | rad, the largest angle between car and road during the change |
 | `confidence` | 0.2 to 1: how well the swing fits a lane change. Use it as the probability the change happened; misses are more common than false detections (synthetic results, which depend on assumed driver weaving: see `results/m8/LB-070.md`) |
 
+Feeding the lane estimator (LB-069, as its open PR #222 stands): one call per lane, with the confidence as the precision,
+`for _ in 0..<e.lanes { estimator.laneChange(e.direction == .left ? .left : .right, precision: e.confidence) }`.
+
 Diagnostics: `rejected` counts swings that were not lane changes by reason (`curve`, `turn`, `tooLong`, `notReturned`,
 `shiftTooSmall`, `shiftTooLarge`, `tooShort`, `disturbed`, `slow`); `recentRejections` keeps the last 100 with times.
 
