@@ -68,6 +68,25 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertNotNil(say(&p, route: 2, d: 240, speed: 7))
     }
 
+    /// LB-036: off-route silences the old route (the "turn left onto Jackson Street" that came just before a reroute).
+    func testOffRouteSuppressesStalePromptUntilReroute() {
+        var p = VoicePrompter()
+        XCTAssertNil(say(&p, route: 1, d: 400, speed: 7))
+        p.onOffRoute()
+        XCTAssertNil(say(&p, route: 1, d: 240, speed: 7))  // would have been spoken: stale
+        XCTAssertNil(say(&p, route: 1, d: 55, speed: 7))
+        p.reset(for: 2)
+        XCTAssertEqual(say(&p, route: 2, d: 240, speed: 7)?.text, "In 800 feet, take exit 4A")  // new route speaks
+    }
+
+    func testOffRouteThenNewRouteIDSpeaksWithoutExplicitReset() {
+        var p = VoicePrompter()
+        XCTAssertNil(say(&p, route: 1, d: 400, speed: 7))
+        p.onOffRoute()
+        XCTAssertNil(say(&p, route: 1, d: 240, speed: 7))
+        XCTAssertNotNil(say(&p, route: 2, d: 240, speed: 7))
+    }
+
     func testMuteConsumesButIsNotAudible() {
         var p = VoicePrompter()
         p.muted = true

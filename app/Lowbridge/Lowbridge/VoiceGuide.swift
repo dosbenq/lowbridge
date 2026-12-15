@@ -37,6 +37,13 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         synth.speak(u)
     }
 
+    /// Off-route detected (LB-036): cut any prompt being spoken and queue nothing more for the old route.
+    func offRoute() {
+        prompter.onOffRoute()
+        synth.stopSpeaking(at: .immediate)
+        end()
+    }
+
     func stop() {
         synth.stopSpeaking(at: .immediate)
         prompter.reset()

@@ -31,6 +31,7 @@ copy() {  # clonefile on APFS (instant, no extra space), plain copy otherwise
   echo "copied ${1#$ROOT/} -> Documents/$2"
 }
 copy $ROOT/data/m3/north-carolina.graph north-carolina.graph
+copy $ROOT/ml/traveltime/speed_factors.json speed_factors.json  # learned costs (LB-023, placeholder Porto fit)
 copy $ROOT/data/m2/north-carolina.search.sqlite north-carolina.search.sqlite
 [[ -f $DOCS/nc.pmtiles ]] || copy $ROOT/data/lb013/nc-z14.pmtiles nc.pmtiles
 xcrun simctl launch --terminate-running-process "$SIM" $BUNDLE "$@"
