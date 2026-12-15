@@ -34,7 +34,7 @@ extension Engine {
 
     static func join(_ legs: [Route], names: [String?]) -> Route {
         var out = legs[0]
-        out.maneuvers = []; out.warnings = []; out.speed_limits = nil; out.road_features = nil
+        out.maneuvers = []; out.warnings = []; out.speed_limits = nil; out.road_features = nil; out.edge_ids = legs.allSatisfy { $0.edge_ids != nil } ? [] : nil
         var before = 0.0  // metres driven before this leg: limits and features are measured from the route start
         var coords: [[Double]] = [], summary: [RouteLeg] = []
         for (i, l) in legs.enumerated() {
@@ -52,6 +52,7 @@ extension Engine {
             out.maneuvers += ms
             if let sl = l.speed_limits { out.speed_limits = (out.speed_limits ?? []) + sl.map { var x = $0; x.from_m += before; x.to_m += before; return x } }
             if let rf = l.road_features { out.road_features = (out.road_features ?? []) + rf.map { var x = $0; x.distance_m += before; return x } }
+            if let ids = l.edge_ids, out.edge_ids != nil { out.edge_ids! += ids.first == out.edge_ids!.last ? Array(ids.dropFirst()) : ids }  // a leg starts on the edge the last one ended on
             before += l.distance_m
         }
         out.distance_m = (summary.reduce(0) { $0 + $1.distance_m } * 10).rounded() / 10

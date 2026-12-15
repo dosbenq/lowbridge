@@ -305,10 +305,11 @@ public final class Engine {
                                     location: C(s.point), maneuver_index: nil, osm_way_id: g.wayId(s.edge)))
         }
         let dist = pieces.reduce(0.0) { $0 + g.lengthM($1.e) * $1.part }
-        let (limits, feats) = roadInfo(pieces, pieces[0].e == r.edges.first ? sf[pieces[0].e] ?? 0 : 0, vf)
+        let a0 = pieces[0].e == r.edges.first ? sf[pieces[0].e] ?? 0 : 0
+        let (limits, feats) = roadInfo(pieces, a0, vf)
         return Route(distance_m: (dist * 10).rounded() / 10, duration_s: Double(r.costMs) / 1000,
                      geometry: LineString(coordinates: coords.map { [($0.lon * 1e6).rounded() / 1e6, ($0.lat * 1e6).rounded() / 1e6] }),
                      snapped_origin: C(so.point), snapped_destination: C(sd.point), maneuvers: mans, warnings: warnings,
-                     speed_limits: limits, road_features: feats)
+                     speed_limits: limits, road_features: feats, edge_ids: pieces.map(\.e), start_offset_m: (a0 * g.lengthM(pieces[0].e) * 100).rounded() / 100)
     }
 }
