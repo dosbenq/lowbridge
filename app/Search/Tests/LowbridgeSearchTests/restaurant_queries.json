@@ -1,0 +1,847 @@
+{
+ "note": "LB-079 (#230). Written by scripts/lb079/make_restaurant_queries.py from the NC search index; expected ids come from OSM tags (nearest branch of the brand or name; 3 nearest of a category's tags), never from search output. Pass: an expected id in the first 5 results of SearchQuery(text, focus, limit: 6), the app's call.",
+ "foci": {
+  "durham": {
+   "lat": 35.994,
+   "lon": -78.8986
+  },
+  "ninth": {
+   "lat": 36.011,
+   "lon": -78.922
+  },
+  "southpoint": {
+   "lat": 35.9046,
+   "lon": -78.9437
+  },
+  "raleigh": {
+   "lat": 35.778,
+   "lon": -78.639
+  },
+  "chapelhill": {
+   "lat": 35.913,
+   "lon": -79.056
+  }
+ },
+ "top": 5,
+ "limit": 6,
+ "queries": [
+  {
+   "text": "chipotle",
+   "focus": "durham",
+   "osm": [
+    "n582795315"
+   ],
+   "expect": "Chipotle, Durham 27705 (4.5 km)",
+   "category": false
+  },
+  {
+   "text": "chipot",
+   "focus": "southpoint",
+   "osm": [
+    "n5698197087"
+   ],
+   "expect": "Chipotle, Durham 27707 (6.9 km)",
+   "category": false
+  },
+  {
+   "text": "Chipotle",
+   "focus": "raleigh",
+   "osm": [
+    "n5282391621"
+   ],
+   "expect": "Chipotle, Raleigh 27607 (2.7 km)",
+   "category": false
+  },
+  {
+   "text": "chipolte",
+   "focus": "durham",
+   "osm": [
+    "n582795315"
+   ],
+   "expect": "Chipotle, Durham 27705 (4.5 km)",
+   "category": false
+  },
+  {
+   "text": "mcdonalds",
+   "focus": "durham",
+   "osm": [
+    "w1324859075",
+    "n11746904569"
+   ],
+   "expect": "McDonald's, Durham 27704 (2.6 km)",
+   "category": false
+  },
+  {
+   "text": "mcdonald's",
+   "focus": "raleigh",
+   "osm": [
+    "w1017266990"
+   ],
+   "expect": "McDonald's, Raleigh 27602 (0.6 km)",
+   "category": false
+  },
+  {
+   "text": "McDonald’s",
+   "focus": "southpoint",
+   "osm": [
+    "n1041162933"
+   ],
+   "expect": "McDonald's, Durham 27713 (1.0 km)",
+   "category": false
+  },
+  {
+   "text": "mcdonald",
+   "focus": "durham",
+   "osm": [
+    "w1324859075",
+    "n11746904569"
+   ],
+   "expect": "McDonald's, Durham 27704 (2.6 km)",
+   "category": false
+  },
+  {
+   "text": "mc donalds",
+   "focus": "ninth",
+   "osm": [
+    "n6548008133"
+   ],
+   "expect": "McDonald's, Durham 27708 (2.0 km)",
+   "category": false
+  },
+  {
+   "text": "chick fil a",
+   "focus": "durham",
+   "osm": [
+    "w1085474523"
+   ],
+   "expect": "Chick-fil-A, Durham 27705 (5.2 km)",
+   "category": false
+  },
+  {
+   "text": "chick-fil-a",
+   "focus": "raleigh",
+   "osm": [
+    "w357021710"
+   ],
+   "expect": "Chick-fil-A, Raleigh 27605 (2.3 km)",
+   "category": false
+  },
+  {
+   "text": "chickfila",
+   "focus": "southpoint",
+   "osm": [
+    "n7702671415",
+    "n3087636033"
+   ],
+   "expect": "Chick-fil-A, Durham 27713 (1.3 km)",
+   "category": false
+  },
+  {
+   "text": "chick fil",
+   "focus": "ninth",
+   "osm": [
+    "w1085474523"
+   ],
+   "expect": "Chick-fil-A, Durham 27705 (2.4 km)",
+   "category": false
+  },
+  {
+   "text": "bojangles",
+   "focus": "durham",
+   "osm": [
+    "w146579106"
+   ],
+   "expect": "Bojangles', Durham 27705 (4.9 km)",
+   "category": false
+  },
+  {
+   "text": "bojangles ",
+   "focus": "raleigh",
+   "osm": [
+    "w47776541"
+   ],
+   "expect": "Bojangles', Raleigh 27610 (1.5 km)",
+   "category": false
+  },
+  {
+   "text": "starbucks",
+   "focus": "durham",
+   "osm": [
+    "n8419557453"
+   ],
+   "expect": "Starbucks, Durham 27707 (6.7 km)",
+   "category": false
+  },
+  {
+   "text": "starbuck",
+   "focus": "raleigh",
+   "osm": [
+    "n2921397022"
+   ],
+   "expect": "Starbucks, Raleigh 27601 (0.5 km)",
+   "category": false
+  },
+  {
+   "text": "cook out",
+   "focus": "durham",
+   "osm": [
+    "w352657093"
+   ],
+   "expect": "Cook Out, Durham (5.9 km)",
+   "category": false
+  },
+  {
+   "text": "cookout",
+   "focus": "raleigh",
+   "osm": [
+    "n7836197128"
+   ],
+   "expect": "Cook Out, Raleigh 27601 (1.6 km)",
+   "category": false
+  },
+  {
+   "text": "waffle house",
+   "focus": "southpoint",
+   "osm": [
+    "n1041162921"
+   ],
+   "expect": "Waffle House, Durham 27713 (1.1 km)",
+   "category": false
+  },
+  {
+   "text": "waffle hou",
+   "focus": "durham",
+   "osm": [
+    "w143311425"
+   ],
+   "expect": "Waffle House, Durham 27705 (5.6 km)",
+   "category": false
+  },
+  {
+   "text": "panera",
+   "focus": "durham",
+   "osm": [
+    "n2717311219"
+   ],
+   "expect": "Panera Bread, Durham 27705 (2.8 km)",
+   "category": false
+  },
+  {
+   "text": "panera bread",
+   "focus": "raleigh",
+   "osm": [
+    "w759463072"
+   ],
+   "expect": "Panera Bread, Raleigh 27607 (6.8 km)",
+   "category": false
+  },
+  {
+   "text": "dunkin",
+   "focus": "durham",
+   "osm": [
+    "n600646601"
+   ],
+   "expect": "Dunkin', Durham 27705 (4.5 km)",
+   "category": false
+  },
+  {
+   "text": "dunkin donuts",
+   "focus": "ninth",
+   "osm": [
+    "n600646601"
+   ],
+   "expect": "Dunkin', Durham 27705 (2.0 km)",
+   "category": false
+  },
+  {
+   "text": "wendys",
+   "focus": "durham",
+   "osm": [
+    "n2046204557",
+    "w146577834"
+   ],
+   "expect": "Wendy's, Durham 27713 (5.6 km)",
+   "category": false
+  },
+  {
+   "text": "Wendy’s",
+   "focus": "raleigh",
+   "osm": [
+    "w629102126",
+    "n2840053074"
+   ],
+   "expect": "Wendy's, Raleigh 27606 (4.4 km)",
+   "category": false
+  },
+  {
+   "text": "taco bell",
+   "focus": "durham",
+   "osm": [
+    "w821725352"
+   ],
+   "expect": "Taco Bell, Durham 27704 (6.6 km)",
+   "category": false
+  },
+  {
+   "text": "five guys",
+   "focus": "raleigh",
+   "osm": [
+    "n1668982675"
+   ],
+   "expect": "Five Guys, Raleigh 27609 (6.5 km)",
+   "category": false
+  },
+  {
+   "text": "subway",
+   "focus": "chapelhill",
+   "osm": [
+    "n2855301920"
+   ],
+   "expect": "Subway, Carrboro 27510 (3.1 km)",
+   "category": false
+  },
+  {
+   "text": "burger king",
+   "focus": "durham",
+   "osm": [
+    "w74097729"
+   ],
+   "expect": "Burger King, Durham 27701 (2.9 km)",
+   "category": false
+  },
+  {
+   "text": "jersey mikes",
+   "focus": "durham",
+   "osm": [
+    "n8419498687"
+   ],
+   "expect": "Jersey Mike's Subs, Durham 27707 (6.7 km)",
+   "category": false
+  },
+  {
+   "text": "popeyes",
+   "focus": "durham",
+   "osm": [
+    "w553602281"
+   ],
+   "expect": "Popeyes, Durham 27705 (4.7 km)",
+   "category": false
+  },
+  {
+   "text": "krispy kreme",
+   "focus": "durham",
+   "osm": [
+    "w146577840"
+   ],
+   "expect": "Krispy Kreme, Durham 27705 (5.7 km)",
+   "category": false
+  },
+  {
+   "text": "dominos",
+   "focus": "durham",
+   "osm": [
+    "w127665464"
+   ],
+   "expect": "Domino's, Durham 27701 (1.6 km)",
+   "category": false
+  },
+  {
+   "text": "papa johns",
+   "focus": "raleigh",
+   "osm": [
+    "w47933242"
+   ],
+   "expect": "Papa John's, Raleigh 27606 (3.3 km)",
+   "category": false
+  },
+  {
+   "text": "zaxbys",
+   "focus": "durham",
+   "osm": [
+    "w743311879"
+   ],
+   "expect": "Zaxby's, Durham (5.3 km)",
+   "category": false
+  },
+  {
+   "text": "hardees",
+   "focus": "durham",
+   "osm": [
+    "w297458263"
+   ],
+   "expect": "Hardee's, Durham 27707 (4.0 km)",
+   "category": false
+  },
+  {
+   "text": "kfc",
+   "focus": "durham",
+   "osm": [
+    "w329744475"
+   ],
+   "expect": "KFC, Durham 27707 (0.9 km)",
+   "category": false
+  },
+  {
+   "text": "pizza hut",
+   "focus": "raleigh",
+   "osm": [
+    "n14243841590"
+   ],
+   "expect": "Pizza Hut, Raleigh 27606 (4.5 km)",
+   "category": false
+  },
+  {
+   "text": "olive garden",
+   "focus": "southpoint",
+   "osm": [
+    "n9423787065"
+   ],
+   "expect": "Olive Garden, Raleigh 27617 (14.4 km)",
+   "category": false
+  },
+  {
+   "text": "biscuitville",
+   "focus": "durham",
+   "osm": [
+    "w77908310"
+   ],
+   "expect": "Biscuitville, Durham 27701 (2.8 km)",
+   "category": false
+  },
+  {
+   "text": "bull city burger",
+   "focus": "durham",
+   "osm": [
+    "w34134056"
+   ],
+   "expect": "Bull City Burger, Durham 27701 (0.2 km)",
+   "category": false
+  },
+  {
+   "text": "cocoa cinnamon",
+   "focus": "durham",
+   "osm": [
+    "w79059885"
+   ],
+   "expect": "Cocoa Cinnamon, Durham 27701 (1.1 km)",
+   "category": false
+  },
+  {
+   "text": "pizzeria toro",
+   "focus": "durham",
+   "osm": [
+    "n2012463902"
+   ],
+   "expect": "Pizzeria Toro, Durham 27701 (0.6 km)",
+   "category": false
+  },
+  {
+   "text": "mateo",
+   "focus": "durham",
+   "osm": [
+    "n14423901370"
+   ],
+   "expect": "Mateo Bar de Tapas, Durham 27701 (0.6 km)",
+   "category": false
+  },
+  {
+   "text": "m sushi",
+   "focus": "durham",
+   "osm": [
+    "n5108643721"
+   ],
+   "expect": "M Sushi, Durham 27701 (0.4 km)",
+   "category": false
+  },
+  {
+   "text": "bullocks bbq",
+   "focus": "ninth",
+   "osm": [
+    "w140574645"
+   ],
+   "expect": "Bullocks BBQ, Durham 27705 (2.3 km)",
+   "category": false
+  },
+  {
+   "text": "bullock's bbq",
+   "focus": "durham",
+   "osm": [
+    "w140574645"
+   ],
+   "expect": "Bullocks BBQ, Durham 27705 (5.1 km)",
+   "category": false
+  },
+  {
+   "text": "parizade",
+   "focus": "ninth",
+   "osm": [
+    "n690640386"
+   ],
+   "expect": "Parizade, Durham 27705 (0.5 km)",
+   "category": false
+  },
+  {
+   "text": "guglhupf",
+   "focus": "southpoint",
+   "osm": [
+    "n3013504372"
+   ],
+   "expect": "Guglhupf German Restaurant, Durham 27707 (7.8 km)",
+   "category": false
+  },
+  {
+   "text": "big eds",
+   "focus": "raleigh",
+   "osm": [
+    "n1055457666"
+   ],
+   "expect": "Big Ed's City Market Restaurant, Raleigh 27601 (0.3 km)",
+   "category": false
+  },
+  {
+   "text": "poole's diner",
+   "focus": "raleigh",
+   "osm": [
+    "w336073286"
+   ],
+   "expect": "Poole's Diner, Raleigh (0.5 km)",
+   "category": false
+  },
+  {
+   "text": "suttons",
+   "focus": "chapelhill",
+   "osm": [
+    "n1546998787",
+    "n1512497928"
+   ],
+   "expect": "Sutton's Drug Store, Chapel Hill 27514 (0.2 km)",
+   "category": false
+  },
+  {
+   "text": "mama dips",
+   "focus": "chapelhill",
+   "osm": [
+    "w44343001"
+   ],
+   "expect": "Mama Dip's, Chapel Hill 27516 (0.7 km)",
+   "category": false
+  },
+  {
+   "text": "top of the hill",
+   "focus": "chapelhill",
+   "osm": [
+    "n564718037"
+   ],
+   "expect": "Top of the Hill, Chapel Hill 27516 (0.1 km)",
+   "category": false
+  },
+  {
+   "text": "pizza",
+   "focus": "durham",
+   "osm": [
+    "n2627670478",
+    "n2012463902",
+    "n1605913948"
+   ],
+   "expect": "Pompieri Pizza, Durham 27701 (0.2 km)",
+   "category": true
+  },
+  {
+   "text": "sushi",
+   "focus": "durham",
+   "osm": [
+    "n5108643721",
+    "n4152134890",
+    "n14181728601"
+   ],
+   "expect": "M Sushi, Durham 27701 (0.4 km)",
+   "category": true
+  },
+  {
+   "text": "thai food",
+   "focus": "durham",
+   "osm": [
+    "n1683198865",
+    "n8372695646",
+    "n6852739357"
+   ],
+   "expect": "Thai Cafe, Durham 27707 (3.1 km)",
+   "category": true
+  },
+  {
+   "text": "thai",
+   "focus": "raleigh",
+   "osm": [
+    "n2566339186",
+    "w425996571",
+    "w1166269016"
+   ],
+   "expect": "Bida Manda, Raleigh 27601 (0.2 km)",
+   "category": true
+  },
+  {
+   "text": "chinese",
+   "focus": "durham",
+   "osm": [
+    "w297458261",
+    "n5651995412",
+    "w146579108"
+   ],
+   "expect": "Happy China, Durham 27707 (3.2 km)",
+   "category": true
+  },
+  {
+   "text": "chinese food",
+   "focus": "raleigh",
+   "osm": [
+    "n6441803385",
+    "n8726101270",
+    "n3656191609"
+   ],
+   "expect": "Brewery Bhavana, 27601 (0.2 km)",
+   "category": true
+  },
+  {
+   "text": "mexican",
+   "focus": "durham",
+   "osm": [
+    "n2903642919",
+    "w119349698",
+    "n299507889"
+   ],
+   "expect": "Moe's Southwest Grill, Durham 27701 (0.5 km)",
+   "category": true
+  },
+  {
+   "text": "mexican restaurant",
+   "focus": "southpoint",
+   "osm": [
+    "n9008902417",
+    "n3366643753",
+    "n11473834212"
+   ],
+   "expect": "Uncle Julio’s, 27713 (0.1 km)",
+   "category": true
+  },
+  {
+   "text": "tacos",
+   "focus": "durham",
+   "osm": [
+    "n2903642919",
+    "w119349698",
+    "n299507889"
+   ],
+   "expect": "Moe's Southwest Grill, Durham 27701 (0.5 km)",
+   "category": true
+  },
+  {
+   "text": "burgers",
+   "focus": "durham",
+   "osm": [
+    "w34134056",
+    "n12552934103",
+    "n4086669922"
+   ],
+   "expect": "Bull City Burger, Durham 27701 (0.2 km)",
+   "category": true
+  },
+  {
+   "text": "burger",
+   "focus": "raleigh",
+   "osm": [
+    "w1017266990",
+    "n6475583334",
+    "w47776442"
+   ],
+   "expect": "McDonald's, Raleigh 27602 (0.6 km)",
+   "category": true
+  },
+  {
+   "text": "bbq",
+   "focus": "durham",
+   "osm": [
+    "w31345349",
+    "n10649857819",
+    "n299528024"
+   ],
+   "expect": "Maverick's Smokehouse and Taproom, Durham 27701 (1.2 km)",
+   "category": true
+  },
+  {
+   "text": "barbecue",
+   "focus": "raleigh",
+   "osm": [
+    "n12674019595",
+    "n2144920174",
+    "n6475583334"
+   ],
+   "expect": "Longleaf Swine, Raleigh 27601 (0.5 km)",
+   "category": true
+  },
+  {
+   "text": "indian food",
+   "focus": "durham",
+   "osm": [
+    "n2824997594",
+    "n325775404",
+    "n5651995415"
+   ],
+   "expect": "Viceroy, Durham 27701 (0.5 km)",
+   "category": true
+  },
+  {
+   "text": "italian",
+   "focus": "durham",
+   "osm": [
+    "n1520441350",
+    "n2012463902",
+    "n14423779481"
+   ],
+   "expect": "Toast Paninoteca, Durham 27701 (0.6 km)",
+   "category": true
+  },
+  {
+   "text": "ramen",
+   "focus": "durham",
+   "osm": [
+    "n12623643601",
+    "n11812638061",
+    "n2178025830"
+   ],
+   "expect": "Dashi Ramen, Durham 27701 (0.3 km)",
+   "category": true
+  },
+  {
+   "text": "seafood",
+   "focus": "durham",
+   "osm": [
+    "n300269657",
+    "w80574609",
+    "w821726144"
+   ],
+   "expect": "Sho Nuff Seafood, Durham 27705 (3.0 km)",
+   "category": true
+  },
+  {
+   "text": "wings",
+   "focus": "durham",
+   "osm": [
+    "w329744475",
+    "w316319351",
+    "n11556956968"
+   ],
+   "expect": "KFC, Durham 27707 (0.9 km)",
+   "category": true
+  },
+  {
+   "text": "sandwiches",
+   "focus": "durham",
+   "osm": [
+    "n3312503173",
+    "w30011188",
+    "n13408246102"
+   ],
+   "expect": "The Daily, Durham 27701 (0.2 km)",
+   "category": true
+  },
+  {
+   "text": "breakfast",
+   "focus": "durham",
+   "osm": [
+    "n4086669922",
+    "w30011188",
+    "w297457524"
+   ],
+   "expect": "QueenBurger, Durham 27701 (0.5 km)",
+   "category": true
+  },
+  {
+   "text": "coffee",
+   "focus": "durham",
+   "osm": [
+    "n13408586201",
+    "n3042465478",
+    "n14293287201"
+   ],
+   "expect": "Press Coffee, Crepes & Cocktails, 27701 (0.5 km)",
+   "category": true
+  },
+  {
+   "text": "coffee shop",
+   "focus": "raleigh",
+   "osm": [
+    "w209632660",
+    "n8409195060",
+    "n4544087503"
+   ],
+   "expect": "Morning Times, Raleigh 27601 (0.0 km)",
+   "category": true
+  },
+  {
+   "text": "restaurant",
+   "focus": "durham",
+   "osm": [
+    "w34134056",
+    "w324544661",
+    "n12176992838"
+   ],
+   "expect": "Bull City Burger, Durham 27701 (0.2 km)",
+   "category": true
+  },
+  {
+   "text": "restaurants",
+   "focus": "raleigh",
+   "osm": [
+    "n3248743375",
+    "w323712283",
+    "n2147107893"
+   ],
+   "expect": "The PIzza Times, Raleigh 27601 (0.1 km)",
+   "category": true
+  },
+  {
+   "text": "food",
+   "focus": "southpoint",
+   "osm": [
+    "n1598432299",
+    "n1228552425",
+    "n9008902417"
+   ],
+   "expect": "Firebirds, Durham 27713 (0.0 km)",
+   "category": true
+  },
+  {
+   "text": "fast food",
+   "focus": "durham",
+   "osm": [
+    "n2903642919",
+    "w329744475",
+    "w78334473"
+   ],
+   "expect": "Moe's Southwest Grill, Durham 27701 (0.5 km)",
+   "category": true
+  },
+  {
+   "text": "donuts",
+   "focus": "durham",
+   "osm": [
+    "n2295007375",
+    "n13674638391",
+    "n922818428"
+   ],
+   "expect": "Loaf, Durham (0.3 km)",
+   "category": true
+  },
+  {
+   "text": "ice cream",
+   "focus": "durham",
+   "osm": [
+    "n13894874602",
+    "n2266164066",
+    "n12561407598"
+   ],
+   "expect": "Simon Says Dip This, 27701 (0.3 km)",
+   "category": true
+  }
+ ]
+}
