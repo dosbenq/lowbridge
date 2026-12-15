@@ -21,6 +21,7 @@
 		AB000000000000000000311B /* VehicleProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000312B /* VehicleProfileView.swift */; };
 		AB000000000000000000010A /* Routing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000020A /* Routing.swift */; };
 		AB0000000000000000000108 /* SearchBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000208 /* SearchBar.swift */; };
+		CB2900000000000000000101 /* LaneStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2900000000000000000201 /* LaneStrip.swift */; };
 		AB0000000000000000000109 /* RoutePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000209 /* RoutePanel.swift */; };
 		AB0000000000000000000110 /* LowbridgeEngine in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000902 /* LowbridgeEngine */; };
 		AB0000000000000000000111 /* LowbridgeSearch in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000903 /* LowbridgeSearch */; };
@@ -44,6 +45,7 @@
 		AB000000000000000000312B /* VehicleProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleProfileView.swift; sourceTree = "<group>"; };
 		AB000000000000000000020A /* Routing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Routing.swift; sourceTree = "<group>"; };
 		AB0000000000000000000208 /* SearchBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchBar.swift; sourceTree = "<group>"; };
+		CB2900000000000000000201 /* LaneStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaneStrip.swift; sourceTree = "<group>"; };
 		AB0000000000000000000209 /* RoutePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePanel.swift; sourceTree = "<group>"; };
 		CB3200000000000000000201 /* CarPlaySceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CarPlaySceneDelegate.swift"; sourceTree = "<group>"; };
 		CB3200000000000000000202 /* CarMapViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CarMapViewController.swift"; sourceTree = "<group>"; };
@@ -88,6 +90,7 @@
 				AB000000000000000000302B /* VehicleProfile.swift */,
 				AB000000000000000000312B /* VehicleProfileView.swift */,
 				AB0000000000000000000208 /* SearchBar.swift */,
+				CB2900000000000000000201 /* LaneStrip.swift */,
 				AB0000000000000000000209 /* RoutePanel.swift */,
 				AB0000000000000000000204 /* MapAssets */,
 				CB3200000000000000000401 /* CarPlay */,
@@ -210,6 +213,7 @@
 				AB000000000000000000301B /* VehicleProfile.swift in Sources */,
 				AB000000000000000000311B /* VehicleProfileView.swift in Sources */,
 				AB0000000000000000000108 /* SearchBar.swift in Sources */,
+				CB2900000000000000000101 /* LaneStrip.swift in Sources */,
 				AB0000000000000000000109 /* RoutePanel.swift in Sources */,
 				AB0000000000000000000106 /* Looks.swift in Sources */,
 				CB3200000000000000000101 /* CarPlaySceneDelegate.swift in Sources */,

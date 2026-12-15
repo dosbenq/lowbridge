@@ -5,8 +5,7 @@ import LowbridgeEngine
 /// maneuver is the first after `depart`, as on the phone); live guidance (LB-027) calls `update` on every fix.
 @MainActor
 final class GuidanceAdapter {
-    /// One maneuver as CarPlay needs it. Lanes follow docs/interfaces/route.md `lane_guidance`; the Swift engine
-    /// does not emit them yet (`Maneuver.lane_guidance` is always null), so they are empty until it does.
+    /// One maneuver as CarPlay needs it. Lanes follow docs/interfaces/route.md `lane_guidance` (empty without lane data).
     struct Step {
         var type: String, modifier: String?, roundaboutExit: Int?
         var instruction: String, road: String, exitRef: String
@@ -152,6 +151,7 @@ extension GuidanceAdapter.Step {
         if turn > 180 { turn -= 360 } else if turn < -180 { turn += 360 }
         self.init(type: m.type, modifier: m.modifier, roundaboutExit: m.roundabout_exit, instruction: m.instruction,
                   road: m.road, exitRef: m.exit_ref,
-                  distance_m: m.distance_m, duration_s: m.duration_s, turnAngle: turn)
+                  distance_m: m.distance_m, duration_s: m.duration_s, turnAngle: turn,
+                  lanes: (m.lane_guidance?.lanes ?? []).map { .init(indications: $0.indications, valid: $0.valid, preferred: $0.preferred, active: $0.active_indication) })
     }
 }

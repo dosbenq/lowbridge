@@ -91,7 +91,8 @@ A road whose limit is below the vehicle's value is closed to it.
 
 The issue-level vocabulary maps onto `type` + `modifier`: straight is `continue` with `straight`; slight / normal /
 sharp left and right are `turn` with that modifier; fork keep left/right is `fork` or `keep` with `slight_left` /
-`slight_right` (the side relative to the nearest other branch, not the sign of the bearing change).
+`slight_right` (the side relative to the nearest other branch, not the sign of the bearing change). Since LB-029 an
+`off_ramp` that leaves within 45 degrees of another branch gets its modifier the same way.
 
 | `type` | Text |
 |---|---|
@@ -124,10 +125,31 @@ Describes the lanes on the approach to the maneuver, **left to right as seen by 
 | `lanes` | list | one entry per lane |
 | `lanes[].indications` | list of string | values from [graph.md](graph.md) `LANES`: `through`, `left`, `slight_left`, `sharp_left`, `right`, `slight_right`, `sharp_right`, `reverse`, `merge_to_left`, `merge_to_right`, `none` |
 | `lanes[].valid` | bool | this lane allows the maneuver |
-| `lanes[].preferred` | bool | among valid lanes, the one(s) that also set up the next maneuver; at least one valid lane is preferred |
+| `lanes[].preferred` | bool | among valid lanes, the one(s) that also set up the next maneuver; at least one valid lane is preferred. The Swift engine (LB-029) sets it equal to `valid` |
 | `lanes[].active_indication` | string | the indication used by this maneuver, or `null` if not valid |
-| `starts_at_m` | number | distance before `location` where these lanes begin (start of the approach edge); `0` if unknown |
+| `starts_at_m` | number | distance before `location` where these lanes begin (start of the tagged way on the route, at most `distance_before_m`); `0` if unknown |
 | `source` | string | `"osm_turn_lanes"` in v1 |
+
+How the Swift engine fills it (LB-029):
+
+- **Which lanes.** It uses the `turn:lanes` of the edge that reaches the junction. OSM lanes describe the end of the
+  tagged way, so they are used only if that way ends at the junction, or within 30 m after it (a slip lane leaving
+  just before the stop line).
+- **Which lanes are valid.** The engine matches the maneuver's indication, best tier first:
+  - straight: `through` or `none`;
+  - a normal turn: the same side, else `slight_*` or `sharp_*` on that side;
+  - a slight or sharp turn: that indication, else the normal turn on that side;
+  - U-turn: `reverse`;
+  - merge: every `through`, `none` or `merge_to_*` lane.
+- **Keep or fork onto the main line.** It also accepts `through` or `none`, but only if some lane marks the other
+  branch on the other side.
+- **When it is `null`.** `none` never counts as a turn and a lane with only `merge_to_*` is not valid for one, so the
+  engine does not guess. `lane_guidance` is `null` when:
+  - nothing matches;
+  - a value is unknown;
+  - there are no tags;
+  - the maneuver is `depart`, `arrive` or `roundabout`;
+  - the maneuver is an on- or off-ramp with modifier `straight` (no side to match).
 
 ### Warning
 

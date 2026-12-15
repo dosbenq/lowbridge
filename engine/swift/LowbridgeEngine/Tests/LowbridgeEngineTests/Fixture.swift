@@ -10,6 +10,7 @@ struct FxEdge {
     var shareWith: Int? = nil           // reuse the stored shape of this edge (two-way road)
     var attr: UInt32 = 0                // index into Fixture.attrs
     var dest = "", destRef = "", exitRef = ""  // LABELS destination / exit_ref, LABEL_SIGNS destination_ref
+    var way: UInt64 = 0                 // EDGE_WAY_IDS
 }
 
 struct Fixture {
@@ -20,6 +21,7 @@ struct Fixture {
     var signals: Set<Int> = []          // nodes with highway=traffic_signals
     var restrCond: [Int: UInt32] = [:]  // restriction index -> CONDITIONALS record
     var attrs: [Data] = [Data(count: 32)], conds: [Data] = [], weekMasks: [Data] = []
+    var lanes: [UInt16] = []            // LANES section
     var rawEdges: Data? = nil           // replaces the EDGES section verbatim
     var magic = "LBGR", major: UInt16 = 1
     var signs = false                   // write LABEL_SIGNS (graph v1.1)
@@ -92,8 +94,8 @@ struct Fixture {
             (1, 8, nodes.reduce(Data()) { $0 + pt($1) }), (2, 2, (0..<n).reduce(Data()) { $0 + le(UInt16(signals.contains($1) ? 1 : 0)) }),
             (3, 4, first.reduce(Data()) { $0 + le($1) }), (4, 32, rawEdges ?? edgesD),
             (5, 4, revFirst.reduce(Data()) { $0 + le($1) }), (6, 8, rev), (7, 32, attrs.reduce(Data(), +)), (8, 16, labels),
-            (9, 2, Data()), (10, 8, geometry), (11, 24, conds.reduce(Data(), +)), (12, 84, weekMasks.reduce(Data(), +)), (13, 12, tr), (14, 4, re),
-            (15, 0, strings), (16, 8, Data(count: 8 * edges.count)), (18, 0, meta), (99, 4, Data(count: 4))]
+            (9, 2, lanes.reduce(Data()) { $0 + le($1) }), (10, 8, geometry), (11, 24, conds.reduce(Data(), +)), (12, 84, weekMasks.reduce(Data(), +)), (13, 12, tr), (14, 4, re),
+            (15, 0, strings), (16, 8, order.reduce(Data()) { $0 + le(edges[$1].way) }), (18, 0, meta), (99, 4, Data(count: 4))]
         if signs { secs.append((19, 8, signsD)) }
         secs.removeAll { $0.0 == dropSection }
         var body = Data(), table = Data()
@@ -121,10 +123,11 @@ func tmpPath(_ name: String) -> String {
 func le<T: FixedWidthInteger>(_ x: T) -> Data { withUnsafeBytes(of: x.littleEndian) { Data($0) } }
 
 /// EDGE_ATTRS record: limits in cm / 10 kg, access bits, and a run of CONDITIONALS records.
-func attrRecord(height: UInt16 = 0, weight: UInt16 = 0, weightHgv: UInt16 = 0, access: UInt16 = 0, condFirst: UInt32 = NONE, condCount: UInt16 = 0) -> Data {
+func attrRecord(height: UInt16 = 0, weight: UInt16 = 0, weightHgv: UInt16 = 0, access: UInt16 = 0, condFirst: UInt32 = NONE, condCount: UInt16 = 0,
+                turnLanes: (first: UInt32, count: UInt8)? = nil) -> Data {
     var d = Data()
     for x in [height, 0, 0, weight, weightHgv, 0, access] { d += le(x) }
-    d += Data(count: 2) + le(NONE) + le(condFirst) + le(condCount) + Data(count: 6)
+    d += Data([turnLanes?.count ?? 0, turnLanes?.count ?? 0]) + le(turnLanes?.first ?? NONE) + le(condFirst) + le(condCount) + Data(count: 6)
     return d
 }
 

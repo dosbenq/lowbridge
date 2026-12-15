@@ -88,6 +88,7 @@ private struct TurnRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(m.instruction)
                 if m.distance_m > 0 { Text(RoutePanel.distance(m.distance_m)).font(.caption).foregroundStyle(.secondary) }
+                LaneStrip(guidance: m.lane_guidance)
             }
             Spacer()
         }
