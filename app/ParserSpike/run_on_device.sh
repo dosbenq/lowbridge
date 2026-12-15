@@ -6,15 +6,15 @@
 #
 # Env: DEVELOPMENT_TEAM (your Apple team id; omit if Xcode already has a team selected for the project),
 #      ALLOW_PROVISIONING=1 (let xcodebuild create or refresh signing assets through Xcode's own account),
-#      SET (gate|dev), STRATEGY (multipass|oneshot), OUT (default data/lb061/device-SET-STRATEGY), WAIT_MIN (default 20).
+#      SET (gate|dev), STRATEGY (atomic|flat|comma list), OUT (default data/lb061/device-SET-STRATEGY), WAIT_MIN (default 20).
 # Needs: iPhone connected by cable, unlocked, trusted, Developer Mode on, Apple Intelligence on (model downloaded).
 # Keep the phone unlocked and the app in front while it runs (about 1-3 minutes).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 BUNDLE=app.lowbridge.ParserSpike
 SET=${SET:-gate}              # gate: tests/voice/requests.jsonl (the 60 LB-060 cases); dev: tests/voice/dev_requests.jsonl (tuning set)
-STRATEGY=${STRATEGY:-multipass}  # multipass (route, times, options as three small calls) or oneshot
-OUT=${OUT:-data/lb061/device-$SET-$STRATEGY}
+STRATEGY=${STRATEGY:-atomic}    # atomic (one small call per question), flat (one call), or a comma list to compare in one run
+OUT=${OUT:-data/lb061/device-$SET-${STRATEGY//,/+}}
 REQUESTS=tests/voice/requests.jsonl
 [ "$SET" = dev ] && REQUESTS=tests/voice/dev_requests.jsonl
 WAIT_MIN=${WAIT_MIN:-20}
@@ -75,8 +75,11 @@ for _ in $(seq $((WAIT_MIN * 4))); do
   if fetch lb061-summary.json && grep -q '"finished" : true' "$OUT/lb061-summary.json"; then break; fi
   if [ -f "$OUT/lb061-summary.json" ] && grep -q '"error"' "$OUT/lb061-summary.json"; then break; fi
 done
-fetch lb061-outputs.jsonl
 cat "$OUT/lb061-summary.json"
 
-# 5. score
-uv run scripts/voice/score.py "$OUT/lb061-outputs.jsonl" --requests "$REQUESTS" --min-field-accuracy 0.9 | tee "$OUT/score.txt"
+# 5. score each strategy
+for st in ${STRATEGY//,/ }; do
+  fetch "lb061-outputs-$st.jsonl"
+  echo "== $st"
+  uv run scripts/voice/score.py "$OUT/lb061-outputs-$st.jsonl" --requests "$REQUESTS" --min-field-accuracy 0.9 | tee "$OUT/score-$st.txt" || true
+done
