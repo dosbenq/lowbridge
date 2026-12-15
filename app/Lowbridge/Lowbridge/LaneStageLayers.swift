@@ -55,8 +55,15 @@ final class LaneStageDriver {
         let old = stage
         stage = new
         guard let style = map.style else { return }
-        if new?.id != old?.id { LaneStageLayers.fill(style, new?.corridor) }
-        if new?.markers != old?.markers { LaneStageLayers.fillMarkers(style, new?.markers ?? []) }
+        if let n = new {
+            if n.id != old?.id { LaneStageLayers.fill(style, n.corridor) }
+            if n.markers != old?.markers { LaneStageLayers.fillMarkers(style, n.markers) }
+        } else {  // the stage is over: keep the geometry while it fades out, then empty the sources
+            DispatchQueue.main.asyncAfter(deadline: .now() + LaneStageLayers.fadeSeconds) { [weak self, weak style] in
+                guard let self, let style, self.stage == nil else { return }
+                LaneStageLayers.fill(style, nil); LaneStageLayers.fillMarkers(style, [])
+            }
+        }
         let on = new?.showLanes == true
         if on != (old?.showLanes == true) {
             LaneStageLayers.fade(style, on: on)
