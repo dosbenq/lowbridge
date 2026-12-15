@@ -35,3 +35,5 @@ Simulated drive: `app/scripts/play_drive.sh` plays `scripts/durham-drive.gpx` (2
 Spoken prompts (LB-028, `results/m3/LB-028.md`): `app/Guidance` `VoicePrompts.swift` (pure: text, thresholds by leg speed, once-only, mute) and `VoiceGuide.swift` (thin AVSpeechSynthesizer adapter, on-device voices, ducking). Mute button on the guidance card, saved. Checks: `swift test` in `app/Guidance`.
 
 Stops along the route (LB-063, `docs/interfaces/along_route.md`, `results/m7/LB-063.md`): `app/AlongRoute` ranks places of a category or brand by the minutes they add to the current route (`Engine.detours` + `SearchIndex.places(matching:)`). Typed in the search field while a route exists, "coffee on my route" or "gas along the way" lists the best 5 as "+N min"; picking one adds it as a stop. `swift run -c release along-route-bench GRAPH SEARCH.sqlite` times it.
+
+Trip solver (LB-064, `docs/interfaces/trip_plan.md`, `results/m7/LB-064.md`): `app/TripPlanner` turns a voice `TripRequest` into a plan (matched names, stop order, legs, arrival, fuel and deadline conflicts with options). Not linked into the app yet (the plan card is #115). `swift test` in `app/TripPlanner`.
