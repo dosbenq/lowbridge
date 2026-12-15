@@ -13,11 +13,15 @@ struct MapScreen: View {
     @State private var showFPS = ProcessInfo.processInfo.arguments.contains("-fps")
     @State private var fps = FrameMeter.Reading()
     @State private var showAbout = false
+    // `-style depth` at launch picks a look; otherwise the last one picked. (A launch argument shadows a stored
+    // value of the same key, so the pick is saved under "look".)
+    @State private var look = Look(rawValue: UserDefaults.standard.string(forKey: "style")
+                                   ?? UserDefaults.standard.string(forKey: "look") ?? "") ?? .classic
     private let tiles = MapStyle.tilesURL
 
     var body: some View {
         if FileManager.default.fileExists(atPath: tiles.path) {
-            MapView(dark: scheme == .dark, onFrame: showFPS ? { fps = $0 } : nil)
+            MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { fps = $0 } : nil)
                 .ignoresSafeArea()
                 .overlay(alignment: .topLeading) {
                     Button(showFPS ? fps.text : "fps") { showFPS.toggle() }
@@ -27,14 +31,24 @@ struct MapScreen: View {
                         .padding(.leading, 12)
                 }
                 .overlay(alignment: .topTrailing) {
-                    Button { showAbout = true } label: { Image(systemName: "info.circle") }
-                        .font(.title3)
-                        .padding(8)
-                        .background(.ultraThinMaterial, in: .circle)
-                        .padding(.trailing, 12)
+                    VStack(alignment: .trailing, spacing: 8) {
+                        Button { showAbout = true } label: { Image(systemName: "info.circle") }
+                            .font(.title3)
+                            .padding(8)
+                            .background(.ultraThinMaterial, in: .circle)
+                        Picker("Map look", selection: $look) {
+                            ForEach(Look.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                        .font(.caption)
+                        .background(.ultraThinMaterial, in: .capsule)
+                    }
+                    .padding(.trailing, 12)
                 }
-                .overlay(alignment: .bottomTrailing) { Credits.link.padding(.bottom, 26) }
+                .overlay(alignment: .bottomTrailing) { Credits.link(terrain: look.usesTerrain).padding(.bottom, 26) }
                 .sheet(isPresented: $showAbout) { AboutView() }
+                .preferredColorScheme(look == .night ? .dark : nil)  // dark controls over the night map
+                .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
         } else {
             ContentUnavailableView("No map file",
                                    systemImage: "map",
@@ -48,8 +62,10 @@ enum Credits {
     static let osm = URL(string: "https://www.openstreetmap.org/copyright")!
     static let html = "<a href=\"https://www.openstreetmap.org/copyright\">© OpenStreetMap contributors</a>, <a href=\"https://protomaps.com\">Protomaps</a>"
 
-    static var link: some View {
-        Link(destination: osm) { Text("© OpenStreetMap contributors · Protomaps") }
+    static func link(terrain: Bool) -> some View {
+        Link(destination: osm) {
+            Text("© OpenStreetMap contributors · Protomaps" + (terrain ? " · Terrain: USGS, NOAA" : ""))
+        }
             .font(.caption2)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 6).padding(.vertical, 3)
@@ -70,6 +86,8 @@ struct AboutView: View {
                     Text("Map data is available under the Open Database License (ODbL).")
                         .font(.footnote).foregroundStyle(.secondary)
                     Link("Protomaps basemap", destination: URL(string: "https://protomaps.com")!)
+                    Text(Look.terrainCredit + " (AWS Terrain Tiles, Terrain look only).")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("About")
