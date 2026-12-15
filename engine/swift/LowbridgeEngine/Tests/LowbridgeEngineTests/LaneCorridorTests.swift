@@ -145,6 +145,31 @@ final class LaneCorridorTests: XCTestCase {
         XCTAssertEqual(Set(c.arrows.filter(\.target).compactMap(\.active_indication)), ["right"])
     }
 
+    /// 2 lanes each way plus a centre turn lane (`lanes=5`, `lanes:both_ways=1`): the way is the middle of the centre lane,
+    /// so this direction's left edge is half a lane (1.8 m) right of the way.
+    func testTwoWayWithCentreTurnLane() throws {
+        var f = Fixture()
+        f.nodes = [(lat0, lon0), (lat(200), lon0), (lat(300), lon0), (lat(200), lon0 + 100 / kx), (lat(200), lon0 - 100 / kx)]
+        f.lanes = [T, T | R]
+        f.attrs.append(attrRecord(lanes: 2, turnLanes: (0, 2), bothWays: 1))  // 1: north
+        f.attrs.append(attrRecord(lanes: 2, bothWays: 1))                     // 2: south
+        let (n, s) = f.road(0, 1, 2000, name: "Main St")
+        f.edges[n].attr = 1; f.edges[s].attr = 2; f.edges[n].way = 10; f.edges[s].way = 10
+        f.edges[n].roadClass = 3; f.edges[s].roadClass = 3
+        for (v, name) in [(2, "Main St"), (3, "East St"), (4, "West St")] {
+            let (a, b) = f.road(1, v, 1000, name: name)
+            f.edges[a].way = UInt64(10 + v); f.edges[b].way = UInt64(10 + v)
+        }
+        let p = tmpPath(#function); try f.write(p)
+        var req = RouteRequest(origin: Coordinate(lat: lat(10), lon: lon0), destination: Coordinate(lat: lat(200), lon: lon0 + 80 / kx))
+        req.options = RouteOptions(); req.options?.lane_corridors = true
+        let r = try XCTUnwrap(try Engine(graphPath: p).route(req).route)
+        let c = try XCTUnwrap(r.lane_corridors?.first)
+        for (i, want) in [3.6, 7.2].enumerated() {  // lane centres: left edge at 1.8 m
+            XCTAssertEqual(try XCTUnwrap(x(lane(c, "approach", i, at: 100), at: 100)), want, accuracy: 0.05)
+        }
+    }
+
     /// With a stop, each leg's corridors are re-indexed into the joined maneuver list.
     func testWaypointLegs() throws {
         let p = tmpPath(#function); try freeway(turnLanes: [N, N, N, SR]).write(p)
