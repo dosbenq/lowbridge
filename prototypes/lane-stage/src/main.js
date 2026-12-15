@@ -73,14 +73,14 @@ const ramp = line(s => laneX(4) + off(s));
 const lane4 = line(s => laneX(4) + off(s));
 
 // ---------- ground & road ----------
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ color: '#0a0f17', roughness: 1 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ color: '#070a10', roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; scene.add(ground);
 
 const grain = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); const im = x.createImageData(256, 256);
   let a = 11; const r = () => (a = (a * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 256 * 256; i++) { const v = 150 + r() * 70 + (r() < 0.02 ? 40 : 0); im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = Math.min(255, v); im.data[i * 4 + 3] = 255; }
   x.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; })();
-const asphalt = new THREE.MeshStandardMaterial({ color: '#1f2737', roughness: 0.42, roughnessMap: grain, metalness: 0.15, map: grain, side: THREE.DoubleSide });
+const asphalt = new THREE.MeshStandardMaterial({ color: '#3a465c', roughness: 0.42, roughnessMap: grain, metalness: 0.15, map: grain, side: THREE.DoubleSide });
 grain.repeat.set(4, 0.25);
 scene.add(new THREE.Mesh(ribbon(main, -80, R0 + 30, 7.8, 7.8), asphalt));
 scene.add(new THREE.Mesh(ribbon(main, R0 + 30, 1800, 7.8, 4.2), asphalt));
@@ -203,8 +203,8 @@ for (let s = 0; s < 1600; s += 55) {
 {
   const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d');
   x.fillStyle = '#0d121c'; x.fillRect(0, 0, 64, 256);
-  for (let j = 0; j < 64; j++) for (let i = 0; i < 8; i++) if (Math.random() < 0.28) { x.fillStyle = Math.random() < 0.8 ? '#ffcf8a' : '#9cc6ff'; x.fillRect(i * 8 + 2, j * 4 + 1, 4, 2); }
-  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
+  for (let j = 0; j < 24; j++) for (let i = 0; i < 6; i++) if (Math.random() < 0.3) { x.fillStyle = Math.random() < 0.8 ? '#ffcf8a' : '#9cc6ff'; x.fillRect(i * 10.6 + 2, j * 10.6 + 2, 6.5, 5.5); }
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.minFilter = THREE.LinearMipmapLinearFilter;
   const mat = new THREE.MeshStandardMaterial({ color: '#141a26', emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.9, roughness: 0.9 });
   const N = 260, box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
   const im = new THREE.InstancedMesh(box, mat, N); const m = new THREE.Matrix4(); let k = 0;

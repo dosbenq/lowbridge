@@ -8,7 +8,7 @@ const FPS = +(process.argv[2] || 60), SCALE = +(process.argv[3] || 3), LOOP = 26
 (async () => {
   const out = path.join(__dirname, 'out'), frames = path.join(out, 'frames');
   fs.rmSync(frames, { recursive: true, force: true }); fs.mkdirSync(frames, { recursive: true });
-  const b = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });
+  const b = await chromium.launch({ channel: process.env.PW_CHANNEL || 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });
   const p = await b.newPage({ viewport: { width: 1100, height: 940 }, deviceScaleFactor: SCALE });
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   await p.goto('file://' + path.join(__dirname, 'dist/index.html') + '?capture=1'); await p.waitForTimeout(2500);
@@ -21,8 +21,8 @@ const FPS = +(process.argv[2] || 60), SCALE = +(process.argv[3] || 3), LOOP = 26
     if (i % 120 === 0) console.log(`frame ${i}/${N}  ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   }
   await b.close();
-  const mp4 = path.join(out, `lane-stage-${FPS}fps-${390 * SCALE}w.mp4`);
-  execFileSync(ffmpeg, ['-y', '-framerate', String(FPS), '-i', path.join(frames, 'f%05d.png'), '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'slow', '-crf', '15', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4], { stdio: 'inherit' });
+  const mp4 = path.join(out, `lane-stage-${FPS}fps.mp4`);
+  execFileSync(ffmpeg, ['-y', '-framerate', String(FPS), '-i', path.join(frames, 'f%05d.png'), '-vf', 'crop=iw-mod(iw\\,2):ih-mod(ih\\,2)', '-c:v', 'libx264', '-preset', 'slow', '-crf', '15', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4], { stdio: 'inherit' });
   console.log('wrote', mp4, (fs.statSync(mp4).size / 1e6).toFixed(1), 'MB');
   if (errs.length) console.log('page errors:\n' + errs.join('\n'));
 })();
