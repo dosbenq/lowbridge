@@ -97,6 +97,9 @@ public enum StopCategories {
         return byPhrase[t.joined(separator: " ")]
     }
 
+    /// Lowercase ASCII words of `text` (what `resolve` matches on).
+    public static func normaliseWords(_ text: String) -> [String] { normalise(text) }
+
     static func normalise(_ text: String) -> [String] {
         text.lowercased().folding(options: .diacriticInsensitive, locale: nil)
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)

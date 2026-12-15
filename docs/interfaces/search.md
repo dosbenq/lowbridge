@@ -110,6 +110,13 @@ Score (higher is better), all terms in 0..1:
 there is no `focus`). Ties break by shorter `name`, then `id`. Same input, same index, same
 order: results are deterministic.
 
+### All places in a box (v1.1, LB-063)
+
+`SearchIndex.places(matching:)` takes the same `SearchQuery` (`text` or `category`, `kinds`) but requires `bbox`, allows `limit` up to
+2000 (default 500), and returns every match inside the box instead of the nearest few: for callers that rank places themselves,
+such as stops along a route ([along_route.md](along_route.md)). Ordering is by distance to `focus` when given, else by name.
+Text queries still look at the best 200 text matches in the box. `search` is unchanged (limit 50).
+
 ## Response
 
 | Field | Type | Notes |

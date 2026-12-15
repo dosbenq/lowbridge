@@ -221,4 +221,17 @@ final class StopSearchTests: XCTestCase {
             XCTAssertEqual(r?.osm, q.osm, q.text); XCTAssertEqual(r?.kind.rawValue, q.kind, q.text)
         }
     }
+
+    /// LB-063: `places(matching:)` returns every match in a box (no nearest-first cut, limit above 50), by category or by words.
+    func testPlacesMatchingInBox() throws {
+        let idx = try makeIndex()
+        let box = [-78.95, 35.95, -78.85, 36.05]   // Durham; leaves out the Starbucks at 35.5 and the fuel at 36.2
+        func ids(_ q: SearchQuery) throws -> Set<Int> { Set(try idx.places(matching: q).results.map(\.id)) }
+        XCTAssertEqual(try ids(SearchQuery(text: "", bbox: box, kinds: [.poi], category: "coffee")), [4, 5, 6])
+        XCTAssertEqual(try ids(SearchQuery(text: "starbucks", bbox: box, kinds: [.poi])), [6])
+        XCTAssertEqual(try ids(SearchQuery(text: "starbucks", bbox: [-180, -90, 180, 90], kinds: [.poi])), [6, 7])
+        XCTAssertEqual(try idx.places(matching: SearchQuery(text: "", bbox: box, kinds: [.poi], limit: 2000, category: "fuel")).results.count, 2)
+        XCTAssertThrowsError(try idx.places(matching: SearchQuery(text: "", kinds: [.poi], category: "fuel")))   // a box is required
+        XCTAssertThrowsError(try idx.search(SearchQuery(text: "", bbox: box, limit: 51, category: "fuel")))      // search() keeps its limit of 50
+    }
 }

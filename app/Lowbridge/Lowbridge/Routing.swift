@@ -11,7 +11,7 @@ final class RouteService: @unchecked Sendable {
     static var graphURL: URL { DataFiles.url(.graph) }
     private let queue = DispatchQueue(label: "app.lowbridge.route", qos: .userInitiated)
     static var speedsURL: URL { DataFiles.url(.speeds) }  // LB-023: learned costs when present
-    private var engine: Engine?
+    private(set) var engine: Engine?  // read by along-route search (the engine serialises its own requests)
     private var learned: RouteOptions?
 
     private func run<T>(_ work: @escaping () -> T) async -> T {
@@ -129,6 +129,16 @@ final class RouteModel {
     @ObservationIgnored private var offRoute = OffRouteDetector()  // two fixes over 40 m off the line
 
     var origin: CLLocationCoordinate2D? { start ?? here }
+    var engine: Engine? { service.engine }
+
+    /// The route, the request it was made with and the part still ahead, for stops along the route (LB-063). nil without a route.
+    var alongRoute: (route: Route, request: RouteRequest, from_m: Double)? {
+        guard let r = route, r.edge_ids != nil, let a = r.geometry.coordinates.first, let b = r.geometry.coordinates.last else { return nil }
+        var req = RouteRequest(origin: Coordinate(lat: a[1], lon: a[0]), destination: Coordinate(lat: b[1], lon: b[0]))
+        req.vehicle = vehicle.request; req.options = avoid.request
+        let done = navigating ? progress.map { max(r.distance_m - $0.remaining_m, 0) } ?? 0 : 0
+        return (r, req, min(done, max(r.distance_m - 100, 0)))
+    }
     /// Geometry index of the upcoming maneuver: from the live position while navigating, else the first after `depart`.
     var nextManeuverIndex: Int? {
         guard let r = route, r.maneuvers.count > 2 else { return nil }

@@ -32,10 +32,22 @@ public final class SearchIndex {
     }
     deinit { sqlite3_close(db) }
 
-    public func search(_ q: SearchQuery) throws -> SearchResponse {
+    public func search(_ q: SearchQuery) throws -> SearchResponse { try run(q, maxLimit: 50) }
+
+    /// Every place matching `q` inside `q.bbox`, not only the nearest few: `limit` may be up to 2000 (default 500). For callers that rank
+    /// the matches themselves, such as stops along a route (LB-063, along_route.md). A bbox is required; ordering is by distance to
+    /// `focus` when given, else by name. Text queries still look at the best 200 text matches inside the box.
+    public func places(matching q: SearchQuery) throws -> SearchResponse {
+        guard q.bbox != nil else { throw SearchError.invalidQuery("places(matching:) needs a bbox") }
+        var q = q
+        q.limit = q.limit ?? 500
+        return try run(q, maxLimit: 2000)
+    }
+
+    private func run(_ q: SearchQuery, maxLimit: Int) throws -> SearchResponse {
         let t0 = DispatchTime.now().uptimeNanoseconds
         let limit = q.limit ?? 10
-        guard (1...50).contains(limit) else { throw SearchError.invalidQuery("limit must be 1...50") }
+        guard (1...maxLimit).contains(limit) else { throw SearchError.invalidQuery("limit must be 1...\(maxLimit)") }
         if let f = q.focus, !(-90...90).contains(f.lat) || !(-180...180).contains(f.lon) {
             throw SearchError.invalidQuery("focus out of range")
         }
