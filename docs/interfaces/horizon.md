@@ -354,6 +354,12 @@ public struct HorizonStore {          // reconstructor; the only thing UI code r
 
 The names are indicative. The JSON above is the contract.
 
+## LB-047 reader: the "ahead" feed
+
+`AheadFeed` (`Ahead.swift`) is the reference reader for guidance, the speed-limit badge, the warning chip and a cluster: it applies the messages and
+publishes the limit, the next features, restriction, curve and turn from the main path. It adds no fields to the horizon. The route reaches the
+provider as `HorizonRoute(route)` from route.md 1.6 `edge_ids` / `start_offset_m`. See `results/m5/LB-047.md`.
+
 ## Relation to ADASIS v2
 
 Based on the public ADASIS v2 protocol specification, v2.0.3 (December 2013), sections 3-5 [1]. The concepts

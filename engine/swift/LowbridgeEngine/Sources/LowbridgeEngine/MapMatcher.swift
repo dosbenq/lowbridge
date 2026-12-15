@@ -42,6 +42,10 @@ public final class MapMatcher {
     public let graph: Graph
     public var params = Params()
     let index: SnapIndex
+    /// The vehicle being driven (#162); nil is a car, for which only unconditional bans apply. A vehicle also applies hgv-only
+    /// bans (when `hgv`) and drops conditional bans that do not hold at `date` (VehicleFilter). Set it when the profile changes.
+    public var vehicle: Vehicle? { didSet { closures = nil } }
+    private var closures: (hgv: Bool, inactive: Set<Int>, at: Date)?
     private struct State { var m: RoadMatch; var score: Double; var back: Int }
     private var steps: [[State]] = []  // last `window` fixes, newest last
     private var last: GPSFix?
@@ -154,9 +158,10 @@ public final class MapMatcher {
     /// Bounded Dijkstra over edges (#108): `[edge: driven distance from a to the end of that edge]`. A turn that a
     /// restriction bans is not taken, so a transition never uses one. Via-way bans are checked along the best path
     /// found to each edge (an approximation); edges before a's edge are unknown, so a ban that needs them is not
-    /// applied. The matcher has no vehicle: hgv-only bans do not apply (a car may make the turn) and no conditional
-    /// restriction is switched off. Leaving a's edge by its twin is not offered: a U-turn is scored apart.
+    /// applied. Without a `vehicle` (a car) hgv-only bans do not apply and no conditional
+    /// restriction is switched off; with one, hgv-only bans apply to an hgv and conditional bans follow the clock (#162). Leaving a's edge by its twin is not offered: a U-turn is scored apart.
     private func distances(from a: RoadMatch, limit: Double) -> [Int: Double] {
+        let (hgv, inactive) = turnRules()
         let e0 = a.edge, twin0 = graph.twin(e0)
         var dist: [Int: Double] = [:], parent: [Int: Int] = [:], done = Set<Int>()
         var open = [(e0, (1 - a.frac) * graph.lengthM(e0))]
@@ -166,7 +171,7 @@ public final class MapMatcher {
             for f in graph.outEdges(graph.target(e)) where f != e0 && !(e == e0 && f == twin0) {
                 let df = de + graph.lengthM(f)
                 guard df < dist[f] ?? .infinity else { continue }
-                let banned = graph.bansTurn(e, f) { n in  // the n-th edge driven before e
+                let banned = graph.bansTurn(e, f, hgv: hgv, inactive: inactive) { n in  // the n-th edge driven before e
                     var c = e
                     for _ in 1..<n { guard let p = parent[c] else { return nil }; c = p }
                     return parent[c]
@@ -176,6 +181,15 @@ public final class MapMatcher {
             }
         }
         return dist
+    }
+
+    /// hgv flag and inactive restrictions for `vehicle`; conditional windows are re-evaluated every 15 minutes.
+    private func turnRules() -> (Bool, Set<Int>) {
+        guard let v = vehicle else { return (false, []) }
+        if let c = closures, Date().timeIntervalSince(c.at) < 900 { return (c.hgv, c.inactive) }
+        let vf = VehicleFilter(graph, v, at: Date())
+        closures = (vf.hgv, vf.inactiveRestrictions(), Date())
+        return (closures!.hgv, closures!.inactive)
     }
 
     public static func angle(_ a: Double, _ b: Double) -> Double {
