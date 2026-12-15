@@ -26,7 +26,7 @@ public final class CancelToken: @unchecked Sendable {
 }
 
 extension RouteError {
-    static let cancelled = RouteError(code: "cancelled", message: "request cancelled")
+    public static let cancelled = RouteError(code: "cancelled", message: "request cancelled")
 }
 
 /// What one request carries through `compute`: its cost model (reported in `meta.cost_model`) and its token. Local to the request.
