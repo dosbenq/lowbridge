@@ -95,6 +95,14 @@ public final class Engine {
     let info: GraphInfo
     let bbox: [Double]?
     public internal(set) var model: CostModel?     // nil when no (valid) speeds file: "learned" falls back to speed limits
+    /// Constants of the turn and intersection model (TurnCosts.swift); setting them rebuilds the model on next use.
+    public var intersectionParams: IntersectionParams { didSet { intersectionModel = nil } }
+    var intersectionModel: IntersectionModel?
+    /// The turn and intersection model for `intersectionParams`, built on first use (about 1 s on the NC graph).
+    public var intersections: IntersectionModel {
+        if let m = intersectionModel { return m }
+        let m = IntersectionModel(graph, intersectionParams); intersectionModel = m; return m
+    }
     var avoidCache: [String: EdgeCosts] = [:]
     /// Requests run one at a time: the search scratch (`router`), `avoidCache` and the lazy indexes are shared and not thread safe.
     /// Everything else a request produces (its cost model, its alternatives) is local to it and comes back in the result (#148).
@@ -103,9 +111,10 @@ public final class Engine {
     lazy var limitEdges: [UInt32] = (0..<graph.edgeCount).filter { graph.flags($0) & 768 != 0 }.map(UInt32.init)
     lazy var condEdges: [UInt32] = limitEdges.filter { graph.flags(Int($0)) & 512 != 0 }
 
-    public init(graphPath: String, speedsPath: String? = nil) throws {
+    public init(graphPath: String, speedsPath: String? = nil, intersectionParams: IntersectionParams = .init()) throws {
         let g = try Graph(path: graphPath)
         graph = g
+        self.intersectionParams = intersectionParams
         model = speedsPath.flatMap { try? CostModel(path: $0, graph: g) }
         router = Router(graph: graph)
         let m = graph.metadata
@@ -174,6 +183,7 @@ public final class Engine {
         catch let e as RouteError { resp = RouteResponse(status: "error", error: e, meta: Meta(graph: info, compute_ms: 0)) }
         catch { resp = RouteResponse(status: "error", error: RouteError(code: "internal", message: "\(error)"), meta: Meta(graph: info, compute_ms: 0)) }
         resp.meta.cost_model = ctx.model
+        resp.meta.intersection_costs = ctx.intersections ? true : nil
         resp.meta.compute_ms = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6
         return resp
     }
@@ -210,6 +220,12 @@ public final class Engine {
             } else {
                 fallback = Warning(code: "cost_model_fallback", message: "no speeds file loaded; used speed-limit costs")
             }
+        }
+        if opt?.intersection_costs == true {  // TurnCosts.swift: edge delays in the weights, turn costs in the search
+            let t = intersections
+            o.turns = t
+            o.costs = o.costs.map { t.learnedCosts($0) } ?? t.baseCosts()
+            ctx.intersections = true
         }
         o.hgv = req.vehicle?.hgv ?? false
         let avoid = Avoid(tolls: opt?.avoid_tolls ?? false, highways: opt?.avoid_highways ?? false, ferries: opt?.avoid_ferries ?? false)
@@ -256,12 +272,13 @@ public final class Engine {
         // Seeds: the snapped edge and its twin. Forward cost = rest of the edge after the point,
         // backward cost = the part of the edge before the point.
         var fs: [(Int, Int64)] = [], bs: [(Int, Int64)] = [], startFrac: [Int: Double] = [:], endFrac: [Int: Double] = [:]
-        func ms(_ e: Int, _ f: Double) -> Int64 { Int64((Double(o.costs?.wt[e] ?? graph.weightMs(e)) * f).rounded()) }
+        /// Time of the part [a, b] of edge e.
+        func ms(_ e: Int, _ a: Double, _ b: Double) -> Int64 { o.costs?.partMs(e, a, b) ?? Int64((Double(graph.weightMs(e)) * (b - a)).rounded()) }
         let oe = [(so.edge, so.frac)] + (graph.twin(so.edge).map { [($0, 1 - so.frac)] } ?? [])
         let de = [(sd.edge, sd.frac)] + (graph.twin(sd.edge).map { [($0, 1 - sd.frac)] } ?? [])
         let pen = heading.map { startPenalties(oe.map { $0.0 }, at: so.point, heading: $0) } ?? [:]  // StartHeading.swift
-        for (e, f) in oe { fs.append((e, ms(e, 1 - f) + ex(e) + (pen[e] ?? 0))); startFrac[e] = f }
-        for (e, f) in de { bs.append((e, ms(e, f) + ex(e))); endFrac[e] = f }
+        for (e, f) in oe { fs.append((e, ms(e, f, 1) + ex(e) + (pen[e] ?? 0))); startFrac[e] = f }
+        for (e, f) in de { bs.append((e, ms(e, 0, f) + ex(e))); endFrac[e] = f }
         // A point on a junction (within 1 m of an edge end) may leave or arrive over any of its edges.
         func ends(_ sn: Snap) -> [Int] {
             let l = graph.lengthM(sn.edge)
@@ -270,8 +287,8 @@ public final class Engine {
         func run(_ o: SearchOptions) -> SearchResult? {
             var r = router.search(fromEdges: fs, toEdges: bs, fromNodes: ends(so), toNodes: ends(sd), o)
             // Both points on one edge, destination ahead of the origin: drive along it.
-            for (e, f) in oe { if let g = endFrac[e], g >= f, ms(e, g - f) + ex(e) + (pen[e] ?? 0) < r?.costMs ?? .max, !o.blocked.contains(UInt32(e)) {
-                r = SearchResult(costMs: ms(e, g - f) + ex(e) + (pen[e] ?? 0), edges: [e], settled: r?.settled ?? 0) } }
+            for (e, f) in oe { if let g = endFrac[e], g >= f, ms(e, f, g) + ex(e) + (pen[e] ?? 0) < r?.costMs ?? .max, !o.blocked.contains(UInt32(e)) {
+                r = SearchResult(costMs: ms(e, f, g) + ex(e) + (pen[e] ?? 0), edges: [e], settled: r?.settled ?? 0) } }
             return r
         }
         // Search without the filter first. If its route avoids every closed edge it is also the vehicle's best route
@@ -305,7 +322,7 @@ public final class Engine {
             var found = r
             if o.searchCosts != nil { found.costMs -= r.edges.reduce(0) { $0 + ex($1) } }  // avoid penalties are not travel time
             if let e = r.edges.first, let p = pen[e] { found.costMs -= p }  // a U-turn start was chosen: report the real time
-            var route = build(found, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs, vf: vf)
+            var route = build(found, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs, turns: o.turns, vf: vf)
             if addTripConstant, let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
             route.warnings += warn + dest + vf.windowWarnings(r.edges, departure: departure, durationS: route.duration_s) + (fallback.map { [$0] } ?? []) + avoidWarnings(avoid, r.edges)
             return route
@@ -317,23 +334,35 @@ public final class Engine {
 
     // MARK: response
 
-    func build(_ r: SearchResult, _ sf: [Int: Double], _ ef: [Int: Double], _ so: Snap, _ sd: Snap, units: String, costs: EdgeCosts?, vf: VehicleFilter) -> Route {
+    func build(_ r: SearchResult, _ sf: [Int: Double], _ ef: [Int: Double], _ so: Snap, _ sd: Snap, units: String, costs: EdgeCosts?,
+               turns: IntersectionModel? = nil, vf: VehicleFilter) -> Route {
         let g = graph
-        // Pieces: (edge, polyline, fraction of the edge used).
-        var pieces: [(e: Int, pts: [LL], part: Double)] = []
+        // Pieces: (edge, polyline, fraction of the edge used); turn costs (ms) charged into each piece.
+        var pieces: [(e: Int, pts: [LL], part: Double)] = [], turnMs: [Int64] = []
+        let tc = turns?.pathTurns(r.edges) ?? r.edges.map { _ in 0 }
         for (i, e) in r.edges.enumerated() {
             let a = i == 0 ? sf[e] ?? 0 : 0, b = i == r.edges.count - 1 ? ef[e] ?? 1 : 1
             pieces.append((e, cut(g.shape(e), a, b), max(b - a, 0)))
+            // An end delay (TurnCosts.swift) counts in full on a partial edge that reaches the end, and not at all otherwise.
+            let d = costs?.endDelayMs[e].map { Int64($0) } ?? 0
+            turnMs.append(tc[i] + (d == 0 ? 0 : (costs!.reachesEnd(b) ? d : 0) - Int64((Double(d) * max(b - a, 0)).rounded())))
         }
-        if pieces.count > 1 { pieces.removeAll { $0.part == 0 } }  // zero-length ends from snapping on a node
-        if pieces.isEmpty { pieces = [(so.edge, [so.point, sd.point], 0)] }  // both points on one junction
+        if pieces.count > 1 {  // zero-length ends from snapping on a node; the turn into a dropped piece stays with a kept one
+            var kp: [(e: Int, pts: [LL], part: Double)] = [], kt: [Int64] = [], carry: Int64 = 0
+            for (p, t) in zip(pieces, turnMs) {
+                if p.part == 0 { if kt.isEmpty { carry += t } else { kt[kt.count - 1] += t }; continue }
+                kp.append(p); kt.append(t + carry); carry = 0
+            }
+            pieces = kp; turnMs = kt
+        }
+        if pieces.isEmpty { pieces = [(so.edge, [so.point, sd.point], 0)]; turnMs = [0] }  // both points on one junction
         var coords: [LL] = [], startIdx: [Int] = []
         for p in pieces {
             startIdx.append(max(coords.count - 1, 0))
             for (k, pt) in p.pts.enumerated() where !(k == 0 && !coords.isEmpty) { coords.append(pt) }
         }
         func C(_ p: LL) -> Coordinate { Coordinate(lat: (p.lat * 1e6).rounded() / 1e6, lon: (p.lon * 1e6).rounded() / 1e6) }
-        let mans = maneuvers(g, pieces, startIdx, coords, costs: costs)
+        let mans = maneuvers(g, pieces, startIdx, coords, costs: costs, turnMs: turnMs)
         var warnings: [Warning] = []
         for (s, what) in [(so, "Origin"), (sd, "Destination")] where s.dist > 100 {
             warnings.append(Warning(code: "far_snap", message: "\(what) snapped \(Int(s.dist)) m away to the nearest road",
