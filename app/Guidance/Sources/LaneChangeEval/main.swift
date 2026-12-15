@@ -2,7 +2,8 @@ import Foundation
 import LowbridgeGuidance
 
 // LB-070: lane-change detector evaluation.
-//   lane-change-eval [--drives N] [--minutes M] [--json OUT]   synthetic drives, table per road type and phone placement
+//   lane-change-eval [--drives N] [--minutes M] [--seed S] [--wander-hz LO,HI] [--json OUT]
+//                                                              synthetic drives, table per road type and phone placement
 //   lane-change-eval --log RIDE.jsonl [--before S]             replay a recorded motion log; score against its left/right marks
 //   lane-change-eval --write-sample OUT.jsonl                  a synthetic motion log (no positions) in the record-mode format
 //   lane-change-eval --misses freeway|city [--noise ideal|mounted|handheld] [--drive K]   tuning: misses with nearby rejections
@@ -39,7 +40,7 @@ if let path = value("--log") {
     let noise: SyntheticMotion.Noise = value("--noise") == "handheld" ? .handheld : value("--noise") == "ideal" ? .none : .mounted
     for k in 0..<3 {
         let s = UInt64(70) &+ UInt64(k) &* 7919 &+ (road == .city ? 100_000 : 0)
-        var rng = SeededRandom(seed: s &+ 17)
+        var rng = SyntheticMotion.Random(seed: s &+ 17)
         let (maneuvers, speed) = LaneChangeEvaluation.randomDrive(road: road, minutes: 6, seed: s)
         let mount = SIMD3(rng.uniform(-0.6, 0.6), rng.uniform(-1.4, 0.2), rng.uniform(-.pi, .pi))
         let trace = SyntheticMotion.make(maneuvers, speed: speed, noise: noise, mount: mount, seed: s &+ 3)
@@ -80,8 +81,12 @@ if let path = value("--log") {
     let drives = Int(value("--drives") ?? "") ?? 20
     let minutes = Double(value("--minutes") ?? "") ?? 10
     let started = Date()
-    let rows = LaneChangeEvaluation.synthetic(drives: drives, minutes: minutes)
-    print("\(drives) drives x \(Int(minutes)) min per row, seed 70, \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
+    let seed = UInt64(value("--seed") ?? "") ?? 70
+    let wander = value("--wander-hz").map { $0.split(separator: ",").compactMap { Double($0) } }
+    let rows = LaneChangeEvaluation.synthetic(drives: drives, minutes: minutes, seed: seed,
+                                              wanderHz: wander.flatMap { $0.count == 2 ? $0[0]...$0[1] : nil })
+    print("\(drives) drives x \(Int(minutes)) min per row, seed \(seed), lane wander \(wander.map { "\($0) Hz" } ?? "0.02-0.12 Hz"), "
+          + "\(String(format: "%.1f", Date().timeIntervalSince(started))) s")
     print("| drives | road | phone | lane changes | detected | recall | precision | wrong direction | wrong lane count | false alarms per hour | rejected (top) |")
     print("|---|---|---|---|---|---|---|---|---|---|---|")
     for r in rows {

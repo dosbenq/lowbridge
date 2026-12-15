@@ -31,13 +31,13 @@ final class MotionRecorder: NSObject, CLLocationManagerDelegate {
     private let motion = CMMotionManager()
     private let location = CLLocationManager()
     private let queue: OperationQueue = { let q = OperationQueue(); q.maxConcurrentOperationCount = 1; q.name = "motion-log"; return q }()
-    // Touched only on `queue` while recording.
-    private nonisolated(unsafe) var writer: MotionLog.Writer?
-    private nonisolated(unsafe) var detector = LaneChangeDetector()
-    private nonisolated(unsafe) var speed: Double?
-    private nonisolated(unsafe) var t0: TimeInterval = 0          // systemUptime at start: the log's clock
-    private nonisolated(unsafe) var lastFlush: TimeInterval = 0
-    private nonisolated(unsafe) var counts = (samples: 0, fixes: 0)
+    // Touched only on `queue` while recording; not observed by SwiftUI.
+    @ObservationIgnored private nonisolated(unsafe) var writer: MotionLog.Writer?
+    @ObservationIgnored private nonisolated(unsafe) var detector = LaneChangeDetector()
+    @ObservationIgnored private nonisolated(unsafe) var speed: Double?
+    @ObservationIgnored private nonisolated(unsafe) var t0: TimeInterval = 0          // systemUptime at start: the log's clock
+    @ObservationIgnored private nonisolated(unsafe) var lastFlush: TimeInterval = 0
+    @ObservationIgnored private nonisolated(unsafe) var counts = (samples: 0, fixes: 0)
 
     static var folder: URL {
         let base = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
@@ -83,7 +83,7 @@ final class MotionRecorder: NSObject, CLLocationManagerDelegate {
             location.requestWhenInUseAuthorization()
             location.startUpdatingLocation()
             motion.deviceMotionUpdateInterval = 1 / Self.hz
-            motion.startDeviceMotionUpdates(using: .xArbitraryCorrectedZVertical, to: queue) { [weak self] m, _ in
+            motion.startDeviceMotionUpdates(using: .xArbitraryCorrectedZVertical, to: queue) { @Sendable [weak self] m, _ in
                 guard let self, let m else { return }
                 self.handle(m)
             }
@@ -118,7 +118,11 @@ final class MotionRecorder: NSObject, CLLocationManagerDelegate {
     }
 
     /// The app is going to the background: motion and location stop there, so say so in the log.
-    func paused() { if recording { mark("paused") } }
+    func paused() {
+        guard recording else { return }
+        mark("paused")
+        queue.addOperation { [self] in try? writer?.flush() }  // in case iOS ends the app while it is suspended
+    }
 
     func delete(_ url: URL) {
         guard url.deletingLastPathComponent().standardizedFileURL == Self.folder.standardizedFileURL else { return }

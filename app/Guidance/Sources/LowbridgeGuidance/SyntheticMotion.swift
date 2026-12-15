@@ -31,7 +31,8 @@ public enum SyntheticMotion {
         public var gravityError = 0.0    // rad, slowly varying tilt error of CoreMotion's gravity estimate
         public var handlingPerMinute = 0.0  // phone picked up or turned: 1 s of about 1.5 rad/s
         public var gpsSpeed = 0.0        // m/s, 1 sigma
-        public var laneWander = 0.0      // m: the driver's own weaving inside the lane (three slow sines, 0.02 to 0.12 Hz)
+        public var laneWander = 0.0      // m: the driver's own weaving inside the lane (three sines in `laneWanderHz`)
+        public var laneWanderHz = 0.02...0.12  // an assumption: the real ride measures it
         public init() {}
 
         public static let none = Noise()
@@ -85,7 +86,7 @@ public enum SyntheticMotion {
     /// Builds a drive. `mount` is the phone's attitude in the car as (roll, pitch, yaw) in radians.
     public static func make(_ maneuvers: [Maneuver], speed v0: Double, hz: Double = 50, noise: Noise = .none,
                             mount: SIMD3<Double> = .zero, laneWidth: Double = 3.6, seed: UInt64 = 1) -> Trace {
-        var rng = SeededRandom(seed: seed)
+        var rng = SyntheticMotion.Random(seed: seed)
         let dt = 1 / hz
         // 1. True yaw rate (world vertical, positive left) and speed, per sample.
         var yaw: [Double] = [], speed: [Double] = [], truth: [Truth] = []
@@ -144,7 +145,7 @@ public enum SyntheticMotion {
         let ph = (0..<6).map { _ in rng.uniform() * 2 * .pi }
         let wobbleHz = 0.5 + 1.5 * rng.uniform(), vibHz = 8 + 7 * rng.uniform()
         // Lane wander: y = sum a sin(2 pi f t + p); yaw rate = y'' / v.
-        let wander = (0..<3).map { _ in (f: rng.uniform(0.02, 0.12), p: rng.uniform() * 2 * .pi) }
+        let wander = (0..<3).map { _ in (f: rng.uniform(noise.laneWanderHz.lowerBound, noise.laneWanderHz.upperBound), p: rng.uniform() * 2 * .pi) }
         var handlingLeft = 0.0
         var handlingAxis = SIMD3<Double>(1, 0, 0)
         for i in 0..<yaw.count {
@@ -243,22 +244,24 @@ public enum SyntheticMotion {
     }
 }
 
-/// SplitMix64 with Box-Muller: the same drives on every platform for a given seed.
-public struct SeededRandom: Sendable {
-    private var state: UInt64
-    public init(seed: UInt64) { state = seed &+ 0x9E37_79B9_7F4A_7C15 }
-    public mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-        return z ^ (z >> 31)
-    }
-    /// In [0, 1).
-    public mutating func uniform() -> Double { Double(next() >> 11) / Double(1 << 53) }
-    public mutating func uniform(_ lo: Double, _ hi: Double) -> Double { lo + (hi - lo) * uniform() }
-    public mutating func gaussian() -> Double {
-        let u = max(uniform(), 1e-12), w = uniform()
-        return (-2 * log(u)).squareRoot() * cos(2 * .pi * w)
+extension SyntheticMotion {
+    /// SplitMix64 with Box-Muller: the same drives on every platform for a given seed.
+    public struct Random: Sendable {
+        private var state: UInt64
+        public init(seed: UInt64) { state = seed &+ 0x9E37_79B9_7F4A_7C15 }
+        public mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+        /// In [0, 1).
+        public mutating func uniform() -> Double { Double(next() >> 11) / Double(1 << 53) }
+        public mutating func uniform(_ lo: Double, _ hi: Double) -> Double { lo + (hi - lo) * uniform() }
+        public mutating func gaussian() -> Double {
+            let u = max(uniform(), 1e-12), w = uniform()
+            return (-2 * log(u)).squareRoot() * cos(2 * .pi * w)
+        }
     }
 }

@@ -58,7 +58,7 @@ public enum LaneChangeEvaluation {
     /// shift, and junction turns in the city. `negativesOnly` leaves the lane changes out.
     public static func randomDrive(road: Road, minutes: Double, seed: UInt64, negativesOnly: Bool = false)
         -> (maneuvers: [SyntheticMotion.Maneuver], speed: Double) {
-        var rng = SeededRandom(seed: seed)
+        var rng = SyntheticMotion.Random(seed: seed)
         let speed = road == .freeway ? rng.uniform(25, 32) : rng.uniform(11, 18)
         var out: [SyntheticMotion.Maneuver] = [.straight(seconds: 8)]
         var t = 8.0
@@ -109,9 +109,12 @@ public enum LaneChangeEvaluation {
     }
 
     /// The synthetic evaluation: `drives` random drives of `minutes` per road type and noise preset, seeded.
-    public static func synthetic(drives: Int = 20, minutes: Double = 10, seed: UInt64 = 70) -> [Row] {
-        let presets: [(String, SyntheticMotion.Noise)] = [("ideal", .none), ("mounted", .mounted), ("loose", .loose),
+    /// `wanderHz` replaces the presets' lane-wander band (the driver's weaving), the least known part of the noise.
+    public static func synthetic(drives: Int = 20, minutes: Double = 10, seed: UInt64 = 70,
+                                 wanderHz: ClosedRange<Double>? = nil) -> [Row] {
+        var presets: [(String, SyntheticMotion.Noise)] = [("ideal", .none), ("mounted", .mounted), ("loose", .loose),
                                                          ("handheld", .handheld)]
+        if let wanderHz { for i in presets.indices { presets[i].1.laneWanderHz = wanderHz } }
         var rows: [Row] = []
         for negativesOnly in [false, true] {
             for road in Road.allCases {
@@ -120,7 +123,7 @@ public enum LaneChangeEvaluation {
                     var rejected: [String: Int] = [:]
                     for k in 0..<drives {
                         let s = seed &+ UInt64(k) &* 7919 &+ (road == .city ? 100_000 : 0) &+ (negativesOnly ? 1_000_000 : 0)
-                        var rng = SeededRandom(seed: s &+ 17)
+                        var rng = SyntheticMotion.Random(seed: s &+ 17)
                         let (maneuvers, speed) = randomDrive(road: road, minutes: minutes, seed: s, negativesOnly: negativesOnly)
                         let mount = SIMD3(rng.uniform(-0.6, 0.6), rng.uniform(-1.4, 0.2), rng.uniform(-.pi, .pi))
                         let trace = SyntheticMotion.make(maneuvers, speed: speed, noise: noise, mount: mount, seed: s &+ 3)
