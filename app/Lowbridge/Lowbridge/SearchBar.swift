@@ -13,7 +13,13 @@ final class PlaceSearch: @unchecked Sendable {
     struct Along { var route: Route, request: RouteRequest, from_m: Double, engine: Engine }
     private let queue = DispatchQueue(label: "app.lowbridge.search", qos: .userInitiated)
     private var index: SearchIndex?
-    private var finder: AlongRoute?
+    private var finder: AlongRoute?  // holds `index` too: cleared with it
+    static let shared = PlaceSearch()
+
+    /// Releases the SQLite handle (a region update or delete, #133) once any search already queued has finished.
+    func close() async { await withCheckedContinuation { c in queue.async { [self] in index = nil; finder = nil; c.resume() } } }
+    /// Opens the active region's index now rather than at the next search.
+    func warm() async { await withCheckedContinuation { c in queue.async { [self] in index = try? SearchIndex(path: Self.url.path); c.resume() } } }
 
     /// With `along` and a typed phrase such as "coffee on my route": the stops that add the fewest minutes to that route instead.
     func search(_ text: String, near: CLLocationCoordinate2D?, along: Along? = nil) async -> [Hit]? {
@@ -49,7 +55,7 @@ struct SearchBar: View {
     @State private var hits: [PlaceSearch.Hit] = []
     @State private var note: String?
     @FocusState private var focused: Bool
-    private static let places = PlaceSearch()
+    private static let places = PlaceSearch.shared
 
     private func pick(_ name: String, _ c: CLLocationCoordinate2D, onRoute: Bool = false) {
         if onRoute { text = ""; hits = []; focused = false; model.addStop(c, name: name); return }  // a stop along the route is added to the trip
