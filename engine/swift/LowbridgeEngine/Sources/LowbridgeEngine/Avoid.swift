@@ -23,7 +23,8 @@ extension Engine {
         let g = graph, w = base?.wt ?? g.wt
         var wt = w
         for e in 0..<g.edgeCount where a.hits(g, e) { wt[e] = UInt32(min(Int(w[e]) * 10 + 60_000, Avoid.capMs)) }
-        let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: base?.band ?? "base", tripConstantS: base?.tripConstantS ?? 0)
+        let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: base?.band ?? "base", tripConstantS: base?.tripConstantS ?? 0,
+                          endDelayMs: base?.endDelayMs ?? [:])
         avoidCache[k] = c
         return c
     }

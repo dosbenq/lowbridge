@@ -67,7 +67,8 @@ jobs:
           (cd engine/swift/LowbridgeEngine && swift build -c release --product lowbridge-route)
           python3 tests/regression/run.py --bin engine/swift/LowbridgeEngine/.build/release/lowbridge-route
 
-      - name: Weird-route detectors (the same 50 trips; fails on any hit not in tests/rq/weird_allowlist.json)
+      - name: Weird-route detectors (the same 50 trips with turn and intersection costs; fails on any hit not in tests/rq/weird_allowlist.json, and on an allowlist entry that no longer hits)
         run: |
           python3 tests/rq/weird_routes.py --graph tests/regression/durham.graph --trips tests/regression/trips.json \
-            --allowlist tests/rq/weird_allowlist.json --bin engine/swift/LowbridgeEngine/.build/release/lowbridge-route
+            --allowlist tests/rq/weird_allowlist.json --bin engine/swift/LowbridgeEngine/.build/release/lowbridge-route \
+            --options '{"intersection_costs": true}'

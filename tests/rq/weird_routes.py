@@ -19,7 +19,12 @@ Conditional rules (CONDITIONALS: time windows, `restriction:conditional`) are no
 and limits count, so a hit is always a real violation, never a time-of-day guess.
 
 CLI (needs a built lowbridge-route):
-  python3 tests/rq/weird_routes.py --graph G --trips T.json [--bin B] [--allowlist A.json] [--report-only] [--json OUT]
+  python3 tests/rq/weird_routes.py --graph G --trips T.json [--bin B] [--allowlist A.json] [--options JSON] [--report-only] [--json OUT]
+
+`--options '{"intersection_costs": true}'` merges those keys into every request's `options` (LB-197: CI checks the routes of
+the turn and intersection cost model). With `--allowlist`, the run also fails on a stale entry: one whose trip was routed in
+this run but no longer has that detector's hit (the fix landed, so the entry must go); entries for trips not in the run are
+ignored, so a report over another trip set never trips on them.
 """
 from __future__ import annotations
 
@@ -352,6 +357,32 @@ def _one(g, graph_path, t, exe):
             "hits": [{"detector": h.detector, "detail": h.detail, "edge_index": h.edge_index} for h in hits]}
 
 
+def with_options(trips: List[dict], options: Optional[dict]) -> List[dict]:
+    """Copies of the trips with `options` merged into each request's options (the trip's own keys win)."""
+    if not options:
+        return trips
+    out = []
+    for t in trips:
+        req = dict(t["request"])
+        req["options"] = {**options, **(req.get("options") or {})}
+        out.append({**t, "request": req})
+    return out
+
+
+def check_allowlist(results: List[dict], allow: List[dict]) -> Tuple[List[Tuple[dict, List[dict]]], List[dict]]:
+    """Split a run against the allowlist: (trips with hits not on it, with those hits; stale entries). An entry is stale when
+    its trip was routed in this run and has no hit of its detector any more."""
+    allowed = {(x["trip"], x["detector"]) for x in allow}
+    bad = []
+    for r in results:
+        live = [h for h in r["hits"] if (r["name"], h["detector"]) not in allowed]
+        if live:
+            bad.append((r, live))
+    routed = {r["name"]: {h["detector"] for h in r["hits"]} for r in results if r.get("status") == "ok"}
+    stale = [x for x in allow if x["trip"] in routed and x["detector"] not in routed[x["trip"]]]
+    return bad, stale
+
+
 def find_bin(arg: Optional[str]) -> str:
     if arg:
         return arg
@@ -369,19 +400,18 @@ def main(argv=None) -> int:
     ap.add_argument("--bin")
     ap.add_argument("--jobs", type=int, default=1, help="routes in parallel (the NC set: 4)")
     ap.add_argument("--allowlist", help='JSON list of {"trip": name, "detector": d, "reason": why}; those hits do not fail the run')
+    ap.add_argument("--options", help='JSON object merged into every request\'s options, e.g. \'{"intersection_costs": true}\'')
     ap.add_argument("--report-only", action="store_true", help="print counts, always exit 0")
     ap.add_argument("--json", help="write the full result here")
     a = ap.parse_args(argv)
-    trips = load_trips(a.trips)
+    trips = with_options(load_trips(a.trips), json.loads(a.options) if a.options else None)
     res = run_trips(Path(a.graph), trips, find_bin(a.bin), a.jobs)
-    allow = {(x["trip"], x["detector"]) for x in json.loads(Path(a.allowlist).read_text())} if a.allowlist else set()
-    per, bad = Counter(), []
+    allow = json.loads(Path(a.allowlist).read_text()) if a.allowlist else []
+    bad, stale = check_allowlist(res, allow)
+    per = Counter()
     for r in res:
         for d in sorted({h["detector"] for h in r["hits"]}):
             per[d] += 1
-        live = [h for h in r["hits"] if (r["name"], h["detector"]) not in allow]
-        if live:
-            bad.append((r, live))
     ok = sum(r["status"] == "ok" for r in res)
     print(f"{len(res)} trips, {ok} routed; trips with a hit: " + (", ".join(f"{d} {per[d]}" for d in DETECTORS) or "none")
           + f"; {sum(1 for r in res if r['hits'])} weird trips in all")
@@ -391,8 +421,13 @@ def main(argv=None) -> int:
     if a.json:
         Path(a.json).parent.mkdir(parents=True, exist_ok=True)
         Path(a.json).write_text(json.dumps({"trips": len(res), "routed": ok, "per_detector": dict(per), "results": res}, indent=1))
-    if bad and not a.report_only:
-        print(f"{len(bad)} trips have un-allowlisted weird-route hits (tests/rq/weird_allowlist.json, with a reason, or fix the route)")
+    for x in stale:
+        print(f"  stale allowlist entry: {x['trip']}: {x['detector']} no longer hits; remove it from the allowlist")
+    if (bad or stale) and not a.report_only:
+        if bad:
+            print(f"{len(bad)} trips have un-allowlisted weird-route hits (tests/rq/weird_allowlist.json, with a reason, or fix the route)")
+        if stale:
+            print(f"{len(stale)} allowlist entries no longer hit: delete them so they cannot hide a regression")
         return 1
     return 0
 
