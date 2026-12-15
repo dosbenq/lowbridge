@@ -166,10 +166,12 @@ public final class SearchIndex {
 
     private func result(_ st: OpaquePointer?, focus: Coordinate?) -> SearchResult {
         let loc = Coordinate(lat: Double(sqlite3_column_int64(st, 4)) / 1e7, lon: Double(sqlite3_column_int64(st, 5)) / 1e7)
-        return SearchResult(id: Int(sqlite3_column_int64(st, 0)), kind: Self.kindList[Int(sqlite3_column_int(st, 1))],
-                            name: Self.text(st, 2), context: Self.text(st, 3), location: loc,
-                            distanceM: focus.map { Self.haversine($0, loc) }, score: 0,
-                            osm: Self.text(st, 7) + String(sqlite3_column_int64(st, 8)))
+        var r = SearchResult(id: Int(sqlite3_column_int64(st, 0)), kind: Self.kindList[Int(sqlite3_column_int(st, 1))],
+                             name: Self.text(st, 2), context: Self.text(st, 3), location: loc,
+                             distanceM: focus.map { Self.haversine($0, loc) }, score: 0,
+                             osm: Self.text(st, 7) + String(sqlite3_column_int64(st, 8)))
+        r.rank = Int(sqlite3_column_int(st, 6))
+        return r
     }
 
     // MARK: category search

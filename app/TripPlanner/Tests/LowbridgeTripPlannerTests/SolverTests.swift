@@ -70,6 +70,27 @@ final class SolverTests: XCTestCase {
         XCTAssertTrue(fixed.stops.first?.is_fuel == true)
     }
 
+    /// #186: the station with the smallest detour is not taken when it is beyond the safe share of the range by road and another one is within it.
+    func testFuelStopPrefersTheSafeRangeOverTheSmallerDetour() throws {
+        func plan(_ dest: String, range: Double) throws -> Plan {
+            try solver.solve(TripRequest(destination: TripPlace(query: dest), stops: [TripStop(kind: .category, query: "fuel")], fuel_range_mi: range), context: Fixture.context())
+        }
+        // The issue's case: to The Streets at Southpoint with 1 mi of range (safe limit 0.8 mi), BP adds 0.4 min but is 0.9 mi away by road;
+        // Carolina Food Mart adds 2.8 min and is 0.8 mi away. The planner takes Carolina Food Mart, with no conflict.
+        let a = try plan("The Streets at Southpoint", range: 1)
+        XCTAssertEqual(a.status, .ok); XCTAssertEqual(a.conflicts.map(\.code), [])
+        XCTAssertEqual(a.stops.map(\.place.name), ["Carolina Food Mart"]); XCTAssertEqual(a.fuel?.status, .ok)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(a.fuel?.miles_to_fuel), 0.8)
+        XCTAssertGreaterThan(try XCTUnwrap(a.stops.first?.detour_min), 2)
+        // with a little more range BP is within the safe limit (1.25 mi: 1.0) and has the smaller detour again
+        XCTAssertEqual(try plan("The Streets at Southpoint", range: 1.25).stops.map(\.place.name), ["BP"])
+        // to Duke Chapel with 1.25 mi of range (safe limit 1.0 mi): Gazelle adds 0.1 min but is 1.1 mi away by road, Family Fare adds 0.9 min
+        // and is 0.85 mi away; with 1.5 mi Gazelle is within the limit and wins
+        let b = try plan("Duke Chapel", range: 1.25)
+        XCTAssertEqual(b.status, .ok); XCTAssertEqual(b.stops.map(\.place.name), ["Family Fare"]); XCTAssertEqual(b.fuel?.status, .ok)
+        XCTAssertEqual(try plan("Duke Chapel", range: 1.5).stops.map(\.place.name), ["Gazelle"])
+    }
+
     func testDeadlineBufferAndTomorrow() throws {
         // tomorrow with a deadline and no departure: leave as late as the deadline and the buffer allow
         let req = TripRequest(destination: TripPlace(query: "Duke Chapel"), arrive_by: "06:00", day: .tomorrow)

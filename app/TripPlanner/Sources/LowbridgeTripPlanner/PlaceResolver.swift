@@ -5,6 +5,9 @@
 // searches a fixed list of variants (British/American spellings, adjacent words joined, one word dropped, single words) and
 // re-ranks the union by how similar each name is to the spoken words. Deterministic: same index, same words, same focus, same
 // answer.
+//
+// On top of that: an alias table for abbreviations and common names (PlaceAliases), a number check (a spoken "2" does not match "1"),
+// and a prior on the kind of place (malls, airports and venues over parking lots, bus stations and neighbourhoods).
 import Foundation
 import LowbridgeSearch
 
@@ -106,7 +109,11 @@ public final class PlaceResolver {
         let fc = fold(qCore.isEmpty ? q : qCore)
         let nf = Set(n.map { fold([$0]) })
         let recall = Double(q.filter { w in let f = fold([w]); return nf.contains(f) || nf.contains { $0.hasPrefix(f) && f.count >= 3 } }.count) / Double(q.count)
-        return min(0.99, 0.4 * dice(fq, fn) + 0.4 * containment(fc, fn) + 0.2 * recall)
+        var sim = min(0.99, 0.4 * dice(fq, fn) + 0.4 * containment(fc, fn) + 0.2 * recall)
+        // a number the driver said ("terminal 2") that the name does not have is another place ("Terminal 1"); not for addresses ("123 Main")
+        let numbers = q.dropFirst().filter { $0.allSatisfy(\.isNumber) }
+        if !numbers.isEmpty && !numbers.allSatisfy({ n.contains($0) }) { sim *= 0.85 }
+        return sim
     }
 
     // MARK: variants
@@ -152,6 +159,34 @@ public final class PlaceResolver {
         }
     }
 
+    // MARK: prior
+
+    static let venueAmenities: Set<String> = ["theatre", "arts_centre", "cinema", "hospital", "university", "college", "events_venue", "conference_centre"]
+    static let venueTourism: Set<String> = ["museum", "zoo", "theme_park", "gallery", "aquarium"]
+
+    /// How likely a driver means this kind of place by a bare name, -0.1...0.12 (added to the score, scaled by the name similarity, so
+    /// it settles near ties and cannot beat a clearly better name): malls, airports, venues and cities up; parking, bus stations and
+    /// small neighbourhoods down. Places carry the index's static importance (cities 90+, towns 70, suburbs 50, neighbourhoods and
+    /// hamlets 35 and below).
+    static func prior(_ r: LowbridgeSearch.SearchResult) -> Double {
+        switch r.kind {
+        case .place: return r.rank >= 90 ? 0.08 : r.rank >= 70 ? 0.06 : r.rank >= 50 ? 0.02 : r.rank <= 35 ? -0.04 : 0
+        case .poi:
+            if let p = r.poi {
+                if p.shop == "mall" { return 0.12 }
+                if let a = p.amenity {
+                    if venueAmenities.contains(a) { return 0.06 }
+                    if a.hasPrefix("parking") { return -0.1 }
+                    if a == "bus_station" { return -0.08 }
+                }
+                if let t = p.tourism, venueTourism.contains(t) { return 0.06 }
+                if p.amenity != nil || p.shop != nil || p.tourism != nil { return 0 }
+            }
+            return words(r.name).contains("airport") ? 0.08 : 0
+        default: return 0
+        }
+    }
+
     // MARK: resolve
 
     func rank(_ results: [LowbridgeSearch.SearchResult], query: String, exactSearch: Bool) -> [PlaceCandidate] {
@@ -175,7 +210,7 @@ public final class PlaceResolver {
                 if let v, k.values.contains(v) { typeBonus = 1 }
             }
             let kindW: Double = addressLike ? 1 : { switch r.kind { case .poi, .place: return 1; case .street: return 0.6; case .address: return 0.5 } }()
-            let score = kindW * far * (0.6 * sim + 0.15 * near + 0.05 * r.score + 0.2 * typeBonus)
+            let score = kindW * far * (0.6 * sim + 0.15 * near + 0.05 * r.score + 0.2 * typeBonus + Self.prior(r) * sim)
             let exact = exactSearch && qFold == Self.fold(Self.words(r.name).filter { !Self.stopWords.contains($0) })
             return PlaceCandidate(result: r, similarity: sim, score: score, exact: exact)
         }.sorted { (settlement($0), $0.score, -$0.result.id) > (settlement($1), $1.score, -$1.result.id) }
@@ -184,6 +219,16 @@ public final class PlaceResolver {
     /// Best places for spoken words near `focus`, best first; empty when nothing is similar enough. `fuzzy` is true when the best
     /// one did not come from the words as spoken.
     public func candidates(_ query: String, focus: LowbridgeSearch.Coordinate?) throws -> (best: [PlaceCandidate], fuzzy: Bool) {
+        // an abbreviation or common name: the first of its names the index has, compared with that name (so the result is a fuzzy match)
+        for target in PlaceAliases.targets(for: query) ?? [] {
+            let (c, _) = try search(target, focus: focus, variants: false)
+            if let b = c.first, b.similarity >= Self.strongSimilarity { return (c, true) }
+        }
+        return try search(query, focus: focus)
+    }
+
+    /// `candidates` without aliases.
+    func search(_ query: String, focus: LowbridgeSearch.Coordinate?, variants: Bool = true) throws -> (best: [PlaceCandidate], fuzzy: Bool) {
         func run(_ text: String) throws -> [LowbridgeSearch.SearchResult] {
             var r = try index.search(SearchQuery(text: text, focus: focus, limit: Self.perQueryLimit)).results
             if let f = focus {
@@ -198,7 +243,7 @@ public final class PlaceResolver {
         }
         let firstResults = try run(query)
         let first = rank(firstResults, query: query, exactSearch: true).filter { $0.similarity >= Self.minSimilarity }
-        if let b = first.first, b.similarity >= Self.strongSimilarity { return (first, false) }
+        if let b = first.first, b.similarity >= Self.strongSimilarity || !variants { return (first, false) }
         var seen = Set(firstResults.map(\.id)), all = firstResults
         var ranked = first
         for (i, round) in Self.variantRounds(query).enumerated() {

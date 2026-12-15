@@ -544,8 +544,21 @@ public final class TripSolver {
         func sim(_ st: AlongRouteStop) -> Double {
             isCat ? 1 : max(PlaceResolver.similarity(query: s.query, name: st.name), st.brand.map { PlaceResolver.similarity(query: s.query, name: $0) } ?? 0)
         }
-        let found = try along.stopsAlongRoute(route: route, query: query, n: 10, maxDetourMin: config.wideDetourMin, request: request,
+        var found = try along.stopsAlongRoute(route: route, query: query, n: fuelCat ? 30 : 10, maxDetourMin: config.wideDetourMin, request: request,
                                               alongRangeM: range, corridorM: corridor).stops.filter { sim($0) >= PlaceResolver.minSimilarity }
+        if fuelCat, let safe = safeM, found.count > 1 {
+            // The range limit above is where the detour leaves the route; the station itself can be farther along the side road. Take the
+            // first station (best detour first) that the driver reaches within the safe share by road, when there is one (#186). A station
+            // well inside the share (where the detour leaves the route plus twice the straight-line distance from it is under 60% of it)
+            // is accepted without a route.
+            func reachable(_ st: AlongRouteStop) -> Bool {
+                if st.distance_along_route_m + 2 * st.distance_from_route_m <= 0.6 * safe { return true }
+                // at the precision the plan reports (0.1 mi), the same as the check on the plan (`PlanFuel.status`)
+                let mi = roadDistance(from: request.origin, to: EngineCoordinate(lat: st.lat, lon: st.lon), base: request, run: run) / Self.metersPerMile
+                return (mi * 10).rounded() / 10 * Self.metersPerMile <= safe + 1
+            }
+            if let i = found.firstIndex(where: reachable) { found = [found[i]] }
+        }
         guard let st = found.first else {
             if fuelCat && safeM != nil { return nil }   // reported by the fuel check (fuel_unreachable) with its options
             let where_ = s.within_mi.map { String(format: " within %.1f mi of the route", $0) } ?? ""
@@ -563,6 +576,15 @@ public final class TripSolver {
                               osm: st.osm, similarity: (sim(st) * 100).rounded() / 100, category: st.category)
         return StopPick(requestIndex: i, stop: s, place: p, detour: st.detour_real_min, isFuel: st.category == "fuel",
                         alongM: st.distance_along_route_m + st.distance_from_route_m)
+    }
+
+    /// The drive from `from` to `to` in metres (the request's options and vehicle, no waypoints); infinity without a route.
+    func roadDistance(from: EngineCoordinate, to: EngineCoordinate, base: RouteRequest, run: Run) -> Double {
+        var q = base
+        q.origin = from; q.destination = to; q.waypoints = nil
+        q.options?.alternatives = nil
+        run.routes += 1
+        return engine.route(q).route?.distance_m ?? .infinity
     }
 
     struct NearFuel { var place: ResolvedPlace; var miles: Double }

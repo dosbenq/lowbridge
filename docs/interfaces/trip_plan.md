@@ -125,7 +125,11 @@ pick one.
    searched and a corridor of `within_mi` when given:
    - `order: best`: on the base route (origin, the fixed stops in spoken order, destination).
    - `order: given`: in the spoken order, each on the leg from the stop before it to the next fixed stop or the destination.
-   - A `fuel` stop only within the safe range along that route.
+   - A `fuel` stop only within the safe range: of the stations whose detour leaves the route within the safe range, the best detour
+     among those the driver reaches within it **by road** (the station itself can be farther along its side road than where the
+     detour leaves the route; a station well inside the range is accepted without checking). With none within the range, the best
+     detour is kept and the plan has `fuel_unreachable` with the nearest station by road as an option (#186). Distances are compared
+     at the 0.1 mi precision the plan reports, like `PlanFuel.status`.
    - A brand must match the name or the `brand` tag with similarity ≥ 0.5.
 4. **Order.**
    - `order: best` with 2 to 4 stops: every order is tried (at most 24) on a leg matrix. That is one engine route per ordered pair of
@@ -155,7 +159,9 @@ word, with the last word as a prefix.
    3. Single words of 4 or more letters. This round runs only when nothing similar was found, because a common word is slow
       ("south" takes 0.4 s).
 3. Rank every candidate:
-   `score = kind × far × (0.6 × similarity + 0.15 × near + 0.05 × search score + 0.2 × kind-word match)`.
+   `score = kind × far × (0.6 × similarity + 0.15 × near + 0.05 × search score + 0.2 × kind-word match + prior × similarity)`.
+   - A number the driver said that is not the first word ("terminal 2") and is missing from the name multiplies the similarity by
+     0.85, so "RDU Airport terminal 2" prefers "Terminal 2" to "Terminal 1".
    - `similarity` = 0.4 × Dice of letter pairs + 0.4 × share of the core words' letter pairs in the name + 0.2 × share of spoken
      words that are words of the name. The letters are lowercased and folded (ph→f, qu→kw, c/q→k, z→s, y→i, doubled letters single,
      spellings unified), and "the", "at", "of" and an "in <town>" tail are left out.
@@ -163,6 +169,10 @@ word, with the last word as a prefix.
    - `far` = 1 / (1 + max(0, km − 50)/250): a place across the state counts for less.
    - Ties: a town or other named place whose name equals the words, within 150 km, is ranked above shops of the same name ("Burlington"),
      unless the words name a kind of place.
+   - `prior` (#185), -0.1 to 0.12, added inside the brackets and scaled by `similarity` (so it settles near ties and cannot beat a
+     clearly better name): `shop=mall` +0.12; theatres, arts centres, cinemas, hospitals, universities, museums and similar venues, and
+     airports by name, +0.06 to 0.08; cities +0.08 and towns +0.06 (the index's static `rank` 90+ and 70+), neighbourhoods and
+     hamlets -0.04; parking -0.1 and bus stations -0.08.
    - `kind` is 1 for POIs and places, 0.6 for streets, 0.5 for addresses (all 1 when the words start with a number).
    - The kind-word match is 1 when the words name a kind ("mall", "theatre", "hospital", "hotel") and the place's tags agree, so
      "South Point Mall" prefers `shop=mall` The Streets at Southpoint over Porsche Southpoint.
@@ -170,9 +180,26 @@ word, with the last word as a prefix.
 
 Focus: the origin for the destination, the current location for the origin, and the midpoint of the trip for `place` stops.
 
-Known misses on the NC index (`results/m7/LB-064.md`): "DPAC" (the index has only "Durham Performing Arts Center"), "RDU" alone
-(matches "RDU Cell Lot" / "RDU Airport Authority"), and "RDU Airport terminal 2" (matches the Terminal 1 bus stop). An
-abbreviation list would fix these; it is not part of v1. The card shows the matched name, so a wrong match is visible.
+### Aliases
+
+Before all of this, the whole utterance is looked up in a short alias table (`PlaceAliases.table`, one line per entry). Each entry lists
+the names to look for, best first; the first one the index has (similarity ≥ 0.8, no variants tried) wins and the match is `fuzzy`.
+With none, the words are resolved as spoken. An alias applies only to the whole utterance ("DPAC" yes, "DPAC parking" no).
+
+| Spoken | Looked up as |
+|---|---|
+| DPAC | Durham Performing Arts Center |
+| DBAP | Durham Bulls Athletic Park |
+| NCMA | North Carolina Museum of Art |
+| RDU, RDU Airport, Raleigh-Durham (International) Airport | Raleigh-Durham International Airport, else RDU Airport at Terminal 1 |
+| Crabtree, Crabtree Valley | Crabtree Valley Mall |
+
+The NC index has no airport feature (only its terminal bus stops, parking and hotels), so "RDU" ends at the Terminal 1 stop until
+the index gets one. Keep the table short: add a name only when no spelling variant, kind word or prior reaches it.
+
+Misses on the NC index before #185 ("DPAC", "RDU", "RDU Airport terminal 2", "Crabtree") resolve to the Durham Performing Arts
+Center, RDU Airport at Terminal 1, RDU Airport at Terminal 2 and Crabtree Valley Mall (`results/m7/LB-064.md`). The card shows the
+matched name, so a wrong match is visible.
 
 ## Performance
 
