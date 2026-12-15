@@ -1,21 +1,23 @@
-import Foundation
 import LowbridgeEngine
 
-extension Route {
-    /// After a reroute the engine numbers the remaining stops from 1. `offset` is how many stops were already
-    /// reached, so "You have arrived at stop 1, X" becomes "stop 3, X" when two were behind us (LB-105).
-    /// The engine's wording is pinned by `WaypointTests` ("You have arrived at stop N[, name]"); change both together.
-    /// Only the engine's own prefix is touched, never a stop name that happens to contain "stop 1".
-    public func numberingStops(from offset: Int) -> Route {
-        guard offset > 0 else { return self }
-        var r = self
-        let prefix = "You have arrived at stop "
-        for i in r.maneuvers.indices where r.maneuvers[i].type == "arrive_waypoint" && r.maneuvers[i].instruction.hasPrefix(prefix) {
-            let rest = r.maneuvers[i].instruction.dropFirst(prefix.count)
-            let digits = rest.prefix { $0.isNumber }
-            guard let n = Int(digits) else { continue }
-            r.maneuvers[i].instruction = prefix + String(n + offset) + rest.dropFirst(digits.count)
-        }
-        return r
+/// Stop numbers stay the trip's own (LB-105, #121, #161): whenever a route is requested during navigation, for any reason
+/// (reroute, a stop added, removed or moved, vehicle or avoid change), the remaining stops are sent with their original numbers.
+public enum StopNumbering {
+    /// Stops of `route` already arrived at when the tracker's upcoming maneuver is `step`.
+    public static func passed(route: Route?, step: Int) -> Int {
+        (route?.maneuvers.prefix(step) ?? []).filter { $0.type == "arrive_waypoint" }.count
+    }
+
+    /// Trip numbers for `count` remaining stops after `reached` stops were dropped: `reached + i + 1`.
+    public static func numbers(reached: Int, count: Int) -> [Int] {
+        count > 0 ? (0..<count).map { reached + $0 + 1 } : []
+    }
+
+    /// Bookkeeping once a route through the remaining stops was accepted: drops the `passed` stops reached and counts them,
+    /// so the next request neither routes them again nor renumbers the rest. One path for reroute and recompute (#161).
+    public static func commit<S>(passed: Int, stops: inout [S], reached: inout Int) {
+        let n = min(max(passed, 0), stops.count)
+        stops.removeFirst(n)
+        reached += n
     }
 }

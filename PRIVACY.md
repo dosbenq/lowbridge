@@ -8,16 +8,17 @@ This describes the app as built today. If a later version changes any of it, thi
 
 | What | Where | Notes |
 | --- | --- | --- |
-| Saved places: recents, home, work, favourites | `Application Support/places.json` | Not synced, not backed up to any service of ours. "Clear saved places" in About removes them. |
-| Settings: vehicle profile, avoid options, voice mute, map look, active region, region manifest URL | the app's preferences (`UserDefaults`) | Plain settings. The vehicle profile (height, weight and so on) is used only to choose a route on the device. |
-| Downloaded or copied map data: road graph, search index, map tiles, terrain tiles | `Documents`, and `Documents/regions/<id>` for downloaded regions | Deleting a region in About > Regions frees it. |
+| Saved places: recents, home, work, favourites | `Application Support/places.json` | Not synced, and marked to be left out of iCloud and computer backups, so it is not copied off the device. The cost: if you restore a new phone from a backup, saved places start empty. "Clear saved places" in About removes them. |
+| Driving history: counts of the turns you took at junctions (road ids and compass directions, no coordinates, times or trips) | `Application Support/driving-history.json` | Used on the device to predict which way you usually go. Not synced, never uploaded, and marked to be left out of iCloud and computer backups; a restored phone starts without it. "Clear driving history" in About deletes it. |
+| Settings: vehicle profile, avoid options, voice mute, map look, active region, region manifest URL | the app's preferences (`UserDefaults`) | Plain settings. The vehicle profile (height, weight and so on) is used only to choose a route on the device. These are **included** in your own iCloud or computer backup if you have one (iOS does not let an app leave them out); they hold no location. |
+| Downloaded or copied map data: road graph, search index, map tiles, terrain tiles | `Documents`, and `Documents/regions/<id>` for downloaded regions | Downloaded regions are left out of backups, since they can be downloaded again; deleting a region in About > Regions frees it. Files you copy into `Documents` yourself during development are not excluded. |
 | Map style and credits, fonts, symbols | inside the app, plus a generated style file in `Caches` | Local files only. |
 
-Your position comes from iOS Location Services while the app is in use. It is used on the device to show you on the map, start routes and follow guidance. It is never written to disk by the app and never sent anywhere. Routes and searches are computed on the device, so where you search and where you drive are not sent to anyone.
+Your position comes from iOS Location Services while the app is in use. It is used on the device to show you on the map, start routes and follow guidance. The position itself is never written to disk by the app and never sent anywhere. While you follow a route, the app also notes which road you took at each junction and keeps only a count per junction (the driving history in the table above), so it can predict your usual turns; it holds no coordinates, times or trips. Routes and searches are computed on the device, so where you search and where you drive are not sent to anyone.
 
 ## What is never collected
 
-- No location history, search history or route history leaves the device.
+- No location history, search history, route history or driving history leaves the device.
 - No account, email, phone number, device identifier or advertising identifier.
 - No analytics, telemetry or crash reporting libraries.
 - No third-party SDK that makes its own network calls. The map renderer reads local files only.
@@ -25,7 +26,7 @@ Your position comes from iOS Location Services while the app is in use. It is us
 ## The only outbound network calls
 
 1. **Region downloads.** If you enter a region manifest URL under About > Regions, the app fetches that manifest when you open the Regions screen or pull to refresh, and downloads the region files it lists when you tap Download. There is no manifest URL by default, so a fresh install makes no request. These requests contain no location, only what any web request carries (your IP address and the app's user agent), so the server you point it at can see that. Plain `http` is allowed only for local-network addresses (for development); everything else must be `https`.
-2. **Live traffic (planned, off).** Traffic from TomTom is not in the app yet. When it is added it will be off by default, will need your own TomTom key, and will send TomTom the map area of your route, not your identity. This file will be updated before it ships.
+2. **Live traffic (planned, off).** Traffic from TomTom is not in the app yet. When it is added it will be off by default, will need your own TomTom key, and will send TomTom the map area of your route, not your identity. This file, the in-app Privacy screen and the network audit (`results/m6/LB-056.md`) will be updated, and the audit re-run, in the same change that adds it.
 3. **Links you tap.** The credit links in About and the map's credits open OpenStreetMap, Protomaps and this policy in Safari. Nothing is sent until you tap, and then Safari's own rules apply.
 
 The audit that checks this list against the code is in `results/m6/LB-056.md`.

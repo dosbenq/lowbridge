@@ -10,7 +10,7 @@ import QuartzCore
 final class RouteService: @unchecked Sendable {
     static var graphURL: URL { DataFiles.url(.graph) }
     private let queue = DispatchQueue(label: "app.lowbridge.route", qos: .userInitiated)
-    static let speedsURL = URL.documentsDirectory.appending(path: "speed_factors.json")  // LB-023: learned costs when present
+    static var speedsURL: URL { DataFiles.url(.speeds) }  // LB-023: learned costs when present
     private var engine: Engine?
     private var learned: RouteOptions?
 
@@ -67,7 +67,7 @@ struct Stop: Identifiable, Equatable {
     let id = UUID()
     var coord: CLLocationCoordinate2D, name: String
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
-    var waypoint: Coordinate { Coordinate(lat: coord.latitude, lon: coord.longitude, name: name) }
+    func waypoint(number: Int? = nil) -> Coordinate { Coordinate(lat: coord.latitude, lon: coord.longitude, name: name, number: number) }
 }
 
 /// Camera request for the map: fit these coordinates (one coordinate zooms in on it).
@@ -98,7 +98,7 @@ final class RouteModel {
     var busy = false
     /// What the driver is driving (LB-030); saved, sent with every route request, and a change re-routes.
     var vehicle = VehicleProfile.load() {
-        didSet { vehicle.save(); if vehicle != oldValue, destination != nil { Task { await compute() } } }
+        didSet { vehicle.save(); matcher?.vehicle = vehicle.request; if vehicle != oldValue, destination != nil { Task { await compute() } } }
     }
     /// Tolls, highways and ferries to avoid (LB-052); saved, sent with every route request, and a change re-routes.
     var avoid = AvoidOptions.load() {
@@ -121,6 +121,7 @@ final class RouteModel {
     @ObservationIgnored private var tracker: MatchedRouteTracker?
     @ObservationIgnored private var matcher: MapMatcher?  // LB-049; nil until the engine is loaded
     @ObservationIgnored private var estimator = ArrivalEstimator()  // LB-053
+    @ObservationIgnored private(set) var ahead: AheadGuidance?  // LB-047: what's ahead, read from the horizon; no view reads it yet (#71, #72)
     private(set) var arrival: Date?  // smoothed arrival time, updated every fix
     @ObservationIgnored private var offRoute = OffRouteDetector()  // two fixes over 40 m off the line
 
@@ -138,6 +139,7 @@ final class RouteModel {
         case .success(let (loadMs, indexMs)):
             engineState = .ready(String(format: "graph %.0f ms · snap index %.0f ms", loadMs, indexMs))
             matcher = await service.matcher()
+            matcher?.vehicle = vehicle.request  // #162: truck-only turn bans apply while matching
             // Debug launch arguments: `-route lat,lon,lat,lon` (repeatable screenshots),
             // `-fly <s>` / `-routeloop <s>` (fps test: camera fly-over, without / with routes running).
             let args = UserDefaults.standard
@@ -185,11 +187,16 @@ final class RouteModel {
         let t0 = CACurrentMediaTime()
         setHere(loc.coordinate)
         guard navigating, let m = tracker?.update(GPSFix(loc)) else { return }
+        DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: matcher?.graph)  // LB-048: the turn actually taken
         let p = m.progress
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
         arrival = estimate(p)
         onProgress?(p)
+        if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
+            ahead = ahead ?? AheadGuidance(graph: g)
+            ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road)
+        }
         let confirmed = offRoute.record(offset_m: m.offRouteOffset_m)  // LB-049: on another road, or far off the line
         if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
         if m.offRouteOffset_m <= offRoute.threshold_m { speak(p) }  // no new prompt on a fix that may be the first off-route one
@@ -215,10 +222,11 @@ final class RouteModel {
         guard let r = route else { return }
         altsCancel?.cancel(); altsCancel = nil  // #155: no alternatives are wanted from here on, and a reroute may follow soon
         start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); overlayVersion += 1
-        tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher, stopOffset: stopsReached)
+        tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
     }
 
     func stopNavigation() {
+        DrivingHistoryStore.shared.endTrip()
         navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; voice.stop(); overlayVersion += 1
         if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
     }
@@ -233,15 +241,14 @@ final class RouteModel {
         altsCancel?.cancel(); altsCancel = nil  // #155: a background alternatives search must not hold the engine queue
 
         // Stops already reached are dropped; the reroute goes through the rest (LB-051).
-        let passed = (route?.maneuvers.prefix(progress?.step ?? 0) ?? []).filter { $0.type == "arrive_waypoint" }.count
+        let passed = StopNumbering.passed(route: route, step: progress?.step ?? 0)
         let (resp, _) = await service.route(road.map { .init(latitude: $0.lat, longitude: $0.lon) } ?? loc.coordinate, d,
                                             vehicle: vehicle.request, options: avoid.request,
                                             heading: road?.bearing_deg ?? (loc.course >= 0 && loc.speed > 1 ? loc.course : nil),  // LB-034: no U-turn after a missed turn
-                                            via: stops.dropFirst(passed).map(\.waypoint))
+                                            via: remainingStops(passed: passed))  // original stop numbers (#121)
         guard navigating, let resp, let r = resp.route else { return }
         seq += 1  // a route still being computed for the old origin must not replace this one
-        stops.removeFirst(min(passed, stops.count))
-        stopsReached += passed
+        StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)
         setRoute(r)
         estimator.reset()  // new route: its own estimate, no smoothing from the old one
         progress = tracker?.update(GPSFix(loc))?.progress
@@ -251,12 +258,17 @@ final class RouteModel {
         print("REROUTE", timing!, "from", loc.coordinate.latitude, loc.coordinate.longitude)
     }
 
+    /// The stops still to drive after `passed` more were reached, each with its trip number (#121, #161): every request made while navigating uses this.
+    private func remainingStops(passed: Int) -> [Coordinate] {
+        let rest = stops.dropFirst(passed)
+        return zip(rest, StopNumbering.numbers(reached: stopsReached + passed, count: rest.count)).map { $0.waypoint(number: $1) }
+    }
+
     private func setRoute(_ r: Route) {
-        let r = r.numberingStops(from: stopsReached)
         route = r
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
         routeID += 1; overlayVersion += 1
-        if navigating { tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher, stopOffset: stopsReached) }
+        if navigating { tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher) }
     }
 
     func addStop(_ c: CLLocationCoordinate2D, name: String?) {
@@ -316,16 +328,20 @@ final class RouteModel {
         }
         seq += 1
         let mine = seq
+        let passed = navigating ? StopNumbering.passed(route: route, step: progress?.step ?? 0) : 0  // before the await: the route and step it reads are the ones the request was made for
         altsCancel?.cancel(); altsCancel = nil  // #145: alternatives for the old request are no longer wanted
         busy = true; error = nil
         // #145: the best route first, without alternatives; they follow in the background.
-        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, via: stops.map(\.waypoint))
+        // #161: while navigating, stops already reached are not routed again and the rest keep their original numbers.
+        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request,
+                                                 via: remainingStops(passed: passed))
         guard mine == seq, let resp else { return }  // a newer request replaced this one
         busy = false
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
         print("ROUTE_FIRST", timing!)
         if let r = resp.route {
             routes = [r]; selected = 0
+            StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)  // reached stops are not routed again
             setRoute(r)
             if let n = destinationName { PlacesStore.shared.addRecent(Place(name: n, coord: d)) }  // LB-054: recents
             if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }

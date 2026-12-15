@@ -2,8 +2,10 @@
 Run: uv run --with osmium python -I scripts/build_search_index.py IN.pbf OUT.search.sqlite [region]
 Derived from scripts/stage0/lb-006/build_fts.py; adds the contract schema (kind, context, rank, osm ids).
 """
-import sys, os, sqlite3, time, collections, datetime
+import sys, os, re, sqlite3, time, collections, datetime, unicodedata
 import osmium
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python -I leaves the script folder off the path
+from nearest_place import nearest_place, scell
 
 src, out = sys.argv[1], sys.argv[2]
 region = sys.argv[3] if len(sys.argv) > 3 else os.path.basename(src).split("-latest")[0].split(".")[0]
@@ -16,13 +18,22 @@ HIGHWAY_RANK = {"motorway": 55, "trunk": 55, "primary": 50, "secondary": 45, "te
 POI = ("amenity", "shop", "tourism", "leisure", "office", "healthcare", "craft")
 POI_RANK = {"amenity": 30, "tourism": 35, "healthcare": 30, "shop": 25, "leisure": 25, "office": 20, "craft": 15}
 
+# LB-062: stop categories and brands. Unnamed POIs of these kinds are still useful stops, so they get a
+# fallback name (brand, then operator, then this label). Raw tags go to the poi_tag side table.
+# I-168 adds atm ("ATM") and parking ("Parking"); unnamed parking that is not open to the public (access private,
+# no, customers, permit or delivery) gets no fallback name, so it is not indexed.
+FALLBACK_NAME = {"fuel": "Gas station", "charging_station": "EV charging station", "toilets": "Restroom", "atm": "ATM",
+                 "parking": "Parking"}
+NOT_PUBLIC = ("private", "no", "customers", "permit", "delivery")
+TAG_KEYS = ("amenity", "shop", "cuisine", "brand", "brand:wikidata", "tourism")
+def words(s): return re.findall(r"[^\W_]+", unicodedata.normalize("NFKD", s.casefold()).encode("ascii", "ignore").decode())
+
 addr_rows, place_rows, poi_rows, streets = [], [], [], []   # tuples; context filled after parse
 grid = collections.defaultdict(collections.Counter)         # 0.01 deg cell -> Counter of "City 27701"
 cell = lambda lat, lon: (round(lat / 0.01), round(lon / 0.01))
 # Named settlements for the nearest-place fallback (LB-128); 0.05 deg cells (~5 km).
 SETTLEMENTS = ("city", "town", "village", "suburb", "hamlet")
 settle = collections.defaultdict(list)                      # cell -> [(name, lat, lon)]
-scell = lambda lat, lon: (round(lat / 0.05), round(lon / 0.05))
 
 class H(osmium.SimpleHandler):
     def handle(self, o, ot, lat, lon):
@@ -31,20 +42,25 @@ class H(osmium.SimpleHandler):
         ctx = f"{t.get('addr:city', '')} {t.get('addr:postcode', '')}".strip()
         if hn and st:
             if ctx: grid[cell(lat, lon)][ctx] += 1
-            addr_rows.append((0, f"{hn} {st}", ctx, "", lat, lon, 10, ot, o.id))
+            addr_rows.append((0, f"{hn} {st}", ctx, "", lat, lon, 10, ot, o.id, None))
         nm = t.get("name")
+        if not nm and any(k in t for k in POI):   # unnamed stop: brand, operator or a category label (LB-062)
+            nm = t.get("brand") or t.get("operator")
+            if not nm and not (t.get("amenity") == "parking" and t.get("access") in NOT_PUBLIC):
+                nm = FALLBACK_NAME.get(t.get("amenity", ""))
         if not nm: return
         if "place" in t:
             pop = t.get("population", "")
             rank = PLACE_RANK.get(t["place"], 10) + (5 if pop.isdigit() and int(pop) > 100000 else 0)
-            place_rows.append((2, nm, "", t["place"], lat, lon, min(rank, 100), ot, o.id))
+            place_rows.append((2, nm, "", t["place"], lat, lon, min(rank, 100), ot, o.id, None))
             if t["place"] in SETTLEMENTS: settle[scell(lat, lon)].append((nm, lat, lon))
         elif "highway" in t and not hn:
-            streets.append((1, nm, ctx, t["highway"], lat, lon, HIGHWAY_RANK.get(t["highway"], 15), ot, o.id))
+            streets.append((1, nm, ctx, t["highway"], lat, lon, HIGHWAY_RANK.get(t["highway"], 15), ot, o.id, None))
         else:
             for k in POI:
                 if k in t:
-                    poi_rows.append((3, nm, ctx, f"{k}={t[k]}", lat, lon, POI_RANK[k], ot, o.id)); break
+                    tags = tuple(t.get(x, "") for x in TAG_KEYS)
+                    poi_rows.append((3, nm, ctx, f"{k}={t[k]}", lat, lon, POI_RANK[k], ot, o.id, tags if any(tags) else None)); break
     def node(self, n):
         if n.tags and n.location.valid(): self.handle(n, "n", n.location.lat, n.location.lon)
     def way(self, w):
@@ -57,22 +73,13 @@ t0 = time.time()
 H().apply_file(src, locations=True, idx="flex_mem")
 print(f"parsed in {time.time()-t0:.0f}s: addr={len(addr_rows)} street_ways={len(streets)} place={len(place_rows)} poi={len(poi_rows)}")
 
-def nearest_place(lat, lon, rings=3):  # name of the closest city/town/village/suburb/hamlet within ~15 km, or ""
-    cy, cx = scell(lat, lon); best, bd = "", float("inf")
-    for dy in range(-rings, rings + 1):
-        for dx in range(-rings, rings + 1):
-            for nm, la, lo in settle.get((cy + dy, cx + dx), ()):
-                d = (la - lat) ** 2 + ((lo - lon) * 0.82) ** 2   # cos(36 deg) for NC
-                if d < bd: best, bd = nm, d
-    return best if bd <= (rings * 0.05) ** 2 else ""
-
 def fill(row):  # fill an empty context from the most common address context nearby, else the nearest place name
     if row[2]: return row
     cy, cx = cell(row[4], row[5]); c = collections.Counter()
     for dy in (0, -1, 1):
         for dx in (0, -1, 1): c.update(grid.get((cy + dy, cx + dx), {}))
         if c: break
-    return row[:2] + (c.most_common(1)[0][0] if c else nearest_place(row[4], row[5]),) + row[3:]
+    return row[:2] + (c.most_common(1)[0][0] if c else nearest_place(settle, row[4], row[5]),) + row[3:]
 
 seen, rows = set(), addr_rows + place_rows
 for r in poi_rows: rows.append(fill(r))
@@ -88,14 +95,30 @@ PRAGMA page_size=4096;
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE place(id INTEGER PRIMARY KEY, kind INTEGER NOT NULL, name TEXT NOT NULL, context TEXT NOT NULL,
   detail TEXT NOT NULL, lat_e7 INTEGER NOT NULL, lon_e7 INTEGER NOT NULL, rank INTEGER NOT NULL,
-  osm_type TEXT NOT NULL, osm_id INTEGER NOT NULL);""")
-db.executemany("INSERT INTO place(kind,name,context,detail,lat_e7,lon_e7,rank,osm_type,osm_id) VALUES(?,?,?,?,?,?,?,?,?)",
-               ((k, n, c, d, round(la * 1e7), round(lo * 1e7), rk, ot, oid) for k, n, c, d, la, lo, rk, ot, oid in rows))
+  osm_type TEXT NOT NULL, osm_id INTEGER NOT NULL);
+-- search.md v1.1 (LB-062): raw OSM tags of POIs, keyed by place.id (v1.2 adds tourism); readers must treat a missing table as "no tags"
+CREATE TABLE poi_tag(id INTEGER PRIMARY KEY, amenity TEXT NOT NULL, shop TEXT NOT NULL, cuisine TEXT NOT NULL,
+  brand TEXT NOT NULL, brand_wikidata TEXT NOT NULL,
+  tourism TEXT NOT NULL);   -- v1.2 (I-168): hotel, motel, guest_house, ...""")
+db.executemany("INSERT INTO place VALUES(?,?,?,?,?,?,?,?,?,?)",
+               ((i, k, n, c, d, round(la * 1e7), round(lo * 1e7), rk, ot, oid)
+                for i, (k, n, c, d, la, lo, rk, ot, oid, _) in enumerate(rows, 1)))
+db.executemany("INSERT INTO poi_tag VALUES(?,?,?,?,?,?,?)", ((i, *r[9]) for i, r in enumerate(rows, 1) if r[9]))
+db.execute("CREATE INDEX poi_tag_amenity ON poi_tag(amenity)")
+db.execute("CREATE INDEX poi_tag_shop ON poi_tag(shop)")
+db.execute("CREATE INDEX poi_tag_tourism ON poi_tag(tourism)")
+# Brand words that the name does not already contain (name "Family Fare", brand "Shell"); contentless, rowid = place.id.
+db.execute("CREATE VIRTUAL TABLE brand_fts USING fts5(brand, content='', tokenize='unicode61 remove_diacritics 2', prefix='2 3')")
+db.executemany("INSERT INTO brand_fts(rowid, brand) VALUES(?,?)",
+               ((i, r[9][3]) for i, r in enumerate(rows, 1) if r[9] and r[9][3] and not set(words(r[9][3])) <= set(words(r[1]))))
 db.execute("""CREATE VIRTUAL TABLE place_fts USING fts5(name, context, content='place', content_rowid='id',
   tokenize='unicode61 remove_diacritics 2', prefix='2 3')""")
 db.execute("INSERT INTO place_fts(rowid,name,context) SELECT id,name,context FROM place")
 ts = osmium.io.Reader(src).header().get("osmosis_replication_timestamp") or ""
-db.executemany("INSERT INTO meta VALUES(?,?)", [("format", "lowbridge-search"), ("version", "1"), ("region", region),
+db.executemany("INSERT INTO meta VALUES(?,?)", [("format", "lowbridge-search"), ("version", "1"), ("version_minor", "2"), ("region", region),
     ("osm_timestamp", ts), ("built_at", datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))])
-db.commit(); db.execute("INSERT INTO place_fts(place_fts) VALUES('optimize')"); db.commit(); db.execute("VACUUM"); db.close()
+db.commit(); db.execute("INSERT INTO place_fts(place_fts) VALUES('optimize')"); db.execute("INSERT INTO brand_fts(brand_fts) VALUES('optimize')")
+db.commit()
+print("poi_tag rows", db.execute("SELECT count(*) FROM poi_tag").fetchone()[0], "brand_fts rows", db.execute("SELECT count(*) FROM brand_fts_docsize").fetchone()[0])
+db.execute("VACUUM"); db.close()
 print(f"rows={len(rows)} sqlite_MB={os.path.getsize(out)/1e6:.1f} total {time.time()-t0:.0f}s")

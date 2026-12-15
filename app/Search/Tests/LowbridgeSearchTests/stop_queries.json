@@ -1,0 +1,24 @@
+{
+  "note": "LB-062. Expected OSM elements were chosen from the NC PBF with scripts/m7/lb-062/survey.py (original tags, distance from focus, way centre = middle node) before any category or brand search code existed; see results/m7/LB-062.md. Rules used: fuel = amenity=fuel; coffee = amenity=cafe or shop=coffee or cuisine has coffee_shop; pharmacy = amenity=pharmacy or shop=chemist; ev charging = amenity=charging_station; restroom = amenity=toilets; pizza = amenity restaurant/fast_food with cuisine pizza. Unnamed fuel, charging and toilet elements get a fallback name in the index. I-168 adds: atm = amenity=atm; parking = amenity=parking (an unnamed parking element is indexed as Parking unless access is private, no, customers, permit or delivery); hotel = tourism hotel, motel or guest_house. Expected ids were read from the NC PBF with the same survey script before the builder changed.",
+  "focus": {"lat": 35.9940, "lon": -78.8986},
+  "queries": [
+    {"text": "fuel",         "top": 1,  "osm": ["w239265422"], "expect": "BP, amenity=fuel, 1024 m (next: In & Out Food Mart 1076 m)"},
+    {"text": "gas station", "top": 1,  "osm": ["w239265422"], "expect": "same element as fuel"},
+    {"text": "coffee",       "top": 1,  "osm": ["n13408586201"], "expect": "Press Coffee, Crepes & Cocktails, restaurant with cuisine=coffee_shop, 535 m (next: Daisy Cakes cafe 663 m)"},
+    {"text": "pharmacy",     "top": 1,  "osm": ["w211369924"], "expect": "Walgreens, shop=chemist, 883 m (next: Russell's Pharmacy 2378 m)"},
+    {"text": "ev charging",  "top": 1,  "osm": ["n3649587364"], "expect": "unnamed amenity=charging_station, 1268 m (next: EVgo 2732 m); needs a fallback name"},
+    {"text": "restroom",     "top": 1,  "osm": ["n316546628"], "expect": "unnamed amenity=toilets, 772 m (next 1979 m); needs a fallback name"},
+    {"text": "pizza",        "top": 1,  "osm": ["n2627670478"], "expect": "Pompieri Pizza, cuisine=pizza, 232 m (next: Pizzeria Toro 572 m)"},
+    {"text": "starbucks",    "top": 1,  "osm": ["n8419557453"], "expect": "Starbucks, brand:wikidata=Q37158, 6657 m (next 7620 m)"},
+    {"text": "sheetz",       "top": 1,  "osm": ["w47134600", "w710286881"], "expect": "Sheetz, the shop and fuel elements of one site, both 5124 m"},
+    {"text": "walgreens",    "top": 1,  "osm": ["w211369924"], "expect": "Walgreens, 883 m (next 4654 m)"},
+    {"text": "bojangles",    "top": 1,  "osm": ["w146579106"], "expect": "Bojangles', 4852 m (next 5744 m)"},
+    {"text": "evgo",         "top": 1,  "osm": ["n14156490274"], "expect": "unnamed charging station with brand=EVgo, 2732 m; found through brand"},
+    {"text": "shell",        "top": 2,  "osm": ["w239265411", "w239265454"], "expect": "both of the two nearest brand=Shell stations in the top 2; w239265411 is named 'Family Fare', so only the brand tag finds it"},
+    {"text": "bp",           "top": 10, "osm": ["w117148463"], "expect": "Carolina Food Mart (brand=BP, name has no BP) is among the top 10"},
+    {"text": "atm",          "top": 1,  "osm": ["n1764663726"], "expect": "unnamed amenity=atm, 144 m (next: Cooperativa Latina atm 457 m); needs a fallback name"},
+    {"text": "cash machine", "top": 1,  "osm": ["n1764663726"], "expect": "same element as atm (spoken phrase)"},
+    {"text": "parking",      "top": 1,  "osm": ["w762923657"], "expect": "unnamed surface amenity=parking, 36 m (next 76 m); needs a fallback name"},
+    {"text": "hotel",        "top": 1,  "osm": ["w30980036"], "expect": "Unscripted Hotel, tourism=hotel, 323 m (next: 21c Museum Hotel 356 m)"}
+  ]
+}

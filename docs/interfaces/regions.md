@@ -30,7 +30,7 @@ scope: the app only reads a manifest URL it is given, and by default none is con
 - `data_version`: dotted numbers compared part by part (`2026.9` < `2026.12`, a missing part is 0). The app
   offers an update when the manifest's version is higher than the installed one.
 - `files[].role`: `tiles` (PMTiles, z14, Protomaps v4), `graph` ([graph.md](graph.md)), `search`
-  ([search.md](search.md)), `terrain` (optional elevation PMTiles). `name` is the file name inside the region
+  ([search.md](search.md)), `terrain` (optional elevation PMTiles), `speeds` (optional `speed_factors.json`, learned travel-time factors; only present in migrated or hand-installed regions today). `name` is the file name inside the region
   folder (plain name). `url` is absolute, or relative to the manifest's URL. `size` is in bytes; `sha256` is lowercase hex.
 - The download size of a region is the sum of its file sizes; the installed size is the same.
 - The server must support HTTP `Range` requests so interrupted downloads can resume.
@@ -51,7 +51,21 @@ Delete removes the folder.
 
 The app opens the files of the active region (`activeRegion` default, set on install), else any installed
 region, else the flat files in `Documents/` from before regions (`nc.pmtiles`, `north-carolina.graph`,
-`north-carolina.search.sqlite`, `terrain.pmtiles`), so existing installs keep working.
+`north-carolina.search.sqlite`, `terrain.pmtiles`, `speed_factors.json`).
+
+### Migrating flat files (#134)
+
+At first use of the data files after launch (`RegionPaths.migrateLegacy`, rules in `LegacyMigration`):
+
+- **No region installed and at least one flat map file present:** every flat file is *moved* (never copied) into
+  `Documents/regions/north-carolina/` with an `installed.json` (name "North Carolina", `data_version` `local`,
+  `url` and `sha256` empty because migrated files are not re-hashed). `local` sorts below any manifest version,
+  so a manifest offering North Carolina shows "Update available". One log line: `REGIONS migrated ...`.
+- **A region is installed:** a flat file whose role the installed region has is a duplicate and is deleted
+  (log line `REGIONS removed ...`). A flat file whose role no installed region has is kept as the fallback.
+- Crash safe: files move into `regions/.migrating-north-carolina/`, which is renamed to `regions/north-carolina/`
+  as the last step; a leftover folder is completed (or deleted if a region got installed) on the next launch.
+- Idempotent: once the flat files are gone, launch does nothing.
 
 ## Settings
 

@@ -21,14 +21,14 @@ public struct SearchOptions {
     public init() {}
 }
 
-public struct SearchResult { public var costMs: Int32; public var edges: [Int]; public var settled: Int }
+public struct SearchResult { public var costMs: Int64; public var edges: [Int]; public var settled: Int }
 
-struct Entry { var key: Int32; var state: UInt32 }
+struct Entry { var key: Int64; var state: UInt32 }
 
 struct MinHeap {
     var a: [Entry] = []
     var isEmpty: Bool { a.isEmpty }
-    var topKey: Int32 { a[0].key }
+    var topKey: Int64 { a[0].key }
     mutating func push(_ e: Entry) {
         a.append(e)
         var i = a.count - 1
@@ -52,14 +52,15 @@ struct MinHeap {
     }
 }
 
-let INF = Int32.max
+// Int64 keys: avoid (10x), start-heading (6 h) and alternative penalties inflate costs; an Int32 would overflow at ~596 h (#102).
+let INF = Int64.max
 
 /// Reusable search state for one graph (not thread safe; use one per thread).
 public final class Router {
     public let g: Graph
     let n: Int
     // Raw buffers: no bounds checks or copy-on-write in the hot loop.
-    let df, db: UnsafeMutablePointer<Int32>
+    let df, db: UnsafeMutablePointer<Int64>
     let pfS, pfE, pbS, pbE: UnsafeMutablePointer<UInt32>
     let skip, inactive: UnsafeMutablePointer<Bool>  // closed edges; turn restrictions that do not apply (VehicleFilter)
     var touched: [UInt32] = []
@@ -86,13 +87,13 @@ public final class Router {
 
     /// Edge seeds: forward (edge, cost to reach its end), backward (edge, cost from its start).
     /// Nodes seed with cost 0 (a point exactly on a junction).
-    public func search(fromEdges f: [(Int, Int32)], toEdges b: [(Int, Int32)], fromNodes fn: [Int] = [], toNodes tn: [Int] = [],
+    public func search(fromEdges f: [(Int, Int64)], toEdges b: [(Int, Int64)], fromNodes fn: [Int] = [], toNodes tn: [Int] = [],
                        _ o: SearchOptions) -> SearchResult? {
         search(fwd: f.map { (fState($0.0, o.turnRestrictions), UInt32($0.0), $0.1) } + fn.map { ($0, NONE, 0) },
                bwd: b.map { (bState($0.0, o.turnRestrictions), UInt32($0.0), $0.1) } + tn.map { ($0, NONE, 0) }, o)
     }
 
-    func search(fwd: [(Int, UInt32, Int32)], bwd: [(Int, UInt32, Int32)], _ o: SearchOptions) -> SearchResult? {
+    func search(fwd: [(Int, UInt32, Int64)], bwd: [(Int, UInt32, Int64)], _ o: SearchOptions) -> SearchResult? {
         let n = n, hgv = o.hgv, useR = o.turnRestrictions && !g.restrPairs.isEmpty
         let useSkip = !o.blocked.isEmpty, cancel = o.cancel, polling = o.cancel != nil
         if cancel?.isCancelled == true { return nil }
@@ -106,23 +107,23 @@ public final class Router {
         // (labels may improve later through another parent).
         var aborted = false
         var mu = INF, meet = (f: -1, b: -1, fS: NONE, fE: NONE, bS: NONE, bE: NONE), settled = 0
-        @inline(__always) func cand(_ c: Int32, _ x: Int, _ y: Int) {
+        @inline(__always) func cand(_ c: Int64, _ x: Int, _ y: Int) {
             if c < mu { mu = c; meet = (x, y, pfS[x], pfE[x], pbS[y], pbE[y]) }
         }
         @inline(__always) func mark(_ x: Int) { if df[x] == INF && db[x] == INF { touched.append(UInt32(x)) } }
         /// Meeting checks at restricted node v after forward state x (cost c) is labelled.
-        func meetF(_ x: Int, _ v: Int, _ c: Int32) {
-            if db[v] != INF { cand(c &+ db[v], x, v) }  // backward seed on the node itself
+        func meetF(_ x: Int, _ v: Int, _ c: Int64) {
+            if db[v] != INF { cand(c + db[v], x, v) }  // backward seed on the node itself
             for b in g.outEdges(v) {
                 let y = n + Int(g.outSlot[b])
-                if db[y] != INF && (x < n || !banned(Int(pfE[x]), b, x, y, hgv)) { cand(c &+ db[y], x, y) }
+                if db[y] != INF && (x < n || !banned(Int(pfE[x]), b, x, y, hgv)) { cand(c + db[y], x, y) }
             }
         }
-        func meetB(_ y: Int, _ u: Int, _ c: Int32) {
-            if df[u] != INF { cand(df[u] &+ c, u, y) }
+        func meetB(_ y: Int, _ u: Int, _ c: Int64) {
+            if df[u] != INF { cand(df[u] + c, u, y) }
             for j in Int(g.revFirst[u])..<Int(g.revFirst[u + 1]) {
                 let a = Int(g.revEdge[j]), x = n + Int(g.inSlot[a])
-                if df[x] != INF && (y < n || !banned(a, Int(pbE[y]), x, y, hgv)) { cand(df[x] &+ c, x, y) }
+                if df[x] != INF && (y < n || !banned(a, Int(pbE[y]), x, y, hgv)) { cand(df[x] + c, x, y) }
             }
         }
         for (x, e, c) in fwd where c < df[x] && (e == NONE || !useSkip || !skip[Int(e)]) {
@@ -133,7 +134,7 @@ public final class Router {
         }
         for (x, e, _) in fwd where df[x] != INF {
             if useR && (x >= n || g.restricted[x]) { meetF(x, x < n ? x : Int(g.tgt[Int(e)]), df[x]) }
-            else if db[x] != INF { cand(df[x] &+ db[x], x, x) }
+            else if db[x] != INF { cand(df[x] + db[x], x, x) }
         }
         g.fwdFirst.withUnsafeBufferPointer { ff in g.tgt.withUnsafeBufferPointer { tg in
         wts.withUnsafeBufferPointer { w in g.revFirst.withUnsafeBufferPointer { rf in
@@ -142,7 +143,7 @@ public final class Router {
         g.inSlot.withUnsafeBufferPointer { inS in g.outSlot.withUnsafeBufferPointer { outS in
             while !hf.isEmpty && !hb.isEmpty {
                 let kf = hf.topKey, kb = hb.topKey
-                if Int64(kf) + Int64(kb) >= Int64(mu) { break }
+                if kf + kb >= mu { break }
                 if kf <= kb {
                     let top = hf.pop(); let x = Int(top.state), d = top.key
                     if d > df[x] { continue }
@@ -155,12 +156,12 @@ public final class Router {
                         if slot && banned(a, k, x, nil, hgv) { continue }
                         let t = Int(tg[k]), r = useR && isR[t]
                         let y = r ? n + Int(inS[k]) : t
-                        let nd = d &+ Int32(w[k])
+                        let nd = d + Int64(w[k])
                         if nd < df[y] {
                             if df[y] == INF && db[y] == INF { touched.append(UInt32(y)) }
                             df[y] = nd; pfS[y] = UInt32(x); pfE[y] = UInt32(k)
                             hf.push(Entry(key: nd, state: UInt32(y)))
-                            if r { meetF(y, t, nd) } else if db[y] != INF { cand(nd &+ db[y], y, y) }
+                            if r { meetF(y, t, nd) } else if db[y] != INF { cand(nd + db[y], y, y) }
                         }
                     }
                 } else {
@@ -176,12 +177,12 @@ public final class Router {
                         if slot && banned(p, b, nil, y, hgv) { continue }
                         let z = Int(rs[j]), r = useR && isR[z]
                         let x = r ? n + Int(outS[p]) : z
-                        let nd = d &+ Int32(rw[j])
+                        let nd = d + Int64(rw[j])
                         if nd < db[x] {
                             if df[x] == INF && db[x] == INF { touched.append(UInt32(x)) }
                             db[x] = nd; pbS[x] = UInt32(y); pbE[x] = UInt32(p)
                             hb.push(Entry(key: nd, state: UInt32(x)))
-                            if r { meetB(x, z, nd) } else if df[x] != INF { cand(df[x] &+ nd, x, x) }
+                            if r { meetB(x, z, nd) } else if df[x] != INF { cand(df[x] + nd, x, x) }
                         }
                     }
                 }

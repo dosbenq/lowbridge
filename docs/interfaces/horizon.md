@@ -239,8 +239,38 @@ An edge the path has already used scores 0, so a path never laps a loop or a rou
 rounded down to 0.001 and the continuation takes the remainder, so a junction still sums to 1 and the
 continuation stays the largest. The continuation is the most probable allowed branch. Ties go to the lower
 edge id. The weights are
-`BranchWeights` and were picked on one set of simulated drives, then reported on another. LB-048 replaces or
-blends them with learned counts.
+`BranchWeights` and were picked on one set of simulated drives, then reported on another. LB-048 blends learned
+counts into them (next section).
+
+**Learned probabilities (LB-048).** The provider's optional `history` (`DrivingHistory`, LowbridgeHorizon) holds counts
+of the junction choices this driver made. At a junction reached over edge `a`, the rule probabilities `r_i` above are
+blended with the counts `n_i` of the branches taken there before:
+
+`p_i = (k * r_i + n_i) / (k + N)`, over the allowed branches (`r_i > 0`); `N` is their total count.
+
+- This is the mean of a Dirichlet prior built from the rules, worth **k = 2** pseudo-visits. The result sums to 1,
+  banned, closed and already-used branches stay at 0, and with no counts the rules are used as they are (no
+  rounding change, so every message is the same as without a history).
+- **Why k = 2.** A branch the driver always takes overtakes the rules' favourite once `n > k * (r_favourite - r_taken)`.
+  For a turn the rules give 0.10 against a favourite at 0.80, k = 2 needs two visits (0.55 against 0.40; after one
+  visit it is 0.40 against 0.53). One visit is one observation: a detour or an errand should not turn the prediction.
+  k = 1 learns from the first visit and scored the same from the second on the simulated drivers (`results/m5/LB-048.md`); larger k is slower to learn (k = 4
+  needs 5 visits to reach 99%).
+- **Cap.** The counts at one junction and approach total at most 30: past that they are scaled down together, so
+  recent choices weigh more and a changed habit takes over. A branch never taken keeps at least `k * r / (k + 30)`
+  of its rule share (6% of it for k = 2).
+- **The blend is applied wherever probabilities are built**, before the continuation is chosen, before sub-paths are
+  chosen by `min_probability`, and before route mode takes the route branch's `max(0.9, free probability)`. A path
+  that is already built keeps its probabilities until it is rebuilt or the junction is refilled; the app hands the
+  current history to the provider when it creates it.
+- **Key** (survives a graph rebuild; edge and node ids do not): context `"<osm node id>/<incoming osm way id>/<arrival
+  sector>"`, choice `"<outgoing osm way id>/<departure sector>"`. A sector is the edge's compass bearing at the node
+  in 45 degree steps (0 north, 2 east, ...). Way ids alone do not tell a left from a right turn onto a through road
+  (both edges carry the same way id) or the two directions along the approach, so the sector is the direction part
+  of the key. A graph without `NODE_OSM_IDS` has no keys: rules only.
+- **What is stored:** counts, and a counter that orders the contexts. No positions, times or trips. At most 50,000
+  contexts are kept, the least recently updated first out. `Application Support/driving-history.json`, left out of
+  backups, never uploaded; "Clear driving history" in About deletes it.
 
 **`route_probability` = 0.9.** In route mode the route branch gets `max(0.9, its free probability)`. The other
 allowed branches share the rest in proportion to their free probabilities, or equally when those are all 0.
@@ -323,6 +353,12 @@ public struct HorizonStore {          // reconstructor; the only thing UI code r
 ```
 
 The names are indicative. The JSON above is the contract.
+
+## LB-047 reader: the "ahead" feed
+
+`AheadFeed` (`Ahead.swift`) is the reference reader for guidance, the speed-limit badge, the warning chip and a cluster: it applies the messages and
+publishes the limit, the next features, restriction, curve and turn from the main path. It adds no fields to the horizon. The route reaches the
+provider as `HorizonRoute(route)` from route.md 1.6 `edge_ids` / `start_offset_m`. See `results/m5/LB-047.md`.
 
 ## Relation to ADASIS v2
 

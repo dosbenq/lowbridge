@@ -42,6 +42,10 @@ public final class MapMatcher {
     public let graph: Graph
     public var params = Params()
     let index: SnapIndex
+    /// The vehicle being driven (#162); nil is a car, for which only unconditional bans apply. A vehicle also applies hgv-only
+    /// bans (when `hgv`) and drops conditional bans that do not hold at `date` (VehicleFilter). Set it when the profile changes.
+    public var vehicle: Vehicle? { didSet { closures = nil } }
+    private var closures: (hgv: Bool, inactive: Set<Int>, at: Date)?
     private struct State { var m: RoadMatch; var score: Double; var back: Int }
     private var steps: [[State]] = []  // last `window` fixes, newest last
     private var last: GPSFix?
@@ -66,9 +70,9 @@ public final class MapMatcher {
             let limit = 2 * gc + (vdt ?? gc) + 100
             let beta = params.beta_m * dt.squareRoot()
             for (i, a) in prev.enumerated() where a.score > -.infinity {
-                let toNode = distances(from: graph.target(a.m.edge), limit: limit, notFirst: graph.twin(a.m.edge))
+                let reach = distances(from: a.m, limit: limit)
                 for (j, b) in cur.enumerated() {
-                    guard let r = drive(a.m, b.m, toNode) else { continue }
+                    guard let r = drive(a.m, b.m, reach) else { continue }
                     var t = -abs(r - gc) / beta
                     if let vdt { t -= abs(r - vdt) / beta }
                     if b.m.edge == graph.twin(a.m.edge) { t -= params.uTurnPenalty }
@@ -141,28 +145,51 @@ public final class MapMatcher {
         return l
     }
 
-    /// Driving distance from a to b: along a's edge, or to its end, through the graph, and into b's edge.
-    private func drive(_ a: RoadMatch, _ b: RoadMatch, _ toNode: [Int: Double]) -> Double? {
+    /// Driving distance from a to b: along a's edge, or through the graph (`reach`) and into b's edge.
+    private func drive(_ a: RoadMatch, _ b: RoadMatch, _ reach: [Int: Double]) -> Double? {
         if a.edge == b.edge {
             let d = (b.frac - a.frac) * graph.lengthM(a.edge)
             if d > -2 * params.sigma_m { return abs(d) }  // a short step back is noise
         }
-        guard let n = toNode[graph.source(b.edge)] else { return nil }
-        return (1 - a.frac) * graph.lengthM(a.edge) + n + b.frac * graph.lengthM(b.edge)
+        guard let end = reach[b.edge] else { return nil }
+        return end - (1 - b.frac) * graph.lengthM(b.edge)
     }
 
-    /// Bounded Dijkstra over edge lengths. `notFirst`: an edge not to leave by (the twin: a U-turn is scored apart).
-    private func distances(from s: Int, limit: Double, notFirst: Int?) -> [Int: Double] {
-        var dist = [s: 0.0], open = [(s, 0.0)], done = Set<Int>()
+    /// Bounded Dijkstra over edges (#108): `[edge: driven distance from a to the end of that edge]`. A turn that a
+    /// restriction bans is not taken, so a transition never uses one. Via-way bans are checked along the best path
+    /// found to each edge (an approximation); edges before a's edge are unknown, so a ban that needs them is not
+    /// applied. Without a `vehicle` (a car) hgv-only bans do not apply and no conditional
+    /// restriction is switched off; with one, hgv-only bans apply to an hgv and conditional bans follow the clock (#162). Leaving a's edge by its twin is not offered: a U-turn is scored apart.
+    private func distances(from a: RoadMatch, limit: Double) -> [Int: Double] {
+        let (hgv, inactive) = turnRules()
+        let e0 = a.edge, twin0 = graph.twin(e0)
+        var dist: [Int: Double] = [:], parent: [Int: Int] = [:], done = Set<Int>()
+        var open = [(e0, (1 - a.frac) * graph.lengthM(e0))]
         while let k = open.indices.min(by: { open[$0].1 < open[$1].1 }) {
-            let (u, du) = open.remove(at: k)
-            guard done.insert(u).inserted else { continue }
-            for e in graph.outEdges(u) where !(u == s && e == notFirst) {
-                let v = graph.target(e), dv = du + graph.lengthM(e)
-                if dv <= limit && dv < dist[v] ?? .infinity { dist[v] = dv; open.append((v, dv)) }
+            let (e, de) = open.remove(at: k)
+            guard done.insert(e).inserted, de - graph.lengthM(e) <= limit else { continue }
+            for f in graph.outEdges(graph.target(e)) where f != e0 && !(e == e0 && f == twin0) {
+                let df = de + graph.lengthM(f)
+                guard df < dist[f] ?? .infinity else { continue }
+                let banned = graph.bansTurn(e, f, hgv: hgv, inactive: inactive) { n in  // the n-th edge driven before e
+                    var c = e
+                    for _ in 1..<n { guard let p = parent[c] else { return nil }; c = p }
+                    return parent[c]
+                }
+                if banned { continue }
+                dist[f] = df; parent[f] = e; open.append((f, df))
             }
         }
         return dist
+    }
+
+    /// hgv flag and inactive restrictions for `vehicle`; conditional windows are re-evaluated every 15 minutes.
+    private func turnRules() -> (Bool, Set<Int>) {
+        guard let v = vehicle else { return (false, []) }
+        if let c = closures, Date().timeIntervalSince(c.at) < 900 { return (c.hgv, c.inactive) }
+        let vf = VehicleFilter(graph, v, at: Date())
+        closures = (vf.hgv, vf.inactiveRestrictions(), Date())
+        return (closures!.hgv, closures!.inactive)
     }
 
     public static func angle(_ a: Double, _ b: Double) -> Double {
