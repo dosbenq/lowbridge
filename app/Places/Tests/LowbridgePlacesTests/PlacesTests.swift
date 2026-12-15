@@ -133,4 +133,18 @@ final class PlacesTests: XCTestCase {
         s.addRecent(p("Stop", 2))
         XCTAssertEqual(s.recents.map(\.name), ["Stop", "Destination"])
     }
+
+    /// #147: the saved file is excluded from backups, also after a second (atomic, file-replacing) save.
+    func testSavedFileIsExcludedFromBackup() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = PlacesFile(url: dir.appending(path: "places.json"))
+        for name in ["A", "B"] {
+            XCTAssertTrue(file.save(Places(home: Place(name: name, lat: 35, lon: -78))))
+            let values = try file.url.resourceValues(forKeys: [.isExcludedFromBackupKey])
+            XCTAssertEqual(values.isExcludedFromBackup, true, "after saving \(name)")
+        }
+        XCTAssertEqual(file.load().home?.name, "B")
+    }
 }
