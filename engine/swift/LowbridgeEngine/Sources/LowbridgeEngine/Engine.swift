@@ -307,6 +307,7 @@ public final class Engine {
             if let e = r.edges.first, let p = pen[e] { found.costMs -= p }  // a U-turn start was chosen: report the real time
             var route = build(found, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs, vf: vf)
             if addTripConstant, let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
+            if opt?.lane_corridors == true { route.lane_corridors = laneCorridors(graph, route) }  // LaneCorridor.swift (LB-066)
             route.warnings += warn + dest + vf.windowWarnings(r.edges, departure: departure, durationS: route.duration_s) + (fallback.map { [$0] } ?? []) + avoidWarnings(avoid, r.edges)
             return route
         }

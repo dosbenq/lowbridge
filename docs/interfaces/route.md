@@ -1,7 +1,7 @@
 # Route request / response
 
-**Status: v1.7** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
-`route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051; 1.5 adds `options.alternatives` and `routes`, LB-050; 1.6 adds `route.edge_ids` and `route.start_offset_m`, LB-047; 1.7 adds `waypoints[i].number` and the `waypoint_index`, `waypoint_number`, `waypoint_label` response fields, #121). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
+**Status: v1.8** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
+`route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051; 1.5 adds `options.alternatives` and `routes`, LB-050; 1.6 adds `route.edge_ids` and `route.start_offset_m`, LB-047; 1.7 adds `waypoints[i].number` and the `waypoint_index`, `waypoint_number`, `waypoint_label` response fields, #121; 1.8 adds `options.lane_corridors` and `route.lane_corridors`, LB-066). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
 
@@ -41,6 +41,7 @@ Renaming or removing a field, or changing a unit, needs `2.0`.
 | `options.avoid_ferries` | bool | no | default `false`. Car ferries (graph flag bit 4, built from LB-052 on). |
 | `options.cost_model` | string | no | `"base"` (default; `"speed_limit"` is an accepted alias): edge time from the graph `weight_ms`. `"learned"`: edge time from the learned speed factors, chosen by `departure_time` (see [speeds.md](speeds.md)); if the engine has no valid speeds file it falls back to `"base"`, sets `meta.cost_model` to `"base"` and adds a `cost_model_fallback` warning. `"traffic"` is reserved and returns `unsupported_option`. |
 | `options.alternatives` | int | no | (1.5) 0-3 (else `invalid_request`), default 0; ignored when `waypoints` are given: how many alternative routes to look for besides the best one; see "Alternatives". 0 or omitted: the response has no `routes` and is otherwise unchanged. |
+| `options.lane_corridors` | bool | no | (1.8) default `false`: also return `route.lane_corridors` (lane geometry near lane moments, see "Lane corridors"), on `route` and on every entry of `routes`. Off, the response is unchanged. |
 | `options.units` | string | no | `"imperial"` (default) or `"metric"`: units in `instruction` text only |
 | `options.language` | string | no | BCP 47; v1 supports `"en-US"` only |
 
@@ -73,6 +74,7 @@ A preference, not a ban. In the search an avoided edge costs 10 times its time p
 | `route.speed_limits` | list of speed limit | (1.2) posted limits along the route, see "Speed limits"; empty on graphs before 1.2 that have no tagged `maxspeed` |
 | `route.edge_ids` | list of int | (1.6) graph edge ids the route drives over, in order, one per edge (graph.md `EDGES`). Present on every route the engine returns; omitted by older engines, and the list holds a repeated edge if the route does. It lets the horizon (`horizon.md`) follow the route as its main path: `HorizonRoute(edges: edge_ids, start_offset_m: start_offset_m)`. With `waypoints` the legs' lists are joined (the edge a leg ends on is not repeated by the next). Ids are only valid for the graph build named in `meta.graph`. |
 | `route.start_offset_m` | number | (1.6) metres from the start of `edge_ids[0]` to `snapped_origin`, 0.01 m; present with `edge_ids`. Route distance 0 (`speed_limits.from_m`, `road_features.distance_m`) is at this offset on the first edge. |
+| `route.lane_corridors` | list of lane corridor | (1.8) only with `options.lane_corridors`: one per lane moment, in route order; see "Lane corridors". May be empty. |
 | `route.road_features` | list of road feature | (1.2) signs, signals, hazards and vehicle limits ahead, in order of `distance_m`; see "Road features" |
 | `routes` | list of route | (1.5) only when `options.alternatives` > 0 and `status` is `"ok"`: the best route first (the same as `route`), then up to `options.alternatives` alternatives, fastest first; may hold just the best route |
 | `error` | object | present when `status` is `"error"`, see "Errors" |
@@ -167,6 +169,82 @@ How the Swift engine fills it (LB-029):
   - there are no tags;
   - the maneuver is `depart`, `arrive` or `roundabout`;
   - the maneuver is an on- or off-ramp with modifier `straight` (no side to match).
+
+### Lane corridors (1.8, LB-066)
+
+Lane geometry for the lane stage (concept UI-1): the road around a lane moment drawn as lanes, for about 1 km before
+it. The engine gives shapes and paint; the app picks colours for the iPhone's Light or Dark appearance, the camera,
+and whether to draw the lanes at all. Coordinates are `[lon, lat]` (6 decimals), like `geometry`, so each list can
+go into a MapLibre GeoJSON source as it is.
+
+**Which maneuvers get one.**
+
+| Maneuver | `kind` | `level` |
+|---|---|---|
+| `off_ramp`, `fork`, `keep` with `lane_guidance` | `exit` (the route takes a ramp off a road that is not one), else `fork` | `full` |
+| the same without `lane_guidance`, when the approach has a `lanes` count of 2 or more and the maneuver a side | as above | `count_only` |
+| any other maneuver with `lane_guidance`, except `merge` | `turn` | `full` |
+
+None for `depart`, `arrive`, `merge`, `roundabout`, a turn without turn:lanes (city turn bays come later), or an
+approach edge whose lane count is unknown.
+
+| Field | Type | Notes |
+|---|---|---|
+| `maneuver_index` | int | index into `maneuvers` |
+| `kind` | string | `exit`, `fork` or `turn` (table above) |
+| `level` | string | `full`: target lanes from `lane_guidance`, with sign arrows. `count_only`: lanes from the `lanes` count, no arrows; `target_lanes` are the likely lanes: as many as the branch has (else 1), on the maneuver's side |
+| `lane_width_m` | number | 3.6 in v1 (the graph has no `width` or `width:lanes`) |
+| `approach_m` | number | corridor length before `location` |
+| `after_m` | number | along the route after `location`: up to 300 m, or to the next maneuver; `0` for a turn |
+| `target_lanes` | list of int | approach lanes at the junction (0 = leftmost) that take the maneuver; for `full`, the `valid` lanes of `lane_guidance` |
+| `lanes` | list | lane strips, below |
+| `markings` | list | painted lines, below |
+| `gore` | object | `exit` and `fork` only, when the two branches part within `after_m`: `polygon` (closed ring) from where the facing lane edges part to where they are 8 m apart (about the physical nose), and `nose` (the point there) |
+| `arrows` | list | `full` only: one per lane at 30, 100, 200, 350, 500, 750 and 950 m before the stop line or split, on the stretch the turn:lanes are tagged on (`lane_guidance.starts_at_m`): `lane`, `indications`, `active_indication` (as in `lane_guidance`), `target`, `at` (lane centre), `bearing_deg` (direction of travel), `distance_before_m` |
+| `osm_way_ids` | list of int | the OSM ways the corridor is built from (approach, route branch, other branch) |
+
+`lanes[]`: `branch` (`approach` up to the junction, `route` the branch taken after it, `other` the branch not
+taken), `index` (approach: lane at the junction counted from the left, so the numbers match `lane_guidance` and
+`target_lanes`; a lane that starts or ends before the junction continues the numbering, so it can be negative or at
+least the lane count; branches: 0 = leftmost), `target`, `centerline` (direction of travel; for a "you vs target"
+path) and `polygon` (closed ring). The `route` lanes are all `target`. A lane can appear twice when the lane count
+dips in between.
+
+`markings[]`: `type`, `style` (`solid`, or `dashed`: 3 m dash, 9 m gap, as in the prototype), `color` (paint:
+`white` or `yellow`) and `line`:
+
+| `type` | Where |
+|---|---|
+| `edge` | outer edges of the approach and of each branch. The approach's left edge is yellow on a motorway or trunk and on a two-way road (its centre line); so is the left edge of a motorway branch to the left of the route |
+| `lane_line` | between neighbouring lanes, dashed |
+| `split_line` | between the target lanes and the others: solid for the last 70 m before the junction (when no lane serves both branches) and on to where the gore starts |
+| `gore_edge` | the two sides of the gore |
+| `lane_end` | across a lane that ends before the junction, where its taper starts |
+| `stop_line` | `turn` only: across the approach lanes, where the corridor ends |
+
+**How the geometry is built.**
+
+- **Approach.** Every route edge from the junction back to 1 km, the previous maneuver, or the first edge with no
+  lane count, whichever comes first. Lane count per edge: the turn:lanes count where tagged, else `lanes`.
+- **Placement.** The graph has no `placement` tag, so lanes are placed by the OSM rule for an untagged way. A one-way
+  way runs down the middle of its lanes. A two-way way runs down the middle of the whole road: this direction's lanes
+  start `(lanes back - lanes here) / 2` lane widths right of it (0 when the other direction's count is unknown).
+- **Lane count changes.** Lanes keep their number from the side away from the maneuver. A lane is gained or lost on
+  the maneuver's side, which fits an auxiliary lane that becomes the exit lane. Offsets and the gained or lost lane's
+  width taper over 40 m.
+- **Split.** An OSM ramp leaves from the main way's centre line, so the branch lanes start where their approach lanes
+  are and blend onto their own way. The blend runs until the two ways are half of both widths apart (30 to 250 m).
+  Lanes of the route branch spread over the target lanes; the other branch's lanes spread over the lanes that serve
+  it (LB-029 rules), else the non-target lanes. One lane can feed both branches, for example `through;slight_right`.
+  The branch not taken follows the same way, else the straightest continuation, for 300 m.
+- **Turns.** Lanes end at a stop line before the junction node. The distance back is half the widest crossing road
+  (unknown counts as 2 lanes) plus 2 m, between 4 and 25 m. Nothing is drawn through or after the junction.
+- **Size.** Lines are simplified to 0.1 m, so a straight lane costs a few points.
+
+**Display rule (app).** Draw the lanes only while the lane estimate (UI-4) holds at least 80% on one lane. Below
+that, draw no lanes and ease back to normal navigation. The route line (`geometry`) keeps the road and ramp curve,
+and the text says which lane the exit uses (`target_lanes`, `lane_guidance`). There is no overhead sign; arrows are
+drawn on the lanes and in the lane ruler.
 
 ### Speed limits (1.2)
 
