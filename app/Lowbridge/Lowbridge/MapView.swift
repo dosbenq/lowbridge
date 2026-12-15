@@ -50,6 +50,7 @@ struct MapView: UIViewRepresentable {
         map.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
         context.coordinator.key = "\(look)\(dark)"
         context.coordinator.lanes.dark = look == .night || dark
+        context.coordinator.shown = (look, dark)
         context.coordinator.route = route
         context.coordinator.night = look == .night || dark
         return map
@@ -68,9 +69,7 @@ struct MapView: UIViewRepresentable {
         if let p = route.follow { if p != old.follow { c.follow(map, p) } } else if old.follow != nil { c.unfollow(map) }
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
         if c.key != "\(look)\(dark)" {  // swap style only when the look or color scheme actually changes
-            c.key = "\(look)\(dark)"
-            c.lanes.dark = look == .night || dark  // the same rule as Look.url(dark:)
-            map.styleURL = look.url(dark: dark)  // the route is drawn again in didFinishLoading
+            c.restyle(map, look, dark)
             if look == .depth && map.camera.pitch < 30 {  // Depth is meant to be seen tilted
                 let cam = map.camera
                 cam.pitch = 50
@@ -81,10 +80,12 @@ struct MapView: UIViewRepresentable {
 
     final class Coordinator: NSObject, MLNMapViewDelegate {
         var key = ""
+        var shown: (look: Look, dark: Bool)?
         var onFrame: ((FrameMeter.Reading) -> Void)?
         var route = RouteOverlay()
         private var meter = FrameMeter()
         private var phase = "", benchStarted = false
+        private var pinch: PinchBench?, reload: ReloadBench?
         private var puck: UIView?, lastFix = 0.0
         var landmarks: LandmarkLayer?, bench: LandmarkBench?, night = false
         let lanes = LaneStageDriver()
@@ -124,6 +125,15 @@ struct MapView: UIViewRepresentable {
             landmarks = l
             return l
         }
+
+        /// A new look or Light/Dark: reload the style; the route is drawn again in didFinishLoading.
+        func restyle(_ map: MLNMapView, _ look: Look, _ dark: Bool) {
+            key = "\(look)\(dark)"
+            shown = (look, dark)
+            lanes.dark = look == .night || dark  // LB-068: lane colors, the same rule as Look.url(dark:)
+            map.styleURL = look.url(dark: dark)
+        }
+
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
             RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts)
@@ -180,8 +190,10 @@ struct MapView: UIViewRepresentable {
         }
 
         func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
+            let now = CACurrentMediaTime()
+            pinch?.frame(now)
             bench?.mapFrames += 1
-            guard let reading = meter.tick(CACurrentMediaTime()) else { return }
+            guard let reading = meter.tick(now) else { return }
             onFrame?(reading)
             if !phase.isEmpty { print("BENCH \(key) \(phase) \(reading.fps) \(Int(reading.worstMs.rounded())) \(reading.slow)") }
         }
@@ -198,6 +210,25 @@ struct MapView: UIViewRepresentable {
                 bench = b
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { b.start() }  // let the first tiles settle
             }
+            if fullyRendered && pinch == nil && PinchBench.enabled {  // after the graph load at launch has settled
+                let b = PinchBench(map: mapView, look: key)
+                pinch = b
+                DispatchQueue.main.asyncAfter(deadline: .now() + PinchBench.delay) { b.start() }
+            }
+            if fullyRendered && reload == nil && ReloadBench.enabled, let shown {
+                let b = ReloadBench(map: mapView, look: shown.look, dark: shown.dark) { [weak self, weak mapView] look, dark in
+                    if let self, let mapView { self.restyle(mapView, look, dark) }
+                }
+                reload = b
+                DispatchQueue.main.asyncAfter(deadline: .now() + PinchBench.delay) { b.start() }
+            }
+        }
+
+        func mapViewDidBecomeIdle(_ mapView: MLNMapView) { pinch?.idle(); reload?.idle() }
+
+        func mapView(_ mapView: MLNMapView, tileDidTriggerAction operation: MLNTileOperation, x: Int, y: Int, z: Int,
+                     wrap: Int, overscaledZ: Int, sourceID: String) {
+            pinch?.tile(operation, x: x, y: y, z: z, overscaledZ: overscaledZ)
         }
 
         /// `-bench`: scripted pan, zoom in 2 levels, then pitch to 60° and turn (4 s each), one log line per second.
