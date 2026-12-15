@@ -180,10 +180,10 @@ public struct RegionPaths: Sendable {
         try fm.moveItem(at: part, to: dest)
     }
 
-    /// Installs a fully downloaded region. Every file in staging is checked again against `region` (a staged file
-    /// can be left over from an older manifest) and stray files are dropped. If any check fails the whole staging
-    /// folder is removed and the error thrown; the installed copy, if any, is never touched.
-    public func commit(_ region: Region) throws {
+    /// Checks every file in staging against `region` (a staged file can be left over from an older manifest) and
+    /// drops stray files. If any check fails the whole staging folder is removed and the error thrown; the installed
+    /// copy, if any, is never touched. Hashing takes seconds, so callers run this before they close anything.
+    public func verifyStaged(_ region: Region) throws {
         let fm = FileManager.default
         do {
             for file in region.files { try verify(staging(region.id).appending(path: file.name), against: file) }
@@ -195,12 +195,37 @@ public struct RegionPaths: Sendable {
             try? fm.removeItem(at: staging(region.id))
             throw error
         }
+    }
+
+    /// Installs a fully downloaded region: `verifyStaged`, then the swap.
+    public func commit(_ region: Region) throws {
+        try verifyStaged(region)
         try install(region)
+    }
+
+    /// What a download needs to carry on after the app was suspended or relaunched: the region being fetched and the
+    /// manifest URL its files are relative to (a `-regionManifestURL` launch argument is gone after a system relaunch).
+    /// Kept in the staging folder, which `verifyStaged` clears of strays, so it never reaches the installed folder.
+    public func saveStaged(_ download: StagedDownload) throws {
+        try FileManager.default.createDirectory(at: staging(download.region.id), withIntermediateDirectories: true)
+        try JSONEncoder().encode(download).write(to: staging(download.region.id).appending(path: StagedDownload.fileName))
+    }
+
+    public func stagedDownload(_ id: String) -> StagedDownload? {
+        (try? Data(contentsOf: staging(id).appending(path: StagedDownload.fileName))).flatMap { try? JSONDecoder().decode(StagedDownload.self, from: $0) }
     }
 
     public func delete(_ id: String) throws {
         for u in [dir(id), staging(id)] where FileManager.default.fileExists(atPath: u.path) { try FileManager.default.removeItem(at: u) }
     }
+}
+
+/// The record kept in a staging folder for a download in progress (see `RegionPaths.saveStaged`).
+public struct StagedDownload: Codable, Equatable, Sendable {
+    public static let fileName = ".download.json"
+    public var region: Region
+    public var manifestURL: URL
+    public init(region: Region, manifestURL: URL) { self.region = region; self.manifestURL = manifestURL }
 }
 
 /// SHA-256 of a file as lowercase hex, read in 4 MB pieces.

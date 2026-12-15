@@ -285,3 +285,80 @@ final class LegacyTests: XCTestCase {
         XCTAssertEqual(try p.migrateLegacy(), .none)
     }
 }
+
+@MainActor
+final class Recorder { var events: [String] = [] }
+
+@MainActor
+final class FakeConsumer: RegionDataConsumer {
+    let consumerName: String
+    let rec: Recorder
+    init(_ name: String, _ rec: Recorder) { consumerName = name; self.rec = rec }
+    func close() async { rec.events.append("close \(consumerName)"); await Task.yield() }
+    func reopen() async { rec.events.append("reopen \(consumerName)"); await Task.yield() }
+}
+
+final class ReloaderTests: XCTestCase {
+    struct Boom: Error {}
+
+    @MainActor func testClosesThenSwapsThenReopensInReverse() async throws {
+        let rec = Recorder()
+        let r = RegionReloader([FakeConsumer("engine", rec), FakeConsumer("search", rec), FakeConsumer("tiles", rec)])
+        let v = try await r.change { rec.events.append("swap"); return 7 }
+        XCTAssertEqual(v, 7)
+        XCTAssertEqual(rec.events, ["close engine", "close search", "close tiles", "swap",
+                                    "reopen tiles", "reopen search", "reopen engine"])
+        XCTAssertFalse(r.changing)
+    }
+
+    @MainActor func testReopensEvenWhenTheSwapThrows() async {
+        let rec = Recorder()
+        let r = RegionReloader([FakeConsumer("engine", rec), FakeConsumer("tiles", rec)])
+        do { try await r.change { rec.events.append("swap"); throw Boom() }; XCTFail("should throw") } catch { XCTAssertTrue(error is Boom) }
+        XCTAssertEqual(rec.events, ["close engine", "close tiles", "swap", "reopen tiles", "reopen engine"])
+        XCTAssertFalse(r.changing)
+        _ = try? await r.change { rec.events.append("again") }  // still usable afterwards
+        XCTAssertEqual(rec.events.last, "reopen engine")
+    }
+
+    @MainActor func testOverlappingChangesAreSerialized() async throws {
+        let rec = Recorder()
+        let r = RegionReloader([FakeConsumer("a", rec)])
+        async let first: Void = r.change { rec.events.append("swap 1"); try await Task.sleep(nanoseconds: 30_000_000); rec.events.append("swap 1 done") }
+        async let second: Void = r.change { rec.events.append("swap 2") }
+        async let third: Void = r.change { rec.events.append("swap 3") }
+        _ = try await (first, second, third)
+        // Each change is a complete close, swap, reopen before the next one starts; all three ran.
+        XCTAssertEqual(rec.events.count, 3 * 3 + 1)
+        for i in stride(from: 0, to: rec.events.count, by: 1) where rec.events[i] == "close a" {
+            XCTAssertTrue(rec.events[i + 1].hasPrefix("swap"))
+        }
+        let closes = rec.events.indices.filter { rec.events[$0] == "close a" }, reopens = rec.events.indices.filter { rec.events[$0] == "reopen a" }
+        XCTAssertEqual(closes.count, 3)
+        for (c, o) in zip(closes, reopens) { XCTAssertLessThan(c, o) }
+        for (o, c) in zip(reopens, closes.dropFirst()) { XCTAssertLessThan(o, c) }  // a reopen comes before the next close
+        XCTAssertFalse(r.changing)
+    }
+}
+
+final class StagedDownloadTests: XCTestCase {
+    func testVerifyStagedKeepsInstalledAndDropsStrays() throws {
+        let docs = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let paths = RegionPaths(documents: docs)
+        let data = Data("hello".utf8)
+        let sha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+        let r = Region(id: "nc", name: "NC", bbox: [0, 0, 1, 1], dataVersion: "2", files: [RegionFile(role: .graph, name: "g.graph", url: "g", size: 5, sha256: sha)])
+        try FileManager.default.createDirectory(at: paths.staging("nc"), withIntermediateDirectories: true)
+        try data.write(to: paths.staging("nc").appending(path: "g.graph"))
+        try paths.saveStaged(StagedDownload(region: r, manifestURL: URL(string: "http://localhost:8000/manifest.json")!))
+        XCTAssertEqual(paths.stagedDownload("nc")?.region, r)
+        XCTAssertEqual(paths.stagedDownload("nc")?.manifestURL.absoluteString, "http://localhost:8000/manifest.json")
+        try paths.verifyStaged(r)  // verify alone leaves the staging folder in place for the swap
+        XCTAssertTrue(FileManager.default.fileExists(atPath: paths.staging("nc").path))
+        XCTAssertNil(paths.stagedDownload("nc"))  // the record is a stray: gone before install
+        XCTAssertNil(paths.installed("nc"))
+        try paths.install(r)
+        XCTAssertEqual(paths.installedIDs(), ["nc"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: paths.dir("nc").appending(path: StagedDownload.fileName).path))
+    }
+}

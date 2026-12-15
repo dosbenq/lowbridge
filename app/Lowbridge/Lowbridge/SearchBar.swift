@@ -9,6 +9,12 @@ final class PlaceSearch: @unchecked Sendable {
     struct Hit: Identifiable { var id: Int, name: String, context: String, line: String, coord: CLLocationCoordinate2D }
     private let queue = DispatchQueue(label: "app.lowbridge.search", qos: .userInitiated)
     private var index: SearchIndex?
+    static let shared = PlaceSearch()
+
+    /// Releases the SQLite handle (a region update or delete, #133) once any search already queued has finished.
+    func close() async { await withCheckedContinuation { c in queue.async { [self] in index = nil; c.resume() } } }
+    /// Opens the active region's index now rather than at the next search.
+    func warm() async { await withCheckedContinuation { c in queue.async { [self] in index = try? SearchIndex(path: Self.url.path); c.resume() } } }
 
     func search(_ text: String, near: CLLocationCoordinate2D?) async -> [Hit]? {
         await withCheckedContinuation { c in
@@ -33,7 +39,7 @@ struct SearchBar: View {
     @State private var hits: [PlaceSearch.Hit] = []
     @State private var note: String?
     @FocusState private var focused: Bool
-    private static let places = PlaceSearch()
+    private static let places = PlaceSearch.shared
 
     private func pick(_ name: String, _ c: CLLocationCoordinate2D) {
         text = model.addingStop ? "" : name; hits = []; focused = false  // a stop adds to the route, the field starts over

@@ -1,8 +1,88 @@
 import Foundation
 import LowbridgeRegions
 import Observation
+import os
+import UIKit
 
-extension Notification.Name { static let regionsChanged = Notification.Name("app.lowbridge.regionsChanged") }
+let regionLog = Logger(subsystem: "app.lowbridge", category: "regions")
+
+extension Notification.Name {
+    static let regionsChanged = Notification.Name("app.lowbridge.regionsChanged")
+    /// The map's tiles are about to be replaced or deleted: drop every MapLibre view on them (the phone's map is removed by SwiftUI, CarPlay listens).
+    static let mapDataClosing = Notification.Name("app.lowbridge.mapDataClosing")
+    static let mapDataOpened = Notification.Name("app.lowbridge.mapDataOpened")
+}
+
+/// MapLibre keeps what it read from a PMTiles file (header, directories) in memory, keyed by the file's URL, for the life of
+/// the process. After an update the same path holds a different file, so the style opens the tiles through a symlink in
+/// Caches whose name carries a generation that changes with every region change: a new URL, so nothing stale is reused.
+enum TileAlias {
+    private static let generation = OSAllocatedUnfairLock(initialState: 0)
+
+    /// Call once the old files are closed.
+    static func bump() {
+        generation.withLock { $0 += 1 }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: URL.cachesDirectory.path)) ?? []
+        for n in names where n.hasPrefix("tiles-g") { try? FileManager.default.removeItem(at: URL.cachesDirectory.appending(path: n)) }
+    }
+
+    static func url(for file: URL) -> URL {
+        let alias = URL.cachesDirectory.appending(path: "tiles-g\(generation.withLock { $0 })-" + file.lastPathComponent)
+        if (try? FileManager.default.destinationOfSymbolicLink(atPath: alias.path)) != file.path {
+            try? FileManager.default.removeItem(at: alias)
+            try? FileManager.default.createSymbolicLink(at: alias, withDestinationURL: file)
+        }
+        return alias
+    }
+}
+
+/// Map tiles and terrain as a data consumer (#133): while closed the phone shows an "updating" state in place of the
+/// map, so no MLNMapView keeps `nc.pmtiles` open; reopening builds a new map on whatever the active region has
+/// (or the "no map" screen when it has nothing).
+@MainActor @Observable
+final class MapData: RegionDataConsumer {
+    static let shared = MapData()
+    private(set) var open = true
+    nonisolated var consumerName: String { "tiles" }
+
+    func close() async {
+        open = false
+        NotificationCenter.default.post(name: .mapDataClosing, object: nil)
+        try? await Task.sleep(for: .milliseconds(400))  // SwiftUI removes the MLNMapView; MapLibre's tile threads let go of the files
+    }
+
+    func reopen() async {
+        TileAlias.bump()
+        open = true
+        NotificationCenter.default.post(name: .mapDataOpened, object: nil)
+    }
+}
+
+/// The search index as a data consumer: closing releases the SQLite handle, the next search (or `reopen`) opens the new file.
+@MainActor
+final class SearchData: RegionDataConsumer {
+    static let shared = SearchData()
+    nonisolated var consumerName: String { "search" }
+    func close() async { await PlaceSearch.shared.close() }
+    func reopen() async { await PlaceSearch.shared.warm() }
+}
+
+/// The route engine as a data consumer: closing clears the route in progress and drops the engine, matcher and
+/// everything else holding the mapped graph; reopening loads the active region's graph (or shows "missing").
+extension RouteModel: RegionDataConsumer {
+    nonisolated var consumerName: String { "engine" }
+    func close() async { await closeEngine() }
+    func reopen() async { await reopenEngine() }
+}
+
+/// Counts delegate work that has been received but not finished, so the system's completion handler waits for it.
+final class Inflight: @unchecked Sendable {
+    private let lock = NSLock()
+    private var n = 0
+    func begin() { lock.withLock { n += 1 } }
+    func end() { lock.withLock { n -= 1 } }
+    var count: Int { lock.withLock { n } }
+}
 
 /// Where the app's data files are: the active region's, else the flat files in Documents (LB-055).
 enum DataFiles {
@@ -30,8 +110,20 @@ final class RegionManager: NSObject {
     var manifestURL: URL? { UserDefaults.standard.string(forKey: "regionManifestURL").flatMap { URL(string: $0) } }
 
     private let paths = DataFiles.paths
+    static let sessionID = "app.lowbridge.regions"
     @ObservationIgnored private var tasks: [String: URLSessionDownloadTask] = [:]
-    @ObservationIgnored private lazy var session = URLSession(configuration: .background(withIdentifier: "app.lowbridge.regions"), delegate: self, delegateQueue: nil)
+    /// Region and manifest URL of each download in progress; also saved in its staging folder so a download that
+    /// finishes while the app is suspended or relaunched by the system can still be verified and installed (#132).
+    @ObservationIgnored private var contexts: [String: StagedDownload] = [:]
+    @ObservationIgnored private lazy var session = URLSession(configuration: .background(withIdentifier: RegionManager.sessionID), delegate: self, delegateQueue: nil)
+    @ObservationIgnored private lazy var reloader: RegionReloader = {
+        let r = RegionReloader([RouteModel.shared, SearchData.shared, MapData.shared])
+        r.onStep = { regionLog.notice("reload: \($0, privacy: .public)") }
+        return r
+    }()
+    private nonisolated let inflight = Inflight()
+    @ObservationIgnored private var backgroundCompletion: (() -> Void)?
+    @ObservationIgnored private var eventsFinished = false
 
     /// Regions to list: the manifest's, then installed ones it does not offer.
     var rows: [Region] { (manifest?.regions ?? []) + installed.values.filter { i in !(manifest?.regions.contains { $0.id == i.id } ?? false) }.sorted { $0.id < $1.id } }
@@ -55,15 +147,18 @@ final class RegionManager: NSObject {
 
     private func stagedBytes(_ id: String) -> Int64 {
         let files = (try? FileManager.default.contentsOfDirectory(at: paths.staging(id), includingPropertiesForKeys: [.fileSizeKey])) ?? []
-        return files.filter { !["resume", "part"].contains($0.pathExtension) }.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        return files.filter { !["resume", "part"].contains($0.pathExtension) && $0.lastPathComponent != StagedDownload.fileName }.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
 
     // MARK: actions
 
     func download(_ r: Region) {
         guard tasks[r.id] == nil, transfers[r.id]?.phase != .verifying else { return }
+        guard let manifestURL else { transfers[r.id] = .failed(URLError(.badURL), total: r.size); return }
         try? paths.prepareRoot()
-        try? FileManager.default.createDirectory(at: paths.staging(r.id), withIntermediateDirectories: true)
+        let ctx = StagedDownload(region: r, manifestURL: manifestURL)
+        contexts[r.id] = ctx
+        try? paths.saveStaged(ctx)
         transfers[r.id] = Transfer(.downloading, done: stagedBytes(r.id), total: r.size)
         next(r)
     }
@@ -79,11 +174,78 @@ final class RegionManager: NSObject {
     /// Drops a partial download.
     func discard(_ id: String) { try? FileManager.default.removeItem(at: paths.staging(id)); transfers[id] = nil }
 
+    /// Stop users of the files, remove the folder, reopen: the app keeps working without a restart (#133).
     func delete(_ id: String) {
-        try? paths.delete(id)
-        installed[id] = nil; transfers[id] = nil
-        if UserDefaults.standard.string(forKey: "activeRegion") == id { UserDefaults.standard.removeObject(forKey: "activeRegion") }
-        NotificationCenter.default.post(name: .regionsChanged, object: nil)
+        tasks.removeValue(forKey: id)?.cancel()
+        contexts[id] = nil
+        let paths = paths
+        Task {
+            do {
+                try await reloader.change {
+                    try await Task.detached { try paths.delete(id) }.value
+                    installed[id] = nil; transfers[id] = nil
+                    if UserDefaults.standard.string(forKey: "activeRegion") == id { UserDefaults.standard.removeObject(forKey: "activeRegion") }
+                }
+            } catch { note = "Could not delete \(id): \(error.localizedDescription)" }
+            regionLog.notice("deleted region \(id, privacy: .public)")
+            NotificationCenter.default.post(name: .regionsChanged, object: nil)
+        }
+    }
+
+    // MARK: background session (#132)
+
+    /// Called at launch: creating the session by its identifier reconnects it, so downloads that finished while the
+    /// app was not running deliver their delegate callbacks, and downloads still running are picked up again.
+    func reconnect() {
+        session.getAllTasks { tasks in
+            let downloads = tasks.compactMap { $0 as? URLSessionDownloadTask }
+            Task { @MainActor in self.adopt(downloads) }
+        }
+    }
+
+    private func adopt(_ downloads: [URLSessionDownloadTask]) {
+        for t in downloads {
+            guard let (id, name) = parts(t), let ctx = context(id) else { t.cancel(); continue }  // nothing to finish it with
+            guard tasks[id] == nil else { continue }
+            tasks[id] = t
+            transfers[id] = Transfer(.downloading, done: stagedBytes(id), total: ctx.region.size)
+            regionLog.notice("reconnected \(id, privacy: .public)/\(name, privacy: .public) state=\(t.state.rawValue)")
+        }
+    }
+
+    /// `application(_:handleEventsForBackgroundURLSession:completionHandler:)`: keep the handler and call it, on the
+    /// main queue, once the session has delivered its events (`urlSessionDidFinishEvents`) and all the work they
+    /// started (verify, stage, commit, reload) has finished.
+    func handleBackgroundEvents(_ identifier: String, _ completion: @escaping () -> Void) {
+        guard identifier == Self.sessionID else { return completion() }
+        regionLog.notice("handleEventsForBackgroundURLSession \(identifier, privacy: .public)")
+        backgroundCompletion = completion
+        eventsFinished = false
+        reconnect()
+    }
+
+    /// Verifying and installing 800 MB takes seconds, longer than the app may run once the system has woken it for a
+    /// download event: ask for background time until the work is done.
+    private func startBackgroundTask() -> UIBackgroundTaskIdentifier {
+        UIApplication.shared.beginBackgroundTask(withName: "app.lowbridge.regions.install") { regionLog.error("background time expired during install") }
+    }
+
+    private func beginWork() { inflight.begin() }
+    private func endWork() { inflight.end(); settle() }
+
+    private func settle() {
+        guard eventsFinished, inflight.count == 0, let done = backgroundCompletion else { return }
+        backgroundCompletion = nil; eventsFinished = false
+        regionLog.notice("background events handled, calling completion handler")
+        done()
+    }
+
+    /// The download context: in memory, else the record in the staging folder.
+    private func context(_ id: String) -> StagedDownload? {
+        if let c = contexts[id] { return c }
+        guard let c = paths.stagedDownload(id) else { return nil }
+        contexts[id] = c
+        return c
     }
 
     // MARK: downloading
@@ -91,45 +253,63 @@ final class RegionManager: NSObject {
     private func next(_ r: Region) {
         let dir = paths.staging(r.id)
         guard let file = r.files.first(where: { !FileManager.default.fileExists(atPath: dir.appending(path: $0.name).path) }) else { return finish(r) }
-        guard let manifestURL, let url = RegionManifest.url(of: file, manifest: manifestURL) else { return fail(r.id, "bad file URL") }
+        guard let ctx = context(r.id), let url = RegionManifest.url(of: file, manifest: ctx.manifestURL) else { return fail(r.id, "bad file URL") }
         let resume = dir.appending(path: file.name + ".resume")
         let task: URLSessionDownloadTask
         if let data = try? Data(contentsOf: resume) { task = session.downloadTask(withResumeData: data); try? FileManager.default.removeItem(at: resume) }
         else { task = session.downloadTask(with: url) }
         task.taskDescription = "\(r.id)|\(file.name)"
         tasks[r.id] = task
+        regionLog.notice("start \(r.id, privacy: .public)/\(file.name, privacy: .public)")
         task.resume()
     }
 
     private func fail(_ id: String, _ why: String) { tasks[id] = nil; transfers[id]?.phase = .failed(why) }
 
+    /// All files are staged: verify them (consumers still open, hashing takes seconds), then close, swap, reopen.
     private func finish(_ r: Region) {
+        if transfers[r.id] == nil { transfers[r.id] = Transfer(.verifying, done: r.size, total: r.size) }
         transfers[r.id]?.phase = .verifying
-        let paths = paths
-        Task.detached {
-            do { try paths.commit(r) } catch { await self.fail(r.id, error is VerifyFailure ? error.localizedDescription : "install failed: \(error.localizedDescription)"); return }
-            await MainActor.run {
-                self.transfers[r.id] = nil
-                self.installed[r.id] = r
-                UserDefaults.standard.set(r.id, forKey: "activeRegion")
-                NotificationCenter.default.post(name: .regionsChanged, object: nil)
-            }
+        beginWork()
+        let paths = paths, bg = startBackgroundTask()
+        Task {
+            defer { endWork(); UIApplication.shared.endBackgroundTask(bg) }
+            do { try await Task.detached { try paths.verifyStaged(r) }.value } catch { fail(r.id, error.localizedDescription); return }
+            do {
+                try await reloader.change {
+                    try await Task.detached { try paths.install(r) }.value
+                    UserDefaults.standard.set(r.id, forKey: "activeRegion")
+                }
+            } catch { fail(r.id, "install failed: \(error.localizedDescription)"); return }
+            transfers[r.id] = nil
+            contexts[r.id] = nil
+            installed[r.id] = r
+            regionLog.notice("installed \(r.id, privacy: .public) \(r.dataVersion, privacy: .public)")
+            NotificationCenter.default.post(name: .regionsChanged, object: nil)
         }
     }
 
     /// A file arrived in `part`: check size and sha256 against the manifest, then keep it under its name.
     private func verified(_ id: String, _ name: String) {
-        guard let r = available(id) ?? installed[id], let file = r.files.first(where: { $0.name == name }), transfers[id] != nil else { return }
+        guard let r = context(id)?.region, let file = r.files.first(where: { $0.name == name }) else {
+            regionLog.error("file \(name, privacy: .public) of \(id, privacy: .public) arrived with no download record; ignored")
+            return
+        }
         let paths = paths, part = paths.staging(id).appending(path: name + ".part")
         tasks[id] = nil
+        if transfers[id] == nil { transfers[id] = Transfer(.verifying, done: stagedBytes(id), total: r.size) }
         transfers[id]?.phase = .verifying
+        beginWork()
+        let bg = startBackgroundTask()
         Task.detached {
             let result = Result { try paths.accept(part: part, as: file, region: id) }
             await MainActor.run {
+                defer { UIApplication.shared.endBackgroundTask(bg) }
                 switch result {
-                case .success: self.transfers[id]?.phase = .downloading; self.next(r)
+                case .success: self.transfers[id]?.phase = .downloading; regionLog.notice("verified \(id, privacy: .public)/\(name, privacy: .public)"); self.next(r)
                 case .failure(let error): self.fail(id, error.localizedDescription)
                 }
+                self.endWork()
             }
         }
     }
@@ -149,24 +329,36 @@ extension RegionManager: URLSessionDownloadDelegate {
         }
     }
 
+    /// Runs `work` on the main actor, counted as in flight from this call (on the delegate queue) until it has run.
+    private nonisolated func hop(_ work: @escaping @MainActor () -> Void) {
+        inflight.begin()
+        Task { @MainActor in work(); endWork() }
+    }
+
     nonisolated func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didFinishDownloadingTo tmp: URL) {
         guard let (id, name) = parts(t) else { return }
+        regionLog.notice("finished downloading \(id, privacy: .public)/\(name, privacy: .public)")
         if let h = t.response as? HTTPURLResponse, !(200..<300).contains(h.statusCode) {
-            Task { @MainActor in fail(id, "server answered \(h.statusCode)") }; return
+            hop { self.fail(id, "server answered \(h.statusCode)") }; return
         }
         // The temp file goes away when this returns: move it into staging now, check it afterwards.
         let part = DataFiles.paths.staging(id).appending(path: name + ".part")
         try? FileManager.default.removeItem(at: part)
-        do { try FileManager.default.moveItem(at: tmp, to: part) } catch { Task { @MainActor in fail(id, "\(error)") }; return }
-        Task { @MainActor in verified(id, name) }
+        do { try FileManager.default.moveItem(at: tmp, to: part) } catch { hop { self.fail(id, "\(error)") }; return }
+        hop { self.verified(id, name) }
     }
 
     nonisolated func urlSession(_ s: URLSession, task t: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error, let (id, name) = parts(t), (error as NSError).code != NSURLErrorCancelled else { return }
         let resume = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data
-        Task { @MainActor in
+        hop {
             if let resume { try? resume.write(to: DataFiles.paths.staging(id).appending(path: name + ".resume")) }
-            fail(id, error.localizedDescription)
+            self.fail(id, error.localizedDescription)
         }
+    }
+
+    /// Every event the system held for the app while it was not running has been delivered.
+    nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession _: URLSession) {
+        hop { self.eventsFinished = self.backgroundCompletion != nil }
     }
 }
