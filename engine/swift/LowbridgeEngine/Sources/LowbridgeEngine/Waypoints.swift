@@ -4,19 +4,27 @@ import Foundation
 extension Engine {
     static let maxWaypoints = 20
 
-    /// Each leg is a normal request, so it honours the vehicle, options and departure time; only the first uses the start heading.
+    /// Each leg is a normal request, so it honours the vehicle and options; only the first uses the start heading.
+    /// Leg n departs at departure_time + the reported duration_s of legs 1..n-1 (no departure_time: now, read once), so conditional
+    /// restrictions, conditional speed limits and the learned time band are evaluated when the vehicle gets there (LB-103).
+    /// The learned trip constant is added once, to leg 1 (LB-104), so the legs still add up to the route's duration.
     /// A leg starts where the previous one ended (its snapped point, so nothing is snapped twice). A failing leg reports its error with "leg N: ".
     func computeVia(_ req: RouteRequest, _ waypoints: [Coordinate]) throws -> Route {
         guard waypoints.count <= Self.maxWaypoints else { throw RouteError(code: "invalid_request", message: "more than \(Self.maxWaypoints) waypoints") }
         let points = [req.origin] + waypoints + [req.destination]
         var legs: [Route] = [], from = req.origin
+        let learned = req.options?.cost_model == "learned" ? model : nil
+        let depart: Date? = req.departure_time == nil ? Date() : req.departure_time.flatMap { ISO8601DateFormatter().date(from: $0) }  // nil: bad departure_time, leg 1 reports it
+        var offset = 0.0
         for (i, to) in points.dropFirst().enumerated() {
             var r = req
             r.waypoints = nil
             r.origin = from
             r.destination = Coordinate(lat: to.lat, lon: to.lon)
             if i > 0 { r.start_heading_deg = nil }
-            do { legs.append(try compute(r)) } catch var e as RouteError { e.message = "leg \(i + 1): " + e.message; throw e }
+            do { legs.append(try compute(r, at: depart.map { $0.addingTimeInterval(offset) }, addTripConstant: false)) } catch var e as RouteError { e.message = "leg \(i + 1): " + e.message; throw e }
+            if i == 0, let m = learned { legs[0].duration_s = ((legs[0].duration_s + m.costs(departure: depart).tripConstantS) * 1000).rounded() / 1000 }
+            offset += legs[i].duration_s
             let s = legs[i].snapped_destination
             from = Coordinate(lat: s.lat, lon: s.lon)
         }
