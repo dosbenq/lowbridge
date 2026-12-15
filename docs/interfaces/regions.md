@@ -1,6 +1,6 @@
 # Regions (downloadable map data)
 
-**Status: v1 (LB-055).** A region is the set of files the app needs for one area: map tiles, road graph,
+**Status: v1.1 (LB-055; compressed downloads #183).** A region is the set of files the app needs for one area: map tiles, road graph,
 search index and, optionally, terrain. A **region manifest** lists the regions on offer. Hosting is out of
 scope: the app only reads a manifest URL it is given, and by default none is configured (nothing downloads).
 
@@ -10,6 +10,7 @@ scope: the app only reads a manifest URL it is given, and by default none is con
 {
   "format": "lowbridge-regions",
   "version": 1,
+  "minor": 1,
   "regions": [{
     "id": "north-carolina",
     "name": "North Carolina",
@@ -17,8 +18,9 @@ scope: the app only reads a manifest URL it is given, and by default none is con
     "data_version": "2026.12.15",
     "files": [
       {"role": "tiles",  "name": "nc.pmtiles", "url": "nc.pmtiles", "size": 372156626, "sha256": "<64 hex>"},
-      {"role": "graph",  "name": "north-carolina.graph", "url": "north-carolina.graph", "size": 261669864, "sha256": "..."},
-      {"role": "search", "name": "north-carolina.search.sqlite", "url": "north-carolina.search.sqlite", "size": 187465728, "sha256": "..."},
+      {"role": "graph",  "name": "north-carolina.graph", "url": "north-carolina.graph", "size": 282405412, "sha256": "...",
+       "encoding": "xz", "compressed_url": "north-carolina.graph.xz", "compressed_size": 87158616, "compressed_sha256": "..."},
+      {"role": "search", "name": "north-carolina.search.sqlite", "url": "north-carolina.search.sqlite", "size": 203563008, "sha256": "..."},
       {"role": "terrain", "name": "terrain.pmtiles", "url": "terrain.pmtiles", "size": 41163913, "sha256": "..."}
     ]
   }]
@@ -32,7 +34,17 @@ scope: the app only reads a manifest URL it is given, and by default none is con
 - `files[].role`: `tiles` (PMTiles, z14, Protomaps v4), `graph` ([graph.md](graph.md)), `search`
   ([search.md](search.md)), `terrain` (optional elevation PMTiles), `speeds` (optional `speed_factors.json`, learned travel-time factors; only present in migrated or hand-installed regions today). `name` is the file name inside the region
   folder (plain name). `url` is absolute, or relative to the manifest's URL. `size` is in bytes; `sha256` is lowercase hex.
-- The download size of a region is the sum of its file sizes; the installed size is the same. An update downloads
+- **Compressed variant (minor 1, optional per file).** `encoding` (`"xz"`: LZMA2 in an `.xz` container), `compressed_url`
+  (absolute or relative like `url`), `compressed_size` and `compressed_sha256` (of the `.xz` bytes). `size` and `sha256` always
+  describe the decompressed file, the one that ends up in the region folder and that every other rule (reuse, verification,
+  `installed.json`) refers to. The three `compressed_*` fields are required together with `encoding`. An `encoding` the app does not
+  know (a codec added later, e.g. `zstd`) is ignored with its `compressed_*` fields and the file is fetched from `url`, so a new codec
+  never strands older apps. `url` keeps pointing at the uncompressed file so apps from before
+  minor 1, which ignore the new keys, keep downloading it; a server that only hosts compressed files breaks them. A file with no
+  `encoding` is fetched from `url` as before. `minor` is informational (absent means 0); `version` stays 1 because every change is
+  additive.
+- The installed size of a region is the sum of its `size`; the download size is the sum of the compressed sizes for compressed
+  files and of `size` for the others. An update downloads
   less: files whose `sha256` is unchanged are kept (see "Updates: unchanged files are not downloaded").
 - The server must support HTTP `Range` requests so interrupted downloads can resume.
 
@@ -49,6 +61,42 @@ A download fetches each file with a background `URLSession`, checks size and sha
 is verified swaps the staging folder in for `regions/<id>/` in one rename (an update replaces the old folder,
 so the old version stays usable until then). Cancel or a failure keeps resume data in the staging folder.
 Delete removes the folder.
+
+### Compressed downloads (#183)
+
+For a file with `encoding` the app fetches `compressed_url` instead of `url`. The transfer (and its resume) is of the compressed
+bytes: the same background session, `Range` requests and resume data as before. When the compressed file is complete,
+`RegionPaths.accept` (off the main actor, under a background task) 1. checks its size and sha256 against `compressed_size` and
+`compressed_sha256` (cheap, and tells a bad transfer from a bad file), 2. decodes it in 1 MB pieces into `<name>.dec` with the
+system Compression framework (`StreamDecoder`, constant memory, so a 280 MB graph needs no more RAM than a small file), 3. checks
+the decoded size and sha256 against `size` and `sha256`, 4. renames it to `<name>` and deletes the compressed copy and `.dec`. Any
+failure deletes what this download made and the file is fetched again. Peak disk use is the compressed plus the decompressed file
+of one entry. Decoding starts when a file has finished downloading, not while it streams in: a background `URLSession` download
+task hands over a finished file, and decoding on the fly would need a foreground data task that cannot continue while the app is
+suspended (#132); on a phone the decode (about 4 s for the 282 MB graph on a Mac, about 1.7 s for the search index) is small
+next to the transfer it saves.
+
+Progress and "Update: X of Y" count compressed bytes fetched; `installed.json` `update.downloadedBytes` is compressed bytes too.
+Per-file reuse compares the decompressed `size` and `sha256` only, so a file that was merely compressed again (another
+preset) is still reused, and a reused file is never fetched in either form.
+
+**Codec.** The Compression framework (system, no dependency) offers LZMA, LZFSE, ZLIB and LZ4, and no zstd. Measured on this Mac
+(`app/scripts/codec_bench.swift`, system Python 3.9 `lzma`, results in `results/m6/I-183.md`):
+
+| | Graph m5 (282.4 MB) | Search m8 (203.6 MB) |
+|---|---|---|
+| LZMA (xz preset 6) | 87.2 MB (30.9%), decode 3.7 s | 41.1 MB (20.2%), decode 1.7 s |
+| LZMA (xz preset 9) | 86.9 MB (30.8%), decode 4.3 s | 37.2 MB (18.3%), decode 1.5 s |
+| LZFSE | 143.3 MB (50.7%), decode 0.36 s | 61.1 MB (30.0%), decode 0.18 s |
+| ZLIB | 132.9 MB (47.1%), decode 0.70 s | 62.1 MB (30.5%), decode 0.38 s |
+
+LZMA wins by a wide margin on bytes (LZFSE's decode is 10x faster but the files are 1.5 to 1.6x larger, and the decode is a few
+seconds against minutes of transfer). The framework's `COMPRESSION_LZMA` decoder reads the **`.xz` container** (it was tested with
+files written by Python's `lzma.LZMACompressor(format=FORMAT_XZ, check=CHECK_CRC64)`, single stream; presets 6 and 9). Preset 6
+(8 MiB window) is used: preset 9 saves 0.3% on the graph and 9.5% (3.9 MB) on the search index, but its 64 MiB window means
+64 MiB of decoder memory on the phone and 25% more encode time; `--preset 9` produces it and nothing in the format changes. LZFSE has no stdlib
+Python encoder, so it could not be produced by `make_region_manifest.py`. Tiles and terrain are gzip-compressed PMTiles and do
+not shrink (xz saves 0 to 0.2%), so they are served as they are.
 
 The app opens the files of the active region (`activeRegion` default, set on install), else any installed
 region, else the flat files in `Documents/` from before regions (`nc.pmtiles`, `north-carolina.graph`,
@@ -81,7 +129,7 @@ again, and `RegionReloader` closes the engine, search and map, swaps the folders
 folder, which drops the old *names*; the reused inodes live on under the new ones, so a file the engine had mapped is
 simply unmapped at close and mapped again at reopen (the same graph inode before and after, checked with `lsof`).
 
-The list shows "Update: 190 MB of 862 MB" (bytes to fetch of the total) before the update, and the progress bar counts
+The list shows "Update: 190 MB of 862 MB" (bytes to fetch of the installed total) before the update, and the progress bar counts
 fetched bytes only. `.download.json` carries `reused` (file names), so a relaunch or a download that finishes in the
 background still knows which files were linked. After the install, `installed.json` carries what was saved, next to the
 manifest entry (a manifest never has this key; older `installed.json` files simply lack it):
@@ -92,7 +140,7 @@ manifest entry (a manifest never has this key; older `installed.json` files simp
 
 The log has `update <id>: reusing N files (...) from the installed version, fetching ... bytes` and, at the end,
 `installed <id> <version>: reused N files (...), downloaded ... bytes`. The row of an installed region shows "Last update
-downloaded 203.6 MB of 899.3 MB; 695.7 MB unchanged".
+downloaded 203.6 MB; 695.7 MB unchanged".
 
 ### Design note: binary deltas (not implemented)
 
@@ -117,9 +165,9 @@ builds we have (z14 and full) are not consecutive. (3) Whole-file patch (bsdiff 
 best, needs a patch library in the app (none in the system frameworks: Compression has LZMA but no patch mode), patches
 generated per (from, to) version pair, and the old file at hand while the new one is built (2x disk for the largest file).
 
-**Recommendation.** Do the cheap thing first: publish the graph and search files compressed (lzma or zstd, the sha256
-in the manifest stays that of the decompressed file) for a 3 to 4x smaller download with no version pairs; the app can
-decompress while writing the staging file (`COMPRESSION_LZMA` is in the system `Compression` framework). Add tile-level
+**Recommendation.** Do the cheap thing first: publish the graph and search files compressed (lzma, the sha256
+in the manifest stays that of the decompressed file) for a 3 to 4x smaller download with no version pairs (done in #183, see
+"Compressed downloads"). Add tile-level
 diffs of PMTiles once a region's tiles are large and there are two real consecutive builds to measure; skip per-section
 and per-page diffs. Use whole-file patches only if lzma-compressed downloads prove too big. This is why #135 stops at
 per-file skip here.
@@ -154,7 +202,7 @@ launch with `-regionManifestURL http://localhost:8000/manifest.json`. Unset: the
 ## Development
 
 ```sh
-python3 app/scripts/make_region_manifest.py --version 2026.12.15   # data/lb055/serve/: symlinks + manifest.json
+python3 app/scripts/make_region_manifest.py --version 2026.12.15   # data/lb055/serve/: symlinks, .xz copies of graph and search, manifest.json
 python3 app/scripts/serve_regions.py data/lb055/serve --rate 40    # 127.0.0.1:8000, Range support, MB/s throttle
 ```
 

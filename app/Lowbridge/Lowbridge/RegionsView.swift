@@ -36,10 +36,10 @@ struct RegionsView: View {
         var plan: UpdatePlan? { if case .updateAvailable = status { manager.updatePlan(offer) } else { nil } }
         return VStack(alignment: .leading, spacing: 6) {
             Text(r.name).font(.headline)
-            Text([plan.map { "Update: \(size($0.fetchBytes)) of \(size($0.totalBytes))" } ?? "Download \(size(offer.size))", inst.map { "Installed \(size($0.size))" }, "Data \(inst?.dataVersion ?? offer.dataVersion)"]
+            Text([plan.map { "Update: \(size($0.fetchBytes)) of \(size($0.totalBytes))" } ?? "Download \(size(offer.downloadSize))", inst.map { "Installed \(size($0.size))" }, "Data \(inst?.dataVersion ?? offer.dataVersion)"]
                 .compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
             if let u = inst?.update, status == .installed {
-                Text("Last update downloaded \(size(u.downloadedBytes)) of \(size(u.downloadedBytes + u.reusedBytes)); \(size(u.reusedBytes)) unchanged").font(.footnote).foregroundStyle(.secondary)
+                Text("Last update downloaded \(size(u.downloadedBytes)); \(size(u.reusedBytes)) unchanged").font(.footnote).foregroundStyle(.secondary)
             }
             switch status {
             case .notInstalled:

@@ -22,6 +22,7 @@ class Handler(SimpleHTTPRequestHandler):
         start = int(m[1]); end = min(int(m[2]) if m[2] else size - 1, size - 1)
         if start >= size:
             self.send_error(416); return
+        print(f"range {self.path} bytes {start}-{end}/{size}", flush=True)  # a resumed download shows here
         self.send_response(206)
         self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.send_header("Content-Length", str(end - start + 1))
