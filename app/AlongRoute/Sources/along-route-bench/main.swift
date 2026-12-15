@@ -26,18 +26,24 @@ let trips: [(String, C, C)] = [
 let queries: [(String, StopQuery)] = [("coffee", .category("coffee")), ("fuel", .category("fuel")), ("restaurant", .category("restaurant")),
                                       ("starbucks", .text("starbucks")), ("pharmacy", .category("pharmacy"))]
 func pct(_ v: [Double], _ p: Double) -> Double { v.sorted()[min(v.count - 1, Int(p * Double(v.count)))] }
-print("| trip | km | query | candidates | reachable | top result (+min) | median ms | p95 ms | max ms | of which search / detours (median ms) |\n|---|---|---|---|---|---|---|---|---|---|")
+print("| trip | km | query | candidates (before / now) | reachable | top result (+min) | median ms (before / now) | p95 ms now | max ms now | search / detours now (median ms) | top 5 changed |\n|---|---|---|---|---|---|---|---|---|---|---|")
 for (name, o, d) in trips {
     guard let r = engine.route(RouteRequest(origin: o, destination: d)).route else { print("| \(name) | no route |"); continue }
     for (qn, q) in queries {
-        var total: [Double] = [], cand: [Double] = [], det: [Double] = [], last: AlongRouteResult?
-        for i in 0...repeats {
-            let res = try finder.stopsAlongRoute(route: r, query: q, n: 5, maxDetourMin: 10)
-            if i > 0 { total.append(res.timing.totalMs); cand.append(res.timing.candidatesMs); det.append(res.timing.detoursMs) }
-            last = res
+        var results: [Bool: [AlongRouteResult]] = [:], total: [Bool: [Double]] = [:], cand: [Double] = [], det: [Double] = []
+        for aware in [false, true] {
+            finder.junctionAwareCandidates = aware
+            for i in 0...repeats {
+                let res = try finder.stopsAlongRoute(route: r, query: q, n: 5, maxDetourMin: 10)
+                if i > 0 { total[aware, default: []].append(res.timing.totalMs); if aware { cand.append(res.timing.candidatesMs); det.append(res.timing.detoursMs) } }
+                if i == repeats { results[aware, default: []].append(res) }
+            }
         }
-        let top = last!.stops.first.map { "\($0.name) +\($0.detour_min)" } ?? "none"
-        print(String(format: "| %@ | %.1f | %@ | %d | %d | %@ | %.0f | %.0f | %.0f | %.0f / %.0f |", name, r.distance_m / 1000, qn, last!.candidates, last!.reachable, top,
-                     pct(total, 0.5), pct(total, 0.95), total.max()!, pct(cand, 0.5), pct(det, 0.5)))
+        let old = results[false]![0], new = results[true]![0]
+        let oldIds = Set(old.stops.map(\.id)), gained = new.stops.filter { !oldIds.contains($0.id) }
+        let changed = gained.isEmpty ? "no" : "yes: " + gained.map { "\($0.name) +\($0.detour_real_min)" }.joined(separator: ", ")
+        let top = new.stops.first.map { "\($0.name) +\($0.detour_real_min)" } ?? "none"
+        print(String(format: "| %@ | %.1f | %@ | %d / %d | %d | %@ | %.0f / %.0f | %.0f | %.0f | %.0f / %.0f | %@ |", name, r.distance_m / 1000, qn, old.candidates, new.candidates, new.reachable, top,
+                     pct(total[false]!, 0.5), pct(total[true]!, 0.5), pct(total[true]!, 0.95), total[true]!.max()!, pct(cand, 0.5), pct(det, 0.5), changed))
     }
 }

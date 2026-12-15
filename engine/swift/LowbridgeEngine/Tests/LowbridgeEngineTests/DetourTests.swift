@@ -76,6 +76,34 @@ final class DetourTests: XCTestCase {
         XCTAssertThrowsError(try e.detours(route: route, points: [at(1, 0)], maxDetourS: 60, cancel: c)) { XCTAssertEqual(($0 as? RouteError)?.code, "cancelled") }
     }
 
+    /// #179: with an avoid option the search cost of a detour over a toll road includes the penalty (10x + 1 min per edge), the real
+    /// clock time does not. Main road A - B - C (60 s each way per piece); a toll spur B <-> D of 60 s each way.
+    func testRealMinutesExcludeAvoidPenalty() throws {
+        var f = Fixture()
+        f.nodes = [(35.90, -78.90), (35.91, -78.90), (35.92, -78.90), (35.91, -78.899)]
+        f.road(0, 1, 60_000, name: "Main"); f.road(1, 2, 60_000, name: "Main")
+        f.edge(1, 3, 60_000, name: "Toll Spur", flags: EdgeFlag.toll); f.edge(3, 1, 60_000, name: "Toll Spur", flags: EdgeFlag.toll)
+        let p = tmpPath("realdetour"); try f.write(p)
+        let e = try Engine(graphPath: p)
+        let a = Coordinate(lat: 35.90, lon: -78.90), c = Coordinate(lat: 35.92, lon: -78.90), d = Coordinate(lat: 35.91, lon: -78.899)
+        var req = RouteRequest(origin: a, destination: c)
+        let route = try XCTUnwrap(e.route(req).route)
+        let plain = try e.detours(route: route, points: [d], request: req, maxDetourS: 3000)[0]
+        XCTAssertEqual(plain?.detour_s ?? -1, 120, accuracy: 0.05)       // out and back, 60 s each way
+        XCTAssertEqual(plain?.detour_real_s ?? -1, 120, accuracy: 0.05)  // no avoid option: cost == clock time
+        req.options = RouteOptions(avoid_tolls: true)
+        let avoid = try XCTUnwrap(e.detours(route: route, points: [d], request: req, maxDetourS: 3000)[0])
+        XCTAssertEqual(avoid.detour_s, 2 * (600 + 60), accuracy: 0.05)   // 660 s per toll edge in the search
+        XCTAssertEqual(avoid.detour_real_s, 120, accuracy: 0.05)         // the clock still says 2 minutes
+        // A point on the route and one reached without the toll spur have equal cost and clock time.
+        let mid = Coordinate(lat: 35.905, lon: -78.90)
+        let on = try XCTUnwrap(e.detours(route: route, points: [mid], request: req, maxDetourS: 3000)[0])
+        XCTAssertEqual(on.detour_real_s, 0)
+        // The same detour with the route itself unaffected by the option: re-route through the stop gives the real time.
+        var via = RouteRequest(origin: a, destination: c); via.waypoints = [d]
+        XCTAssertEqual(try XCTUnwrap(e.route(via).route).duration_s - route.duration_s, avoid.detour_real_s, accuracy: 0.05)
+    }
+
     /// Durham (committed graph): detours of nodes around two cross-town routes against full re-routes; never below the re-route,
     /// and equal for nearly all of them (the re-route may leave the route mid-edge at its start).
     func testDurhamMatchesReroute() throws {

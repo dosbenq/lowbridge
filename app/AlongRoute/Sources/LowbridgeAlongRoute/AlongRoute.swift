@@ -1,10 +1,10 @@
 // Stops along a route, ranked by minutes added to the trip (LB-063, docs/interfaces/along_route.md).
 //
 // 1. Candidates: places matching the query (a stop category, or a brand / any words) from the search index in a padded box around
-//    each ~4 km chunk of the route line, kept when within `corridorM` of the line and ranked by that distance (at most `maxCandidates`).
+//    each ~4 km chunk of the route line, kept when within `corridorM` of the line and ranked by that distance: the nearest `maxCandidates`, plus a quota per route stretch and per maneuver (#178).
 // 2. Detour: `Engine.detours` times every candidate with two searches over the road graph, honouring the request's vehicle,
 //    avoid options and departure time. Added minutes = time(route through the stop) - time(route), the best way to leave and
-//    rejoin the route, with turn restrictions.
+//    rejoin the route, with turn restrictions; `detour_min` is the search cost (ranking), `detour_real_min` the clock time (display, #179).
 // 3. Rank by detour minutes (ties: where the detour leaves the route, earlier first) and return the best `n` within `maxDetourMin`.
 import Foundation
 import LowbridgeEngine
@@ -51,15 +51,19 @@ public struct AlongRouteStop: Equatable {
     public var id: Int, osm: String, name: String
     public var category: String?, categoryLabel: String?, brand: String?
     public var lat: Double, lon: Double
-    /// Minutes added to the trip.
+    /// Minutes added to the trip as the search costs them: what the list is ranked by. With an `avoid_*` option on it includes the
+    /// penalty for a detour over a road the driver asked to avoid, so it can be far larger than the clock time. Show `detour_real_min`.
     public var detour_min: Double
+    /// Real added clock minutes (0.1 resolution): the same detour timed with the edges' travel times, without avoid penalties.
+    /// Never above `detour_min`, equal to it when no avoid option is on.
+    public var detour_real_min: Double
     /// Metres from the route start (or the start of `alongRangeM`) where the detour leaves the route, and where it rejoins.
     public var distance_along_route_m: Double, rejoin_along_route_m: Double
     /// Straight-line metres from the stop to the route line.
     public var distance_from_route_m: Double
     public var on_route: Bool
-    /// "+4 min" (at least +1 min for anything off the route), "on route" when it costs nothing.
-    public var detourLabel: String { on_route ? "on route" : "+\(max(1, Int(detour_min.rounded()))) min" }
+    /// "+4 min" from the real clock minutes (at least +1 min for anything off the route), "on route" when it costs nothing.
+    public var detourLabel: String { on_route ? "on route" : "+\(max(1, Int(detour_real_min.rounded()))) min" }
 }
 
 public struct AlongRouteResult {
@@ -68,13 +72,21 @@ public struct AlongRouteResult {
     public var timing: Timing
     /// Places found in the corridor and sent to the detour search; how many of those were reachable within the maximum.
     public var candidates: Int, reachable: Int
+    /// The place ids sent to the detour search, in the order they were chosen.
+    var candidateIds: [Int] = []
 }
 
 /// Not thread safe (the search index is not): call from one queue, the one that owns `index`. The engine serialises its own requests.
 public final class AlongRoute {
     public let engine: Engine, index: SearchIndex
+    /// The nearest places to the route line that always go to the detour search.
     public static let maxCandidates = 100
+    /// Candidates kept on top of the nearest ones (#178): the nearest `perBucket` in each `chunkM` stretch of the route, and the nearest
+    /// `perJunction` to each route maneuver (turn, exit, ramp), so a place at a junction is not lost to a dense stretch; at most `maxTotal`.
+    public static let perBucket = 6, perJunction = 3, maxTotal = 160
     static let chunkM = 4000.0
+    /// false: only the nearest `maxCandidates` (the behaviour before #178), kept to compare.
+    public var junctionAwareCandidates = true
     public init(engine: Engine, index: SearchIndex) { self.engine = engine; self.index = index }
 
     /// The `n` stops matching `query` that add the fewest minutes to `route` (at most `maxDetourMin`).
@@ -105,15 +117,8 @@ public final class AlongRoute {
             q.bbox = [ch.minLon - dLon, ch.minLat - dLat, ch.maxLon + dLon, ch.maxLat + dLat]
             for r in try index.places(matching: q).results where found[r.id] == nil { found[r.id] = (r, ci) }
         }
-        // distance to the line decides who is a candidate
-        var near: [(place: LowbridgeSearch.SearchResult, dist: Double)] = []
-        for (_, f) in found {
-            let hit = line.nearest(lat: f.place.location.lat, lon: f.place.location.lon, chunk: f.chunk)
-            guard hit.dist <= corridor, hit.along >= lo - corridor, hit.along <= hi + corridor else { continue }
-            near.append((f.place, hit.dist))
-        }
-        near.sort { ($0.dist, $0.place.id) < ($1.dist, $1.place.id) }
-        if near.count > Self.maxCandidates { near.removeLast(near.count - Self.maxCandidates) }
+        let pool = candidatePool(found.values.map { ($0.place, $0.chunk) }, line: line, corridor: corridor, lo: lo, hi: hi)
+        let near = junctionAwareCandidates ? Self.select(pool, line: line, maneuvers: route.maneuvers, corridor: corridor, lo: lo, hi: hi) : Array(pool.prefix(Self.maxCandidates))
         let t1 = DispatchTime.now().uptimeNanoseconds
         // 2. detours
         let pts = near.map { LowbridgeEngine.Coordinate(lat: $0.place.location.lat, lon: $0.place.location.lon) }
@@ -128,13 +133,54 @@ public final class AlongRoute {
                 return StopCategories.all.first { $0.matches(amenity: tags?.amenity ?? "", shop: tags?.shop ?? "", cuisine: tags?.cuisine ?? "", tourism: tags?.tourism ?? "") } }()
             stops.append(AlongRouteStop(id: p.id, osm: p.osm, name: p.name, category: cat?.id, categoryLabel: cat?.label, brand: tags?.brand,
                                         lat: p.location.lat, lon: p.location.lon, detour_min: (x.detour_s / 6).rounded() / 10,
+                                        detour_real_min: (x.detour_real_s / 6).rounded() / 10,
                                         distance_along_route_m: x.leave_along_m.rounded(), rejoin_along_route_m: x.rejoin_along_m.rounded(),
                                         distance_from_route_m: c.dist.rounded(), on_route: x.on_route))
         }
         stops.sort { ($0.detour_min, $0.distance_along_route_m, $0.id) < ($1.detour_min, $1.distance_along_route_m, $1.id) }
         let t3 = DispatchTime.now().uptimeNanoseconds
         return AlongRouteResult(stops: Array(stops.prefix(n)), timing: .init(candidatesMs: ms(t0, t1), detoursMs: ms(t1, t2), totalMs: ms(t0, t3)),
-                                candidates: near.count, reachable: stops.count)
+                                candidates: near.count, reachable: stops.count, candidateIds: near.map(\.place.id))
+    }
+
+    struct Candidate { var place: LowbridgeSearch.SearchResult, dist: Double, along: Double }
+
+    /// Every place within `corridor` of the line (and of the window), nearest first (ties by id).
+    func candidatePool(_ found: [(LowbridgeSearch.SearchResult, Int)], line: Polyline, corridor: Double, lo: Double, hi: Double) -> [Candidate] {
+        var pool: [Candidate] = []
+        for (place, chunk) in found {
+            let hit = line.nearest(lat: place.location.lat, lon: place.location.lon, chunk: chunk)
+            guard hit.dist <= corridor, hit.along >= lo - corridor, hit.along <= hi + corridor else { continue }
+            pool.append(Candidate(place: place, dist: hit.dist, along: hit.along))
+        }
+        pool.sort { ($0.dist, $0.place.id) < ($1.dist, $1.place.id) }
+        return pool
+    }
+
+    /// The candidates sent to the detour search: the `maxCandidates` nearest to the line, then (#178) the nearest `perBucket` of every
+    /// `chunkM` stretch of the route and the nearest `perJunction` to each maneuver, up to `maxTotal`. A place a little farther from the
+    /// line than a hundred others can still be a short detour at an exit or a junction; straight-line distance alone drops it.
+    static func select(_ pool: [Candidate], line: Polyline, maneuvers: [Maneuver], corridor: Double, lo: Double, hi: Double) -> [Candidate] {
+        var chosen = Array(pool.prefix(maxCandidates)), taken = Set(chosen.map(\.place.id))
+        func add(_ c: Candidate) { if chosen.count < maxTotal && taken.insert(c.place.id).inserted { chosen.append(c) } }
+        var perBucketCount: [Int: Int] = [:]
+        for c in pool.dropFirst(maxCandidates) {  // nearest first
+            let b = Int(c.along / chunkM)
+            if perBucketCount[b, default: 0] < perBucket { perBucketCount[b, default: 0] += 1; add(c) }
+        }
+        for m in maneuvers where m.type != "depart" && m.type != "arrive" && m.geometry_index < line.cum.count {
+            let al = line.cum[m.geometry_index]
+            guard al >= lo - corridor, al <= hi + corridor else { continue }
+            let mx = m.location.lon * 111_320 * line.cosLat, my = m.location.lat * 110_574
+            var best: [(d: Double, c: Candidate)] = []
+            for c in pool where abs(c.along - al) <= corridor + 500 && !taken.contains(c.place.id) {  // the ones not yet chosen
+                let dx = c.place.location.lon * 111_320 * line.cosLat - mx, dy = c.place.location.lat * 110_574 - my
+                best.append(((dx * dx + dy * dy).squareRoot(), c))
+            }
+            best.sort { ($0.d, $0.c.place.id) < ($1.d, $1.c.place.id) }
+            for x in best.prefix(perJunction) { add(x.c) }
+        }
+        return chosen
     }
 }
 

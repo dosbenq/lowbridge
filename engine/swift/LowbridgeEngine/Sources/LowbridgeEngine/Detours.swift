@@ -18,6 +18,9 @@ public struct Detour: Equatable {
     /// Added driving time in seconds (>= 0): time of the route through the point minus the route's time. Penalties of
     /// `avoid_*` options are part of it, as they are of the search.
     public var detour_s: Double
+    /// Added clock time in seconds: the same detour path timed with the real edge times, without `avoid_*` penalties (the search
+    /// cost can only be larger). Equal to `detour_s` when no avoid option is on. Use this for display; `detour_s` is what ranks.
+    public var detour_real_s: Double
     /// Metres from the route start (or the window start) where the detour leaves the route / rejoins it. Equal for a point on the route.
     public var leave_along_m: Double, rejoin_along_m: Double
     /// Where the point sits on the road network, and how far from the given coordinate.
@@ -26,7 +29,7 @@ public struct Detour: Equatable {
     public var on_route: Bool
 }
 
-struct DetourHit { var cost = INF, state = -1, edge = -1, root = -1 }
+struct DetourHit { var cost = INF, state = -1, edge = -1, root = -1, real: Int64 = 0 }
 struct DEntry { var key: Int64; var state: UInt32; var off: UInt32 }
 
 struct DHeap {
@@ -60,8 +63,8 @@ extension Router {
     /// (candidate, fraction of the edge) pairs; a candidate's cost is recorded when its edge is relaxed: the state's label plus
     /// weight x fraction. Returns each candidate's cheapest cost, the state and edge it came over, and the route edge
     /// (seed) at the root of that path.
-    func detourPass(forward: Bool, seeds: [(state: Int, edge: Int, cost: Int64)], targets: [Int: [(ci: Int, frac: Double)]], candidates: Int,
-                    budgetMs: Int64, _ o: SearchOptions, tmark: UnsafeMutablePointer<Bool>) throws -> [DetourHit] {
+    func detourPass(forward: Bool, seeds: [(state: Int, edge: Int, cost: Int64, real: Int64)], targets: [Int: [(ci: Int, frac: Double)]], candidates: Int,
+                    budgetMs: Int64, real realWt: [UInt32], _ o: SearchOptions, tmark: UnsafeMutablePointer<Bool>) throws -> [DetourHit] {
         let n = n, hgv = o.hgv, useR = o.turnRestrictions && !g.restrPairs.isEmpty
         let useSkip = !o.blocked.isEmpty, cancel = o.cancel
         let sc = o.searchCosts ?? o.costs, wts = sc?.wt ?? g.wt, rws = sc?.revW ?? g.revW
@@ -76,8 +79,10 @@ extension Router {
             for r in o.inactiveRestrictions { inactive[r] = false }
             for k in targets.keys { tmark[k] = false }
         }
-        for (x, e, c) in seeds where c < lab[x] && !(useSkip && e != Int(NONE) && skip[e]) {
+        var seedReal: [Int: Int64] = [:]  // real (clock) cost of the seed that won each seed state
+        for (x, e, c, rc) in seeds where c < lab[x] && !(useSkip && e != Int(NONE) && skip[e]) {
             if lab[x] == INF { touched.append(UInt32(x)) }
+            seedReal[x] = rc
             lab[x] = c; pE[x] = UInt32(e); pS[x] = NONE
             heap.push(DEntry(key: c, state: UInt32(x), off: 0))
         }
@@ -88,6 +93,7 @@ extension Router {
                 if c < hits[ci].cost {
                     if hits[ci].cost == INF { unreached -= 1 }
                     hits[ci].cost = c; hits[ci].state = x; hits[ci].edge = k
+                    hits[ci].real = Int64((Double(realWt[k]) * frac).rounded())  // the last edge's real time; the path's is added below
                 }
             }
         }
@@ -145,7 +151,8 @@ extension Router {
             var s = hits[i].state, root = -1
             while s >= 0 && s != Int(NONE) {
                 root = Int(pE[s])
-                if pS[s] == NONE { break }
+                if pS[s] == NONE { hits[i].real += seedReal[s] ?? 0; break }
+                hits[i].real += Int64(realWt[Int(pE[s])])  // real time of each edge on the path, not its penalised cost
                 s = Int(pS[s])
             }
             hits[i].root = root
@@ -177,19 +184,21 @@ extension Engine {
         let (departure, _, cm) = try checkedOptions(req, at: nil)
         var o = try searchSetup(req, ctx, departure: departure, cm: cm, at: nil).o
         let wts = (o.searchCosts ?? o.costs)?.wt ?? g.wt
+        let realWts = o.costs?.wt ?? g.wt  // clock time: the search cost without avoid penalties
         let router = self.router, m = E.count
         func ms(_ e: Int, _ f: Double) -> Int64 { Int64((Double(wts[e]) * f).rounded()) }
+        func msReal(_ e: Int, _ f: Double) -> Int64 { Int64((Double(realWts[e]) * f).rounded()) }
 
         // Route points 0...m: 0 = start (mid-edge), p = node at the end of E[p-1] (1...m-1), m = end (mid-edge).
         let len = E.map { g.lengthM($0) }
         let f0 = len[0] > 0 ? min(max((route.start_offset_m ?? 0) / len[0], 0), 1) : 0
         let covered = len.dropLast().reduce(0, +) - (route.start_offset_m ?? 0)
         let fEnd = len[m - 1] > 0 ? min(max((route.distance_m - covered) / len[m - 1], 0), 1) : 1
-        var t = [Int64](repeating: 0, count: m + 1), a = [Double](repeating: 0, count: m + 1)
-        if m == 1 { t[1] = ms(E[0], max(fEnd - f0, 0)); a[1] = len[0] * max(fEnd - f0, 0) } else {
-            t[1] = ms(E[0], 1 - f0); a[1] = len[0] * (1 - f0)
-            for k in 1..<(m - 1) { t[k + 1] = t[k] + Int64(wts[E[k]]); a[k + 1] = a[k] + len[k] }
-            t[m] = t[m - 1] + ms(E[m - 1], fEnd); a[m] = a[m - 1] + len[m - 1] * fEnd
+        var t = [Int64](repeating: 0, count: m + 1), a = [Double](repeating: 0, count: m + 1), tr = t
+        if m == 1 { t[1] = ms(E[0], max(fEnd - f0, 0)); tr[1] = msReal(E[0], max(fEnd - f0, 0)); a[1] = len[0] * max(fEnd - f0, 0) } else {
+            t[1] = ms(E[0], 1 - f0); tr[1] = msReal(E[0], 1 - f0); a[1] = len[0] * (1 - f0)
+            for k in 1..<(m - 1) { t[k + 1] = t[k] + Int64(wts[E[k]]); tr[k + 1] = tr[k] + Int64(realWts[E[k]]); a[k + 1] = a[k] + len[k] }
+            t[m] = t[m - 1] + ms(E[m - 1], fEnd); tr[m] = tr[m - 1] + msReal(E[m - 1], fEnd); a[m] = a[m - 1] + len[m - 1] * fEnd
         }
         var ps = 0, pe = m
         if let r = alongRangeM {
@@ -197,7 +206,7 @@ extension Engine {
             pe = (0...m).last { a[$0] <= r.upperBound } ?? 0
         }
         guard ps < pe else { return points.map { _ in nil } }
-        let total = t[pe] - t[ps]
+        let total = t[pe] - t[ps], totalReal = tr[pe] - tr[ps]
 
         // Snap the points. `o.blocked` is the vehicle's closed edges here, as in `compute`.
         var snaps = [Snap?](repeating: nil, count: points.count)
@@ -224,7 +233,7 @@ extension Engine {
                 let startT = k == 0 ? -ms(E[0], f0) : t[k], startA = k == 0 ? -len[0] * f0 : a[k]
                 let pt = startT + ms(E[k], s.frac), pa = startA + len[k] * s.frac
                 if pt >= t[ps] && pt <= t[pe] && pa >= a[ps] - 0.5 && pa <= a[pe] + 0.5 {
-                    out[i] = Detour(index: i, detour_s: 0, leave_along_m: pa - a[ps], rejoin_along_m: pa - a[ps], snapped: snappedCoord(s),
+                    out[i] = Detour(index: i, detour_s: 0, detour_real_s: 0, leave_along_m: pa - a[ps], rejoin_along_m: pa - a[ps], snapped: snappedCoord(s),
                                     snap_distance_m: s.dist, on_route: true)
                     continue
                 }
@@ -245,29 +254,29 @@ extension Engine {
         guard !searched.isEmpty else { return out }
 
         let useR = o.turnRestrictions && !g.restrPairs.isEmpty
-        var fSeeds: [(state: Int, edge: Int, cost: Int64)] = [], bSeeds = fSeeds
+        var fSeeds: [(state: Int, edge: Int, cost: Int64, real: Int64)] = [], bSeeds = fSeeds
         for p in stride(from: max(ps, 1), through: min(pe, m - 1), by: 1) {
-            fSeeds.append((router.fState(E[p - 1], useR), E[p - 1], t[p] - t[ps]))
-            bSeeds.append((router.bState(E[p], useR), E[p], t[pe] - t[p]))
+            fSeeds.append((router.fState(E[p - 1], useR), E[p - 1], t[p] - t[ps], tr[p] - tr[ps]))
+            bSeeds.append((router.bState(E[p], useR), E[p], t[pe] - t[p], tr[pe] - tr[p]))
         }
         // The route's own start and end are points too (the driver can leave from where they are, or the trip can end at the stop's road):
         // as in `compute`, leave over the rest of the first edge's twin, and from the edge's end nodes when the point is on a junction.
         let startNodes = [len[0] * f0 < 1 ? g.source(E[0]) : nil, len[0] * (1 - f0) < 1 ? g.target(E[0]) : nil].compactMap { $0 }
         let endNodes = [len[m - 1] * fEnd < 1 ? g.source(E[m - 1]) : nil, len[m - 1] * (1 - fEnd) < 1 ? g.target(E[m - 1]) : nil].compactMap { $0 }
         if ps == 0 {
-            if let tw = g.twin(E[0]) { fSeeds.append((router.fState(tw, useR), tw, ms(tw, f0))) }
-            for v in startNodes { fSeeds.append((v, Int(NONE), 0)) }
+            if let tw = g.twin(E[0]) { fSeeds.append((router.fState(tw, useR), tw, ms(tw, f0), msReal(tw, f0))) }
+            for v in startNodes { fSeeds.append((v, Int(NONE), 0, 0)) }
         }
         if pe == m {
-            if let tw = g.twin(E[m - 1]) { bSeeds.append((router.bState(tw, useR), tw, ms(tw, 1 - fEnd))) }
-            for v in endNodes { bSeeds.append((v, Int(NONE), 0)) }
+            if let tw = g.twin(E[m - 1]) { bSeeds.append((router.bState(tw, useR), tw, ms(tw, 1 - fEnd), msReal(tw, 1 - fEnd))) }
+            for v in endNodes { bSeeds.append((v, Int(NONE), 0, 0)) }
         }
         let budget = Int64(maxDetourS * 1000)
         let mark = UnsafeMutablePointer<Bool>.allocate(capacity: max(g.edgeCount, 1)); mark.initialize(repeating: false, count: max(g.edgeCount, 1))
         defer { mark.deallocate() }
         // Forward and backward arrays of the router are separate (df/pf, db/pb), so each pass cleans up after itself.
-        let hf = try router.detourPass(forward: true, seeds: fSeeds, targets: targetsF, candidates: points.count, budgetMs: budget, o, tmark: mark)
-        let hb = try router.detourPass(forward: false, seeds: bSeeds, targets: targetsB, candidates: points.count, budgetMs: budget, o, tmark: mark)
+        let hf = try router.detourPass(forward: true, seeds: fSeeds, targets: targetsF, candidates: points.count, budgetMs: budget, real: realWts, o, tmark: mark)
+        let hb = try router.detourPass(forward: false, seeds: bSeeds, targets: targetsB, candidates: points.count, budgetMs: budget, real: realWts, o, tmark: mark)
         // Route point of a seed edge: forward seed E[p-1] is point p, backward seed E[q] is point q; the start / end extras are points 0 / m.
         for i in searched {
             guard let s = snaps[i], hf[i].cost != INF, hb[i].cost != INF else { continue }
@@ -275,7 +284,8 @@ extension Engine {
             let d = hf[i].cost + hb[i].cost - total
             let sec = Double(max(d, 0)) / 1000
             guard sec <= maxDetourS else { continue }
-            out[i] = Detour(index: i, detour_s: sec, leave_along_m: a[leave] - a[ps], rejoin_along_m: a[rejoin] - a[ps], snapped: snappedCoord(s),
+            let real = Double(min(max(hf[i].real + hb[i].real - totalReal, 0), d)) / 1000  // clock time can only be below the penalised cost
+            out[i] = Detour(index: i, detour_s: sec, detour_real_s: sec <= 0 ? 0 : real, leave_along_m: a[leave] - a[ps], rejoin_along_m: a[rejoin] - a[ps], snapped: snappedCoord(s),
                             snap_distance_m: s.dist, on_route: sec < 0.001)
         }
         return out
