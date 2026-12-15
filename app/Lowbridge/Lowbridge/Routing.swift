@@ -38,13 +38,8 @@ final class RouteService: @unchecked Sendable {
     /// A map matcher on the loaded graph (LB-049); it is used from the main actor from then on.
     func matcher() async -> MapMatcher? { await run { [self] in engine?.makeMatcher() } }
 
-    /// Set to cancel a request still waiting in the queue (a search already running cannot be interrupted).
-    final class Cancel: @unchecked Sendable {
-        private let lock = NSLock()
-        private var on = false
-        func cancel() { lock.withLock { on = true } }
-        var isCancelled: Bool { lock.withLock { on } }
-    }
+    /// Set to cancel a request: one still waiting in the queue is skipped, one running stops within a few ms (#155; the engine polls it).
+    typealias Cancel = CancelToken
 
     /// Returns the response and the wall time in ms (queueing and conversion included). Nil response: cancelled or no engine.
     func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil, options: RouteOptions? = nil, heading: Double? = nil, via: [Coordinate] = [],
@@ -61,7 +56,7 @@ final class RouteService: @unchecked Sendable {
             if let l = learned { if o == nil { o = l } else { o!.cost_model = l.cost_model } }
             req.options = o
             if alternatives > 0 { req.options = req.options ?? RouteOptions(); req.options?.alternatives = alternatives }
-            let resp = engine?.route(req)
+            let resp = engine?.route(req, cancel: cancel)
             return (resp, (CACurrentMediaTime() - t0) * 1000)
         }
     }
@@ -218,6 +213,7 @@ final class RouteModel {
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.
     func startNavigation() {
         guard let r = route else { return }
+        altsCancel?.cancel(); altsCancel = nil  // #155: no alternatives are wanted from here on, and a reroute may follow soon
         start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); overlayVersion += 1
         tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher, stopOffset: stopsReached)
     }
@@ -234,6 +230,8 @@ final class RouteModel {
         guard let d = destination else { return }
         rerouting = true
         defer { rerouting = false }
+        altsCancel?.cancel(); altsCancel = nil  // #155: a background alternatives search must not hold the engine queue
+
         // Stops already reached are dropped; the reroute goes through the rest (LB-051).
         let passed = (route?.maneuvers.prefix(progress?.step ?? 0) ?? []).filter { $0.type == "arrive_waypoint" }.count
         let (resp, _) = await service.route(road.map { .init(latitude: $0.lat, longitude: $0.lon) } ?? loc.coordinate, d,
