@@ -15,7 +15,7 @@ let maxAltSearches = 8  // searches beyond the best route, accepted or not
 extension Engine {
     /// Up to `n` alternatives to `best`. `fs`/`bs`: the search's edge seeds (their costs hold the partial first
     /// and last edges and any start-heading penalty); `run`: the search; `finish`: turns a result into a Route.
-    func alternatives(_ n: Int, best: SearchResult, bestDuration: Double, _ o: SearchOptions, fs: [(Int, Int32)], bs: [(Int, Int32)],
+    func alternatives(_ n: Int, best: SearchResult, bestDuration: Double, _ o: SearchOptions, fs: [(Int, Int64)], bs: [(Int, Int64)],
                       run: (SearchOptions) -> SearchResult?, finish: (SearchResult) -> Route) -> [Route] {
         let g = graph
         guard best.edges.count > 1 else { return [] }
@@ -23,7 +23,7 @@ extension Engine {
         let first = Dictionary(fs, uniquingKeysWith: min), last = Dictionary(bs, uniquingKeysWith: min)
         /// Real cost per edge of a path, the way the search counts it.
         func costs(_ p: [Int]) -> [Int64] {
-            p.indices.map { i in Int64(i == 0 ? first[p[0]] ?? Int32(w[p[0]]) : i == p.count - 1 ? last[p[i]] ?? Int32(w[p[i]]) : Int32(w[p[i]])) }
+            p.indices.map { i in i == 0 ? first[p[0]] ?? Int64(w[p[0]]) : i == p.count - 1 ? last[p[i]] ?? Int64(w[p[i]]) : Int64(w[p[i]]) }
         }
         func length(_ p: [Int]) -> Double { p.reduce(0) { $0 + g.lengthM($1) } }
         let bestCost = costs(best.edges), bestTotal = bestCost.reduce(0, +)
@@ -72,7 +72,7 @@ extension Engine {
             guard let ok = acceptable(r.edges, kept) else { break }
             if ok {
                 kept.append((Set(r.edges), length(r.edges)))
-                out.append(SearchResult(costMs: Int32(costs(r.edges).reduce(0, +)), edges: r.edges, settled: r.settled))
+                out.append(SearchResult(costMs: costs(r.edges).reduce(0, +), edges: r.edges, settled: r.settled))
             }
         }
         // The tests above use search costs, which may hold avoid or start-heading penalties; check the reported times too.
