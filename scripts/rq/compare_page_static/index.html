@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lowbridge route compare (LB-194)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/maplibre-gl.css">
+<style>
+  [hidden] { display: none !important; }
+  :root { font: 13px/1.35 -apple-system, system-ui, sans-serif; color: #1c1c1e; }
+  body { margin: 0; display: flex; height: 100vh; }
+  #side { width: 410px; padding: 10px 12px; overflow-y: auto; box-sizing: border-box; border-right: 1px solid #ccc; background: #fafafa; }
+  #map { flex: 1; }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  label { display: block; font-weight: 600; margin: 8px 0 2px; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  input[type=text], input[type=datetime-local] { width: 100%; box-sizing: border-box; padding: 4px 6px; font: inherit; }
+  button, a.btn { font: inherit; padding: 4px 8px; border: 1px solid #888; border-radius: 4px; background: #fff; cursor: pointer; color: inherit; text-decoration: none; display: inline-block; }
+  button:disabled { opacity: .45; cursor: default; }
+  .sugg { position: relative; }
+  .sugg ul { position: absolute; z-index: 5; left: 0; right: 0; margin: 0; padding: 0; list-style: none; background: #fff; border: 1px solid #888; max-height: 220px; overflow: auto; }
+  .sugg li { padding: 4px 6px; cursor: pointer; } .sugg li:hover { background: #e8f0fe; } .sugg small { color: #666; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+  th, td { padding: 3px 4px; text-align: right; border-bottom: 1px solid #ddd; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  .sw { display: inline-block; width: 22px; height: 0; border-top: 4px solid; vertical-align: middle; margin-right: 5px; }
+  .flag { background: #fde7e7; border: 1px solid #c33; padding: 4px 6px; margin-top: 6px; border-radius: 4px; }
+  .ok { background: #e6f4ea; border: 1px solid #3a7; padding: 4px 6px; margin-top: 6px; border-radius: 4px; }
+  .err { color: #a00; } .muted { color: #666; } .gap { margin-top: 8px; }
+  .mk { width: 22px; height: 22px; border-radius: 50%; color: #fff; font-weight: 700; text-align: center; line-height: 22px; border: 2px solid #fff; box-shadow: 0 1px 3px #0006; }
+</style>
+</head>
+<body>
+<div id="side">
+  <h1>Route compare: Lowbridge vs OSRM, Valhalla, TomTom</h1>
+  <div class="muted">Click the map to set A, then B (a third click starts over), drag a marker to adjust, or type a place.</div>
+  <label>A</label>
+  <div class="sugg"><input type="text" id="qa" placeholder="Type a place or address in NC" autocomplete="off"><ul id="sa" hidden></ul></div>
+  <label>B</label>
+  <div class="sugg"><input type="text" id="qb" placeholder="Type a place or address in NC" autocomplete="off"><ul id="sb" hidden></ul></div>
+  <label>Departure (sent to Lowbridge; OSRM and Valhalla ignore it)</label>
+  <div class="row"><input type="datetime-local" id="dep"><button id="now" title="Set to the current time">Now</button></div>
+  <div class="row gap">
+    <button id="go" disabled>Compare</button>
+    <button id="swap" title="Swap A and B">Swap</button>
+    <label style="margin:0;font-weight:400"><input type="checkbox" id="truck"> truck profile</label>
+  </div>
+  <div class="row gap" id="ttrow" hidden>
+    <button id="tt" disabled>Fetch TomTom (2 API calls)</button>
+    <span class="muted" id="ttcalls"></span>
+  </div>
+  <div class="muted gap" id="ttoff">TomTom is off. Start the server with <code>--tomtom</code> to enable it.</div>
+  <div id="status" class="muted gap"></div>
+  <div id="flagbox"></div>
+  <table id="tbl" hidden>
+    <thead><tr><th>Route</th><th>Time</th><th>Distance</th><th>Overlap with ours</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <div class="gap row" id="links" hidden>
+    <a class="btn" id="gm" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
+    <a class="btn" id="am" target="_blank" rel="noopener noreferrer">Open in Apple Maps</a>
+  </div>
+  <div class="muted">Links only; nothing is fetched from Google or Apple.</div>
+  <hr>
+  <label>LB-192 outlier trips</label>
+  <div class="row">
+    <button id="ol">Load list</button><button id="prev" disabled>&lt; Prev</button><button id="next" disabled>Next &gt;</button>
+    <span id="ocount" class="muted"></span>
+  </div>
+  <div id="oinfo" class="muted gap"></div>
+</div>
+<div id="map"></div>
+<script src="/static/maplibre-gl.js"></script>
+<script src="/static/pmtiles.js"></script>
+<script>
+const COLORS = {lowbridge: '#d81b60', osrm: '#1e88e5', valhalla: '#2e9e4f', tomtom_off: '#8e24aa', tomtom_live: '#f57c00'};
+const NAMES = {lowbridge: 'Lowbridge', osrm: 'OSRM', valhalla: 'Valhalla', tomtom_off: 'TomTom traffic off', tomtom_live: 'TomTom live traffic'};
+const $ = id => document.getElementById(id);
+let cfg = {tomtom: false}, A = null, B = null, mA = null, mB = null, outliers = [], oi = -1, cur = null, seq = 0;
+
+// Basemap (water: lakes only; the tileset's river and stream polygons draw as wide wedges at some zooms): Protomaps v4 schema from the local PMTiles file, no labels (no glyph server), no external requests.
+const proto = new pmtiles.Protocol();
+maplibregl.addProtocol('pmtiles', proto.tile);
+const tilesUrl = location.origin + '/tiles.pmtiles';
+proto.add(new pmtiles.PMTiles(tilesUrl));
+const rd = (id, kinds, color, w) => ({id, type: 'line', source: 'pm', 'source-layer': 'roads', filter: ['in', ['get', 'kind'], ['literal', kinds]],
+  layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': color, 'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], ...w]}});
+const style = {version: 8, sources: {pm: {type: 'vector', url: 'pmtiles://' + tilesUrl, maxzoom: 14,
+    attribution: '&copy; OpenStreetMap contributors, Protomaps'}},
+  layers: [
+    {id: 'bg', type: 'background', paint: {'background-color': '#efebe4'}},
+    {id: 'earth', type: 'fill', source: 'pm', 'source-layer': 'earth', paint: {'fill-color': '#efebe4'}},
+    {id: 'park', type: 'fill', source: 'pm', 'source-layer': 'landuse', filter: ['in', ['get', 'kind'], ['literal', ['park', 'forest', 'nature_reserve', 'wood', 'national_park', 'golf_course', 'cemetery']]], paint: {'fill-color': '#d6e6c6'}},
+    {id: 'landcover', type: 'fill', source: 'pm', 'source-layer': 'landcover', paint: {'fill-color': '#d9e7cb', 'fill-opacity': 0.6}},
+    {id: 'water', type: 'fill', source: 'pm', 'source-layer': 'water', filter: ['any', ['in', ['get', 'kind_detail'], ['literal', ['lake', 'basin', 'reservoir', 'ocean', 'sea']]], ['in', ['get', 'kind'], ['literal', ['lake', 'ocean', 'sea', 'reservoir']]]], paint: {'fill-color': '#9ecbe6'}},
+    {id: 'waterway', type: 'line', source: 'pm', 'source-layer': 'water', filter: ['==', ['geometry-type'], 'LineString'], paint: {'line-color': '#9ecbe6', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.4, 14, 1.5]}},
+    {id: 'bldg', type: 'fill', source: 'pm', 'source-layer': 'buildings', minzoom: 14, paint: {'fill-color': '#e0dbd3'}},
+    rd('r-minor', ['minor_road', 'other'], '#ffffff', [11, 0.4, 14, 2, 18, 12]),
+    rd('r-medium', ['medium_road'], '#fff7e0', [9, 0.6, 14, 3, 18, 16]),
+    rd('r-major', ['major_road'], '#ffe08a', [7, 0.6, 14, 4.5, 18, 20]),
+    rd('r-highway', ['highway'], '#ffb347', [5, 0.6, 14, 6, 18, 24]),
+    {id: 'bound', type: 'line', source: 'pm', 'source-layer': 'boundaries', filter: ['<=', ['get', 'kind_detail'], 4], paint: {'line-color': '#8e7fa6', 'line-dasharray': [3, 2]}},
+  ]};
+const map = new maplibregl.Map({container: 'map', style, center: [-78.9, 36.0], zoom: 10, hash: false, attributionControl: {compact: true}});
+map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'top-right');
+map.addControl(new maplibregl.ScaleControl(), 'bottom-left');
+window.__map = map;
+const mapReady = new Promise(r => map.on('load', r));
+mapReady.then(() => {
+  for (const k of Object.keys(COLORS).reverse()) {
+    map.addSource('rt-' + k, {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
+    map.addLayer({id: 'rt-' + k + '-case', type: 'line', source: 'rt-' + k, layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': '#fff', 'line-width': k === 'lowbridge' ? 6.5 : 8, 'line-opacity': .8}});
+    map.addLayer({id: 'rt-' + k, type: 'line', source: 'rt-' + k, layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': COLORS[k], 'line-width': k === 'lowbridge' ? 3.5 : 5}});
+  }
+});
+
+const fmtT = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h} h ${String(m).padStart(2, '0')} min` : `${m} min`; };
+const ll = p => p[0].toFixed(5) + ', ' + p[1].toFixed(5);
+const nowLocal = () => { const d = new Date(); d.setSeconds(0, 0); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+function departIso() {
+  const v = $('dep').value; if (!v) return '';
+  const d = new Date(v); const off = -d.getTimezoneOffset(), a = Math.abs(off);
+  return v + ':00' + (off >= 0 ? '+' : '-') + String(Math.floor(a / 60)).padStart(2, '0') + ':' + String(a % 60).padStart(2, '0');
+}
+function marker(label, color, lngLat, onDrag) {
+  const el = document.createElement('div'); el.className = 'mk'; el.style.background = color; el.textContent = label;
+  const m = new maplibregl.Marker({element: el, draggable: true}).setLngLat(lngLat).addTo(map);
+  m.on('dragend', () => { const p = m.getLngLat(); onDrag([p.lat, p.lng]); });
+  return m;
+}
+function setA(p, label, fit) { A = p; if (mA) mA.remove(); mA = marker('A', '#2e7d32', [p[1], p[0]], q => { A = q; $('qa').value = ll(q); sync(); }); $('qa').value = label || ll(p); sync(); }
+function setB(p, label) { B = p; if (mB) mB.remove(); mB = marker('B', '#c62828', [p[1], p[0]], q => { B = q; $('qb').value = ll(q); sync(); }); $('qb').value = label || ll(p); sync(); }
+function sync() { $('go').disabled = !(A && B); $('swap').disabled = !(A && B); $('tt').disabled = !(cfg.tomtom && A && B); }
+map.on('click', e => {
+  const p = [e.lngLat.lat, e.lngLat.lng];
+  if (!A || (A && B)) { if (B) { mB.remove(); B = null; $('qb').value = ''; } clearRoutes(); setA(p); }
+  else setB(p);
+});
+
+// typed search
+function wireSearch(inp, ul, set) {
+  let t = null;
+  inp.addEventListener('input', () => {
+    clearTimeout(t); const q = inp.value.trim();
+    if (q.length < 2 || /^-?\d+\.\d+\s*,/.test(q)) { ul.hidden = true; return; }
+    t = setTimeout(async () => {
+      const r = await (await fetch('/api/search?q=' + encodeURIComponent(q))).json();
+      ul.innerHTML = '';
+      for (const p of r) {
+        const li = document.createElement('li'); li.innerHTML = '';
+        li.append(p.name, ' ', Object.assign(document.createElement('small'), {textContent: [p.context, p.detail].filter(Boolean).join(' · ')}));
+        li.onclick = () => { ul.hidden = true; set([p.lat, p.lon], p.name + (p.context ? ', ' + p.context : '')); map.flyTo({center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 12)}); };
+        ul.append(li);
+      }
+      ul.hidden = !r.length;
+    }, 200);
+  });
+  inp.addEventListener('blur', () => setTimeout(() => ul.hidden = true, 200));
+}
+wireSearch($('qa'), $('sa'), setA); wireSearch($('qb'), $('sb'), setB);
+
+function clearRoutes() {
+  for (const k of Object.keys(COLORS)) if (map.getSource('rt-' + k)) map.getSource('rt-' + k).setData({type: 'FeatureCollection', features: []});
+  $('tbl').hidden = true; $('links').hidden = true; $('flagbox').innerHTML = ''; $('status').textContent = ''; cur = null;
+}
+
+function render(res) {
+  cur = res;
+  const tb = $('tbl').querySelector('tbody'); tb.innerHTML = '';
+  const b = new maplibregl.LngLatBounds();
+  for (const k of Object.keys(COLORS)) {
+    const r = res[k]; if (k.startsWith('tomtom') && !r) continue;
+    const src = map.getSource('rt-' + k);
+    if (r && r.line) { src.setData({type: 'Feature', geometry: {type: 'LineString', coordinates: r.line}}); r.line.forEach(c => b.extend(c)); } else src.setData({type: 'FeatureCollection', features: []});
+    const tr = tb.insertRow();
+    tr.insertCell().innerHTML = `<span class="sw" style="border-color:${COLORS[k]}"></span>${NAMES[k]}`;
+    if (!r || r.error) { const c = tr.insertCell(); c.colSpan = 3; c.className = 'err'; c.style.textAlign = 'left'; c.textContent = r ? r.error : 'not fetched'; continue; }
+    tr.insertCell().textContent = fmtT(r.time_s);
+    tr.insertCell().textContent = r.km.toFixed(1) + ' km';
+    tr.insertCell().textContent = k === 'lowbridge' ? '(ours)' : r.overlap == null ? 'n/a' : Math.round(r.overlap * 100) + '%';
+  }
+  $('tbl').hidden = false;
+  if (!b.isEmpty()) map.fitBounds(b, {padding: {top: 40, bottom: 40, left: 40, right: 40}, duration: 0});
+  $('gm').href = res.links.google; $('am').href = res.links.apple; $('links').hidden = false;
+  const f = res.flag, box = $('flagbox');
+  if (f) box.innerHTML = f.flag ? `<div class="flag"><b>Our time is ${Math.abs(f.off_pct).toFixed(0)}% ${f.off_pct < 0 ? 'under' : 'over'} TomTom live</b> (more than 15% off).</div>`
+                                : `<div class="ok">Our time is within 15% of TomTom live (${f.off_pct > 0 ? '+' : ''}${f.off_pct.toFixed(0)}%).</div>`;
+  else box.innerHTML = '';
+  if (res.tomtom_calls != null) $('ttcalls').textContent = `${res.tomtom_calls} TomTom API call(s) this session`;
+  const w = res.lowbridge && res.lowbridge.warnings && res.lowbridge.warnings.length;
+  $('status').textContent = w ? 'Lowbridge warnings: ' + res.lowbridge.warnings.join(', ') : '';
+}
+
+async function run(withTomtom) {
+  if (!A || !B) return;
+  const my = ++seq; $('status').textContent = 'Routing…'; $('go').disabled = $('tt').disabled = true;
+  const u = new URLSearchParams({olat: A[0], olon: A[1], dlat: B[0], dlon: B[1], mode: $('truck').checked ? 'truck' : 'car'});
+  const d = departIso(); if (d) u.set('depart', d);
+  if (withTomtom) u.set('tomtom', '1');
+  try {
+    const r = await fetch('/api/route?' + u); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const res = await r.json(); if (my !== seq) return;
+    render(res);
+  } catch (e) { $('status').textContent = 'Failed: ' + e.message; $('status').className = 'err gap'; return; }
+  finally { sync(); }
+  $('status').className = 'muted gap';
+}
+$('go').onclick = () => run(false);
+$('tt').onclick = () => run(true);
+$('swap').onclick = () => { const a = A, b = B; setA(b); setB(a); run(false); };
+$('now').onclick = () => $('dep').value = nowLocal();
+$('dep').value = nowLocal();
+
+// outliers
+async function loadOutliers() {
+  outliers = await (await fetch('/api/outliers')).json();
+  $('ocount').textContent = outliers.length + ' trips'; $('prev').disabled = $('next').disabled = !outliers.length;
+  if (outliers.length && oi < 0) show(0);
+}
+function show(i) {
+  oi = (i + outliers.length) % outliers.length; const o = outliers[oi];
+  $('truck').checked = o.mode === 'truck';
+  setA(o.o, o.o[0].toFixed(5) + ', ' + o.o[1].toFixed(5)); setB(o.d);
+  $('oinfo').innerHTML = `<b>${o.id}</b> (${oi + 1} of ${outliers.length}) · ${o.kind} outlier · ${o.stratum} ${o.mode}<br>${o.note}`;
+  run(false);
+}
+$('ol').onclick = loadOutliers;
+$('prev').onclick = () => show(oi - 1);
+$('next').onclick = () => show(oi + 1);
+
+(async () => {
+  cfg = await (await fetch('/api/config')).json();
+  if (cfg.tomtom) { $('ttrow').hidden = false; $('ttoff').hidden = true; $('ttcalls').textContent = cfg.tomtom_calls + ' TomTom API call(s) this session'; }
+  await mapReady;
+  // #o=lat,lon&d=lat,lon (also used for screenshots)
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('o') && h.get('d')) { setA(h.get('o').split(',').map(Number)); setB(h.get('d').split(',').map(Number)); await run(h.get('tt') === '1'); }
+  window.__ready = true;
+})();
+</script>
+</body>
+</html>
