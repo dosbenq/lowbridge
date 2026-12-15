@@ -9,6 +9,8 @@ MapLibre Native iOS 7.1.0 (Swift Package Manager) draws a Protomaps PMTiles extr
 - `Lowbridge/Lowbridge/MapAssets/`: Noto Sans glyphs (Latin ranges, SIL OFL, `OFL.txt`) and the Protomaps v4 light sprite (MIT, derived from tangrams/icons), both from [protomaps/basemaps-assets](https://github.com/protomaps/basemaps-assets). Nothing is fetched at runtime.
 - `scripts/get_nc_tiles.sh`: fetches the `pmtiles` CLI (sha256-pinned), extracts NC (zoom 0-14 by default, 372 MB; `MAXZOOM=15` gives 798 MB) from the newest Protomaps daily build into `data/lb013/nc-z<MAXZOOM>.pmtiles`; with `--sim` it builds, installs into the simulator and copies the file into Documents.
 
+Vehicle profile (LB-030, `results/m3/LB-030.md`): the chip at the top of the route sheet opens `VehicleProfileView` (car, van, three U-Haul truck presets, custom; ft/in/lb or metric); `VehicleProfile.swift` holds the model, persistence and the engine `Vehicle`.
+
 Routing (LB-022, `results/m2/LB-022.md`): the app links `engine/swift/LowbridgeEngine` and `app/Search` as local packages and reads `north-carolina.graph` and `north-carolina.search.sqlite` from Documents.
 `scripts/sim_data.sh [--build] [launch args]` copies both (and the tiles if missing) into a simulator (env `SIM`, name or UDID; `--build` builds Release, installs and allows location). Long-press sets the start, a second long-press the destination; the search field sets the destination from the current location.
 Engine and search run on their own background queues; `RouteSource.swift` feeds the live route into the looks' signature route source (`-sampleroute` shows the LB-021 demo route instead). More launch arguments: `-route lat,lon,lat,lon`, `-fly <s>`, `-routeloop <s>`.

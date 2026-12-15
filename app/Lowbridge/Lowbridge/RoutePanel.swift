@@ -8,6 +8,7 @@ struct RoutePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            VehicleChip(model: model)
             if let r = model.route {
                 HStack(alignment: .firstTextBaseline) {
                     Text(Self.duration(r.duration_s)).font(.title2.bold())
@@ -17,6 +18,9 @@ struct RoutePanel: View {
                     Button { model.reset() } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary)
                 }
                 if let n = model.destinationName { Text("To \(n)").font(.subheadline).lineLimit(1) }
+                ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
+                    Label(w.message, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
+                }
                 if expanded {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
