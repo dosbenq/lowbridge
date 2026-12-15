@@ -3,7 +3,7 @@
 // the main path, the store recomputes them for the whole subtree below.
 
 public struct HorizonStore {
-    public enum StoreError: Error, Equatable { case seqGap(expected: UInt64, got: UInt64), unknownPath(UInt32), badJunction(UInt32, Double) }
+    public enum StoreError: Error, Equatable { case seqGap(expected: UInt64, got: UInt64), unknownPath(UInt32), badJunction(UInt32, Double), badProfile(String) }
 
     public private(set) var epoch: UInt32 = 0, seq: UInt64 = 0
     public private(set) var meta: HorizonMeta?
@@ -34,19 +34,20 @@ public struct HorizonStore {
             guard var p = paths[x.path_id] else { throw StoreError.unknownPath(x.path_id) }
             p.end_m = x.end_m; p.end = x.end
             p.edges += x.edges; p.junctions += x.junctions
-            if let r = x.profiles.road {
-                if p.profiles.road == nil { p.profiles.road = RoadProfile(kind: "step", to_m: r.to_m, spots: []) }
-                p.profiles.road!.to_m = r.to_m; p.profiles.road!.spots += r.spots
-            }
+            p.profiles.append(x.profiles)
             paths[x.path_id] = p
         case .update(let u):
             guard var p = paths[u.path_id] else { throw StoreError.unknownPath(u.path_id) }
-            guard let k = p.junctions.firstIndex(where: { abs($0.offset_m - u.junction_offset_m) < 0.05 }) else {
-                throw StoreError.badJunction(u.path_id, u.junction_offset_m)
-            }
-            p.junctions[k].branches = u.branches
-            paths[u.path_id] = p
-            for c in children(u.path_id) { recompute(c) }  // a branch probability changed: walk the subtree
+            if let off = u.junction_offset_m, let br = u.branches {
+                guard let k = p.junctions.firstIndex(where: { abs($0.offset_m - off) < 0.05 }) else { throw StoreError.badJunction(u.path_id, off) }
+                p.junctions[k].branches = br
+                paths[u.path_id] = p
+                for c in children(u.path_id) { recompute(c) }  // a branch probability changed: walk the subtree
+            } else if u.profile == "speed_limit", let from = u.from_m, let to = u.to_m, let spots = u.spots, p.profiles.speed_limit != nil {
+                p.profiles.speed_limit!.spots.removeAll { dm($0.at_m) >= dm(from) && dm($0.at_m) < dm(to) }
+                p.profiles.speed_limit!.spots = (p.profiles.speed_limit!.spots + spots).sorted { $0.at_m < $1.at_m }
+                paths[u.path_id] = p
+            } else { throw StoreError.badProfile(u.profile ?? "") }
         case .position(let x):
             guard paths[x.path_id] != nil else { throw StoreError.unknownPath(x.path_id) }
             position = x
@@ -60,10 +61,7 @@ public struct HorizonStore {
                 let cut = dm(p.start_m)  // compared in decimetres (offsets have 0.1 m precision)
                 p.edges.removeAll { dm($0.start_m + $0.length_m) <= cut }
                 p.junctions.removeAll { dm($0.offset_m) < cut }
-                if var r = p.profiles.road {  // a step profile keeps its last spot before the new start
-                    let keep = r.spots.lastIndex { dm($0.at_m) <= cut } ?? 0
-                    r.spots.removeFirst(keep); p.profiles.road = r
-                }
+                p.profiles.trim(cut)  // a step profile keeps its last spot before the new start
                 paths[c.path_id] = p
             }
             let main = position?.path_id

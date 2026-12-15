@@ -56,6 +56,10 @@ public final class Horizon: HorizonProvider {
     public var weights: BranchWeights
     /// Vehicle access (Engine.vehicleClosures): closed edges give `allowed: false` branches.
     public var blocked = Set<UInt32>(), inactiveRestrictions = Set<Int>(), hgv = false
+    /// The vehicle, for `restriction.blocks_vehicle` and vehicle conditions of speed limits (nil: not known).
+    public var vehicle: Vehicle? { didSet { attrs = nil } }
+    /// Lateral acceleration behind a `curve` spot's advisory speed: v = sqrt(a x radius).
+    public static let curveLateralAccel_mps2 = 2.0
     /// The provider's own copy of what it sent: the same store a consumer runs.
     public private(set) var store = HorizonStore()
     /// Messages the provider's own store rejected (a provider bug; always 0 in the tests and the evaluation).
@@ -63,13 +67,17 @@ public final class Horizon: HorizonProvider {
 
     /// Where a path's growth stands: route index of its last edge, its last edges (turn-restriction history), its
     /// end (dm) and every edge it has used (a path never laps a loop).
-    struct Cursor { var routeIdx: Int?, tail: [Int] = [], dm = 0, seen = Set<Int>() }
+    struct Cursor {
+        var routeIdx: Int?, tail: [Int] = [], dm = 0, seen = Set<Int>()
+        var started = false, speed: SpeedSpot?, lanes: Int?, run: CurveRun?  // profile state: last speed spot and lane count, open curve
+    }
     struct Aux { var depth: Int, buildP: Double, cur: Cursor }
     var aux: [UInt32: Aux] = [:]
     var route: HorizonRoute?, routeStartDm: [Int] = []  // route distance at the start of each route edge
     var epoch: UInt32 = 0, seq: UInt64 = 0, nextId: UInt32 = 1
     var out: [HorizonMessage] = []
     var carDm = 0, posIdx = 0, lastFix: MatchedFix?
+    var attrs: EdgeAttributes?, attrsBucket = 0
     let info: HorizonGraphInfo, country: String, units: String
     static let iso = ISO8601DateFormatter()
     /// A branch switch needs the junction within 250 m of the last position; a match on a sub-path further ahead
@@ -88,7 +96,7 @@ public final class Horizon: HorizonProvider {
 
     public func update(fix: MatchedFix) -> [HorizonMessage] {
         out = []
-        lastFix = fix
+        lastFix = fix; setTime(fix.time)
         guard let e = fix.edge, e >= 0, e < graph.edgeCount else {
             if store.position != nil || epoch == 0 { reset("no_match") }
             return out
@@ -123,13 +131,14 @@ public final class Horizon: HorizonProvider {
 
     public func resync() -> [HorizonMessage] {
         out = []
-        if let f = lastFix, f.edge != nil { build(f, reason: "start") } else { reset("start") }
+        if let f = lastFix, f.edge != nil { setTime(f.time); build(f, reason: "start") } else { reset("start") }
         return out
     }
 
     /// Set, change or clear the route: a `route_changed` reset when the car is already matched.
     public func setRoute(_ r: HorizonRoute?) -> [HorizonMessage] {
         route = r
+        if let f = lastFix { setTime(f.time) }
         routeStartDm = r.map { r in
             var acc = -dmOf(r.start_offset_m)
             return r.edges.map { e in defer { acc += lenDm(e) }; return acc }
@@ -169,8 +178,7 @@ public final class Horizon: HorizonProvider {
         let dm = cur.dm
         send(.path(HorizonPath(id: id, parent_id: nil, parent_offset_m: nil, probability: 1, on_route: ri != nil,
                                route_offset_m: ri.map { m(routeStartDm[$0]) }, start_m: 0, end_m: m(dm), end: gr.end,
-                               edges: gr.edges, junctions: gr.junctions,
-                               profiles: HorizonProfiles(road: RoadProfile(kind: "step", to_m: m(dm), spots: gr.spots)))))
+                               edges: gr.edges, junctions: gr.junctions, profiles: gr.sp.profiles(gr, full: true))))
         aux[id] = Aux(depth: 0, buildP: 1, cur: cur)
         kids.forEach { send(.path($0)) }
         send(.position(position(fix, id, dm: carDm)))
@@ -202,10 +210,11 @@ public final class Horizon: HorizonProvider {
             let gr = grow(main, depth: 0, buildP: a.buildP, prob: 1, &a.cur, first: nil, to: dm + dmOf(config.ahead_m), kids: &kids)
             aux[main] = a
             send(.extend(HorizonExtend(path_id: main, end_m: m(a.cur.dm), end: gr.end, edges: gr.edges, junctions: gr.junctions,
-                                       profiles: HorizonProfiles(road: RoadProfile(kind: nil, to_m: m(a.cur.dm), spots: gr.spots)))))
+                                       profiles: gr.sp.profiles(gr, full: false))))
             kids.forEach { send(.path($0)) }
         }
         if switchedFrom != nil { refill(main) }
+        conditionsChanged(main, fix.time)
     }
 
     /// After a branch switch the probabilities below the new root rise: build the sub-paths that now qualify, then
@@ -233,7 +242,7 @@ public final class Horizon: HorizonProvider {
 
     // MARK: growth
 
-    struct Grown { var edges: [HorizonEdge] = [], junctions: [HorizonJunction] = [], spots: [RoadSpot] = [], end = "open" }
+    struct Grown { var edges: [HorizonEdge] = [], junctions: [HorizonJunction] = [], sp = Spots(), end = "open", dm = 0, curveTo = 0.0 }
 
     /// Grow path `id` from its last edge (`tail.last`, or `first`) to the first node at or beyond `target` (dm),
     /// always along the most probable branch (the route branch on the route). Sub-paths for the other branches go
@@ -244,8 +253,9 @@ public final class Horizon: HorizonProvider {
         func add(_ e: Int, step: Bool = true) {
             gr.edges.append(HorizonEdge(edge: e, osm_way_id: graph.wayId(e), start_m: m(cur.dm), length_m: m(lenDm(e))))
             let s = roadSpot(e, at: cur.dm)
-            if last.map({ !same($0, s) }) ?? true { gr.spots.append(s) }
+            if last.map({ !same($0, s) }) ?? true { gr.sp.road.append(s) }
             last = s
+            profiles(e, &cur, &gr.sp)
             cur.dm += lenDm(e); cur.tail.append(e); cur.seen.insert(e)
             if cur.tail.count > 8 { cur.tail.removeFirst() }
             if step && cur.routeIdx != nil { cur.routeIdx! += 1 }
@@ -266,6 +276,7 @@ public final class Horizon: HorizonProvider {
                 add(outs[0])
                 continue
             }
+            let lanes = graph.approachLanes(a), rampA = graph.flags(a) & EdgeFlag.link != 0
             let bin = bearing(graph.shape(a), end: true)
             let angles = outs.map { angle(bearing(graph.shape($0), end: false) - bin) }
             let free = probabilities(a, outs, angles, allowed, seen: cur.seen)
@@ -281,14 +292,17 @@ public final class Horizon: HorizonProvider {
                 }
                 branches.append(HorizonBranch(continuation: i == c, path_id: pid, edge: b, osm_way_id: graph.wayId(b), turn_angle_deg: angles[i],
                                               probability: probs[i], allowed: allowed[i], road_class: graph.roadClassName(b),
-                                              road: graph.displayRoad(b), lane_indices: nil, on_route: i == ri))
+                                              road: graph.displayRoad(b),
+                                              lane_indices: lanes.flatMap { laneIndices($0, turn: angles[i], ramp: !rampA && graph.flags(b) & EdgeFlag.link != 0) }, on_route: i == ri))
             }
-            let f = graph.nodeFlags(v)
-            gr.junctions.append(HorizonJunction(offset_m: m(cur.dm), node: v, osm_node_id: graph.nodeOsmId(v),
-                                                control: f & 1 != 0 ? "traffic_signals" : nil, approach_lanes: nil, branches: branches))
+            gr.junctions.append(HorizonJunction(offset_m: m(cur.dm), node: v, osm_node_id: graph.nodeOsmId(v), control: control(a, v),
+                                                approach_lanes: lanes.map { HorizonApproachLanes(lanes: $0, starts_at_m: wayStart(cur, id)) },
+                                                branches: branches))
             add(outs[c])
         }
         if let ri = cur.routeIdx, ri == route!.edges.count - 1 { gr.end = "destination" }
+        if gr.end != "open" { closeCurve(&cur, &gr.sp) }
+        gr.dm = cur.dm; gr.curveTo = m(cur.run?.start ?? cur.dm)
         return gr
     }
 
@@ -299,8 +313,7 @@ public final class Horizon: HorizonProvider {
         let gr = grow(id, depth: depth, buildP: buildP, prob: prob, &cur, first: first, to: dmOf(config.sub_path_m), kids: &mine)
         let dm = cur.dm
         kids.append(HorizonPath(id: id, parent_id: parent, parent_offset_m: m(jdm), probability: prob, on_route: false, route_offset_m: nil,
-                                start_m: 0, end_m: m(dm), end: gr.end, edges: gr.edges, junctions: gr.junctions,
-                                profiles: HorizonProfiles(road: RoadProfile(kind: "step", to_m: m(dm), spots: gr.spots))))
+                                start_m: 0, end_m: m(dm), end: gr.end, edges: gr.edges, junctions: gr.junctions, profiles: gr.sp.profiles(gr, full: true)))
         kids += mine
         aux[id] = Aux(depth: depth, buildP: buildP, cur: cur)
         return id

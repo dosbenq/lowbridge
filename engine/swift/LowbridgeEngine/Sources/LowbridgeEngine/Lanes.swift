@@ -38,14 +38,8 @@ func laneTiers(_ type: String, _ mod: String) -> [[String]]? {
 func laneGuidance(_ g: Graph, _ m: Maneuver, _ pieces: [(e: Int, pts: [LL], part: Double)], _ startIdx: [Int]) -> LaneGuidance? {
     guard let i = startIdx.firstIndex(of: m.geometry_index), i > 0, i < pieces.count,
           var tiers = laneTiers(m.type, m.modifier ?? "straight") else { return nil }
-    let a = pieces[i - 1].e, way = g.wayId(a), masks = g.turnLanes(a)
-    guard !masks.isEmpty, masks.allSatisfy({ $0 & 0x8000 == 0 }) else { return nil }
-    var e = a, run = 0.0  // the way may run on up to 30 m (a slip lane that leaves just before the stop line)
-    while let n = g.outEdges(g.target(e)).first(where: { g.wayId($0) == way && g.target($0) != g.source(e) }) {
-        run += g.lengthM(n); e = n
-        if run >= 30 { return nil }
-    }
-    let lanes = masks.map { mk in laneNames.indices.filter { mk & (1 << $0) != 0 }.map { laneNames[$0] } }
+    let a = pieces[i - 1].e, way = g.wayId(a)
+    guard let lanes = g.approachLanes(a) else { return nil }
     // A keep or fork onto the main line: through lanes, if the lanes mark the other branch on the other side.
     if m.type == "keep" || m.type == "fork", let mod = m.modifier, mod != "straight" {
         let other = mod.hasSuffix("left") ? "right" : "left"
@@ -59,4 +53,28 @@ func laneGuidance(_ g: Graph, _ m: Maneuver, _ pieces: [(e: Int, pts: [LL], part
         let act = tier.first { ind.contains($0) }
         return .init(indications: ind, valid: act != nil, preferred: act != nil, active_indication: act)
     }, starts_at_m: (min(start, m.distance_before_m) * 10).rounded() / 10)
+}
+
+extension Graph {
+    /// The lanes (indications, left to right) on the approach edge `a` to a junction, from its turn:lanes; nil when
+    /// not tagged, when a value is unknown, or when the tagged way runs on more than 30 m past the junction (OSM lanes
+    /// describe the end of a way; a slip lane that leaves just before the stop line is within the 30 m).
+    public func approachLanes(_ a: Int) -> [[String]]? {
+        let way = wayId(a), masks = turnLanes(a)
+        guard !masks.isEmpty, masks.allSatisfy({ $0 & 0x8000 == 0 }) else { return nil }
+        var e = a, run = 0.0
+        while let n = outEdges(target(e)).first(where: { wayId($0) == way && target($0) != source(e) }) {
+            run += lengthM(n); e = n
+            if run >= 30 { return nil }
+        }
+        return masks.map { mk in laneNames.indices.filter { mk & (1 << $0) != 0 }.map { laneNames[$0] } }
+    }
+}
+
+/// Indices of the lanes that can take a branch leaving at `turn` degrees (positive right), by the route.md matching rules
+/// (best tier first); nil if none match. `ramp`: the branch is a ramp that the approach is not (a straight ramp has no side).
+public func laneIndices(_ lanes: [[String]], turn: Double, ramp: Bool) -> [Int]? {
+    guard let tiers = laneTiers(ramp ? "off ramp" : "turn", modifier(turn)),
+          let tier = tiers.first(where: { t in lanes.contains { !Set($0).isDisjoint(with: t) } }) else { return nil }
+    return lanes.indices.filter { !Set(lanes[$0]).isDisjoint(with: tier) }
 }
