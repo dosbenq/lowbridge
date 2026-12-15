@@ -1,0 +1,304 @@
+{
+  "region": "baden-wuerttemberg",
+  "file": "baden-wuerttemberg-latest.osm.pbf",
+  "file_bytes": 656320412,
+  "scopes": [
+    {
+      "scope": "full",
+      "bbox_minlon_minlat_maxlon_maxlat": null,
+      "highway_ways_in_scope": 2422733,
+      "major_road": {
+        "ways": 204630,
+        "ways_with_maxspeed": 163662,
+        "way_share_with_maxspeed_pct": 79.979,
+        "length_km": 34247.813,
+        "maxspeed_length_km": 24994.042,
+        "length_share_with_maxspeed_pct": 72.98,
+        "ways_with_crossing_tag": 0
+      },
+      "point_and_way_tags": {
+        "any key/value mentioning school": {
+          "node": 3210,
+          "way": 11387,
+          "total": 14597
+        },
+        "enforcement=*": {
+          "node": 14,
+          "way": 0,
+          "total": 14
+        },
+        "hazard=*": {
+          "node": 329,
+          "way": 3979,
+          "total": 4308
+        },
+        "hazard=school_zone": {
+          "node": 1,
+          "way": 39,
+          "total": 40
+        },
+        "highway=crossing": {
+          "node": 54214,
+          "way": 36,
+          "total": 54250
+        },
+        "highway=give_way": {
+          "node": 23560,
+          "way": 0,
+          "total": 23560
+        },
+        "highway=speed_camera": {
+          "node": 1563,
+          "way": 0,
+          "total": 1563
+        },
+        "highway=stop": {
+          "node": 2455,
+          "way": 0,
+          "total": 2455
+        },
+        "highway=traffic_signals": {
+          "node": 16784,
+          "way": 0,
+          "total": 16784
+        },
+        "maxspeed:conditional with clock time": {
+          "node": 53,
+          "way": 3275,
+          "total": 3328
+        },
+        "maxspeed:conditional=*": {
+          "node": 54,
+          "way": 3863,
+          "total": 3917
+        },
+        "railway=level_crossing": {
+          "node": 6563,
+          "way": 0,
+          "total": 6563
+        },
+        "traffic_calming=*": {
+          "node": 4724,
+          "way": 1267,
+          "total": 5991
+        }
+      },
+      "stop_give_way_direction": {
+        "stop": {
+          "nodes": 2455,
+          "nodes_with_direction": 2280,
+          "direction_share_pct": 92.872
+        },
+        "give_way": {
+          "nodes": 23560,
+          "nodes_with_direction": 20922,
+          "direction_share_pct": 88.803
+        }
+      },
+      "size_limits": {
+        "all_highway_ways": {
+          "maxheight": {
+            "ways": 11887,
+            "share_of_highway_ways_pct": 0.491
+          },
+          "maxweight": {
+            "ways": 13238,
+            "share_of_highway_ways_pct": 0.546
+          },
+          "maxwidth": {
+            "ways": 765,
+            "share_of_highway_ways_pct": 0.032
+          }
+        },
+        "major_ways": {
+          "maxheight": {
+            "ways": 4887,
+            "share_of_major_ways_pct": 2.388
+          },
+          "maxweight": {
+            "ways": 2760,
+            "share_of_major_ways_pct": 1.349
+          },
+          "maxwidth": {
+            "ways": 136,
+            "share_of_major_ways_pct": 0.066
+          }
+        }
+      },
+      "hazard_values_top20": [
+        [
+          "children",
+          948
+        ],
+        [
+          "animal_crossing",
+          625
+        ],
+        [
+          "deer",
+          558
+        ],
+        [
+          "pedestrians",
+          242
+        ],
+        [
+          "cyclists",
+          174
+        ],
+        [
+          "wild_animal",
+          152
+        ],
+        [
+          "curves",
+          121
+        ],
+        [
+          "curve",
+          115
+        ],
+        [
+          "slippery",
+          114
+        ],
+        [
+          "damaged_road",
+          112
+        ],
+        [
+          "side_winds",
+          105
+        ],
+        [
+          "queues_likely",
+          63
+        ],
+        [
+          "falling_rocks",
+          60
+        ],
+        [
+          "accident_area",
+          55
+        ],
+        [
+          "wild_animals",
+          41
+        ],
+        [
+          "agricultural_vehicles",
+          41
+        ],
+        [
+          "school_zone",
+          40
+        ],
+        [
+          "rock_slide",
+          36
+        ],
+        [
+          "windthrow",
+          33
+        ],
+        [
+          "rockfall",
+          32
+        ]
+      ],
+      "maxspeed_conditional_top20": [
+        [
+          "30 @ (22:00-06:00)",
+          1748
+        ],
+        [
+          "30 @ (Mo-Fr 07:00-17:00)",
+          410
+        ],
+        [
+          "80 @ wet",
+          223
+        ],
+        [
+          "30 @ (00:00-06:00,22:00-24:00)",
+          220
+        ],
+        [
+          "120 @ wet",
+          108
+        ],
+        [
+          "30 @ (20:00-06:00)",
+          91
+        ],
+        [
+          "100 @ wet",
+          87
+        ],
+        [
+          "30 @ (Mo-Fr 07:00-18:00)",
+          85
+        ],
+        [
+          "30 @ 22:00-06:00",
+          80
+        ],
+        [
+          "120 @ (06:00-21:00)",
+          65
+        ],
+        [
+          "40 @ (22:00-06:00)",
+          61
+        ],
+        [
+          "30 @ (07:00-17:00)",
+          35
+        ],
+        [
+          "120 @ (06:00-19:00)",
+          25
+        ],
+        [
+          "30 @ (Fr 20:00-02:00)",
+          24
+        ],
+        [
+          "30 @ wet",
+          24
+        ],
+        [
+          "30 @ Mo-Fr 07:00-17:00",
+          22
+        ],
+        [
+          "50 @ wet",
+          19
+        ],
+        [
+          "30@22:00-06:00",
+          19
+        ],
+        [
+          "120 @ (06:00-22:00)",
+          18
+        ],
+        [
+          "120 @ (22:00-06:00)",
+          14
+        ]
+      ],
+      "maxspeed_conditional_distinct": 160,
+      "enforcement_relations_in_scope": null,
+      "enforcement_relations_whole_extract": 1582,
+      "enforcement_member_types": {
+        "n": 4801,
+        "w": 52,
+        "r": 2
+      }
+    }
+  ],
+  "script": "scripts/m4/lb-038/count_signs.py",
+  "generated_utc": "2026-12-15T04:13:13.914210+00:00"
+}

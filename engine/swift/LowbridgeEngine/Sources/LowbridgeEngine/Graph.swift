@@ -17,6 +17,7 @@ public enum EdgeFlag {
 public final class Graph {
     public let nodeCount: Int, edgeCount: Int
     public let metadata: [String: Any]
+    public let versionMinor: UInt16
     private let base: UnsafeRawPointer, mapLen: Int
     private let sec: [UInt32: (off: Int, len: Int)]
     private let offs: [Int]  // section offset by id, for field access
@@ -34,7 +35,7 @@ public final class Graph {
 
     static let required: [UInt32: Int] = [1: 8, 2: 2, 3: 4, 4: 32, 5: 4, 6: 8, 7: 32, 8: 16, 9: 2,
                                           10: 8, 11: 24, 12: 84, 13: 12, 14: 4, 15: 0, 16: 8, 18: 0]
-    static let optional: [UInt32: Int] = [17: 8, 19: 8]  // NODE_OSM_IDS, LABEL_SIGNS (v1.1)
+    static let optional: [UInt32: Int] = [17: 8, 19: 8, 20: 12]  // NODE_OSM_IDS, LABEL_SIGNS (v1.1), FEATURES (v1.2)
 
     public init(path: String, verifyCRC: Bool = false) throws {
         let fd = open(path, O_RDONLY)
@@ -56,6 +57,7 @@ public final class Graph {
         let major = u16(4)
         guard major == 1 else { munmap(p, mapLen); throw GraphError.badVersion(major) }
         let count = Int(u32(8))
+        versionMinor = u16(6)
         nodeCount = Int(u32(12)); edgeCount = Int(u32(16))
         guard u64(24) == UInt64(mapLen), 32 + 32 * count <= mapLen else { munmap(p, mapLen); throw GraphError.truncated }
         let n = nodeCount, m = edgeCount
@@ -78,7 +80,7 @@ public final class Graph {
         } catch { munmap(p, mapLen); throw error }
         let s = sec
         self.sec = sec
-        offs = (0...19).map { sec[UInt32($0)]?.off ?? 0 }
+        offs = (0...20).map { sec[UInt32($0)]?.off ?? 0 }
         hasSigns = sec[19].map { $0.len / 8 == sec[8]!.len / 16 } ?? false
         func arr(_ id: UInt32, _ count: Int, stride: Int = 4, at f: Int = 0) -> [UInt32] {
             let o = s[id]!.off
@@ -193,6 +195,37 @@ public final class Graph {
         let o = rec(13, r, 12, 0)
         let first = Int(ld(o, UInt32.self)), c = Int(ld(o + 4, UInt8.self))
         return ((0..<c).map { ld(rec(14, first + $0, 4, 0), UInt32.self) }, ld(o + 5, UInt8.self) == 1)
+    }
+
+    /// Posted maxspeed of edge e as tagged (flag bit 7), in mph or km/h. The unit is flag bit 11 from v1.2,
+    /// before that the country's convention (METADATA.country).
+    public func maxspeed(_ e: Int) -> (value: Int, mph: Bool)? {
+        guard flags(e) & 0x80 != 0 else { return nil }
+        let kmh = Double(ld(rec(4, e, 32, 29), UInt8.self))
+        return mph(flags(e) & 0x800 != 0) ? (Int((kmh / 1.609344).rounded()), true) : (Int(kmh), false)
+    }
+    /// Unit of a maxspeed value: the file's bit from v1.2, else mph in the countries whose bare numbers are mph.
+    func mph(_ bit: Bool) -> Bool {
+        versionMinor >= 2 ? bit : ["US", "GB", "LR", "MM"].contains(metadata["country"] as? String ?? "US")
+    }
+    /// CONDITIONALS records of edge e (indices).
+    func conditionals(_ e: Int) -> Range<Int> {
+        guard flags(e) & 0x200 != 0 else { return 0..<0 }
+        let a = rec(7, Int(ld(rec(4, e, 32, 16), UInt32.self)), 32, 0), first = Int(ld(a + 20, UInt32.self))
+        return first..<(first + Int(ld(a + 24, UInt16.self)))
+    }
+    /// FEATURES records of edge e (graph.md v1.2), in order along the edge; empty before v1.2.
+    public func features(_ e: Int) -> [(frac: Double, type: UInt8, dir: UInt8, detail: String)] {
+        guard let s = sec[20] else { return [] }
+        var lo = 0, hi = s.len / 12
+        while lo < hi { let mid = (lo + hi) / 2; if Int(ld(s.off + 12 * mid, UInt32.self)) < e { lo = mid + 1 } else { hi = mid } }
+        var out: [(Double, UInt8, UInt8, String)] = []
+        while lo < s.len / 12, Int(ld(s.off + 12 * lo, UInt32.self)) == e {
+            let o = s.off + 12 * lo
+            out.append((Double(ld(o + 8, UInt16.self)) / 65535, ld(o + 10, UInt8.self), ld(o + 11, UInt8.self), string(ld(o + 4, UInt32.self))))
+            lo += 1
+        }
+        return out
     }
 
     /// Twin of e: the edge on the same road piece in the opposite direction, if any.

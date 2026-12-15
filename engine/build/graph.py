@@ -157,10 +157,55 @@ def assemble(raw):
     np.cumsum(np.bincount(e_tgt, minlength=n), out=rev_first[1:])
 
     e_w = w[o]
-    return SimpleNamespace(
+    feats = features(raw, refs, is_g, way_of, pa, pb, pw, cum, node_ref, e_p, e_b, rev_first, ro)
+    return SimpleNamespace(features=feats,
         n=n, m=m, node_xy=node_xy, node_ref=node_ref, node_flags=nf, fwd_first=fwd_first, rev_first=rev_first,
         e_src=e_src, e_tgt=e_tgt, weight=weight, length_dm=length_dm, attr=attr, label=label, flags=flags,
         geom_first=gfirst[e_p], geom_count=gcnt[e_p], road_class=wcls[e_w], speed=np.clip(np.rint(spd[o]), 1, 255),
         way_id=wid[e_w], rev_src=e_src[ro], rev_edge=ro, geom=geom, uniq_nodes=n_osm,
         stats=dict(ways=nway, way_node_refs=nref, nodes_before_scc=n_before, edges_before_scc=m_before,
-                   scc_count=int(ncomp), barrier_copies=int(nbar.sum())))
+                   scc_count=int(ncomp), barrier_copies=int(nbar.sum()), feature_records=len(feats)))
+
+
+FEAT_DT = np.dtype([("edge", "<u4"), ("detail", "<u4"), ("frac", "<u2"), ("type", "u1"), ("dir", "u1")])
+
+
+def features(raw, refs, is_g, way_of, pa, pb, pw, cum, node_ref, e_p, e_b, rev_first, ro):
+    """FEATURES records (graph.md 1.2): each tagged node on every directed edge it lies on. A shape point lies inside
+    the edges of its piece; a graph node is placed at the end (frac 1) of its incoming edges. A tagged direction
+    keeps only the edges travelling that way along the tagged node's way (dir 1); untagged is dir 0, 'all' dir 2."""
+    out = []
+    if raw.nfeat:
+        q = np.flatnonzero(np.isin(refs, np.fromiter(raw.nfeat, np.int64, len(raw.nfeat))))
+        pk = e_p * 2 + e_b                       # directed edge of (piece, backward?)
+        po = np.argsort(pk)
+        spk = pk[po]
+        need = set(refs[q[is_g[q]]].tolist())
+        nid = {r: i for i, r in enumerate(node_ref.tolist()) if r in need}
+        done = set()
+
+        def emit(e, frac, back):
+            for typ, d, det in raw.nfeat[r]:
+                if d in ("f", "b") and (d == "b") != bool(back):
+                    continue
+                out.append((e, det, round(frac * 65535), typ, 2 if d == "all" else 1 if d else 0))
+
+        for qi in q.tolist():
+            r = int(refs[qi])
+            if is_g[qi]:
+                v = nid.get(r)
+                if v is not None and v not in done:
+                    done.add(v)
+                    for e in ro[rev_first[v]:rev_first[v + 1]].tolist():
+                        emit(e, 1.0, e_b[e])
+                continue
+            p = int(np.searchsorted(pa, qi, "right")) - 1
+            if p < 0 or pw[p] != way_of[qi] or qi >= pb[p]:
+                continue
+            f = (cum[qi] - cum[pa[p]]) / max(cum[pb[p]] - cum[pa[p]], 1e-9)
+            for back in (0, 1):
+                i = int(np.searchsorted(spk, p * 2 + back))
+                if i < len(spk) and spk[i] == p * 2 + back:
+                    emit(int(po[i]), 1 - f if back else f, back)
+    a = np.array(out, FEAT_DT)
+    return a[np.lexsort((a["frac"], a["edge"]))]
