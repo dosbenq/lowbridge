@@ -218,6 +218,23 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(same.route?.duration_s, 0)
     }
 
+    func testAvoidTollsAndLongSegmentSnap() throws {
+        var f = Fixture()
+        // A 5 km straight road with no shape points, and a toll shortcut next to a slow road.
+        f.nodes = [(35.90, -78.90), (35.945, -78.90), (35.90, -78.899), (35.945, -78.899)]
+        f.road(0, 1, 300_000, name: "Long Road")
+        f.edge(2, 3, 100_000, name: "Toll Road", flags: EdgeFlag.toll)
+        f.road(2, 0, 1_000); f.road(3, 1, 1_000)
+        let e = try engine(f)
+        var req = RouteRequest(origin: Coordinate(lat: 35.90, lon: -78.899), destination: Coordinate(lat: 35.945, lon: -78.899))
+        XCTAssertEqual(e.route(req).route?.duration_s ?? -1, 100, accuracy: 0.01)
+        req.options = RouteOptions(avoid_tolls: true)
+        XCTAssertEqual(e.route(req).route?.duration_s ?? -1, 302, accuracy: 0.01)
+        // Mid-way along the long road, ~2.5 km from any point of it.
+        let mid = e.route(RouteRequest(origin: Coordinate(lat: 35.9225, lon: -78.9001), destination: Coordinate(lat: 35.945, lon: -78.90)))
+        XCTAssertEqual(mid.route?.duration_s ?? -1, 150, accuracy: 0.5, "\(String(describing: mid.error))")
+    }
+
     func testErrors() throws {
         var f = grid(); f.bbox = [-79, 35, -78, 37]
         f.nodes += [(35.5, -78.5), (35.5001, -78.5)]; f.road(9, 10, 10)

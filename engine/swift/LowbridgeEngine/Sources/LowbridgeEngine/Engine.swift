@@ -29,11 +29,18 @@ struct SnapIndex {
         // Two passes (count, then fill) over each edge's distinct cells.
         let cols = cols, la = minLat, lo = minLon
         var f = [UInt32](repeating: 0, count: rows * cols + 1), cellsOf: [Int] = []
-        func cells(_ e: Int) {
+        func cells(_ e: Int) {  // cells of the points and of steps along long segments
             cellsOf.removeAll(keepingCapacity: true)
-            g.forEachPoint(e) { lat, lon in
+            func add(_ lat: Double, _ lon: Double) {
                 let k = Self.key((lat, lon), la, lo, cols)
                 if !cellsOf.contains(k) { cellsOf.append(k) }
+            }
+            let pts = g.shape(e)
+            add(pts[0].lat, pts[0].lon)
+            for i in 1..<pts.count {
+                let (a, b) = (pts[i - 1], pts[i])
+                let steps = Int(max(abs(b.lat - a.lat), abs(b.lon - a.lon)) / (Self.cell / 2)) + 1
+                for s in 1...steps { let t = Double(s) / Double(steps); add(a.lat + t * (b.lat - a.lat), a.lon + t * (b.lon - a.lon)) }
             }
         }
         for e in 0..<g.edgeCount { cells(e); for k in cellsOf { f[k + 1] += 1 } }
@@ -261,7 +268,9 @@ public final class Engine {
                 } else if lkA && !lkB {
                     type = g.roadClass(e) <= 1 ? "merge" : (abs(turn) < 20 ? "continue" : "turn")
                 } else if abs(turn) < 45 && altTurns.contains(where: { abs($0) < 45 }) {
-                    type = lkA ? "fork" : (sameRoad && abs(turn) < 20 ? nil : "keep")
+                    // Staying on the road past a ramp is silent; a real split (I-40 / I-85) is a keep.
+                    let onlyRamps = zip(alts, altTurns).allSatisfy { abs($1) >= 45 || g.flags($0) & EdgeFlag.link != 0 }
+                    type = lkA ? "fork" : (sameRoad && abs(turn) < 20 && onlyRamps ? nil : "keep")
                 } else if lkA {
                     type = nil
                 } else if sameRoad {
