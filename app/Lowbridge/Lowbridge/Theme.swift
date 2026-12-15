@@ -67,6 +67,15 @@ enum Theme {
     static let startDot = Token(light: "#FFFFFF", dark: "#FFFFFF")
     static let startDotRing = Token(light: "#0891B2", dark: "#0891B2")
 
+    /// Road warning signs (LB-041). A sign keeps its own colors in both appearances, like the green exit badge: MUTCD
+    /// warning yellow, regulatory red, school yellow-green, and the blue of European information signs.
+    static let warnYellow = Token(light: "#FFC20E", dark: "#FFC20E")
+    static let warnRed = Token(light: "#C8102E", dark: "#C8102E")
+    static let warnInk = Token(light: "#111111", dark: "#111111")
+    static let warnFace = Token(light: "#FFFFFF", dark: "#FFFFFF")
+    static let warnSchool = Token(light: "#C4D600", dark: "#C4D600")
+    static let warnBlue = Token(light: "#1F4E9E", dark: "#1F4E9E")
+
     // MARK: type scale (concept doc: "never under 13 pt while driving")
 
     enum Text {
