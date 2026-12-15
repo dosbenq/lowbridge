@@ -22,7 +22,7 @@ struct ManeuverCard: View {
                         Text("EXIT \(m.exit_ref)").font(.caption.bold()).padding(5).background(.green, in: .rect(cornerRadius: 4)).foregroundStyle(.white)
                     }
                 }
-                // LANE SLOT (LB-029): put the lane strip view for `m` here, below the instruction.
+                if !p.arrived { LaneStrip(guidance: m.lane_guidance, distance_m: p.toStep_m) }  // lane slot (LB-029)
                 if model.rerouting { Label("Rerouting…", systemImage: "arrow.triangle.2.circlepath").font(.subheadline) }
             }
             .padding(14)

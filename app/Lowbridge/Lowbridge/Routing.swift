@@ -165,7 +165,7 @@ final class RouteModel {
         progress = tracker?.update(loc.coordinate)
         offFixes = 0
         timing = String(format: "reroute %.0f ms (engine %.0f ms)", (CACurrentMediaTime() - t0) * 1000, resp.meta.compute_ms)
-        print("REROUTE", timing!)
+        print("REROUTE", timing!, "from", loc.coordinate.latitude, loc.coordinate.longitude)
     }
 
     private func setRoute(_ r: Route) {
