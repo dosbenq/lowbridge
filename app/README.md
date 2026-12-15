@@ -22,3 +22,5 @@ Looks (LB-021, `results/m2/LB-021.md`): `-style classic|depth|night|terrain` pic
 Terrain needs `terrain.pmtiles` (41 MB, NC z5-10 and Triangle z11-12) in Documents next to `nc.pmtiles`: `python3 -I app/scripts/get_terrain.py` builds it in `data/lb021/` from the keyless AWS Terrain Tiles. Without it, the Terrain look draws without hillshade.
 Terrain credit (3DEP, SRTM, GMTED2010 courtesy of the U.S. Geological Survey; ETOPO1 courtesy of NOAA) is shown on the map with the Terrain look, in About and in MapLibre's attribution sheet.
 `app/scripts/make_sprite.py` adds the dark night shields and the route arrowhead to the bundled sprite; `app/scripts/make_sample_route.py` makes the sample route from the NC OSM extract.
+
+CarPlay (LB-032, `results/m3/LB-032.md`): `Lowbridge/CarPlay/` holds a CarPlay navigation scene (map, trip preview, guidance from the route's maneuvers via `GuidanceAdapter`). It needs Apple's `com.apple.developer.carplay-maps` entitlement (#8) to run; the entitlement file is applied to simulator builds only.
