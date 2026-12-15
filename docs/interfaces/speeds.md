@@ -20,6 +20,11 @@ only. **The factors are only valid together with the constant:** they were fitte
 `ETA = constant + signals * penalty + sum(factor * speed-limit time)` (LB-015), so the constant carries pickup
 and drop-off time that the factors would otherwise absorb.
 
+**With `waypoints` (LB-051) the constant is added once per trip, not once per leg** (LB-104): a trip with stops is
+still one pickup and one drop-off. Each leg is searched without it; it is added to leg 1's `duration_s`, so
+`route.duration_s` = sum of the legs' search times + one constant, and `route.legs[*].duration_s` sum to it. The
+constant comes from the band of the trip's departure time (the band of each later leg still sets that leg's factors).
+
 ## Fields used
 
 | Field | Use |

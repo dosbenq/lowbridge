@@ -24,7 +24,7 @@ Renaming or removing a field, or changing a unit, needs `2.0`.
 | `origin` | coordinate | yes | snapped to the nearest routable edge |
 | `start_heading_deg` | number | no | direction of travel at the origin, degrees clockwise from true north, 0-360 (else `invalid_request`). For rerouting after a missed turn: a starting edge whose direction at the snapped point is more than 90 degrees off the heading gets a 6 hour penalty, so the route continues forward and turns round later; it U-turns at the start only when nothing else reaches the destination. The penalty is not part of `duration_s`. Omitted: no preference. `origin.heading_deg` is accepted as an alias (`start_heading_deg` wins). |
 | `destination` | coordinate | yes | |
-| `departure_time` | string | no | ISO 8601 with offset, e.g. `2026-12-15T07:30:00-05:00`. Default: now. Conditional restrictions are evaluated at this time for the whole route (v1). |
+| `departure_time` | string | no | ISO 8601 with offset, e.g. `2026-12-15T07:30:00-05:00`. Default: now. Conditional restrictions are evaluated at this time for the whole route (v1); with `waypoints`, each later leg uses this time plus the durations of the legs before it. |
 | `vehicle` | object | no | omitted: an ordinary car, no size limits checked |
 | `vehicle.height_m` | number | no | |
 | `vehicle.width_m` | number | no | |
@@ -35,7 +35,7 @@ Renaming or removing a field, or changing a unit, needs `2.0`.
 | `vehicle.hgv` | bool | no | heavy goods vehicle; default `false`. Turns on `hgv=*`, `maxweight:hgv` and truck-only turn restrictions. |
 | `vehicle.articulated` | bool | no | default `false` |
 | `vehicle.hazmat` | bool | no | default `false` |
-| `waypoints` | list of coordinate | no | stops between `origin` and `destination`, driven in the given order (LB-051; at most 20, else `invalid_request`). Each is routed as its own leg with the same `vehicle`, `options` (including the `avoid_*` ones) and `departure_time`; `start_heading_deg` applies to the first leg only. Each may carry a `name`, spoken in the arrival instruction. A leg that fails returns its error with `leg N: ` in front of the message. Omitted or empty: a plain route. |
+| `waypoints` | list of coordinate | no | stops between `origin` and `destination`, driven in the given order (LB-051; at most 20, else `invalid_request`). Each is routed as its own leg with the same `vehicle` and `options` (including the `avoid_*` ones). **Leg n departs at `departure_time` + the `duration_s` of legs 1 to n-1** (no `departure_time`: the time the request is handled, read once), so time-conditional restrictions, conditional speed limits and the learned time band on a later leg are evaluated at its own departure time, not at the trip's start. The departure is not rounded; only the 15-minute week-mask cells and the hour bands are coarse. Under `"learned"` the per-trip constant is added once per trip, to leg 1's `duration_s` (so the legs still sum to `route.duration_s`), and leg 2 then departs after it too. The band, and so the constant, is that of the trip's departure; `start_heading_deg` applies to the first leg only. Each may carry a `name`, spoken in the arrival instruction. A leg that fails returns its error with `leg N: ` in front of the message. Omitted or empty: a plain route. |
 | `options.avoid_tolls` | bool | no | default `false`. Edges with `toll=yes` (graph flag bit 3). See "Avoid options". |
 | `options.avoid_highways` | bool | no | default `false`. Motorways and their links (`road_class` 0); trunk and primary roads are not highways here. (1.3) |
 | `options.avoid_ferries` | bool | no | default `false`. Car ferries (graph flag bit 4, built from LB-052 on). |
@@ -174,7 +174,7 @@ listed** (the engine's class-default speeds are not posted limits): a gap means 
 | `source` | string | `"maxspeed"`, or `"maxspeed:conditional"` when an active rule below set `value` (e.g. a school-hours limit) |
 | `conditions` | list | every `maxspeed:conditional` rule on the stretch: `{value, unit, when, active}`. `when` is the tag's condition text (`"Mo-Fr 07:00-09:00"`); `active` is whether it holds at `departure_time` for this vehicle, `null` when the graph could not parse it (`school`, holidays, `wet`): such a rule never changes `value` |
 
-Like conditional restrictions, the whole route is evaluated at `departure_time`.
+Like conditional restrictions, the whole route is evaluated at `departure_time` (with `waypoints`, each leg at its own departure time, see `waypoints`).
 
 ### Road features (1.2)
 
