@@ -80,3 +80,28 @@ def test_manifest_has_compressed_variants_for_graph_and_search_only(mrm, tmp_pat
     monkeypatch.setattr(sys, "argv", argv + ["--compress", "none"])
     mrm.main()
     assert all("encoding" not in f for f in json.loads((out / "manifest.json").read_text())["regions"][0]["files"])
+
+
+def test_rerun_with_other_sources_rewrites_the_xz_instead_of_reusing_a_stale_one(mrm, tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    (data / "d").mkdir(parents=True)
+    (data / "d" / "g1").write_bytes(sample())
+    (data / "d" / "g2").write_bytes(sample()[::-1])
+    monkeypatch.setattr(mrm, "ROOT", tmp_path)
+    out = tmp_path / "serve"
+
+    def run(src, *extra):
+        monkeypatch.setattr(sys, "argv", ["x", "--version", "1", "--out", str(out), "--compress", "graph", "--source", f"graph=d/{src}",
+                                           "--source", "search=d/none", "--source", "tiles=d/none", "--source", "terrain=d/none", *extra])
+        mrm.main()
+        return {f["role"]: f for f in json.loads((out / "manifest.json").read_text())["regions"][0]["files"]}["graph"]
+
+    a = run("g1")
+    b = run("g2")  # same --out and name, other bytes: the old .xz is stale
+    assert a["sha256"] != b["sha256"]
+    assert hashlib.sha256(lzma.decompress((out / b["compressed_url"]).read_bytes())).hexdigest() == b["sha256"]
+    c = run("g2", "--preset", "9")  # same content: kept, whatever the preset
+    assert c["compressed_sha256"] == b["compressed_sha256"]
+    (out / b["compressed_url"]).write_bytes(b"not xz")  # damaged: rewritten
+    d = run("g2")
+    assert d["compressed_sha256"] == b["compressed_sha256"]

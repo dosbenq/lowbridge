@@ -44,6 +44,23 @@ public struct RegionFile: Codable, Equatable, Sendable {
         case compressedURL = "compressed_url", compressedSize = "compressed_size", compressedSha256 = "compressed_sha256"
     }
 
+    /// An `encoding` this app does not know (a codec added after this build) is ignored with its `compressed_*` fields:
+    /// `url` always serves the uncompressed file, so the file is fetched the plain way.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        role = try c.decode(FileRole.self, forKey: .role)
+        name = try c.decode(String.self, forKey: .name)
+        url = try c.decode(String.self, forKey: .url)
+        size = try c.decode(Int64.self, forKey: .size)
+        sha256 = try c.decode(String.self, forKey: .sha256)
+        encoding = try c.decodeIfPresent(String.self, forKey: .encoding).flatMap(FileEncoding.init(rawValue:))
+        if encoding != nil {
+            compressedURL = try c.decodeIfPresent(String.self, forKey: .compressedURL)
+            compressedSize = try c.decodeIfPresent(Int64.self, forKey: .compressedSize)
+            compressedSha256 = try c.decodeIfPresent(String.self, forKey: .compressedSha256)
+        }
+    }
+
     public var isCompressed: Bool { encoding != nil }
     /// Bytes the app fetches for this file: the compressed size when it fetches the compressed variant, else `size`.
     public var transferSize: Int64 { encoding == nil ? size : (compressedSize ?? size) }

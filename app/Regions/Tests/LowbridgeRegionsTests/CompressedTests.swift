@@ -108,7 +108,7 @@ final class CompressedTests: XCTestCase {
         XCTAssertEqual(try RegionManifest.decode(Data(v10.utf8)).regions[0].files[0].encoding, nil)
     }
 
-    func testCompressedEntryNeedsAllItsFieldsAndAKnownEncoding() throws {
+    func testCompressedEntryNeedsAllItsFieldsAndAnUnknownEncodingFallsBackToUrl() throws {
         func decode(_ edit: (inout RegionFile) -> Void) throws {
             var f = entry(); edit(&f)
             _ = try RegionManifest.decode(JSONEncoder().encode(RegionManifest(regions: [region("1", [f])])))
@@ -122,7 +122,10 @@ final class CompressedTests: XCTestCase {
         {"format":"lowbridge-regions","version":1,"regions":[{"id":"nc","name":"NC","bbox":[1,2,3,4],"data_version":"1","files":[
         {"role":"graph","name":"g","url":"g","size":3,"sha256":"\(Self.plainSha)","encoding":"zstd","compressed_url":"g.zst","compressed_size":2,"compressed_sha256":"\(Self.xzSha)"}]}]}
         """
-        XCTAssertThrowsError(try RegionManifest.decode(Data(unknown.utf8)))  // an app that cannot decode it must not install it
+        // An encoding this build does not know falls back to the uncompressed `url`, which every entry keeps.
+        let f = try RegionManifest.decode(Data(unknown.utf8)).regions[0].files[0]
+        XCTAssertNil(f.encoding)
+        XCTAssertEqual(f.transferURL, "g"); XCTAssertEqual(f.transferSize, 3)
     }
 
     // MARK: accept, verify

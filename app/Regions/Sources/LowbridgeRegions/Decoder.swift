@@ -41,7 +41,9 @@ public final class StreamDecoder {
     deinit { compression_stream_destroy(stream); stream.deallocate(); out.deallocate() }
 
     /// Decodes `input`; `finish` must be true with the last piece. Throws `trailingData` if bytes follow the end of the
-    /// stream, `truncated` if `finish` arrives before it, `corrupt` on a damaged stream (the xz check catches flipped bits).
+    /// stream and `corrupt` on a damaged stream (the xz check catches flipped bits). A stream that ends early when `finish`
+    /// is set is reported by the framework as an error, so it surfaces as `corrupt` (or `truncated`); callers that know the
+    /// expected size (`RegionPaths.accept` checks `compressed_size` first) tell the two apart.
     public func write(_ input: Data, finish: Bool = false, sink: (UnsafeRawBufferPointer) throws -> Void) throws {
         try input.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
             var dummy: UInt8 = 0

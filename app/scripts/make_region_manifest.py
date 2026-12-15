@@ -9,8 +9,8 @@ The output folder holds symlinks to the data files (no copies) and manifest.json
 Graph and search files also get a compressed copy, <name>.xz (LZMA2 in an .xz container, which the app's Compression
 framework decodes), and the manifest entry gains encoding/compressed_url/compressed_size/compressed_sha256 (regions.md,
 manifest minor 1). `size` and `sha256` stay those of the decompressed file. Tiles and terrain are already gzip-compressed
-(xz saves 0 to 0.2%), so they are served as they are. --compress none turns it off. An existing .xz newer than its
-source is reused; it is always checked by decompressing it before it is listed.
+(xz saves 0 to 0.2%), so they are served as they are. --compress none turns it off. An existing .xz is reused only if it
+decompresses to the current source (checked, not judged by file times); otherwise it is rewritten.
 """
 import argparse, hashlib, json, lzma, os
 from pathlib import Path
@@ -33,10 +33,17 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def compress_xz(src: Path, dst: Path, preset: int) -> None:
-    """Writes `src` as a single-stream .xz (CRC64, as `xz` does by default) next to the other served files."""
-    if dst.exists() and dst.stat().st_mtime >= src.stat().st_mtime and dst.stat().st_size > 0:
-        return
+def compress_xz(src: Path, dst: Path, preset: int, src_sha256=None) -> None:
+    """Writes `src` as a single-stream .xz (CRC64, as `xz` does by default) next to the other served files.
+    An existing `dst` is kept only if it decompresses to exactly `src` (never judged by file times: a different
+    --source or a new build must not pick up another file's .xz); `--preset` applies to files that are (re)written."""
+    want = src_sha256 or sha256(src)
+    if dst.exists():
+        try:
+            if sha256_of_xz(dst) == want:
+                return
+        except (lzma.LZMAError, AssertionError, EOFError):
+            pass
     tmp = dst.with_name(dst.name + ".tmp")
     c = lzma.LZMACompressor(format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, preset=preset)
     with open(src, "rb") as f, open(tmp, "wb") as o:
@@ -92,8 +99,9 @@ def main():
         print(f"{role}: {name} {files[-1]['size']} bytes")
         if role in compress:
             xz = a.out / (name + ".xz")
-            compress_xz(p, xz, a.preset)
-            assert sha256_of_xz(xz) == files[-1]["sha256"], f"{xz} does not decompress to {p}"
+            compress_xz(p, xz, a.preset, files[-1]["sha256"])
+            if sha256_of_xz(xz) != files[-1]["sha256"]:
+                raise SystemExit(f"{xz} does not decompress to {p}")
             files[-1].update({"encoding": "xz", "compressed_url": xz.name, "compressed_size": xz.stat().st_size, "compressed_sha256": sha256(xz)})
             print(f"{role}: {xz.name} {files[-1]['compressed_size']} bytes ({100 * files[-1]['compressed_size'] / files[-1]['size']:.1f}%)")
     manifest = {"format": "lowbridge-regions", "version": 1, "minor": 1, "regions": [

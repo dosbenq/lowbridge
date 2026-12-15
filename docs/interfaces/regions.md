@@ -37,8 +37,9 @@ scope: the app only reads a manifest URL it is given, and by default none is con
 - **Compressed variant (minor 1, optional per file).** `encoding` (`"xz"`: LZMA2 in an `.xz` container), `compressed_url`
   (absolute or relative like `url`), `compressed_size` and `compressed_sha256` (of the `.xz` bytes). `size` and `sha256` always
   describe the decompressed file, the one that ends up in the region folder and that every other rule (reuse, verification,
-  `installed.json`) refers to. The three `compressed_*` fields are required together with `encoding`; an `encoding` the app does not
-  know makes the manifest invalid (the app must not guess). `url` keeps pointing at the uncompressed file so apps from before
+  `installed.json`) refers to. The three `compressed_*` fields are required together with `encoding`. An `encoding` the app does not
+  know (a codec added later, e.g. `zstd`) is ignored with its `compressed_*` fields and the file is fetched from `url`, so a new codec
+  never strands older apps. `url` keeps pointing at the uncompressed file so apps from before
   minor 1, which ignore the new keys, keep downloading it; a server that only hosts compressed files breaks them. A file with no
   `encoding` is fetched from `url` as before. `minor` is informational (absent means 0); `version` stays 1 because every change is
   additive.
@@ -80,7 +81,7 @@ Per-file reuse compares the decompressed `size` and `sha256` only, so a file tha
 preset) is still reused, and a reused file is never fetched in either form.
 
 **Codec.** The Compression framework (system, no dependency) offers LZMA, LZFSE, ZLIB and LZ4, and no zstd. Measured on this Mac
-(`app/scripts/codec_bench.swift`, Python 3.14 `lzma`, results in `results/m6/I-183.md`):
+(`app/scripts/codec_bench.swift`, system Python 3.9 `lzma`, results in `results/m6/I-183.md`):
 
 | | Graph m5 (282.4 MB) | Search m8 (203.6 MB) |
 |---|---|---|
@@ -92,7 +93,8 @@ preset) is still reused, and a reused file is never fetched in either form.
 LZMA wins by a wide margin on bytes (LZFSE's decode is 10x faster but the files are 1.5 to 1.6x larger, and the decode is a few
 seconds against minutes of transfer). The framework's `COMPRESSION_LZMA` decoder reads the **`.xz` container** (it was tested with
 files written by Python's `lzma.LZMACompressor(format=FORMAT_XZ, check=CHECK_CRC64)`, single stream; presets 6 and 9). Preset 6
-(8 MiB window) is used: preset 9 saves under 1% on the graph and the 64 MiB window costs decoder memory. LZFSE has no stdlib
+(8 MiB window) is used: preset 9 saves 0.3% on the graph and 9.5% (3.9 MB) on the search index, but its 64 MiB window means
+64 MiB of decoder memory on the phone and 25% more encode time; `--preset 9` produces it and nothing in the format changes. LZFSE has no stdlib
 Python encoder, so it could not be produced by `make_region_manifest.py`. Tiles and terrain are gzip-compressed PMTiles and do
 not shrink (xz saves 0 to 0.2%), so they are served as they are.
 
