@@ -38,6 +38,12 @@ enum Theme {
     static let signGreen = Token(light: "#1D5D3A", dark: "#1D5D3A")
     static let signText = Token(light: "#FFFFFF", dark: "#F2F5FA")
 
+    /// Speed limit sign (LB-040): a road sign keeps its own colors in both appearances (white face, black numerals, red ring),
+    /// like the green exit badge; a Dark panel around it is not needed because the sign carries its own edge.
+    static let limitFace = Token(light: "#FFFFFF", dark: "#F2F5FA")
+    static let limitInk = Token(light: "#0B1220", dark: "#0B1220")
+    static let limitRing = Token(light: "#D93A40", dark: "#E0383F")
+
     /// Lane stage on the card: panel behind the lanes and the arrows drawn on it.
     static let lanePanel = Token(light: "#E6E9EF", dark: "#10151F")
     static let laneArrow = Token(light: "#0B1220", dark: "#FFFFFF")

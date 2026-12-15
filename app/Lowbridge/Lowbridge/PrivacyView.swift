@@ -15,6 +15,8 @@ struct PrivacyView: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 Text("Clearing saved places or driving history, or deleting a region, removes it here.")
                     .font(.footnote).foregroundStyle(.secondary)
+                Text("Motion recordings, only if you start one under Lane testing: motion sensors and GPS during a drive, with positions unless you turn them off. Kept on this phone, left out of backups, and sent nowhere unless you share a recording yourself.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Network use") {
                 Text("Maps, search and routing run from files on the device, so they work with no connection.")
