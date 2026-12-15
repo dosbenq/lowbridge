@@ -38,14 +38,14 @@ extension Engine {
         }
         for (k, p) in pieces.enumerated() {
             let e = p.e, len = g.lengthM(e), a = k == 0 ? a0 : 0, b = a + p.part, end = d + len * p.part
-            if var s = speedLimit(e, vf) {
+            if var s = g.speedLimit(e, { vf.holds($0) }) {
                 s.from_m = d; s.to_m = end
                 if let l = limits.last, abs(l.to_m - d) < 0.01, l.value == s.value, l.unit == s.unit, l.source == s.source, l.conditions == s.conditions {
                     limits[limits.count - 1].to_m = end
                 } else { limits.append(s) }
             }
             for f in g.features(e) where f.frac >= a - 1e-6 && f.frac <= b + 1e-6 && f.type < featureNames.count {
-                if f.dir == 0 && (f.type == 1 || f.type == 2) && !minorApproach(e, f.frac) { continue }
+                if f.dir == 0 && (f.type == 1 || f.type == 2) && !g.minorApproach(e, f.frac) { continue }
                 feats.append(RoadFeature(type: featureNames[Int(f.type)], distance_m: r1(d + (f.frac - a) * len), length_m: 0, location: at(e, f.frac),
                                          applies_to: ["unknown", "this_direction", "all"][min(Int(f.dir), 2)], detail: f.detail, osm_way_id: g.wayId(e)))
             }
@@ -67,10 +67,12 @@ extension Engine {
         for i in limits.indices { limits[i].from_m = r1(limits[i].from_m); limits[i].to_m = r1(limits[i].to_m) }
         return (limits, feats.sorted { $0.distance_m < $1.distance_m })
     }
+}
 
+extension Graph {
     /// Posted limit of edge e with its maxspeed:conditional rules, evaluated at the departure time.
-    func speedLimit(_ e: Int, _ vf: VehicleFilter) -> SpeedLimit? {
-        let g = graph
+    func speedLimit(_ e: Int, _ holds: (Int) -> Bool) -> SpeedLimit? {
+        let g = self
         guard let base = g.maxspeed(e) else { return nil }
         var s = SpeedLimit(from_m: 0, to_m: 0, value: base.value, unit: base.mph ? "mph" : "km/h", source: "maxspeed", conditions: [])
         for i in g.conditionals(e) {
@@ -80,7 +82,7 @@ extension Engine {
             let raw = g.string(g.ld(o + 16, UInt32.self)), when = raw.split(separator: "@", maxSplits: 1).last.map(String.init) ?? raw
             let c = SpeedCondition(value: Int(mph ? (kmh / 1.609344).rounded() : kmh), unit: mph ? "mph" : "km/h",
                                    when: when.trimmingCharacters(in: CharacterSet(charactersIn: " ()")),
-                                   active: g.ld(o + 2, UInt8.self) == 1 ? nil : vf.holds(i))
+                                   active: g.ld(o + 2, UInt8.self) == 1 ? nil : holds(i))
             s.conditions.append(c)
             if c.active == true && s.source == "maxspeed" { s.value = c.value; s.unit = c.unit; s.source = "maxspeed:conditional" }
         }
@@ -90,7 +92,7 @@ extension Engine {
     /// Untagged stop / give-way: shown when it lies in the half of the edge nearer the target and, at the junction
     /// itself, unless the approach is a more important road than some other road there (that road gets the sign).
     func minorApproach(_ e: Int, _ frac: Double) -> Bool {
-        let g = graph
+        let g = self
         guard frac >= 0.5 else { return false }
         guard frac > 1 - 1e-6 else { return true }
         let v = g.target(e), c = g.roadClass(e), w = g.wayId(e)
