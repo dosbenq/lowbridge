@@ -131,7 +131,10 @@ public enum SyntheticMotion {
                 for i in 0..<Int(3 * hz) { v = from + (turnSpeed - from) * Double(i + 1) / (3 * hz); emit(0) }
                 let total = degrees * .pi / 180
                 let n = Int((s * hz).rounded())
-                for i in 0..<n { emit(total / s * (1 - cos(2 * .pi * (Double(i) + 0.5) / Double(n)))) }
+                for i in 0..<n {
+                    let phase: Double = 2 * Double.pi * (Double(i) + 0.5) / Double(n)
+                    emit(total / s * (1 - cos(phase)))
+                }
                 for i in 0..<Int(4 * hz) { v = turnSpeed + (from - turnSpeed) * Double(i + 1) / (4 * hz); emit(0) }
             }
         }
@@ -158,9 +161,10 @@ public enum SyntheticMotion {
                 }
             }
             if noise.wobble > 0 {
-                w.x += noise.wobble * sin(2 * .pi * wobbleHz * t + ph[0])
-                w.y += noise.wobble * sin(2 * .pi * wobbleHz * 0.83 * t + ph[1])
-                w.z += noise.wobbleYaw * sin(2 * .pi * wobbleHz * 1.21 * t + ph[2])
+                let a: Double = 2 * Double.pi * wobbleHz * t
+                w.x += noise.wobble * sin(a + ph[0])
+                w.y += noise.wobble * sin(0.83 * a + ph[1])
+                w.z += noise.wobbleYaw * sin(1.21 * a + ph[2])
             }
             if noise.handlingPerMinute > 0 {
                 if handlingLeft <= 0, rng.uniform() < noise.handlingPerMinute / 60 * dt {
@@ -171,16 +175,22 @@ public enum SyntheticMotion {
             }
             var device = rot.transpose * w
             if noise.vibration > 0 {
-                device += noise.vibration * SIMD3(sin(2 * .pi * vibHz * t + ph[3]), sin(2 * .pi * vibHz * 1.13 * t + ph[4]),
-                                                  sin(2 * .pi * vibHz * 0.91 * t + ph[5]))
+                let a: Double = 2 * Double.pi * vibHz * t  // split up: one expression is too slow to type-check
+                let vib = SIMD3<Double>(sin(a + ph[3]), sin(1.13 * a + ph[4]), sin(0.91 * a + ph[5]))
+                device += noise.vibration * vib
             }
             if noise.biasWalk > 0 {
-                walk += noise.biasWalk * dt.squareRoot() * SIMD3(rng.gaussian(), rng.gaussian(), rng.gaussian())
+                let g = SIMD3<Double>(rng.gaussian(), rng.gaussian(), rng.gaussian())
+                walk += (noise.biasWalk * dt.squareRoot()) * g
             }
             device += SIMD3(repeating: noise.bias) + walk
-            if noise.white > 0 { device += noise.white * SIMD3(rng.gaussian(), rng.gaussian(), rng.gaussian()) }
+            if noise.white > 0 {
+                let g = SIMD3<Double>(rng.gaussian(), rng.gaussian(), rng.gaussian())
+                device += noise.white * g
+            }
             if noise.gravityError > 0 {  // slow random tilt error, bounded
-                tilt += 0.05 * dt.squareRoot() * SIMD3(rng.gaussian(), rng.gaussian(), 0)
+                let g = SIMD3<Double>(rng.gaussian(), rng.gaussian(), 0)
+                tilt += (0.05 * dt.squareRoot()) * g
                 tilt = simd_clamp(tilt, -noise.gravityError, noise.gravityError)
             }
             let gWorld = rotation(tilt) * SIMD3<Double>(0, 0, -1)
