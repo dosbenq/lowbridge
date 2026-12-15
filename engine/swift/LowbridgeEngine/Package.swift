@@ -11,7 +11,11 @@ let package = Package(
         .executable(name: "lowbridge-horizon", targets: ["lowbridge-horizon"]),
     ],
     targets: [
-        .target(name: "LowbridgeEngine"),
+        // The engine is optimised in Debug too (#182): at -Onone the route snap index took minutes to build on the 282 MB NC graph
+        // (about 1-3 s in Release), so a Debug run of the app looked hung. unsafeFlags are accepted for local packages (the app
+        // references this one by path). Debuggability of the engine's own code is the cost; breakpoints still work, locals may be optimised away.
+        // To step through the engine, comment the next line out.
+        .target(name: "LowbridgeEngine", swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         .executableTarget(name: "lowbridge-route", dependencies: ["LowbridgeEngine"]),
         .target(name: "LowbridgeHorizon", dependencies: ["LowbridgeEngine"]),  // electronic horizon (LB-043)
         .executableTarget(name: "lowbridge-horizon", dependencies: ["LowbridgeEngine", "LowbridgeHorizon"]),

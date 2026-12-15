@@ -38,7 +38,8 @@ struct RoutePanel: View {
             }
             if model.busy { HStack { ProgressView(); Text("Routing…") } }
             if let e = model.error { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.subheadline) }
-            if model.route == nil && !model.busy && model.error == nil { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
+            if model.isPreparing { PreparingMap(model: model) }
+            else if model.route == nil && !model.busy && model.error == nil { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
             if let t = model.timing { Text(t).font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
         }
         .padding(14)
@@ -89,7 +90,7 @@ struct RoutePanel: View {
 
     private var hint: String {
         switch model.engineState {
-        case .loading: return "Loading the road graph and snap index…"
+        case .loading, .preparing: return "Preparing map…"
         case .missing: return "No road graph: copy north-carolina.graph into Documents (app/scripts/sim_data.sh)."
         case .failed(let m): return "Road graph failed to load: \(m)"
         case .ready(let t):
@@ -152,4 +153,26 @@ private struct RouteChoices: View {
 
 private extension Array {
     subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+}
+
+/// "Preparing map" while the engine opens the road graph and builds its snap index (seconds in Release, minutes in an
+/// unoptimised build). The map stays usable; a route asked for meanwhile starts when this goes away (#182).
+struct PreparingMap: View {
+    var model: RouteModel
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                if case .preparing(let f) = model.engineState, f > 0 { ProgressView(value: f).frame(maxWidth: 120) } else { ProgressView() }
+                Text("Preparing map" + percent).font(.subheadline.weight(.medium))
+            }
+            Text(model.routeWaiting ? "Your route starts when the map is ready." : "Routing and search along the route are available in a moment.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("preparing-map")
+    }
+    private var percent: String {
+        if case .preparing(let f) = model.engineState, f > 0 { return " \(Int(f * 100))%" }
+        return "…"
+    }
 }
