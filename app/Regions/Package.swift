@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.iOS(.v16), .macOS(.v13)],
     products: [.library(name: "LowbridgeRegions", targets: ["LowbridgeRegions"])],
     targets: [
-        .target(name: "LowbridgeRegions"),  // Foundation and CryptoKit only
-        .testTarget(name: "LowbridgeRegionsTests", dependencies: ["LowbridgeRegions"]),
+        .target(name: "LowbridgeRegions"),  // Foundation, CryptoKit and Compression only
+        .testTarget(name: "LowbridgeRegionsTests", dependencies: ["LowbridgeRegions"], resources: [.copy("Fixtures")]),
     ]
 )

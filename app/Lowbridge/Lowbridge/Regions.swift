@@ -133,7 +133,7 @@ final class RegionManager: NSObject {
     func refresh() async {
         installed = Dictionary(uniqueKeysWithValues: paths.installedIDs().compactMap { id in paths.installed(id).map { (id, $0) } })
         for id in paths.stagedIDs() where transfers[id] == nil {  // an earlier launch left a partial download
-            transfers[id] = Transfer(.paused, done: stagedBytes(id), total: paths.stagedDownload(id)?.fetchBytes ?? available(id)?.size ?? 0)
+            transfers[id] = Transfer(.paused, done: stagedBytes(id), total: paths.stagedDownload(id)?.fetchBytes ?? available(id)?.downloadSize ?? 0)
         }
         guard let url = manifestURL else { manifest = nil; note = "No manifest URL set: nothing to download."; return }
         do {
@@ -141,12 +141,12 @@ final class RegionManager: NSObject {
             if let h = resp as? HTTPURLResponse, h.statusCode != 200 { throw URLError(.badServerResponse) }
             manifest = try RegionManifest.decode(data)
             note = nil
-            for (id, t) in transfers where t.total == 0 { transfers[id]?.total = paths.stagedDownload(id)?.fetchBytes ?? available(id)?.size ?? 0 }
+            for (id, t) in transfers where t.total == 0 { transfers[id]?.total = paths.stagedDownload(id)?.fetchBytes ?? available(id)?.downloadSize ?? 0 }
         } catch { manifest = nil; note = "Could not load the manifest: \(error.localizedDescription)" }
     }
 
-    /// Bytes downloaded so far: finished files in staging, without the ones linked from the installed version (#135).
-    private func stagedBytes(_ id: String) -> Int64 { paths.downloadedBytes(id, reused: context(id)?.reused ?? []) }
+    /// Bytes downloaded so far: finished files in staging (compressed files count as the compressed bytes fetched, #183), without the ones linked from the installed version (#135).
+    private func stagedBytes(_ id: String) -> Int64 { paths.downloadedBytes(id, reused: context(id)?.reused ?? [], region: context(id)?.region) }
 
     // MARK: actions
 
@@ -158,14 +158,14 @@ final class RegionManager: NSObject {
 
     func download(_ r: Region) {
         guard tasks[r.id] == nil, transfers[r.id]?.phase != .verifying else { return }
-        guard let manifestURL else { transfers[r.id] = .failed(URLError(.badURL), total: r.size); return }
+        guard let manifestURL else { transfers[r.id] = .failed(URLError(.badURL), total: r.downloadSize); return }
         try? paths.prepareRoot()
         var ctx = paths.stagedDownload(r.id).flatMap { $0.region == r ? $0 : nil } ?? StagedDownload(region: r, manifestURL: manifestURL)
         ctx.manifestURL = manifestURL
         contexts[r.id] = ctx
         try? paths.saveStaged(ctx)
         guard let plan = updatePlan(r) else {
-            transfers[r.id] = Transfer(.downloading, done: stagedBytes(r.id), total: r.size)
+            transfers[r.id] = Transfer(.downloading, done: stagedBytes(r.id), total: r.downloadSize)
             return next(r)
         }
         // Unchanged files are linked from the installed version first. Hashing them takes seconds and the phase set
@@ -326,16 +326,23 @@ final class RegionManager: NSObject {
         }
         let paths = paths, part = paths.staging(id).appending(path: name + ".part")
         tasks[id] = nil
-        if transfers[id] == nil { transfers[id] = Transfer(.verifying, done: stagedBytes(id), total: context(id)?.fetchBytes ?? r.size) }
+        if transfers[id] == nil { transfers[id] = Transfer(.verifying, done: stagedBytes(id), total: context(id)?.fetchBytes ?? r.downloadSize) }
         transfers[id]?.phase = .verifying
         beginWork()
         let bg = startBackgroundTask()
         Task.detached {
+            let t0 = Date()
             let result = Result { try paths.accept(part: part, as: file, region: id) }
+            let seconds = Date().timeIntervalSince(t0)
             await MainActor.run {
                 defer { UIApplication.shared.endBackgroundTask(bg) }
                 switch result {
-                case .success: self.transfers[id]?.phase = .downloading; regionLog.notice("verified \(id, privacy: .public)/\(name, privacy: .public)"); self.next(r)
+                case .success:
+                    self.transfers[id]?.phase = .downloading
+                    // A compressed file was also decompressed (streamed to disk) inside accept: its time is in the log.
+                    let how = file.isCompressed ? "decompressed \(file.transferSize) -> \(file.size) bytes, " : ""
+                    regionLog.notice("verified \(id, privacy: .public)/\(name, privacy: .public): \(how, privacy: .public)\(String(format: "%.2f", seconds), privacy: .public) s")
+                    self.next(r)
                 case .failure(let error): self.fail(id, error.localizedDescription)
                 }
                 self.endWork()
