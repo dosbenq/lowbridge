@@ -55,7 +55,11 @@ jobs:
         with:
           filters: |
             apple:
-              - 'app/**'
+              - 'app/Regions/**'
+              - 'app/Search/**'
+              - 'app/AlongRoute/**'
+              - 'app/TripPlanner/**'
+              - 'app/Places/**'
               - 'engine/swift/**'
               - '.github/workflows/ci.yml'
 
@@ -63,7 +67,7 @@ jobs:
     # Foundation-only packages (LowbridgeEngine, Guidance, Places) plus the route regression and weird-route checks.
     name: Swift packages (Linux)
     runs-on: ubuntu-latest
-    container: swift:6.2
+    container: swift:6.2.3
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -73,14 +77,15 @@ jobs:
             engine/swift/LowbridgeEngine/.build
             app/Guidance/.build
             app/Places/.build
-          key: swiftpm-linux-6.2-${{ hashFiles('**/Package.swift') }}-${{ github.sha }}
+          key: swiftpm-linux-6.2.3-${{ hashFiles('**/Package.swift') }}-${{ github.sha }}
           restore-keys: |
-            swiftpm-linux-6.2-${{ hashFiles('**/Package.swift') }}-
-            swiftpm-linux-6.2-
+            swiftpm-linux-6.2.3-${{ hashFiles('**/Package.swift') }}-
+            swiftpm-linux-6.2.3-
+
+      - name: Install python3 (the regression scripts are Python; the swift image has none)
+        run: apt-get update -qq && apt-get install -y -qq python3
 
       - name: Test Linux-capable packages
-        # `swift test` only, not `swift build`: building every product trips a swift 6.0 compiler crash (retry on newer swift) (signal 11)
-        # in the lowbridge-horizon bench tool on Linux; the library and test targets build fine.
         run: |
           for pkg in engine/swift/LowbridgeEngine app/Guidance app/Places; do
             echo "::group::$pkg"
@@ -132,3 +137,8 @@ jobs:
             (cd "$pkg" && swift build && swift test)
             echo "::endgroup::"
           done
+
+      - name: Apple-only assertions (file backup-exclusion flag; guarded out of the Linux run)
+        run: |
+          (cd engine/swift/LowbridgeEngine && swift test --filter DrivingHistoryTests)
+          (cd app/Places && swift test --filter PlacesTests)

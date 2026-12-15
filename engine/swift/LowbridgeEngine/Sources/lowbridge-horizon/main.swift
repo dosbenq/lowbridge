@@ -51,6 +51,10 @@ let config = HorizonConfig()
 var cells: [Int: [Int]] = [:]  // keys sorted below, so a seed gives the same drives
 func cell(_ p: (lat: Double, lon: Double)) -> (Int, Int) { (Int(p.lat / 0.05), Int(p.lon / 0.05)) }
 for u in 0..<g.nodeCount where !g.outEdges(u).isEmpty { let c = cell(g.coord(node: u)); cells[c.0 * 100_000 + c.1, default: []].append(u) }
+func metres(_ p: (lat: Double, lon: Double), _ q: (lat: Double, lon: Double)) -> Double {
+    let c = cos(p.lat * .pi / 180), dx = (p.lon - q.lon) * 111_320 * c, dy = (p.lat - q.lat) * 110_574
+    return (dx * dx + dy * dy).squareRoot()
+}
 func brg(_ pts: [(lat: Double, lon: Double)], end: Bool) -> Double {
     let (p, q) = end ? (pts[pts.count - 2], pts[pts.count - 1]) : (pts[0], pts[1])
     return atan2((q.lon - p.lon) * cos(p.lat * .pi / 180), q.lat - p.lat) * 180 / .pi
