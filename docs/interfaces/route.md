@@ -1,7 +1,7 @@
 # Route request / response
 
-**Status: v1.4** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
-`route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051; 1.5 adds `options.alternatives` and `routes`, LB-050). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
+**Status: v1.6** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
+`route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051; 1.5 adds `options.alternatives` and `routes`, LB-050; 1.6 adds `route.edge_ids` and `route.start_offset_m`, LB-047). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
 
@@ -71,6 +71,8 @@ A preference, not a ban. In the search an avoided edge costs 10 times its time p
 | `route.legs` | list of leg | only with `waypoints` (LB-051): one per leg, `{distance_m, duration_s, arrive_maneuver_index}` (plus `waypoint_index`, `waypoint_number`, `waypoint_label` on every leg but the last, as on its `arrive_waypoint` maneuver, #121), where the index is the `arrive_waypoint` (or last `arrive`) maneuver ending the leg. `distance_m`, `duration_s`, `geometry`, `speed_limits` and `road_features` cover the whole trip. |
 | `route.warnings` | list of warning | may be empty |
 | `route.speed_limits` | list of speed limit | (1.2) posted limits along the route, see "Speed limits"; empty on graphs before 1.2 that have no tagged `maxspeed` |
+| `route.edge_ids` | list of int | (1.6) graph edge ids the route drives over, in order, one per edge (graph.md `EDGES`). Present on every route the engine returns; omitted by older engines, and the list holds a repeated edge if the route does. It lets the horizon (`horizon.md`) follow the route as its main path: `HorizonRoute(edges: edge_ids, start_offset_m: start_offset_m)`. With `waypoints` the legs' lists are joined (the edge a leg ends on is not repeated by the next). Ids are only valid for the graph build named in `meta.graph`. |
+| `route.start_offset_m` | number | (1.6) metres from the start of `edge_ids[0]` to `snapped_origin`, 0.01 m; present with `edge_ids`. Route distance 0 (`speed_limits.from_m`, `road_features.distance_m`) is at this offset on the first edge. |
 | `route.road_features` | list of road feature | (1.2) signs, signals, hazards and vehicle limits ahead, in order of `distance_m`; see "Road features" |
 | `routes` | list of route | (1.5) only when `options.alternatives` > 0 and `status` is `"ok"`: the best route first (the same as `route`), then up to `options.alternatives` alternatives, fastest first; may hold just the best route |
 | `error` | object | present when `status` is `"error"`, see "Errors" |
