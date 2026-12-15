@@ -13,6 +13,7 @@
 
 public struct SearchOptions {
     public var turnRestrictions = true, hgv = false, avoidTolls = false, avoidFerries = false
+    public var costs: EdgeCosts? = nil  // nil: graph weight_ms (speed limits)
     public init() {}
 }
 
@@ -90,6 +91,7 @@ public final class Router {
     func search(fwd: [(Int, UInt32, Int32)], bwd: [(Int, UInt32, Int32)], _ o: SearchOptions) -> SearchResult? {
         let n = n, m = g.edgeCount, useR = o.turnRestrictions && !g.restrPairs.isEmpty
         let useSkip = o.avoidTolls || o.avoidFerries
+        let wts = o.costs?.wt ?? g.wt, rws = o.costs?.revW ?? g.revW  // the one cost hook
         if useSkip {
             let mask = (o.avoidTolls ? EdgeFlag.toll : 0) | (o.avoidFerries ? EdgeFlag.ferry : 0)
             for e in 0..<m { skip[e] = g.flags(e) & mask != 0 }
@@ -130,8 +132,8 @@ public final class Router {
             else if db[x] != INF { cand(df[x] &+ db[x], x, x) }
         }
         g.fwdFirst.withUnsafeBufferPointer { ff in g.tgt.withUnsafeBufferPointer { tg in
-        g.wt.withUnsafeBufferPointer { w in g.revFirst.withUnsafeBufferPointer { rf in
-        g.revSrc.withUnsafeBufferPointer { rs in g.revW.withUnsafeBufferPointer { rw in
+        wts.withUnsafeBufferPointer { w in g.revFirst.withUnsafeBufferPointer { rf in
+        g.revSrc.withUnsafeBufferPointer { rs in rws.withUnsafeBufferPointer { rw in
         g.revEdge.withUnsafeBufferPointer { re in g.restricted.withUnsafeBufferPointer { isR in
         g.inSlot.withUnsafeBufferPointer { inS in g.outSlot.withUnsafeBufferPointer { outS in
             while !hf.isEmpty && !hb.isEmpty {

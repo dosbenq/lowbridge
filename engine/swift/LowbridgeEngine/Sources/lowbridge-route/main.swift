@@ -2,6 +2,8 @@
 //   lowbridge-route route <graph> <request.json|->
 //   lowbridge-route bench <graph> <pairs.csv> <out.csv> [--no-restrictions] [--full]
 //   lowbridge-route info <graph> [--crc]
+//   lowbridge-route compare <graph> <pairs.csv> <out.csv> --speeds <speed_factors.json> [--depart ISO8601]
+// Any command takes --speeds <file> to enable cost_model "learned" (see docs/interfaces/speeds.md).
 // pairs.csv columns: idx,s,t,s_lat,s_lon,t_lat,t_lon (scripts/m1/lb-011/pairs.py).
 import Foundation
 import LowbridgeEngine
@@ -11,7 +13,8 @@ let a = CommandLine.arguments
 guard a.count >= 3 else { print("usage: lowbridge-route route|bench|info <graph> ..."); exit(2) }
 let t0 = now()
 let engine: Engine
-do { engine = try Engine(graphPath: a[2]) } catch { print("load failed: \(error)"); exit(1) }
+let speeds = a.firstIndex(of: "--speeds").map { a[$0 + 1] }
+do { engine = try Engine(graphPath: a[2], speedsPath: speeds) } catch { print("load failed: \(error)"); exit(1) }
 let loadMs = Double(now() - t0) / 1e6
 
 switch a[1] {
@@ -60,6 +63,24 @@ case "bench":
     func pct(_ p: Double) -> Double { srt[min(srt.count - 1, Int(Double(srt.count) * p))] }
     print(String(format: "load_ms=%.1f n=%d median_ms=%.2f p90_ms=%.2f mean_ms=%.2f max_ms=%.2f",
                  loadMs, srt.count, pct(0.5), pct(0.9), srt.reduce(0, +) / Double(max(srt.count, 1)), srt.last ?? 0))
+case "compare":
+    // Speed-limit vs learned route per pair: does the route change, and by how much does the ETA move.
+    guard let model = engine.model else { print("compare needs a valid --speeds file"); exit(2) }
+    let dep = a.firstIndex(of: "--depart").flatMap { ISO8601DateFormatter().date(from: a[$0 + 1]) }
+    let learned = model.costs(departure: dep)
+    let base = SearchOptions(); var lrn = SearchOptions(); lrn.costs = learned
+    let g = engine.graph, router = Router(graph: g)
+    let rows = try! String(contentsOfFile: a[3], encoding: .utf8).split(separator: "\n").dropFirst().map { $0.split(separator: ",").map(String.init) }
+    var out = "idx,s,t,band,changed,base_eta_s,learned_eta_s,base_route_learned_eta_s,base_km,learned_km,shared_frac\n"
+    for r in rows {
+        let (s, t) = (Int(r[1])!, Int(r[2])!)
+        guard let b = router.route(from: s, to: t, base), let l = router.route(from: s, to: t, lrn) else { continue }
+        func km(_ e: [Int]) -> Double { e.reduce(0) { $0 + g.lengthM($1) } / 1000 }
+        let onLearned = Double(b.edges.reduce(0) { $0 + Int(learned.wt[$1]) }) / 1000 + learned.tripConstantS
+        let inB = Set(b.edges), shared = l.edges.filter(inB.contains).reduce(0.0) { $0 + g.lengthM($1) } / 1000
+        out += "\(r[0]),\(s),\(t),\(learned.band),\(b.edges == l.edges ? 0 : 1),\(Double(b.costMs) / 1000),\(Double(l.costMs) / 1000 + learned.tripConstantS),\(onLearned),\(km(b.edges)),\(km(l.edges)),\(shared / max(km(l.edges), 1e-9))\n"
+    }
+    try! out.write(toFile: a[4], atomically: true, encoding: .utf8)
 default:
     print("unknown command \(a[1])"); exit(2)
 }
