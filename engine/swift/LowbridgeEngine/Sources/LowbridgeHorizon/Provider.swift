@@ -54,6 +54,9 @@ public final class Horizon: HorizonProvider {
     public let graph: Graph
     public let config: HorizonConfig
     public var weights: BranchWeights
+    /// The driver's own junction choices (LB-048). Blended into the branch probabilities of the paths built from now
+    /// on; nil or empty: rule weights only, exactly as before. `historyK` is the prior's weight in visits.
+    public var history: DrivingHistory?, historyK = PathBlend.k
     /// Vehicle access (Engine.vehicleClosures): closed edges give `allowed: false` branches.
     public var blocked = Set<UInt32>(), inactiveRestrictions = Set<Int>(), hgv = false
     /// The vehicle, for `restriction.blocks_vehicle` and vehicle conditions of speed limits (nil: not known).
@@ -338,7 +341,9 @@ public final class Horizon: HorizonProvider {
             return x
         }
         let sum = s.reduce(0, +)
-        return sum > 0 ? s.map { $0 / sum } : s
+        let rule = sum > 0 ? s.map { $0 / sum } : s
+        guard sum > 0, let h = history, !h.isEmpty, let n = graph.historyContext(a).flatMap({ h.counts(context: $0) }) else { return rule }
+        return PathBlend.blend(rule: rule, counts: outs.map { n[graph.historyChoice($0)] ?? 0 }, k: historyK)
     }
 
     /// Route mode: the route branch gets max(routeProbability, its free probability); the others share the rest

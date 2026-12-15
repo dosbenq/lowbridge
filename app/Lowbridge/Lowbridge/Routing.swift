@@ -41,13 +41,8 @@ final class RouteService: @unchecked Sendable {
     /// A map matcher on the loaded graph (LB-049); it is used from the main actor from then on.
     func matcher() async -> MapMatcher? { await run { [self] in engine?.makeMatcher() } }
 
-    /// Set to cancel a request still waiting in the queue (a search already running cannot be interrupted).
-    final class Cancel: @unchecked Sendable {
-        private let lock = NSLock()
-        private var on = false
-        func cancel() { lock.withLock { on = true } }
-        var isCancelled: Bool { lock.withLock { on } }
-    }
+    /// Set to cancel a request: one still waiting in the queue is skipped, one running stops within a few ms (#155; the engine polls it).
+    typealias Cancel = CancelToken
 
     /// Returns the response and the wall time in ms (queueing and conversion included). Nil response: cancelled or no engine.
     func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil, options: RouteOptions? = nil, heading: Double? = nil, via: [Coordinate] = [],
@@ -64,7 +59,7 @@ final class RouteService: @unchecked Sendable {
             if let l = learned { if o == nil { o = l } else { o!.cost_model = l.cost_model } }
             req.options = o
             if alternatives > 0 { req.options = req.options ?? RouteOptions(); req.options?.alternatives = alternatives }
-            let resp = engine?.route(req)
+            let resp = engine?.route(req, cancel: cancel)
             return (resp, (CACurrentMediaTime() - t0) * 1000)
         }
     }
@@ -106,7 +101,7 @@ final class RouteModel {
     var busy = false
     /// What the driver is driving (LB-030); saved, sent with every route request, and a change re-routes.
     var vehicle = VehicleProfile.load() {
-        didSet { vehicle.save(); if vehicle != oldValue, destination != nil { Task { await compute() } } }
+        didSet { vehicle.save(); matcher?.vehicle = vehicle.request; if vehicle != oldValue, destination != nil { Task { await compute() } } }
     }
     /// Tolls, highways and ferries to avoid (LB-052); saved, sent with every route request, and a change re-routes.
     var avoid = AvoidOptions.load() {
@@ -149,6 +144,7 @@ final class RouteModel {
         case .success(let (loadMs, indexMs)):
             engineState = .ready(String(format: "graph %.0f ms · snap index %.0f ms", loadMs, indexMs))
             matcher = await service.matcher()
+            matcher?.vehicle = vehicle.request  // #162: truck-only turn bans apply while matching
             return true
         }
     }
@@ -159,6 +155,7 @@ final class RouteModel {
     func closeEngine() async {
         reset()
         tracker = nil; matcher = nil; ahead = nil
+        DrivingHistoryStore.shared.endTrip()  // the recorder follows edge ids of the graph being closed
         engineState = .loading
         await service.close()
     }
@@ -214,6 +211,7 @@ final class RouteModel {
         let t0 = CACurrentMediaTime()
         setHere(loc.coordinate)
         guard navigating, let m = tracker?.update(GPSFix(loc)) else { return }
+        DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: matcher?.graph)  // LB-048: the turn actually taken
         let p = m.progress
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
@@ -221,7 +219,8 @@ final class RouteModel {
         onProgress?(p)
         if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
             ahead = ahead ?? AheadGuidance(graph: g)
-            ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road)
+            ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road,
+                           history: DrivingHistoryStore.shared.history)  // #171: the learned turns, empty after Clear
         }
         let confirmed = offRoute.record(offset_m: m.offRouteOffset_m)  // LB-049: on another road, or far off the line
         if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
@@ -246,11 +245,13 @@ final class RouteModel {
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.
     func startNavigation() {
         guard let r = route else { return }
+        altsCancel?.cancel(); altsCancel = nil  // #155: no alternatives are wanted from here on, and a reroute may follow soon
         start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); overlayVersion += 1
         tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
     }
 
     func stopNavigation() {
+        DrivingHistoryStore.shared.endTrip()
         navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; voice.stop(); overlayVersion += 1
         if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
     }
@@ -262,16 +263,17 @@ final class RouteModel {
         guard let d = destination else { return }
         rerouting = true
         defer { rerouting = false }
+        altsCancel?.cancel(); altsCancel = nil  // #155: a background alternatives search must not hold the engine queue
+
         // Stops already reached are dropped; the reroute goes through the rest (LB-051).
-        let passed = (route?.maneuvers.prefix(progress?.step ?? 0) ?? []).filter { $0.type == "arrive_waypoint" }.count
+        let passed = StopNumbering.passed(route: route, step: progress?.step ?? 0)
         let (resp, _) = await service.route(road.map { .init(latitude: $0.lat, longitude: $0.lon) } ?? loc.coordinate, d,
                                             vehicle: vehicle.request, options: avoid.request,
                                             heading: road?.bearing_deg ?? (loc.course >= 0 && loc.speed > 1 ? loc.course : nil),  // LB-034: no U-turn after a missed turn
-                                            via: stops.dropFirst(passed).enumerated().map { $1.waypoint(number: stopsReached + passed + $0 + 1) })  // original stop numbers (#121)
+                                            via: remainingStops(passed: passed))  // original stop numbers (#121)
         guard navigating, let resp, let r = resp.route else { return }
         seq += 1  // a route still being computed for the old origin must not replace this one
-        stops.removeFirst(min(passed, stops.count))
-        stopsReached += passed
+        StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)
         setRoute(r)
         estimator.reset()  // new route: its own estimate, no smoothing from the old one
         progress = tracker?.update(GPSFix(loc))?.progress
@@ -279,6 +281,12 @@ final class RouteModel {
         offRoute.reset()
         timing = String(format: "reroute %.0f ms (engine %.0f ms)", (CACurrentMediaTime() - t0) * 1000, resp.meta.compute_ms)
         print("REROUTE", timing!, "from", loc.coordinate.latitude, loc.coordinate.longitude)
+    }
+
+    /// The stops still to drive after `passed` more were reached, each with its trip number (#121, #161): every request made while navigating uses this.
+    private func remainingStops(passed: Int) -> [Coordinate] {
+        let rest = stops.dropFirst(passed)
+        return zip(rest, StopNumbering.numbers(reached: stopsReached + passed, count: rest.count)).map { $0.waypoint(number: $1) }
     }
 
     private func setRoute(_ r: Route) {
@@ -345,16 +353,20 @@ final class RouteModel {
         }
         seq += 1
         let mine = seq
+        let passed = navigating ? StopNumbering.passed(route: route, step: progress?.step ?? 0) : 0  // before the await: the route and step it reads are the ones the request was made for
         altsCancel?.cancel(); altsCancel = nil  // #145: alternatives for the old request are no longer wanted
         busy = true; error = nil
         // #145: the best route first, without alternatives; they follow in the background.
-        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, via: stops.map { $0.waypoint() })
+        // #161: while navigating, stops already reached are not routed again and the rest keep their original numbers.
+        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request,
+                                                 via: remainingStops(passed: passed))
         guard mine == seq, let resp else { return }  // a newer request replaced this one
         busy = false
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
         print("ROUTE_FIRST", timing!)
         if let r = resp.route {
             routes = [r]; selected = 0
+            StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)  // reached stops are not routed again
             setRoute(r)
             if let n = destinationName { PlacesStore.shared.addRecent(Place(name: n, coord: d)) }  // LB-054: recents
             if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }

@@ -16,7 +16,7 @@ extension Engine {
     /// Up to `n` alternatives to `best`. `fs`/`bs`: the search's edge seeds (their costs hold the partial first
     /// and last edges and any start-heading penalty); `run`: the search; `finish`: turns a result into a Route.
     func alternatives(_ n: Int, best: SearchResult, bestDuration: Double, _ o: SearchOptions, fs: [(Int, Int64)], bs: [(Int, Int64)],
-                      run: (SearchOptions) -> SearchResult?, finish: (SearchResult) -> Route) -> [Route] {
+                      run: (SearchOptions) -> SearchResult?, finish: (SearchResult) -> Route) throws -> [Route] {
         let g = graph
         guard best.edges.count > 1 else { return [] }
         let sc = o.searchCosts ?? o.costs, w = sc?.wt ?? g.wt  // what the search minimises: travel time plus any avoid penalty
@@ -63,9 +63,10 @@ extension Engine {
         var kept: [(Set<Int>, Double)] = [(onBest, length(best.edges))], out: [SearchResult] = [], seen: Set<[Int]> = [best.edges]
         best.edges.forEach(slow)
         for _ in 0..<maxAltSearches where out.count < n {
+            if o.cancel?.isCancelled == true { throw RouteError.cancelled }  // between searches; the search loop polls too (#155)
             var po = o
             po.searchCosts = EdgeCosts(wt: wt, revW: rw, band: "", tripConstantS: 0)
-            guard let r = run(po) else { break }
+            guard let r = run(po) else { if o.cancel?.isCancelled == true { throw RouteError.cancelled }; break }
             po.searchCosts = nil  // drop the arrays' second reference before they are changed again
             guard seen.insert(r.edges).inserted else { break }  // penalties no longer move the route
             r.edges.forEach(slow)
@@ -76,6 +77,11 @@ extension Engine {
             }
         }
         // The tests above use search costs, which may hold avoid or start-heading penalties; check the reported times too.
-        return out.sorted { $0.costMs < $1.costMs }.map(finish).filter { $0.duration_s < maxStretch * bestDuration }
+        var routes: [Route] = []
+        for r in out.sorted(by: { $0.costMs < $1.costMs }) {
+            if o.cancel?.isCancelled == true { throw RouteError.cancelled }
+            routes.append(finish(r))
+        }
+        return routes.filter { $0.duration_s < maxStretch * bestDuration }
     }
 }

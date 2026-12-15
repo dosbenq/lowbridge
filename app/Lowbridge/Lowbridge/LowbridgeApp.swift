@@ -15,9 +15,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 @main
 struct LowbridgeApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-
+    @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup { MapScreen() }
+            .onChange(of: phase) { _, p in if p == .background { DrivingHistoryStore.shared.flush() } }  // LB-048
     }
 }
 
@@ -155,6 +156,11 @@ struct AboutView: View {
                     Text("Recent, home, work and favourite destinations are kept only on this device.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("Clear saved places", role: .destructive) { confirmClear = true }
+                }
+                Section("Driving history") {
+                    Text("The turns you take are counted on this device to predict your usual way. Never sent anywhere.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    ClearDrivingHistoryButton()
                 }
             }
             .navigationTitle("About")

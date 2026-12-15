@@ -20,6 +20,8 @@
 		AB0000000000000000000141 /* VoiceGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000241 /* VoiceGuide.swift */; };
 		AB000000000000000000301B /* VehicleProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000302B /* VehicleProfile.swift */; };
 		AB000000000000000000501B /* Places.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000502B /* Places.swift */; };
+		AB000000000000000000601B /* DrivingHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000602B /* DrivingHistory.swift */; };
+		AB000000000000000000603B /* LowbridgeHorizon in Frameworks */ = {isa = PBXBuildFile; productRef = AB000000000000000000907 /* LowbridgeHorizon */; };
 		AB000000000000000000511B /* PlacesList.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000512B /* PlacesList.swift */; };
 		AB000000000000000000551B /* Regions.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000552B /* Regions.swift */; };
 		AB000000000000000000561B /* RegionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000562B /* RegionsView.swift */; };
@@ -53,6 +55,7 @@
 		AB0000000000000000000241 /* VoiceGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceGuide.swift; sourceTree = "<group>"; };
 		AB000000000000000000302B /* VehicleProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleProfile.swift; sourceTree = "<group>"; };
 		AB000000000000000000502B /* Places.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Places.swift; sourceTree = "<group>"; };
+		AB000000000000000000602B /* DrivingHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrivingHistory.swift; sourceTree = "<group>"; };
 		AB000000000000000000512B /* PlacesList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacesList.swift; sourceTree = "<group>"; };
 		AB000000000000000000552B /* Regions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Regions.swift; sourceTree = "<group>"; };
 		AB000000000000000000562B /* RegionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionsView.swift; sourceTree = "<group>"; };
@@ -76,6 +79,7 @@
 			files = (
 				AB0000000000000000000105 /* MapLibre in Frameworks */,
 				AB0000000000000000000110 /* LowbridgeEngine in Frameworks */,
+				AB000000000000000000603B /* LowbridgeHorizon in Frameworks */,
 				AB0000000000000000000111 /* LowbridgeSearch in Frameworks */,
 				AB0000000000000000000112 /* LowbridgeGuidance in Frameworks */,
 				AB000000000000000000572B /* LowbridgePlaces in Frameworks */,
@@ -108,6 +112,7 @@
 				AB0000000000000000000241 /* VoiceGuide.swift */,
 				AB000000000000000000302B /* VehicleProfile.swift */,
 				AB000000000000000000502B /* Places.swift */,
+				AB000000000000000000602B /* DrivingHistory.swift */,
 				AB000000000000000000512B /* PlacesList.swift */,
 				AB000000000000000000552B /* Regions.swift */,
 				AB000000000000000000562B /* RegionsView.swift */,
@@ -174,6 +179,7 @@
 				AB0000000000000000000904 /* LowbridgeGuidance */,
 				AB000000000000000000905 /* LowbridgeRegions */,
 				AB000000000000000000906 /* LowbridgePlaces */,
+				AB000000000000000000907 /* LowbridgeHorizon */,
 			);
 			productName = Lowbridge;
 			productReference = AB0000000000000000000205 /* Lowbridge.app */;
@@ -243,6 +249,7 @@
 				AB0000000000000000000141 /* VoiceGuide.swift in Sources */,
 				AB000000000000000000301B /* VehicleProfile.swift in Sources */,
 				AB000000000000000000501B /* Places.swift in Sources */,
+				AB000000000000000000601B /* DrivingHistory.swift in Sources */,
 				AB000000000000000000511B /* PlacesList.swift in Sources */,
 				AB000000000000000000551B /* Regions.swift in Sources */,
 				AB000000000000000000561B /* RegionsView.swift in Sources */,
@@ -432,6 +439,10 @@
 		AB000000000000000000906 /* LowbridgePlaces */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LowbridgePlaces;
+		};
+		AB000000000000000000907 /* LowbridgeHorizon */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LowbridgeHorizon;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
