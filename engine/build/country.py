@@ -32,21 +32,28 @@ COUNTRIES["GB"] = dict(tz="Europe/London",
 # Zones documented as "none"/"walk" (DE:motorway, DE:living_street) are deliberately absent -> untagged.
 ZONES = {"de:urban": 50, "de:rural": 100, "in:urban": 70, "in:rural": 70, "in:motorway": 120}  # lower case
 
-# Coarse [min_lon, min_lat, max_lon, max_lat] boxes, tested in order against the header bbox centre.
-BBOX = [("DE", (5.8, 47.2, 15.1, 55.1)), ("GB", (-8.7, 49.8, 1.8, 60.9)), ("IN", (68.0, 6.0, 97.5, 36.0)),
+# Coarse [min_lon, min_lat, max_lon, max_lat] boxes. An extract is auto-detected only when its whole header bbox
+# fits inside one box (MARGIN degrees of slack), so Canada, Mexico, Ireland, Austria etc. need --country.
+# Neighbours surrounded by a box (Nepal, Sri Lanka, Bangladesh in IN) still match; their bare speeds are km/h anyway.
+BBOX = [("DE", (5.7, 47.2, 15.1, 55.1)), ("GB", (-8.7, 49.8, 1.8, 60.9)), ("IN", (68.0, 6.0, 97.5, 36.0)),
         ("US", (-179.2, 18.8, -66.9, 71.5))]
+MARGIN = 0.1
 
 
 def detect(path):
-    """Country code from the extract header bbox centre; ValueError if there is none or no box matches."""
+    """Country code if the extract's whole header bbox lies in one known country box; else ValueError."""
     box = osmium.io.Reader(path).header().box()
     if not box.valid():
         raise ValueError(f"{path}: no bounding box in header; pass --country")
-    lon, lat = (box.bottom_left.lon + box.top_right.lon) / 2, (box.bottom_left.lat + box.top_right.lat) / 2
-    for code, (x0, y0, x1, y1) in BBOX:
-        if x0 <= lon <= x1 and y0 <= lat <= y1:
+    x0, y0, x1, y1 = box.bottom_left.lon, box.bottom_left.lat, box.top_right.lon, box.top_right.lat
+    return detect_bbox((x0, y0, x1, y1), path)
+
+
+def detect_bbox(b, what="extract"):
+    for code, (a0, b0, a1, b1) in BBOX:
+        if a0 - MARGIN <= b[0] and b0 - MARGIN <= b[1] and b[2] <= a1 + MARGIN and b[3] <= b1 + MARGIN:
             return code
-    raise ValueError(f"{path}: bbox centre ({lon:.2f}, {lat:.2f}) is in no known country; pass --country")
+    raise ValueError(f"{what}: bbox {tuple(round(v, 2) for v in b)} is not inside one known country; pass --country")
 
 
 def defaults_kmh(code):

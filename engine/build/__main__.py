@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import resource
+import sys
 import time
 from datetime import datetime, timezone
 
@@ -22,6 +23,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     t0 = time.perf_counter()
     cc = a.country or country.detect(a.pbf)
+    print(f"country: {cc} ({'--country' if a.country else 'detected from header bbox'})", file=sys.stderr)
     raw = osm.read(a.pbf, cc, None if a.bare_speed is None else a.bare_speed == "mph")
     t1 = time.perf_counter()
     g = graph.assemble(raw)

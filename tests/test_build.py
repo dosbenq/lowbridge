@@ -133,3 +133,14 @@ def test_country_override_and_bare_speed(tmp_path):
     main([str(de), str(out), "--bare-speed", "mph"])     # unit override only
     E = {e["way"]: e for e in Graph(out).edges()}
     assert E[100]["speed"] == 113 and E[104]["speed"] == 130
+
+
+def test_detect_needs_whole_bbox_inside_one_country():
+    from engine.build.country import detect, detect_bbox
+    assert detect_bbox((-84.32, 32.56, -73.74, 36.59)) == "US"           # NC header
+    assert detect_bbox((7.37, 47.19, 10.51, 49.79)) == "DE"              # Baden-Wuerttemberg header
+    assert detect_bbox((70.0, 5.94, 95.56, 19.92)) == "IN"               # southern-zone header
+    for b in [(-141, 41.7, -52.6, 83.1), (-118.4, 14.5, -86.7, 32.7),      # Canada, Mexico: not US
+              (-10.7, 51.3, -5.9, 55.5), (9.5, 46.4, 17.2, 49.0)]:        # Ireland not GB, Austria not DE
+        with pytest.raises(ValueError, match="--country"):
+            detect_bbox(b)

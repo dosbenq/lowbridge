@@ -318,10 +318,10 @@ UTF-8 JSON object. Required keys:
 
 ### Speed units and country defaults (builder policy, LB-019)
 
-The builder works per country (`--country US|DE|IN|GB`, else detected from the centre of the extract's
-header bbox against a coarse country-box table in `engine/build/country.py`; extracts without a header bbox
-need `--country`). The code is stored in `METADATA.country`; the default conditional-time zone follows it
-(`--timezone` overrides). `maxspeed` is parsed as follows:
+The builder works per country (`--country US|DE|IN|GB`, else detected when the **whole** header bbox lies
+inside one coarse country box in `engine/build/country.py`; anything else, such as Canada, Mexico, Ireland or
+Austria, or no header bbox, is an error asking for `--country`). The detected country is logged to stderr and
+stored in `METADATA.country`; the default conditional-time zone follows it (`--timezone` overrides). `maxspeed` is parsed as follows:
 
 - Explicit units win: `km/h`, `mph`, `knots` (1.852 km/h). Values outside 5-150 km/h are treated as untagged.
 - A bare number is km/h ([Key:maxspeed](https://wiki.openstreetmap.org/wiki/Key:maxspeed): "By default,
