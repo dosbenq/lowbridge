@@ -95,7 +95,7 @@ public final class Engine {
     var avoidCache: [String: EdgeCosts] = [:]
     /// Requests run one at a time: the search scratch (`router`), `avoidCache` and the lazy indexes are shared and not thread safe.
     /// Everything else a request produces (its cost model, its alternatives) is local to it and comes back in the result (#148).
-    private let requestLock = NSLock()
+    let requestLock = NSLock()
     /// Edges with a vehicle restriction or conditionals (flag bits 8 / 9), found on first use.
     lazy var limitEdges: [UInt32] = (0..<graph.edgeCount).filter { graph.flags($0) & 768 != 0 }.map(UInt32.init)
     lazy var condEdges: [UInt32] = limitEdges.filter { graph.flags(Int($0)) & 512 != 0 }
@@ -167,19 +167,9 @@ public final class Engine {
         return resp
     }
 
-    /// `at` replaces the request's departure time (a later waypoint leg, Waypoints.swift); `addTripConstant: false` leaves the learned per-trip constant to the caller.
-    func compute(_ req: RouteRequest, _ ctx: RequestContext, at override: Date? = nil, addTripConstant: Bool = true) throws -> Computed {
-        if let w = req.waypoints, !w.isEmpty { return Computed(route: try computeVia(req, w, ctx)) }  // Waypoints.swift
-        if ctx.cancelled { throw RouteError.cancelled }
+    /// Departure time (the request's, or `override`, or now), request options and their validation: shared by `compute` and `detours`.
+    func checkedOptions(_ req: RouteRequest, at override: Date?) throws -> (departure: Date, opt: RouteOptions?, cm: String) {
         func bad(_ m: String) -> RouteError { RouteError(code: "invalid_request", message: m) }
-        let heading = req.start_heading_deg ?? req.origin.heading_deg
-        if let h = heading, !(0...360).contains(h) { throw bad("start_heading_deg out of range") }
-        for c in [req.origin, req.destination] where !(-90...90).contains(c.lat) || !(-180...180).contains(c.lon) {
-            throw bad("coordinate out of range")
-        }
-        if let v = req.vehicle, [v.height_m, v.width_m, v.length_m, v.weight_kg, v.axle_load_kg, v.axles.map(Double.init)].contains(where: { ($0 ?? 0) < 0 }) {
-            throw bad("negative vehicle dimension")
-        }
         var departure = Date()
         if let t = req.departure_time {
             guard let d = ISO8601DateFormatter().date(from: t) else { throw bad("bad departure_time") }
@@ -192,11 +182,13 @@ public final class Engine {
         if let l = opt?.language, l != "en-US" { throw RouteError(code: "unsupported_option", message: "language \(l)") }
         if let n = opt?.alternatives, !(0...3).contains(n) { throw bad("options.alternatives must be 0-3") }
         if let u = opt?.units, u != "imperial" && u != "metric" { throw RouteError(code: "unsupported_option", message: "units \(u)") }
-        if let b = bbox, b.count == 4 {
-            for c in [req.origin, req.destination] where c.lon < b[0] || c.lat < b[1] || c.lon > b[2] || c.lat > b[3] {
-                throw RouteError(code: "out_of_region", message: "point outside the graph bbox")
-            }
-        }
+        return (departure, opt, cm)
+    }
+
+    /// What the search of a request runs with: cost model, avoid penalties, and the vehicle filter's closed edges.
+    struct Setup { var o: SearchOptions; var fallback: Warning?; var avoid: Avoid; var vf: VehicleFilter; var vehBlocks: [UInt32: Block] }
+    func searchSetup(_ req: RouteRequest, _ ctx: RequestContext, departure: Date, cm: String, at override: Date?) throws -> Setup {
+        let opt = req.options
         var o = SearchOptions()
         o.cancel = ctx.cancel
         var fallback: Warning? = nil
@@ -211,11 +203,36 @@ public final class Engine {
         o.hgv = req.vehicle?.hgv ?? false
         let avoid = Avoid(tolls: opt?.avoid_tolls ?? false, highways: opt?.avoid_highways ?? false, ferries: opt?.avoid_ferries ?? false)
         if avoid.any { o.searchCosts = avoidCosts(avoid, base: o.costs) }  // Avoid.swift
-        func ex(_ e: Int) -> Int64 { o.searchCosts.map { Int64($0.wt[e]) - Int64(o.costs?.wt[e] ?? graph.weightMs(e)) } ?? 0 }  // penalty on edge e
-        // Vehicle filter: `o` closes what this vehicle may not use at the departure time; `free` ignores that, for the detour comparison.
         let vf = VehicleFilter(graph, req.vehicle, at: departure)
         let vehBlocks = vf.blocks(req.vehicle == nil ? condEdges : limitEdges)
         o.blocked = Set(vehBlocks.keys); o.inactiveRestrictions = vf.inactiveRestrictions()
+        return Setup(o: o, fallback: fallback, avoid: avoid, vf: vf, vehBlocks: vehBlocks)
+    }
+
+    /// `at` replaces the request's departure time (a later waypoint leg, Waypoints.swift); `addTripConstant: false` leaves the learned per-trip constant to the caller.
+    func compute(_ req: RouteRequest, _ ctx: RequestContext, at override: Date? = nil, addTripConstant: Bool = true) throws -> Computed {
+        if let w = req.waypoints, !w.isEmpty { return Computed(route: try computeVia(req, w, ctx)) }  // Waypoints.swift
+        if ctx.cancelled { throw RouteError.cancelled }
+        func bad(_ m: String) -> RouteError { RouteError(code: "invalid_request", message: m) }
+        let heading = req.start_heading_deg ?? req.origin.heading_deg
+        if let h = heading, !(0...360).contains(h) { throw bad("start_heading_deg out of range") }
+        for c in [req.origin, req.destination] where !(-90...90).contains(c.lat) || !(-180...180).contains(c.lon) {
+            throw bad("coordinate out of range")
+        }
+        if let v = req.vehicle, [v.height_m, v.width_m, v.length_m, v.weight_kg, v.axle_load_kg, v.axles.map(Double.init)].contains(where: { ($0 ?? 0) < 0 }) {
+            throw bad("negative vehicle dimension")
+        }
+        let (departure, opt, cm) = try checkedOptions(req, at: override)
+        if let b = bbox, b.count == 4 {
+            for c in [req.origin, req.destination] where c.lon < b[0] || c.lat < b[1] || c.lon > b[2] || c.lat > b[3] {
+                throw RouteError(code: "out_of_region", message: "point outside the graph bbox")
+            }
+        }
+        let setup = try searchSetup(req, ctx, departure: departure, cm: cm, at: override)
+        var o = setup.o
+        let (fallback, avoid, vf, vehBlocks) = (setup.fallback, setup.avoid, setup.vf, setup.vehBlocks)
+        func ex(_ e: Int) -> Int64 { o.searchCosts.map { Int64($0.wt[e]) - Int64(o.costs?.wt[e] ?? graph.weightMs(e)) } ?? 0 }  // penalty on edge e
+        // `o` closes what this vehicle may not use at the departure time; `free` ignores that, for the detour comparison.
         guard let so = snap(req.origin, o), let sd = snap(req.destination, o) else {
             throw RouteError(code: "no_road_nearby", message: "no routable edge within 500 m")
         }
