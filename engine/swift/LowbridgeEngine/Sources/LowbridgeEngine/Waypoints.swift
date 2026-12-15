@@ -1,0 +1,56 @@
+// Multiple stops (LB-051): origin -> waypoints in order -> destination, routed leg by leg with the ordinary search.
+import Foundation
+
+extension Engine {
+    static let maxWaypoints = 20
+
+    /// Each leg is a normal request, so it honours the vehicle, options and departure time; only the first uses the start heading.
+    /// A leg starts where the previous one ended (its snapped point, so nothing is snapped twice). A failing leg reports its error with "leg N: ".
+    func computeVia(_ req: RouteRequest, _ waypoints: [Coordinate]) throws -> Route {
+        guard waypoints.count <= Self.maxWaypoints else { throw RouteError(code: "invalid_request", message: "more than \(Self.maxWaypoints) waypoints") }
+        let points = [req.origin] + waypoints + [req.destination]
+        var legs: [Route] = [], from = req.origin
+        for (i, to) in points.dropFirst().enumerated() {
+            var r = req
+            r.waypoints = nil
+            r.options?.alternatives = nil  // no alternatives for trips with stops (LB-050)
+            r.origin = from
+            r.destination = Coordinate(lat: to.lat, lon: to.lon)
+            if i > 0 { r.start_heading_deg = nil }
+            do { legs.append(try compute(r)) } catch var e as RouteError { e.message = "leg \(i + 1): " + e.message; throw e }
+            let s = legs[i].snapped_destination
+            from = Coordinate(lat: s.lat, lon: s.lon)
+        }
+        return Self.join(legs, names: waypoints.map { $0.name })
+    }
+
+    static func join(_ legs: [Route], names: [String?]) -> Route {
+        var out = legs[0]
+        out.maneuvers = []; out.warnings = []; out.speed_limits = nil; out.road_features = nil
+        var before = 0.0  // metres driven before this leg: limits and features are measured from the route start
+        var coords: [[Double]] = [], summary: [RouteLeg] = []
+        for (i, l) in legs.enumerated() {
+            let shift = max(coords.count - 1, 0)  // a leg's first point is the previous leg's last
+            coords += i == 0 ? l.geometry.coordinates : Array(l.geometry.coordinates.dropFirst())
+            var ms = l.maneuvers
+            for k in ms.indices { ms[k].geometry_index += shift }
+            if i < legs.count - 1 {
+                ms[ms.count - 1].type = "arrive_waypoint"
+                ms[ms.count - 1].instruction = "You have arrived at stop \(i + 1)" + (names[i].map { $0.isEmpty ? "" : ", " + $0 } ?? "")
+            }
+            summary.append(RouteLeg(distance_m: l.distance_m, duration_s: l.duration_s, arrive_maneuver_index: out.maneuvers.count + ms.count - 1))
+            out.warnings += l.warnings.filter { w in !(w.code == "cost_model_fallback" && out.warnings.contains { $0.code == w.code }) }
+                .map { var w = $0; w.maneuver_index = w.maneuver_index.map { $0 + out.maneuvers.count }; return w }
+            out.maneuvers += ms
+            if let sl = l.speed_limits { out.speed_limits = (out.speed_limits ?? []) + sl.map { var x = $0; x.from_m += before; x.to_m += before; return x } }
+            if let rf = l.road_features { out.road_features = (out.road_features ?? []) + rf.map { var x = $0; x.distance_m += before; return x } }
+            before += l.distance_m
+        }
+        out.distance_m = (summary.reduce(0) { $0 + $1.distance_m } * 10).rounded() / 10
+        out.duration_s = (summary.reduce(0) { $0 + $1.duration_s } * 1000).rounded() / 1000
+        out.geometry = LineString(coordinates: coords)
+        out.snapped_destination = legs[legs.count - 1].snapped_destination
+        out.legs = summary
+        return out
+    }
+}

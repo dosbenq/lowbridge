@@ -7,7 +7,7 @@ import XCTest
 final class RouteTrackerTests: XCTestCase {
     static let lat0 = 35.0, lon = -78.9, step = 0.001  // 0.001 deg of latitude = 111.2 m
 
-    func makeTracker() throws -> RouteTracker {
+    func makeTracker(mid: String = "turn") throws -> RouteTracker {
         let coords = (0...10).map { [Self.lon, Self.lat0 + Double($0) * Self.step] }
         func m(_ type: String, _ idx: Int, _ dur: Double) -> [String: Any] {
             ["type": type, "location": ["lat": coords[idx][1], "lon": Self.lon], "geometry_index": idx,
@@ -18,7 +18,7 @@ final class RouteTrackerTests: XCTestCase {
         let json: [String: Any] = [
             "distance_m": 1112, "duration_s": 100, "geometry": ["type": "LineString", "coordinates": coords],
             "snapped_origin": ["lat": Self.lat0, "lon": Self.lon], "snapped_destination": ["lat": Self.lat0 + 0.01, "lon": Self.lon],
-            "maneuvers": [m("depart", 0, 50), m("turn", 5, 50), m("arrive", 10, 0)], "warnings": [],
+            "maneuvers": [m("depart", 0, 50), m(mid, 5, 50), m("arrive", 10, 0)], "warnings": [],
         ]
         let route = try JSONDecoder().decode(Route.self, from: JSONSerialization.data(withJSONObject: json))
         return RouteTracker(route: route, line: coords.map { GeoPoint(latitude: $0[1], longitude: $0[0]) })
@@ -51,6 +51,15 @@ final class RouteTrackerTests: XCTestCase {
         let end = try XCTUnwrap(t.update(fix(10)))
         XCTAssertEqual(end.step, 2)
         XCTAssertTrue(end.arrived)
+    }
+
+    func testStopArrival() throws {  // LB-051: the vertex 5 maneuver is a stop
+        var t = try makeTracker(mid: "arrive_waypoint")
+        XCTAssertNil(try XCTUnwrap(t.update(fix(2))).stopArrival)
+        XCTAssertEqual(try XCTUnwrap(t.update(fix(4.9))).stopArrival, 1)  // 11 m short of the stop
+        XCTAssertNil(try XCTUnwrap(t.update(fix(5.2))).stopArrival)       // on to the destination
+        var plain = try makeTracker()
+        XCTAssertNil(try XCTUnwrap(plain.update(fix(4.9))).stopArrival)
     }
 
     func testTimeScalesWithDistanceLeft() throws {

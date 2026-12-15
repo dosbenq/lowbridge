@@ -171,6 +171,25 @@ def test_exit_number_from_motorway_junction_ref(tmp_path):
     assert all(g.string(L[e["label"]][3]) == "" for e in g.edges() if e["way"] != 2)
 
 
+def test_car_ferry_edges(tmp_path):
+    osm = tmp_path / "ferry.osm"
+    osm.write_text("""<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="hand"><bounds minlat="35.0" minlon="-76.0" maxlat="35.1" maxlon="-75.9"/>
+  <node id="1" version="1" lat="35.00" lon="-76.00"/><node id="2" version="1" lat="35.00" lon="-75.99"/>
+  <node id="3" version="1" lat="35.00" lon="-75.95"/><node id="4" version="1" lat="35.00" lon="-75.94"/>
+  <way id="1" version="1"><nd ref="1"/><nd ref="2"/><tag k="highway" v="primary"/></way>
+  <way id="2" version="1"><nd ref="2"/><nd ref="3"/><tag k="route" v="ferry"/><tag k="motor_vehicle" v="yes"/><tag k="name" v="Test Ferry"/></way>
+  <way id="3" version="1"><nd ref="3"/><nd ref="4"/><tag k="highway" v="primary"/></way>
+  <way id="4" version="1"><nd ref="2"/><nd ref="4"/><tag k="route" v="ferry"/><tag k="foot" v="yes"/></way>
+</osm>""")
+    out = tmp_path / "ferry.graph"
+    main([str(osm), str(out), "--country", "US"])
+    E = Graph(out).edges()
+    assert sorted({e["way"] for e in E}) == [1, 2, 3]  # the passenger ferry is not built
+    ferry = [e for e in E if e["way"] == 2]
+    assert len(ferry) == 2 and all(e["flags"] & 16 and e["road_class"] == 255 for e in ferry)
+    assert not any(e["flags"] & 16 for e in E if e["way"] != 2)
+
 def test_speed_units_and_features(tmp_path):
     out = tmp_path / "signs.graph"
     main([str(FIX.parent / "signs.osm"), str(out), "--country", "US"])

@@ -4,7 +4,10 @@ import Foundation
 public struct Coordinate: Codable, Equatable {
     public var lat: Double, lon: Double
     public var heading_deg: Double?
-    public init(lat: Double, lon: Double, heading_deg: Double? = nil) { self.lat = lat; self.lon = lon; self.heading_deg = heading_deg }
+    public var name: String?  // waypoints only: shown in "You have arrived at stop 1, <name>" (LB-051)
+    public init(lat: Double, lon: Double, heading_deg: Double? = nil, name: String? = nil) {
+        self.lat = lat; self.lon = lon; self.heading_deg = heading_deg; self.name = name
+    }
 }
 
 public struct Vehicle: Codable {
@@ -18,11 +21,13 @@ public struct Vehicle: Codable {
 }
 
 public struct RouteOptions: Codable {
-    public var avoid_tolls, avoid_ferries: Bool?
+    public var avoid_tolls, avoid_highways, avoid_ferries: Bool?
     public var cost_model, units, language: String?
     public var alternatives: Int?  // 0-3 alternatives besides the best route (LB-050)
-    public init(avoid_tolls: Bool? = nil, avoid_ferries: Bool? = nil, cost_model: String? = nil, units: String? = nil, language: String? = nil, alternatives: Int? = nil) {
-        self.avoid_tolls = avoid_tolls; self.avoid_ferries = avoid_ferries; self.cost_model = cost_model; self.units = units; self.language = language; self.alternatives = alternatives
+    public init(avoid_tolls: Bool? = nil, avoid_highways: Bool? = nil, avoid_ferries: Bool? = nil, cost_model: String? = nil, units: String? = nil, language: String? = nil,
+                alternatives: Int? = nil) {
+        self.avoid_tolls = avoid_tolls; self.avoid_highways = avoid_highways; self.avoid_ferries = avoid_ferries
+        self.cost_model = cost_model; self.units = units; self.language = language; self.alternatives = alternatives
     }
 }
 
@@ -33,6 +38,8 @@ public struct RouteRequest: Codable {
     public var start_heading_deg: Double?
     public var vehicle: Vehicle?
     public var options: RouteOptions?
+    /// Stops to pass through in order, between origin and destination (LB-051, see Waypoints.swift).
+    public var waypoints: [Coordinate]?
     public init(origin: Coordinate, destination: Coordinate) { self.origin = origin; self.destination = destination }
 }
 
@@ -66,9 +73,13 @@ public struct Route: Codable {
     public var snapped_origin: Coordinate, snapped_destination: Coordinate
     public var maneuvers: [Maneuver]
     public var warnings: [Warning]
+    public var legs: [RouteLeg]? = nil  // only when the request has waypoints (LB-051)
     public var speed_limits: [SpeedLimit]? = nil   // route.md 1.2: posted limits along the route
     public var road_features: [RoadFeature]? = nil // route.md 1.2: signs, signals, hazards, vehicle limits
 }
+
+/// One stretch between two stops; `arrive_maneuver_index` is the `arrive_waypoint` (or final `arrive`) maneuver that ends it.
+public struct RouteLeg: Codable, Equatable { public var distance_m: Double, duration_s: Double, arrive_maneuver_index: Int }
 
 public struct Blocking: Codable { public var osm_way_id: UInt64, limit: String, value: Double, vehicle_value: Double? }
 

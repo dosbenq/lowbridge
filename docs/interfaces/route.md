@@ -1,7 +1,7 @@
 # Route request / response
 
-**Status: v1.2** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
-`route.speed_limits` and `route.road_features`, LB-039, and `options.alternatives` and `routes`, LB-050). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
+**Status: v1.4** (1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
+`route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051; 1.5 adds `options.alternatives` and `routes`, LB-050). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
 
@@ -35,10 +35,12 @@ Renaming or removing a field, or changing a unit, needs `2.0`.
 | `vehicle.hgv` | bool | no | heavy goods vehicle; default `false`. Turns on `hgv=*`, `maxweight:hgv` and truck-only turn restrictions. |
 | `vehicle.articulated` | bool | no | default `false` |
 | `vehicle.hazmat` | bool | no | default `false` |
-| `options.avoid_tolls` | bool | no | default `false` |
-| `options.avoid_ferries` | bool | no | default `false` |
+| `waypoints` | list of coordinate | no | stops between `origin` and `destination`, driven in the given order (LB-051; at most 20, else `invalid_request`). Each is routed as its own leg with the same `vehicle`, `options` (including the `avoid_*` ones) and `departure_time`; `start_heading_deg` applies to the first leg only. Each may carry a `name`, spoken in the arrival instruction. A leg that fails returns its error with `leg N: ` in front of the message. Omitted or empty: a plain route. |
+| `options.avoid_tolls` | bool | no | default `false`. Edges with `toll=yes` (graph flag bit 3). See "Avoid options". |
+| `options.avoid_highways` | bool | no | default `false`. Motorways and their links (`road_class` 0); trunk and primary roads are not highways here. (1.3) |
+| `options.avoid_ferries` | bool | no | default `false`. Car ferries (graph flag bit 4, built from LB-052 on). |
 | `options.cost_model` | string | no | `"base"` (default; `"speed_limit"` is an accepted alias): edge time from the graph `weight_ms`. `"learned"`: edge time from the learned speed factors, chosen by `departure_time` (see [speeds.md](speeds.md)); if the engine has no valid speeds file it falls back to `"base"`, sets `meta.cost_model` to `"base"` and adds a `cost_model_fallback` warning. `"traffic"` is reserved and returns `unsupported_option`. |
-| `options.alternatives` | int | no | (1.2) 0-3 (else `invalid_request`), default 0: how many alternative routes to look for besides the best one; see "Alternatives". 0 or omitted: the response has no `routes` and is otherwise unchanged. |
+| `options.alternatives` | int | no | (1.5) 0-3 (else `invalid_request`), default 0; ignored when `waypoints` are given: how many alternative routes to look for besides the best one; see "Alternatives". 0 or omitted: the response has no `routes` and is otherwise unchanged. |
 | `options.units` | string | no | `"imperial"` (default) or `"metric"`: units in `instruction` text only |
 | `options.language` | string | no | BCP 47; v1 supports `"en-US"` only |
 
@@ -48,6 +50,10 @@ A road whose limit is below the vehicle's value is closed to it.
 
 **The app's vehicle profile must require `height_m` and `weight_kg` (and should collect `width_m` and `length_m`) whenever `hgv` is set.** Destination-only roads
 (`access` bit 2, and bit 1 when `vehicle.hgv` is true, in [graph.md](graph.md)) may be used only at the start or end of a route: the first segment is the set of destination-only roads connected to the origin's road, the last one those connected to the destination's. A route may not use any other destination-only road. If the only routes need one, the error is `no_legal_route`.
+
+## Avoid options (1.3, LB-052)
+
+A preference, not a ban. In the search an avoided edge costs 10 times its time plus 60 s (capped at 50,000 s), so the route detours when a detour that is not absurdly longer exists, and uses the edge when nothing else reaches the destination. The penalty is never part of `duration_s`, `distance_m` or a maneuver time. Each avoided kind the route still uses gets one warning per road name, `toll_not_avoided`, `highway_not_avoided` or `ferry_not_avoided`, message `Could not avoid the toll road NC 540`, with `location` and `osm_way_id` of its first edge. Origin and destination may snap onto an avoided road. The options combine with `cost_model`, `vehicle` and `start_heading_deg`. A graph built before LB-052 has no ferry edges (nothing to avoid); toll data was always there.
 
 ## Response
 
@@ -60,10 +66,11 @@ A road whose limit is below the vehicle's value is closed to it.
 | `route.geometry` | GeoJSON LineString | from snapped origin to snapped destination |
 | `route.snapped_origin`, `route.snapped_destination` | coordinate | points on the road actually used |
 | `route.maneuvers` | list of maneuver | in order; first is `depart`, last is `arrive` |
+| `route.legs` | list of leg | only with `waypoints` (LB-051): one per leg, `{distance_m, duration_s, arrive_maneuver_index}`, where the index is the `arrive_waypoint` (or last `arrive`) maneuver ending the leg. `distance_m`, `duration_s`, `geometry`, `speed_limits` and `road_features` cover the whole trip. |
 | `route.warnings` | list of warning | may be empty |
 | `route.speed_limits` | list of speed limit | (1.2) posted limits along the route, see "Speed limits"; empty on graphs before 1.2 that have no tagged `maxspeed` |
 | `route.road_features` | list of road feature | (1.2) signs, signals, hazards and vehicle limits ahead, in order of `distance_m`; see "Road features" |
-| `routes` | list of route | (1.2) only when `options.alternatives` > 0 and `status` is `"ok"`: the best route first (the same as `route`), then up to `options.alternatives` alternatives, fastest first; may hold just the best route |
+| `routes` | list of route | (1.5) only when `options.alternatives` > 0 and `status` is `"ok"`: the best route first (the same as `route`), then up to `options.alternatives` alternatives, fastest first; may hold just the best route |
 | `error` | object | present when `status` is `"error"`, see "Errors" |
 | `meta.engine_version` | string | |
 | `meta.graph` | object | `region`, `osm_timestamp`, `built_at` from the graph `METADATA` |
@@ -74,7 +81,7 @@ A road whose limit is below the vehicle's value is closed to it.
 
 | Field | Type | Notes |
 |---|---|---|
-| `type` | string | `depart`, `arrive`, `turn`, `continue` (road changes name, no turn), `merge`, `on_ramp`, `off_ramp`, `fork` (split of a ramp), `keep` (split of a road), `roundabout`, `u_turn`. Continuing on the same road (same name, a shared `ref`, or both unnamed) gives no maneuver. |
+| `type` | string | `depart`, `arrive`, `arrive_waypoint` (the end of a leg before the last, with `instruction` "You have arrived at stop 1, <name>"; the next leg then starts with a `depart` at the same `geometry_index`), `turn`, `continue` (road changes name, no turn), `merge`, `on_ramp`, `off_ramp`, `fork` (split of a ramp), `keep` (split of a road), `roundabout`, `u_turn`. Continuing on the same road (same name, a shared `ref`, or both unnamed) gives no maneuver. |
 | `modifier` | string | `sharp_left`, `left`, `slight_left`, `straight`, `slight_right`, `right`, `sharp_right`, `uturn`; `null` for `depart` / `arrive` |
 | `location` | coordinate | where the maneuver happens |
 | `geometry_index` | int | index into `route.geometry` coordinates of `location` |
@@ -213,7 +220,7 @@ Like conditional restrictions, the whole route is evaluated at `departure_time`.
 | `far_snap` | origin or destination snapped more than 100 m away |
 | `unverified_limits` | an hgv request omitted a dimension, and the route avoids a road whose limit depends on it (see Missing dimensions). Message names the road and the field, e.g. `"Avoids Row 0: 12 ft 4 in clearance, vehicle height_m not given"`. |
 
-### Alternatives (1.2)
+### Alternatives (1.5)
 
 The Swift engine (LB-050) uses the penalty method: it searches again with every edge of the routes found so far made
 1.4 times slower, at most 8 extra searches, and keeps a candidate only if, in real (unpenalised) time:
@@ -225,7 +232,10 @@ The Swift engine (LB-050) uses the penalty method: it searches again with every 
   1.3x the best route's own time between those two junctions (a jog round a block fails this), and it never U-turns
   onto the edge it arrived on.
 
-It stops at the first candidate over 1.3x (penalties only grow) or when a search returns a route it has seen. Each
+It stops at the first candidate over 1.3x (penalties only grow, so later ones are rarely faster: on 200 NC trips this
+loses 5 of 329 alternatives and saves about 40% of the time) or when a search returns a route it has seen. With an
+`avoid_*` option the tests use the search weights, which include the avoid penalty; a kept alternative's `duration_s` is
+also checked against 1.3x the best route's `duration_s`. Each
 alternative is a complete route (maneuvers, warnings) under the same vehicle, options and departure time as the best.
 
 ## Errors

@@ -6,13 +6,22 @@ struct VehicleChip: View {
     @State private var editing = false
 
     var body: some View {
-        Button { editing = true } label: {
-            Label(model.vehicle.summary, systemImage: model.vehicle.kind == .car ? "car.fill" : "box.truck.fill")
-                .font(.subheadline).lineLimit(1)
-            Spacer()
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+        HStack {
+            Button { editing = true } label: {
+                Label(model.vehicle.summary, systemImage: model.vehicle.kind == .car ? "car.fill" : "box.truck.fill")
+                    .font(.subheadline).lineLimit(1)
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            Menu {  // LB-052: roads to avoid
+                Toggle("Avoid tolls", isOn: Bindable(model).avoid.tolls)
+                Toggle("Avoid highways", isOn: Bindable(model).avoid.highways)
+                Toggle("Avoid ferries", isOn: Bindable(model).avoid.ferries)
+            } label: {
+                Label(model.avoid.any ? "Avoiding" : "Avoid", systemImage: model.avoid.any ? "nosign" : "slash.circle").font(.subheadline)
+            }
         }
-        .buttonStyle(.plain)
         .sheet(isPresented: $editing) { VehicleProfileView(model: model) }
     }
 }

@@ -35,7 +35,7 @@ final class RouteService: @unchecked Sendable {
     }
 
     /// Returns the response and the wall time in ms (queueing and conversion included).
-    func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil, heading: Double? = nil,
+    func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil, options: RouteOptions? = nil, heading: Double? = nil, via: [Coordinate] = [],
                alternatives: Int = 0) async -> (RouteResponse?, Double) {
         await run { [self] in
             let t0 = CACurrentMediaTime()
@@ -43,12 +43,23 @@ final class RouteService: @unchecked Sendable {
                                    destination: Coordinate(lat: b.latitude, lon: b.longitude))
             req.vehicle = vehicle
             req.start_heading_deg = heading
-            req.options = learned
+            req.waypoints = via.isEmpty ? nil : via
+            var o = options  // the avoid options, with the learned cost model on top when it is enabled
+            if let l = learned { if o == nil { o = l } else { o!.cost_model = l.cost_model } }
+            req.options = o
             if alternatives > 0 { req.options = req.options ?? RouteOptions(); req.options?.alternatives = alternatives }
             let resp = engine?.route(req)
             return (resp, (CACurrentMediaTime() - t0) * 1000)
         }
     }
+}
+
+/// A stop between the start and the destination (LB-051); `name` is spoken on arrival.
+struct Stop: Identifiable, Equatable {
+    let id = UUID()
+    var coord: CLLocationCoordinate2D, name: String
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    var waypoint: Coordinate { Coordinate(lat: coord.latitude, lon: coord.longitude, name: name) }
 }
 
 /// Camera request for the map: fit these coordinates (one coordinate zooms in on it).
@@ -67,6 +78,8 @@ final class RouteModel {
     var start: CLLocationCoordinate2D?            // placed by long-press
     var destination: CLLocationCoordinate2D?
     var destinationName: String?
+    var stops: [Stop] = []                        // in driving order
+    var addingStop = false                        // the next search result or long-press adds a stop
     var route: Route?
     var line: [CLLocationCoordinate2D] = []
     private(set) var routes: [Route] = []         // best route first, then alternatives (LB-050); empty while navigating
@@ -76,6 +89,10 @@ final class RouteModel {
     /// What the driver is driving (LB-030); saved, sent with every route request, and a change re-routes.
     var vehicle = VehicleProfile.load() {
         didSet { vehicle.save(); if vehicle != oldValue, destination != nil { Task { await compute() } } }
+    }
+    /// Tolls, highways and ferries to avoid (LB-052); saved, sent with every route request, and a change re-routes.
+    var avoid = AvoidOptions.load() {
+        didSet { avoid.save(); if avoid != oldValue, destination != nil { Task { await compute() } } }
     }
     var timing: String?                           // debug label
     var camera: CameraCommand?
@@ -115,6 +132,9 @@ final class RouteModel {
                 start = .init(latitude: p[0], longitude: p[1]); destination = .init(latitude: p[2], longitude: p[3])
                 nextPressIsStart = true; overlayVersion += 1
             }
+            if let p = args.string(forKey: "stops")?.split(separator: ",").compactMap({ Double($0) }), p.count >= 2 {  // `-stops lat,lon,lat,lon`
+                stops = stride(from: 0, to: p.count - 1, by: 2).map { Stop(coord: .init(latitude: p[$0], longitude: p[$0 + 1]), name: "Stop \($0 / 2 + 1)") }
+            }
             if destination != nil { await compute() }
             if args.integer(forKey: "alt") > 0 { choose(args.integer(forKey: "alt")) }  // `-alt i`: select alternative i (screenshots)
             if args.bool(forKey: "navigate") { startNavigation() }
@@ -125,6 +145,7 @@ final class RouteModel {
 
     /// First long-press sets the start, the second the destination; the next one starts over.
     func longPress(_ c: CLLocationCoordinate2D) {
+        if addingStop && destination != nil { return addStop(c, name: nil) }
         overlayVersion += 1
         if nextPressIsStart {
             start = c; destination = nil; destinationName = nil; clearRoute()
@@ -190,10 +211,14 @@ final class RouteModel {
         guard let d = destination else { return }
         rerouting = true
         defer { rerouting = false }
-        let (resp, _) = await service.route(loc.coordinate, d, vehicle: vehicle.request,
-                                            heading: loc.course >= 0 && loc.speed > 1 ? loc.course : nil)  // LB-034: no U-turn after a missed turn
+        // Stops already reached are dropped; the reroute goes through the rest (LB-051).
+        let passed = (route?.maneuvers.prefix(progress?.step ?? 0) ?? []).filter { $0.type == "arrive_waypoint" }.count
+        let (resp, _) = await service.route(loc.coordinate, d, vehicle: vehicle.request, options: avoid.request,
+                                            heading: loc.course >= 0 && loc.speed > 1 ? loc.course : nil,  // LB-034: no U-turn after a missed turn
+                                            via: stops.dropFirst(passed).map(\.waypoint))
         guard navigating, let resp, let r = resp.route else { return }
         seq += 1  // a route still being computed for the old origin must not replace this one
+        stops.removeFirst(min(passed, stops.count))
         setRoute(r)
         estimator.reset()  // new route: its own estimate, no smoothing from the old one
         progress = tracker?.update(loc.coordinate)
@@ -210,13 +235,26 @@ final class RouteModel {
         if navigating { tracker = RouteTracker(route: r, line: line) }
     }
 
+    func addStop(_ c: CLLocationCoordinate2D, name: String?) {
+        stops.append(Stop(coord: c, name: name ?? "Dropped pin")); stopsChanged()
+    }
+
+    func moveStops(from: IndexSet, to: Int) { stops.move(fromOffsets: from, toOffset: to); stopsChanged() }
+    func removeStops(at: IndexSet) { stops.remove(atOffsets: at); stopsChanged() }
+
+    private func stopsChanged() {
+        addingStop = false; overlayVersion += 1
+        if destination != nil { Task { await compute() } }
+    }
+
     func setDestination(_ c: CLLocationCoordinate2D, name: String?) {
+        if addingStop && destination != nil { return addStop(c, name: name) }
         destination = c; destinationName = name; nextPressIsStart = true; overlayVersion += 1
         Task { await compute() }
     }
 
     func reset() {
-        start = nil; destination = nil; destinationName = nil; nextPressIsStart = true; overlayVersion += 1; clearRoute()
+        start = nil; destination = nil; destinationName = nil; stops = []; addingStop = false; nextPressIsStart = true; overlayVersion += 1; clearRoute()
     }
 
     func focus(_ m: Maneuver) {
@@ -254,7 +292,8 @@ final class RouteModel {
         seq += 1
         let mine = seq
         busy = true; error = nil
-        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, alternatives: navigating ? 0 : 3)
+        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, via: stops.map(\.waypoint),
+                                                     alternatives: navigating || !stops.isEmpty ? 0 : 3)  // LB-050: none with stops
         guard mine == seq, let resp else { return }  // a newer request replaced this one
         busy = false
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
@@ -287,7 +326,7 @@ final class RouteModel {
         var n = 0, ok = 0, total = 0.0
         while CACurrentMediaTime() < end {
             guard routing else { try? await Task.sleep(for: .milliseconds(100)); continue }
-            let (r, ms) = await service.route(o, d, vehicle: vehicle.request)
+            let (r, ms) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request)
             n += 1; total += ms; ok += r?.route != nil ? 1 : 0
         }
         print(String(format: "flytest routing=%@: %d routes (%d ok) in %.1f s, mean %.1f ms", "\(routing)", n, ok, seconds, total / Double(max(n, 1))))

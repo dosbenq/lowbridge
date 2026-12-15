@@ -15,11 +15,11 @@ let maxAltSearches = 8  // searches beyond the best route, accepted or not
 extension Engine {
     /// Up to `n` alternatives to `best`. `fs`/`bs`: the search's edge seeds (their costs hold the partial first
     /// and last edges and any start-heading penalty); `run`: the search; `finish`: turns a result into a Route.
-    func alternatives(_ n: Int, best: SearchResult, _ o: SearchOptions, fs: [(Int, Int32)], bs: [(Int, Int32)],
+    func alternatives(_ n: Int, best: SearchResult, bestDuration: Double, _ o: SearchOptions, fs: [(Int, Int32)], bs: [(Int, Int32)],
                       run: (SearchOptions) -> SearchResult?, finish: (SearchResult) -> Route) -> [Route] {
         let g = graph
         guard best.edges.count > 1 else { return [] }
-        let w = o.costs?.wt ?? g.wt
+        let sc = o.searchCosts ?? o.costs, w = sc?.wt ?? g.wt  // what the search minimises: travel time plus any avoid penalty
         let first = Dictionary(fs, uniquingKeysWith: min), last = Dictionary(bs, uniquingKeysWith: min)
         /// Real cost per edge of a path, the way the search counts it.
         func costs(_ p: [Int]) -> [Int64] {
@@ -31,7 +31,8 @@ extension Engine {
         for (e, c) in zip(best.edges, bestCost) { sum += c; at[g.target(e)] = at[g.target(e)] ?? sum }
         let onBest = Set(best.edges)
 
-        /// nil: too slow. Penalties only grow, and on NC no candidate after a too-slow one was ever kept, so the caller stops.
+        /// nil: too slow, and the caller stops: penalties only grow, so later candidates are rarely faster (on 200 NC trips
+        /// this stop loses 5 of 329 alternatives and saves about 40% of the time).
         func acceptable(_ p: [Int], _ kept: [(Set<Int>, Double)]) -> Bool? {
             let c = costs(p), total = c.reduce(0, +)
             guard Double(total) < maxStretch * Double(bestTotal) else { return nil }
@@ -53,7 +54,7 @@ extension Engine {
         }
 
         // Penalised weights in both CSR orders (the backward search reads revW).
-        var wt = w, rw = o.costs?.revW ?? g.revW
+        var wt = w, rw = sc?.revW ?? g.revW
         func slow(_ e: Int) {
             wt[e] = UInt32(min(Double(wt[e]) * penalty, Double(UInt32.max / 4)))
             let v = Int(g.tgt[e])
@@ -63,9 +64,9 @@ extension Engine {
         best.edges.forEach(slow)
         for _ in 0..<maxAltSearches where out.count < n {
             var po = o
-            po.costs = EdgeCosts(wt: wt, revW: rw, band: o.costs?.band ?? "", tripConstantS: o.costs?.tripConstantS ?? 0)
+            po.searchCosts = EdgeCosts(wt: wt, revW: rw, band: "", tripConstantS: 0)
             guard let r = run(po) else { break }
-            po.costs = nil  // drop the arrays' second reference before they are changed again
+            po.searchCosts = nil  // drop the arrays' second reference before they are changed again
             guard seen.insert(r.edges).inserted else { break }  // penalties no longer move the route
             r.edges.forEach(slow)
             guard let ok = acceptable(r.edges, kept) else { break }
@@ -74,6 +75,7 @@ extension Engine {
                 out.append(SearchResult(costMs: Int32(costs(r.edges).reduce(0, +)), edges: r.edges, settled: r.settled))
             }
         }
-        return out.sorted { $0.costMs < $1.costMs }.map(finish)
+        // The tests above use search costs, which may hold avoid or start-heading penalties; check the reported times too.
+        return out.sorted { $0.costMs < $1.costMs }.map(finish).filter { $0.duration_s < maxStretch * bestDuration }
     }
 }

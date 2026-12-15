@@ -20,6 +20,7 @@ struct RoutePanel: View {
                 }
                 if let n = model.destinationName { Text("To \(n)").font(.subheadline).lineLimit(1) }
                 if model.routes.count > 1 { RouteChoices(model: model) }
+                stopList(r)
                 ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
                     Label(w.message, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
                 }
@@ -43,6 +44,32 @@ struct RoutePanel: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.regularMaterial, in: .rect(cornerRadius: 16))
+    }
+
+    /// Stops in driving order (LB-051): drag the handles to reorder, tap the red circle to remove; the leg time is to that stop.
+    @ViewBuilder private func stopList(_ r: Route) -> some View {
+        if !model.stops.isEmpty {
+            List {
+                ForEach(Array(model.stops.enumerated()), id: \.element.id) { i, s in
+                    HStack {
+                        Text("\(i + 1)").font(.caption.bold()).frame(width: 20, height: 20).background(.orange, in: .circle).foregroundStyle(.white)
+                        Text(s.name).lineLimit(1)
+                        Spacer()
+                        if let l = r.legs?[safe: i] { Text(Self.duration(l.duration_s)).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    .listRowBackground(Color.clear)
+                }
+                .onMove { model.moveStops(from: $0, to: $1) }
+                .onDelete { model.removeStops(at: $0) }
+            }
+            .listStyle(.plain).scrollContentBackground(.hidden).scrollDisabled(true)
+            .environment(\.editMode, .constant(.active))
+            .frame(height: CGFloat(model.stops.count) * 44)
+        }
+        Button { model.addingStop.toggle() } label: {
+            Label(model.addingStop ? "Search or long-press the map for a stop (tap to cancel)" : "Add stop", systemImage: "plus.circle")
+        }
+        .font(.subheadline)
     }
 
     /// While navigating: time and distance left, arrival time, and End.
@@ -121,4 +148,8 @@ private struct RouteChoices: View {
             }
         }
     }
+}
+
+private extension Array {
+    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
 }
