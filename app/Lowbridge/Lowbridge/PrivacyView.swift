@@ -1,0 +1,31 @@
+import SwiftUI
+
+/// About > Privacy: a short summary of PRIVACY.md (LB-056), which is the full statement.
+struct PrivacyView: View {
+    static let policy = URL(string: "https://github.com/dosbenq/lowbridge/blob/main/PRIVACY.md")!
+
+    var body: some View {
+        List {
+            Section {
+                Text("Your location stays on this device. Lowbridge has no account, no analytics and no advertising.")
+            }
+            Section("Stored on this device") {
+                Text("Saved places (recents, home, work, favourites), your vehicle and route settings, voice mute, the map look, and the maps and road data you download.")
+                Text("Nothing in this list is sent anywhere. Clearing saved places or deleting a region removes it here.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Network use") {
+                Text("Maps, search and routing run from files on the device, so they work with no connection.")
+                Text("The only request the app makes itself is to the region manifest URL you set under Regions, and to the file addresses that manifest lists. There is none by default. Those requests carry no location, and your IP address is visible to that server.")
+                Text("Live traffic is planned and off. It would use your own TomTom key and send the area of the map you ask about to TomTom, only when you turn it on.")
+                Text("Tapping a credit link opens that page in Safari.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section {
+                Link("Read the full privacy policy", destination: Self.policy)
+            }
+        }
+        .navigationTitle("Privacy")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
