@@ -32,4 +32,4 @@ Simulated drive: `app/scripts/play_drive.sh` plays `scripts/durham-drive.gpx` (2
 `-route 36.004622,-78.919453,35.9917,-78.9046 -navigate YES`. `scripts/make_drive_gpx.py` regenerates the GPX from engine routes.
 
 
-Spoken prompts (LB-028, `results/m3/LB-028.md`): `VoicePrompts.swift` (pure: text, thresholds by leg speed) and `VoiceGuide.swift` (AVSpeechSynthesizer, on-device voices, ducking). Mute button on the guidance card, saved. Checks: `app/scripts/voice_prompts_test.sh`.
+Spoken prompts (LB-028, `results/m3/LB-028.md`): `app/Guidance` `VoicePrompts.swift` (pure: text, thresholds by leg speed, once-only, mute) and `VoiceGuide.swift` (thin AVSpeechSynthesizer adapter, on-device voices, ducking). Mute button on the guidance card, saved. Checks: `swift test` in `app/Guidance`.
