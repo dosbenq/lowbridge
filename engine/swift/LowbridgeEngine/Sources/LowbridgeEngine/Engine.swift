@@ -264,7 +264,7 @@ public final class Engine {
             throw RouteError(code: "no_road_nearby", message: "no routable edge within 500 m")
         }
         // Destination-only roads stay open only at the two ends (VehicleAccess.swift); `free` keeps them closed too.
-        let sides = { (s: Snap) in [s.edge] + (self.graph.twin(s.edge).map { [$0] } ?? []) }
+        let sides = { (s: Snap) -> [Int] in [s.edge] + (self.graph.twin(s.edge).map { [$0] } ?? []) }
         let destClosed = vf.closedDestinationOnly(limitEdges, origin: sides(so), destination: sides(sd))
         var free = o
         free.blocked = destClosed

@@ -105,7 +105,7 @@ final class LaneMomentTests: XCTestCase {
     func testExitOnGraph() throws {
         var f = Fixture(); f.signs = true
         f.nodes = [(35.90, -78.90), (35.90, -78.88), (35.90, -78.87), (35.899, -78.875), (35.897, -78.872)]
-        f.lanes = [1024, 1024, 1024, 1 | 32]  // none|none|none|through;slight_right
+        f.lanes = [1024, 1024, 1024, 33]  // none|none|none|through;slight_right (1 | 32)
         f.attrs.append(attrRecord(turnLanes: (0, 4)))
         var hw = FxEdge(u: 0, v: 1, w: 30_000, lenDm: 20_000, flags: 1 << 10, roadClass: 0, ref: "I 40"); hw.way = 10; hw.attr = 1
         var go = FxEdge(u: 1, v: 2, w: 30_000, lenDm: 9_000, flags: 1 << 10, roadClass: 0, ref: "I 40"); go.way = 11
