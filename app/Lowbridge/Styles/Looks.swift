@@ -97,16 +97,16 @@ enum Look: String, CaseIterable, Identifiable {
             ["id": id, "type": "line", "source": "route", "filter": role(r), "layout": round, "paint": paint]
         }
         insert([
-            line("route_alt_casing", "alt", ["line-color": dark ? "#0f172a" : "#64748b", "line-width": w(1.2)]),  // LB-050: alternatives, muted
-            line("route_alt", "alt", ["line-color": dark ? "#64748b" : "#cbd5e1", "line-width": w(0.8)]),
-            line("route_glow", "route", ["line-color": dark ? "#38bdf8" : "#60a5fa", "line-width": w(3.2),
+            line("route_alt_casing", "alt", ["line-color": Theme.routeAltCasing.hex(dark: dark), "line-width": w(1.2)]),  // LB-050: alternatives, muted
+            line("route_alt", "alt", ["line-color": Theme.routeAlt.hex(dark: dark), "line-width": w(0.8)]),
+            line("route_glow", "route", ["line-color": Theme.routeGlow.hex(dark: dark), "line-width": w(3.2),
                                          "line-blur": w(1.6), "line-opacity": dark ? 0.35 : 0.3]),
-            line("route_casing", "route", ["line-color": dark ? "#020617" : "#1e3a8a", "line-width": w(1.45)]),
+            line("route_casing", "route", ["line-color": Theme.routeCasing.hex(dark: dark), "line-width": w(1.45)]),
             line("route_line", "route", ["line-width": w(1), "line-gradient":
-                ["interpolate", ["linear"], ["line-progress"], 0, "#22d3ee", 0.5, "#3b82f6", 1, "#6366f1"]]),
+                ["interpolate", ["linear"], ["line-progress"], 0, Theme.routeStart.hex(dark: dark), 0.5, Theme.routeMid.hex(dark: dark), 1, Theme.routeEnd.hex(dark: dark)]]),
             line("route_core", "route", ["line-color": "#ffffff", "line-width": w(0.25), "line-opacity": 0.35]),
-            line("maneuver_casing", "maneuver", ["line-color": "#172554", "line-width": w(1.25)]),
-            line("maneuver", "maneuver", ["line-color": "#ffffff", "line-width": w(0.8)]),
+            line("maneuver_casing", "maneuver", ["line-color": Theme.maneuverCasing.hex(dark: dark), "line-width": w(1.25)]),
+            line("maneuver", "maneuver", ["line-color": Theme.maneuverLine.hex(dark: dark), "line-width": w(0.8)]),
         ], before: "water_label")
         layers += [
             ["id": "maneuver_arrow", "type": "symbol", "source": "route", "filter": role("arrow"),
@@ -115,8 +115,8 @@ enum Look: String, CaseIterable, Identifiable {
                         "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.8, 17, 1.8]]],
             ["id": "route_ends", "type": "circle", "source": "route", "filter": ["in", ["get", "role"], ["literal", ["start", "end", "stop"]]],
              "paint": ["circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 4, 16, 9],
-                       "circle-color": ["match", ["get", "role"], "start", "#ffffff", "stop", "#f59e0b", "#6366f1"],
-                       "circle-stroke-color": ["match", ["get", "role"], "start", "#0891b2", "#ffffff"],
+                       "circle-color": ["match", ["get", "role"], "start", Theme.startDot.hex(dark: dark), "stop", Theme.stopDot.hex(dark: dark), Theme.routeEndDot.hex(dark: dark)],
+                       "circle-stroke-color": ["match", ["get", "role"], "start", Theme.startDotRing.hex(dark: dark), Theme.startDot.hex(dark: dark)],
                        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 8, 2, 16, 4]]],
         ]
         s["layers"] = layers
