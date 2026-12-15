@@ -72,4 +72,35 @@ final class MapMatcherTests: XCTestCase {
         m.reset()
         XCTAssertTrue(m.recentPath.isEmpty)
     }
+
+    /// #108. West road A-J, east road J-B, and a road J-N leaving J to the north-east. Turning from A onto J-N is banned
+    /// (a left turn) when `ban` is set.
+    func junction(ban: Bool) throws -> (MapMatcher, jn: Int, jb: Int) {
+        var f = Fixture()
+        let L = Self.lat
+        func at(_ x: Double, _ y: Double) -> (Double, Double) { (L + y / 111_195, -78.900 + x / Self.mPerLon) }
+        f.nodes = [at(-300, 0), at(0, 0), at(300, 0), at(212, 212)]
+        func dm(_ a: Int, _ b: Int) -> UInt32 {
+            let (p, q) = (f.nodes[a], f.nodes[b])
+            return UInt32(10 * 111_195 * hypot(p.0 - q.0, (p.1 - q.1) * cos(L * .pi / 180)))
+        }
+        let aj = f.road(0, 1, dm(0, 1)).0, jb = f.road(1, 2, dm(1, 2)).0, jn = f.road(1, 3, dm(1, 3)).0
+        if ban { f.restrictions = [[aj, jn]] }
+        let p = tmpPath("matcher-ban"); try f.write(p)
+        let ids = f.ids
+        return (try Engine(graphPath: p).makeMatcher(), ids[jn], ids[jb])
+    }
+
+    func testBannedTurnIsNotATransition() throws {
+        // A car going east on A-J; the next fix is 20 m past J, 14 m north: nearer the north-east road (4 m) than the
+        // east road (14 m). Without a ban the matcher follows the fix onto J-N. With the turn banned, that transition is
+        // impossible and the legal one onto J-B wins (the route a car could actually have taken).
+        for ban in [false, true] {
+            let (m, jn, jb) = try junction(ban: ban)
+            _ = try XCTUnwrap(m.update(fix(0, x: -20, y: 0)))
+            let r = try XCTUnwrap(m.update(fix(1, x: 20, y: 14, course: nil, speed: nil)))
+            XCTAssertEqual(r.edge, ban ? jb : jn, "ban \(ban)")
+            XCTAssertEqual(m.recentPath.count, 2, "no restart: the transition was found")
+        }
+    }
 }
