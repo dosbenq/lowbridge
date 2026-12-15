@@ -15,3 +15,6 @@ __pycache__/
 checkpoints/
 # macOS
 .DS_Store
+# Swift
+.build/
+.swiftpm/

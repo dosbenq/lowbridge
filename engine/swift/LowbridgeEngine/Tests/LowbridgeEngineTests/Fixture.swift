@@ -1,0 +1,110 @@
+// Tiny writer for graph.md v1 files, for tests only.
+import Foundation
+@testable import LowbridgeEngine
+
+struct FxEdge {
+    var u: Int, v: Int, w: UInt32
+    var lenDm: UInt32 = 1000, flags: UInt16 = 0, roadClass: UInt8 = 6, name = "", ref = ""
+    var shape: [(Double, Double)] = []  // interior points, in travel order
+    var storeReversed = false           // store shape reversed and set flag bit 0
+    var shareWith: Int? = nil           // reuse the stored shape of this edge (two-way road)
+}
+
+struct Fixture {
+    var nodes: [(Double, Double)] = []  // (lat, lon)
+    var edges: [FxEdge] = []
+    var restrictions: [[Int]] = []      // sequences of indices into `edges`
+    var hgvOnly: Set<Int> = []
+    var rawEdges: Data? = nil           // replaces the EDGES section verbatim
+    var magic = "LBGR", major: UInt16 = 1
+    var dropSection: UInt32? = nil
+    var corruptCRC = false
+    var bbox = [-180.0, -90.0, 180.0, 90.0]
+
+    @discardableResult mutating func edge(_ u: Int, _ v: Int, _ w: UInt32, name: String = "", flags: UInt16 = 0, roadClass: UInt8 = 6) -> Int {
+        edges.append(FxEdge(u: u, v: v, w: w, lenDm: w, flags: flags, roadClass: roadClass, name: name)); return edges.count - 1
+    }
+    /// Two-way road: two edges sharing one stored shape.
+    @discardableResult mutating func road(_ u: Int, _ v: Int, _ w: UInt32, name: String = "", shape: [(Double, Double)] = []) -> (Int, Int) {
+        let a = FxEdge(u: u, v: v, w: w, lenDm: w, name: name, shape: shape)
+        let b = FxEdge(u: v, v: u, w: w, lenDm: w, name: name, shape: shape.reversed(), storeReversed: !shape.isEmpty, shareWith: edges.count)
+        edges.append(a); edges.append(b); return (edges.count - 2, edges.count - 1)
+    }
+
+    /// Edge ids in the file (CSR order: stable sort by source).
+    var ids: [Int] {
+        let order = edges.indices.sorted { (edges[$0].u, $0) < (edges[$1].u, $1) }
+        var id = [Int](repeating: 0, count: edges.count)
+        for (k, i) in order.enumerated() { id[i] = k }
+        return id
+    }
+
+    func write(_ path: String) throws {
+        let n = nodes.count, order = edges.indices.sorted { (edges[$0].u, $0) < (edges[$1].u, $1) }, id = ids
+        func le<T: FixedWidthInteger>(_ x: T) -> Data { withUnsafeBytes(of: x.littleEndian) { Data($0) } }
+        var strings = le(UInt16(0)), strOff: [String: UInt32] = ["": 0]
+        func str(_ s: String) -> UInt32 {
+            if let o = strOff[s] { return o }
+            let o = UInt32(strings.count); strOff[s] = o
+            strings += le(UInt16(s.utf8.count)) + Data(s.utf8); return o
+        }
+        var labels = Data(count: 16), geometry = Data(), edgesD = Data(), first = [UInt32](repeating: 0, count: n + 1)
+        func pt(_ p: (Double, Double)) -> Data { le(Int32((p.0 * 1e7).rounded())) + le(Int32((p.1 * 1e7).rounded())) }
+        var geom = [UInt32](repeating: NONE, count: edges.count)
+        for (i, e) in edges.enumerated() where !e.shape.isEmpty && e.shareWith == nil {
+            geom[i] = UInt32(geometry.count / 8)
+            for p in (e.storeReversed ? e.shape.reversed() : e.shape) { geometry += pt(p) }
+        }
+        for (i, e) in edges.enumerated() { if let o = e.shareWith { geom[i] = geom[o] } }
+        for i in order {
+            let e = edges[i]
+            first[e.u + 1] += 1
+            let g = geom[i]
+            var label: UInt32 = 0
+            if !e.name.isEmpty || !e.ref.isEmpty {
+                label = UInt32(labels.count / 16)
+                labels += le(str(e.name)) + le(str(e.ref)) + le(UInt32(0)) + le(UInt32(0))
+            }
+            edgesD += le(UInt32(e.v)) + le(e.w) + le(e.lenDm) + le(g) + le(UInt32(0)) + le(label)
+            edgesD += le(UInt16(e.shape.count)) + le(e.flags | (e.storeReversed ? 1 : 0)) + Data([e.roadClass, 40]) + le(UInt16(0))
+        }
+        for u in 0..<n { first[u + 1] += first[u] }
+        var revFirst = [UInt32](repeating: 0, count: n + 1), rev = Data()
+        for e in edges { revFirst[e.v + 1] += 1 }
+        for u in 0..<n { revFirst[u + 1] += revFirst[u] }
+        for v in 0..<n { for i in order where edges[i].v == v { rev += le(UInt32(edges[i].u)) + le(UInt32(id[i])) } }
+        var tr = Data(), re = Data()
+        for (k, r) in restrictions.enumerated().sorted(by: { id[$0.1[0]] < id[$1.1[0]] }) {
+            tr += le(UInt32(re.count / 4)) + Data([UInt8(r.count), hgvOnly.contains(k) ? 1 : 0]) + le(UInt16(0)) + le(NONE)
+            for i in r { re += le(UInt32(id[i])) }
+        }
+        let meta = try JSONSerialization.data(withJSONObject: [
+            "format": "lowbridge-graph", "version": "1.0", "region": "test", "osm_timestamp": "2026-12-14T00:00:00Z",
+            "built_at": "2026-12-14T00:00:00Z", "bbox": bbox, "timezones": ["America/New_York"]])
+        var secs: [(UInt32, UInt32, Data)] = [
+            (1, 8, nodes.reduce(Data()) { $0 + pt($1) }), (2, 2, Data(count: 2 * n)),
+            (3, 4, first.reduce(Data()) { $0 + le($1) }), (4, 32, rawEdges ?? edgesD),
+            (5, 4, revFirst.reduce(Data()) { $0 + le($1) }), (6, 8, rev), (7, 32, Data(count: 32)), (8, 16, labels),
+            (9, 2, Data()), (10, 8, geometry), (11, 24, Data()), (12, 84, Data()), (13, 12, tr), (14, 4, re),
+            (15, 0, strings), (16, 8, Data(count: 8 * edges.count)), (18, 0, meta), (99, 4, Data(count: 4))]
+        secs.removeAll { $0.0 == dropSection }
+        var body = Data(), table = Data()
+        var off = 32 + 32 * secs.count
+        off = (off + 15) / 16 * 16
+        for (sid, rs, d) in secs {
+            let crc = d.withUnsafeBytes { crc32($0) } ^ (corruptCRC ? 1 : 0)
+            table += le(sid) + le(rs) + le(UInt64(off)) + le(UInt64(d.count)) + le(crc) + le(UInt32(0))
+            let padded = (d.count + 15) / 16 * 16
+            body += d + Data(count: padded - d.count); off += padded
+        }
+        let headerLen = (32 + 32 * secs.count + 15) / 16 * 16
+        var file = Data(magic.utf8) + le(major) + le(UInt16(0)) + le(UInt32(secs.count)) + le(UInt32(n))
+        file += le(UInt32(rawEdges.map { $0.count / 32 } ?? edges.count)) + le(UInt32(0)) + le(UInt64(headerLen + body.count))
+        file += table + Data(count: headerLen - 32 - table.count) + body
+        try file.write(to: URL(fileURLWithPath: path))
+    }
+}
+
+func tmpPath(_ name: String) -> String {
+    NSTemporaryDirectory() + "lb011-\(name)-\(UUID().uuidString).graph"
+}

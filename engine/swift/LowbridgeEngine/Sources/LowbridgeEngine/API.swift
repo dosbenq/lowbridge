@@ -1,0 +1,74 @@
+// Request / response types, one-to-one with docs/interfaces/route.md (v1).
+import Foundation
+
+public struct Coordinate: Codable, Equatable {
+    public var lat: Double, lon: Double
+    public var heading_deg: Double?
+    public init(lat: Double, lon: Double, heading_deg: Double? = nil) { self.lat = lat; self.lon = lon; self.heading_deg = heading_deg }
+}
+
+public struct Vehicle: Codable {
+    public var height_m, width_m, length_m, weight_kg, axle_load_kg: Double?
+    public var hgv, articulated, hazmat: Bool?
+}
+
+public struct RouteOptions: Codable {
+    public var avoid_tolls, avoid_ferries: Bool?
+    public var cost_model, units, language: String?
+}
+
+public struct RouteRequest: Codable {
+    public var origin: Coordinate, destination: Coordinate
+    public var departure_time: String?
+    public var vehicle: Vehicle?
+    public var options: RouteOptions?
+    public init(origin: Coordinate, destination: Coordinate) { self.origin = origin; self.destination = destination }
+}
+
+public struct LineString: Codable { public var type = "LineString"; public var coordinates: [[Double]] }
+
+public struct Maneuver: Codable {
+    public var type: String
+    public var modifier: String?
+    public var location: Coordinate
+    public var geometry_index: Int
+    public var bearing_before_deg: Double, bearing_after_deg: Double
+    public var distance_m: Double, duration_s: Double
+    public var street_name: String, ref: String, destination: String, exit_ref: String
+    public var roundabout_exit: Int?
+    public var instruction: String
+    public var lane_guidance: String?  // always null until lane guidance lands
+}
+
+public struct Warning: Codable {
+    public var code: String, message: String
+    public var location: Coordinate?
+    public var maneuver_index: Int?
+    public var osm_way_id: UInt64?
+}
+
+public struct Route: Codable {
+    public var distance_m: Double, duration_s: Double
+    public var geometry: LineString
+    public var snapped_origin: Coordinate, snapped_destination: Coordinate
+    public var maneuvers: [Maneuver]
+    public var warnings: [Warning]
+}
+
+public struct RouteError: Codable, Error { public var code: String, message: String }
+
+public struct GraphInfo: Codable { public var region: String, osm_timestamp: String, built_at: String }
+
+public struct Meta: Codable {
+    public var engine_version = "0.1.0"
+    public var graph: GraphInfo
+    public var cost_model = "base"
+    public var compute_ms: Double
+}
+
+public struct RouteResponse: Codable {
+    public var status: String
+    public var route: Route?
+    public var error: RouteError?
+    public var meta: Meta
+}
