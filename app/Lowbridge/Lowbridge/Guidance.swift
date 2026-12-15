@@ -14,6 +14,6 @@ extension GuidanceProgress {
 }
 
 extension RouteTracker {
-    init(route: Route, line: [CLLocationCoordinate2D]) { self.init(route: route, line: line.map(GeoPoint.init)) }
+    init(route: Route, line: [CLLocationCoordinate2D], stopOffset: Int = 0) { self.init(route: route, line: line.map(GeoPoint.init), stopOffset: stopOffset) }
     mutating func update(_ fix: CLLocationCoordinate2D) -> GuidanceProgress? { update(GeoPoint(fix)) }
 }

@@ -76,6 +76,7 @@ final class RouteModel {
     var start: CLLocationCoordinate2D?            // placed by long-press
     var destination: CLLocationCoordinate2D?
     var destinationName: String?
+    private var stopsReached = 0                  // stops dropped by reroutes: the spoken and shown numbers stay the trip's own (LB-105)
     var stops: [Stop] = []                        // in driving order
     var addingStop = false                        // the next search result or long-press adds a stop
     var route: Route?
@@ -196,7 +197,7 @@ final class RouteModel {
     }
 
     func stopNavigation() {
-        navigating = false; tracker = nil; progress = nil; arrival = nil; voice.stop(); overlayVersion += 1
+        navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; voice.stop(); overlayVersion += 1
         if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
     }
 
@@ -214,6 +215,7 @@ final class RouteModel {
         guard navigating, let resp, let r = resp.route else { return }
         seq += 1  // a route still being computed for the old origin must not replace this one
         stops.removeFirst(min(passed, stops.count))
+        stopsReached += passed
         setRoute(r)
         estimator.reset()  // new route: its own estimate, no smoothing from the old one
         progress = tracker?.update(loc.coordinate)
@@ -224,10 +226,11 @@ final class RouteModel {
     }
 
     private func setRoute(_ r: Route) {
+        let r = r.numberingStops(from: stopsReached)
         route = r
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
         routeID += 1; overlayVersion += 1
-        if navigating { tracker = RouteTracker(route: r, line: line) }
+        if navigating { tracker = RouteTracker(route: r, line: line, stopOffset: stopsReached) }
     }
 
     func addStop(_ c: CLLocationCoordinate2D, name: String?) {
@@ -249,7 +252,7 @@ final class RouteModel {
     }
 
     func reset() {
-        start = nil; destination = nil; destinationName = nil; stops = []; addingStop = false; nextPressIsStart = true; overlayVersion += 1; clearRoute()
+        start = nil; destination = nil; destinationName = nil; stops = []; stopsReached = 0; addingStop = false; nextPressIsStart = true; overlayVersion += 1; clearRoute()
     }
 
     func focus(_ m: Maneuver) {
