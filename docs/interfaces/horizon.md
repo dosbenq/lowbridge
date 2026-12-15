@@ -1,6 +1,6 @@
 # Electronic horizon (`horizon`)
 
-**Status: v1.0** (LB-042; LB-043 added the provider's values in "LB-043 provider" and clarified `trim`). This is the contract between the horizon provider (Swift, built in LB-043, with
+**Status: v1.1** (LB-042; LB-043 added the provider's values in "LB-043 provider" and clarified `trim`; LB-045 fills the profiles, see "LB-045 profiles", and aligns their field names with route.md: `speed_limit` and `road_feature` change, `restriction` gets `type`, `road_feature` loses `osm_node_id`). This is the contract between the horizon provider (Swift, built in LB-043, with
 attributes from LB-045) and the code that reads it: free drive (LB-046), guidance and warnings (LB-047), and a
 future CarPlay cluster. It is modelled on ADASIS v2 (see "Relation to ADASIS v2"), but it runs in one process
 on a phone, so it drops the CAN bit-packing.
@@ -28,7 +28,8 @@ logs and the CLI.
 - **Ids.** `path_id` is a `u32` starting at 1, unique within a session and never reused, including across
   resets. Graph `edge` and `node` ids are valid only for the graph named in `meta.graph`. Each edge and
   junction also carries `osm_way_id` / `osm_node_id`, which stay valid across graph rebuilds (LB-048 keys
-  junction choices on them).
+  junction choices on them). A road feature carries `osm_way_id` only, as in route.md: the graph's FEATURES section does not store node ids, and a
+  feature that sits on a junction node is found at that junction.
 - **Angles.** `turn_angle_deg` runs from -180 to 180. It is positive to the right, as a bearing change measured
   clockwise. `heading_deg` is 0-359, clockwise from true north.
 - **Unknown** values are `null`. An omitted optional field also means "not set". A value is never guessed:
@@ -80,8 +81,8 @@ never listed.
 |---|---|---|
 | `offset_m` | number | on this path |
 | `node`, `osm_node_id` | int | |
-| `control` | string | `traffic_signals`, `stop`, `give_way` (facing this approach), `none`, or `null` if unknown |
-| `approach_lanes` | object | `null` if the approach has no `turn:lanes`. Otherwise `{lanes: [[indication, ...], ...], starts_at_m}`, left to right as seen by the driver, using the values from route.md "Lane guidance". `starts_at_m` is the path offset where the tagged way starts, clamped to `start_m`. |
+| `control` | string | `traffic_signals`, `stop`, `give_way` (facing this approach), `none`, or `null` if unknown (rules in "LB-045 profiles") |
+| `approach_lanes` | object | `null` if the approach has no `turn:lanes`, or its way goes on past the junction. Otherwise `{lanes: [[indication, ...], ...], starts_at_m}`, left to right as seen by the driver, using the values from route.md "Lane guidance". `starts_at_m` is the path offset where the tagged way starts, clamped to `start_m`. |
 | `branches` | list | every way forward, the continuation included (below) |
 
 Branch:
@@ -107,29 +108,34 @@ This spec fixes only what they mean, not their values.
 Each profile is `{kind, to_m, spots: [...]}`. `kind` comes from the type (table below) and is repeated in the
 profile so that a reader can skip types it does not know. `to_m` is how far along the path this profile is
 known. Beyond `to_m` the value is **not yet sent**, which is different from "unchanged" (ADASIS v2 calls this
-the current length of the transmitted path, per profile).
+the current length of the transmitted path, per profile). `to_m` can differ between profiles of one path: `curve`
+stops at the start of a curve that is still open at the end of the path.
 
 - **`step`:** a value holds from its spot's `at_m` until the next spot. The first spot is always at or before
   `start_m`, so the value is defined at every held offset, including right after a trim or a branch switch.
-- **`linear`:** the value at an offset is interpolated between the spots on either side. Where either side is
-  `null`, the value is `null`.
-- **`spot`:** an item at one offset, optionally with an extent `length_m`. Spots are listed in offset order.
+- **`linear`:** the value at an offset is interpolated between the spots on either side; before the first spot and
+  after the last the value holds. Where either side is `null`, the value is `null`. A trim keeps the last spot at or before the new start.
+- **`spot`:** an item at one offset, optionally with an extent `length_m`. Spots are listed in offset order. A trim drops the spots that
+  end before the new start.
+
+Field names are route.md's wherever route.md has the thing (`speed_limits`, `road_features`, "Lane guidance").
 
 | Type | Kind | Spot fields | Source |
 |---|---|---|---|
-| `speed_limit` | step | `limit_mps` (`null` unknown), `posted` (the number on the sign), `unit` (`mph` / `km/h`), `source` (`tagged` / `default`), `conditional` (bool: a conditional rule set this value now) | graph `speed_kmh` with edge flag bit 7; maxspeed with units and conditional values from LB-039 |
+| `speed_limit` | step | `value` (the number on the sign, in force now; `null`: no posted limit), `unit` (`mph` / `km/h`), `limit_mps` (`value` in m/s, 0.1), `source` (`maxspeed` / `maxspeed:conditional` when an active rule set `value`; `null` with no value), `conditions` (every `maxspeed:conditional` rule, `{value, unit, when, active}` as route.md) | graph `speed_kmh` with edge flag bits 7 and 11, CONDITIONALS key 7 (LB-039) |
 | `road` | step | `road_class`, `name`, `ref`, `road` (display), `link`, `roundabout`, `tunnel`, `bridge`, `toll` (bools) | `EDGES`, `LABELS` |
 | `lanes` | step | `count` (lanes in the direction of travel, `null` unknown) | `EDGE_ATTRS.lanes` |
-| `lane_change` | spot | `change` (`added` / `ends`), `side` (`left` / `right` / `null`), `from`, `to` (counts) | derived from `lanes` count changes (LB-045) |
-| `curvature` | linear | `curvature_1pm`: signed, positive curving right, `0` straight; `null` unknown. Radius is `1 / abs(curvature_1pm)`. | LB-044 |
-| `gradient` | linear | `gradient_pct`: positive uphill in the direction of travel; `null` unknown | LB-044 |
-| `road_feature` | spot | `type` (`stop`, `give_way`, `traffic_signals`, `level_crossing`, `traffic_calming`, `hazard`, `speed_camera`), `direction` (`forward` if tagged for this approach, `any` if not tagged), `osm_node_id` | `NODE_FLAGS`, LB-039 node features |
-| `restriction` | spot | `limit` (`maxheight`, `maxwidth`, `maxlength`, `maxweight`, `maxweight_hgv`, `maxaxleload`), `value` (m or kg), `length_m`, `blocks_vehicle` (bool, or `null` if the vehicle dimension is not known) | `EDGE_ATTRS` |
+| `lane_change` | spot | `change` (`added` / `ends`), `side` (`left` / `right` / `null`), `from`, `to` (counts) | derived from `lanes` count changes |
+| `curvature` | linear | `curvature_1pm`: signed, positive curving right, `0` straight; `null` unknown. Radius is `1 / abs(curvature_1pm)`. | `CURVATURE` (LB-044) |
+| `gradient` | linear | `gradient_pct`: positive uphill in the direction of travel; `null` unknown | `GRADIENT` (LB-044) |
+| `curve` | spot | `length_m`, `direction` (`left` / `right`), `radius_m` (the smallest in the curve), `apex_at_m`, `advisory_mps` | derived from `curvature` (LB-045) |
+| `road_feature` | spot | `type` (`stop`, `give_way`, `traffic_signals`, `level_crossing`, `traffic_calming`, `hazard`, `speed_camera`), `length_m` (0), `location` (`{lat, lon}`), `applies_to` (`this_direction`, `all`, `unknown` as route.md), `detail`, `osm_way_id` | `FEATURES` (LB-039) |
+| `restriction` | spot | `type` (`maxheight`, `maxwidth`, `maxlength`, `maxweight`, `maxweight_hgv`, `maxaxleload`), `length_m`, `value`, `unit` (`m` / `kg`), `blocks_vehicle` (bool, or `null` if the vehicle or its dimension is not known), `osm_way_id` | `EDGE_ATTRS` |
 
 Features that only apply in the other direction are left out: the horizon is directional. A feature on a
-junction node belongs to the path the car approaches on, not to the sub-paths. The value shapes of
-`speed_limit` and `road_feature` are meant to match route.md's `speed_limits` and `road_features` entries from
-LB-039 (open question 1).
+junction node belongs to the path the car approaches on, not to the sub-paths. `speed_limit` and `road_feature` values are
+route.md's `speed_limits` and `road_features` entries, cut into spots (route.md's own `restriction`-like entries are vehicle limits in
+`road_features`; here they are the `restriction` profile). Unlike route.md, an edge with no posted limit is a spot with `value: null`, since a step profile has no gaps.
 
 ### Position
 
@@ -152,7 +158,7 @@ The provider turns each GPS fix into an ordered list of messages. Every message 
 `horizon_version`, `epoch`, `seq` and `type`, next to its own fields. For example:
 
 ```json
-{"horizon_version": "1.0", "epoch": 3, "seq": 812, "type": "trim", "cuts": [{"path_id": 7, "start_m": 1210.4}], "removed": [9]}
+{"horizon_version": "1.1", "epoch": 3, "seq": 812, "type": "trim", "cuts": [{"path_id": 7, "start_m": 1210.4}], "removed": [9]}
 ```
 
 - `seq` rises by 1 for every message in a session. A store that sees a gap asks the provider to resync, and the
@@ -166,7 +172,7 @@ The provider turns each GPS fix into an ordered list of messages. Every message 
 | `meta` | `graph` (`region`, `osm_timestamp`, `built_at`, as route.md `meta.graph`), `country`, `driving_side`, `units` (display), `mode` (`free` / `route`), `config` | replace the metadata. Sent after every `reset`, and whenever one of these fields changes. |
 | `path` | `path` (full path object) | add a path. A parent is always sent before its children. |
 | `extend` | `path_id`, `end_m`, `end`, and appended `edges`, `junctions`, `profiles` (each `{to_m, spots}`) | append data. New spots have `at_m >= ` the profile's old `to_m`. New sub-paths follow as `path` messages. |
-| `update` | `path_id`, then either `profile`, `from_m`, `to_m`, `spots` (replace that profile's spots in `[from_m, to_m)`), or `junction_offset_m`, `branches` (replace the branches of that junction) | change data already sent: a conditional speed limit starts or ends, a probability is relearned. Must keep the invariant. |
+| `update` | `path_id`, then either `profile`, `from_m`, `to_m`, `spots` (replace that profile's spots in `[from_m, to_m)`; v1.1 provider: `speed_limit` only), or `junction_offset_m`, `branches` (replace the branches of that junction) | change data already sent: a conditional speed limit starts or ends, a probability is relearned. Must keep the invariant. |
 | `position` | the position object | set the position |
 | `branch_switch` | `from_path_id`, `to_path_id`, `junction_offset_m` (on `from`), `reason` (`turned`) | the car took the sub-path `to`, which is now the main path |
 | `trim` | `cuts: [{path_id, start_m}]`, `removed: [path_id]` | raise `start_m` and drop what lies before it (a step profile keeps its last spot before the new start); delete the removed paths and all their descendants; when the main path is among those descendants (a branch switch removes the old parent), the main path and its own descendants stay. A main path whose parent is removed becomes a root: `parent_id` and `parent_offset_m` become `null` and `probability` becomes 1.0 |
@@ -264,10 +270,41 @@ junction, and for the whole subtree when a trim makes the main path a root.
 - A path ends `dead_end` where no allowed way forward is left (`region_edge` is not told apart yet).
 - Turn restrictions are checked against the path's own edge history, so via-way bans hold. hgv-only bans apply
   with `hgv`. Vehicle closures (`Engine.vehicleClosures`) give `allowed: false`.
-- Junction `control` is `traffic_signals` when the node has signals, else `null`. The graph has no direction for
-  stop / give_way, so those are left to LB-045. `approach_lanes` and `lane_indices` are `null` until LB-045.
-- Only the `road` profile is sent. LB-045 adds the other types and the profile form of `update`.
+- Junction `control`, `approach_lanes`, `lane_indices` and the profiles other than `road` are LB-045's (next section).
 - `match_confidence` is passed through from the matcher (LB-049 defines it).
+
+## LB-045 profiles
+
+Added by `Profiles.swift`, in the same pass that grows a path, so the main path, sub-paths, `extend` and the refill after a branch switch all
+get them. Accuracy of the underlying attributes is in `results/m4/LB-039.md` and `results/m5/LB-044.md`; the per-fix cost is in `results/m5/LB-045.md`.
+
+- **`speed_limit`.** One spot where the limit (or its conditions) changes; a stretch with a conditional rule always has its own spot, and so
+  does the stretch after it. Conditions are evaluated at the fix time (graph timezone, 15 minute steps) for `Horizon.vehicle`. When a rule on
+  the main path starts or ends as time passes, the provider sends the profile form of `update` for that stretch. Sub-paths are evaluated when built.
+- **`lanes`, `lane_change`.** `count` comes from the edge's `lanes` tag. A change between consecutive edges is a `lane_change` spot at the
+  start of the second edge, `added` for more lanes and `ends` for fewer, but only when both edges are the same way or have the same non-empty
+  name (a turn onto a smaller road is not a lane ending). `side` is `null`: the graph keeps no `placement`, and OSM rarely says.
+- **Junction `control`.** From FEATURES at the end of the approach edge, with route.md's direction rules (an untagged stop or give-way counts
+  only on the minor approach): `traffic_signals` (also when the node has the signals flag), else `stop`, else `give_way`. `none` when the graph has
+  FEATURES and nothing faces the approach; `null` on a graph before 1.2 with no signal flag.
+- **`approach_lanes`, `lane_indices`.** LB-029's rules (route.md "Lane guidance"): the `turn:lanes` of the approach edge, used only if
+  that way ends at the junction or within 30 m after it, and not when a value is unknown. `lane_indices` match a branch by its turn angle
+  with route.md's modifier thresholds (under 20 degrees straight, 60 slight, 140 turn, 170 sharp), best tier first; a ramp that the approach is not,
+  with no side, matches no lane. `starts_at_m` is where the tagged way starts on the path (at least `start_m`).
+- **`curvature`.** One spot per shape point, in travel order, rounded to 1e-5. Shape points are the only places the graph stores curvature
+  (graph.md `CURVATURE`); it is not zero at a node, only unknown, so spots are not added at nodes and the value holds between spots. An edge with
+  no shape points gets one `0` spot at its middle, and a run of `0` spots is sent as its first and last. A graph without `CURVATURE` gives one `null` spot at the path start.
+- **`gradient`.** One spot at the middle of every 50 m step of the graph's `GRADIENT`, `null` where a step is unknown. A graph without
+  elevation gives one `null` spot at the path start.
+- **`curve`.** A run of `curvature` samples of one sign, each with a radius of at most **300 m** (above that, LB-044's radii are about as
+  large as the noise), no more than **60 m** apart, at least **20 m** long. `at_m` is its first sample, `length_m` reaches the last,
+  `radius_m` is `1 / max |curvature_1pm|` at `apex_at_m`, and `advisory_mps = sqrt(2.0 x radius_m)`, a constant lateral acceleration of
+  2.0 m/s2 (about 0.2 g): 50 m gives 10 m/s (22 mph), 100 m 14 m/s, 300 m 24 m/s. The provider does not compare it with the limit; that is the reader's job.
+  A curve still open at the end of what has been grown is not sent: `curve.to_m` stays at its start until it closes in a later `extend` (or the
+  path ends). A sub-path does not extend, so a curve open at its end is not sent.
+- **`road_feature`.** FEATURES with route.md's direction rules. A feature at a junction node is at the offset of the node (the end of the approach edge).
+- **`restriction`.** Every limit on the edge, for any vehicle; `blocks_vehicle` compares `Horizon.vehicle` (nil: `null`; `maxweight_hgv` is
+  `false` for a vehicle that is not `hgv`). Consecutive edges with the same limit merge into one spot within one growth; a spot can be split where an `extend` started. Conditional vehicle limits are not read.
 
 ## Swift surface (for LB-043 / LB-045 / LB-047)
 
@@ -320,10 +357,12 @@ their parent [2][3].
 ## Worked example: North Duke Street at Stadium Drive, Durham
 
 The junction is graph node `1269947` (OSM node `170587535`, `highway=traffic_signals`) in
-`data/m3/north-carolina.graph`: graph v1.1, `built_at` 2026-12-15T02:26:17Z, OSM 2026-12-13T21:20:59Z. LB-029
+`data/lb044/north-carolina.graph`: graph v1.3, `built_at` 2026-12-15T04:50:06Z, OSM 2026-12-13T21:20:59Z. LB-029
 used this junction as case 2. The car is northbound on North Duke Street (US 501), 150 m short of the signal.
 
-From the graph:
+The example is the provider's own output on that graph, with the position and time below, `ahead_m` 250,
+`sub_path_m` 60, `min_probability` 0.05 and `max_depth` 1 (the tests compare the JSON here with the provider's snapshot, so the two cannot
+drift apart). From the graph:
 
 - **The approach** is edge `2935319` (way 42288490), 245.2 m from node `1269922`. It is trunk, 56 km/h tagged
   (35 mph), with 2 lanes, `turn:lanes` `through|through;right`, and a final bearing of 355.1.
@@ -332,156 +371,304 @@ From the graph:
   - Stadium Drive right (east), edge `2935379` (way 1491677023, bearing 96.6, tertiary);
   - Stadium Drive left (west), edge `2935377` (way 682840198, bearing 277.4).
 - **The turn angles** are therefore +1, +102 and -78.
+- **The probabilities** are LB-043's: 0.896 ahead and 0.052 for each side road, so both side roads reach `min_probability` and get a sub-path
+  (path 2 is the left turn, which was found first, and path 3 the right turn).
 
-**Not from the graph:**
-
-- **Probabilities** (0.80 / 0.12 / 0.08) are illustrative; LB-043 computes the real ones.
-- **Curvature** is a placeholder, since LB-044 is not built yet. The road is nearly straight here.
-- **Gradient** is `null`, which is how unknown is shown.
-- **Posted mph** values are derived from the graph's km/h until LB-039 stores maxspeed with units.
-
-To keep the example short, it uses `ahead_m` 250 and `sub_path_m` 150. Because 0.08 is below
-`min_probability`, the left turn is a branch with no path.
-
-The example is a snapshot, built by the messages `reset`, `meta`, `path` (1), `path` (2) and `position`:
+The example is a snapshot, built by the messages `reset`, `meta`, `path` (1, 2, 3) and `position`:
 
 ```json
 {
-  "horizon_version": "1.0", "epoch": 1, "seq": 5,
+  "epoch": 1,
+  "horizon_version": "1.1",
   "meta": {
-    "graph": {"region": "north-carolina", "osm_timestamp": "2026-12-13T21:20:59Z", "built_at": "2026-12-15T02:26:17Z"},
-    "country": "US", "driving_side": "right", "units": "imperial", "mode": "free",
-    "config": {"ahead_m": 250, "trailing_m": 100, "sub_path_m": 150, "min_probability": 0.10, "max_depth": 2}
-  },
-  "position": {
-    "path_id": 1, "offset_m": 95.2, "edge": 2935319, "edge_offset_m": 95.2,
-    "lat": 36.032120, "lon": -78.905532, "heading_deg": 357, "speed_mps": 15.2,
-    "accuracy_m": 5.0, "match_confidence": 0.97, "lane_index": null, "time": "2026-12-15T08:05:12-05:00"
+    "config": {"ahead_m": 250, "max_depth": 1, "min_probability": 0.05, "sub_path_m": 60, "trailing_m": 100},
+    "country": "US",
+    "driving_side": "right",
+    "graph": {"built_at": "2026-12-15T04:50:06Z", "osm_timestamp": "2026-12-13T21:20:59Z", "region": "north-carolina"},
+    "mode": "free",
+    "units": "imperial"
   },
   "paths": [
     {
-      "id": 1, "parent_id": null, "parent_offset_m": null, "probability": 1.0,
-      "on_route": false, "route_offset_m": null,
-      "start_m": 0.0, "end_m": 348.0, "end": "open",
       "edges": [
-        {"edge": 2935319, "osm_way_id": 42288490, "start_m": 0.0, "length_m": 245.2},
-        {"edge": 2935378, "osm_way_id": 1388719379, "start_m": 245.2, "length_m": 95.1},
-        {"edge": 2935387, "osm_way_id": 257636252, "start_m": 340.3, "length_m": 7.7}
+        {"edge": 2935319, "length_m": 245.2, "osm_way_id": 42288490, "start_m": 0},
+        {"edge": 2935378, "length_m": 95.1, "osm_way_id": 1388719379, "start_m": 245.2},
+        {"edge": 2935387, "length_m": 7.7, "osm_way_id": 257636252, "start_m": 340.3}
       ],
+      "end": "open",
+      "end_m": 348,
+      "id": 1,
       "junctions": [
         {
-          "offset_m": 245.2, "node": 1269947, "osm_node_id": 170587535, "control": "traffic_signals",
-          "approach_lanes": {"lanes": [["through"], ["through", "right"]], "starts_at_m": 0.0},
+          "approach_lanes": {"lanes": [["through"], ["through", "right"]], "starts_at_m": 0},
           "branches": [
-            {"continuation": true, "path_id": 1, "edge": 2935378, "osm_way_id": 1388719379, "turn_angle_deg": 1,
-             "probability": 0.80, "allowed": true, "road_class": "trunk", "road": "North Duke Street",
-             "lane_indices": [0, 1], "on_route": false},
-            {"continuation": false, "path_id": 2, "edge": 2935379, "osm_way_id": 1491677023, "turn_angle_deg": 102,
-             "probability": 0.12, "allowed": true, "road_class": "tertiary", "road": "Stadium Drive",
-             "lane_indices": [1], "on_route": false},
-            {"continuation": false, "path_id": null, "edge": 2935377, "osm_way_id": 682840198, "turn_angle_deg": -78,
-             "probability": 0.08, "allowed": true, "road_class": "tertiary", "road": "Stadium Drive",
-             "lane_indices": null, "on_route": false}
-          ]
+            {
+              "allowed": true,
+              "continuation": false,
+              "edge": 2935377,
+              "on_route": false,
+              "osm_way_id": 682840198,
+              "path_id": 2,
+              "probability": 0.052,
+              "road": "Stadium Drive",
+              "road_class": "tertiary",
+              "turn_angle_deg": -78
+            },
+            {
+              "allowed": true,
+              "continuation": true,
+              "edge": 2935378,
+              "lane_indices": [0, 1],
+              "on_route": false,
+              "osm_way_id": 1388719379,
+              "path_id": 1,
+              "probability": 0.896,
+              "road": "North Duke Street",
+              "road_class": "trunk",
+              "turn_angle_deg": 1
+            },
+            {
+              "allowed": true,
+              "continuation": false,
+              "edge": 2935379,
+              "lane_indices": [1],
+              "on_route": false,
+              "osm_way_id": 1491677023,
+              "path_id": 3,
+              "probability": 0.052,
+              "road": "Stadium Drive",
+              "road_class": "tertiary",
+              "turn_angle_deg": 102
+            }
+          ],
+          "control": "traffic_signals",
+          "node": 1269947,
+          "offset_m": 245.2,
+          "osm_node_id": 170587535
         }
       ],
+      "on_route": false,
+      "probability": 1,
       "profiles": {
-        "speed_limit": {"kind": "step", "to_m": 348.0, "spots": [
-          {"at_m": 0.0, "limit_mps": 15.6, "posted": 35, "unit": "mph", "source": "tagged", "conditional": false},
-          {"at_m": 245.2, "limit_mps": 17.9, "posted": 40, "unit": "mph", "source": "tagged", "conditional": false}
-        ]},
-        "road": {"kind": "step", "to_m": 348.0, "spots": [
-          {"at_m": 0.0, "road_class": "trunk", "name": "North Duke Street", "ref": "US 501", "road": "North Duke Street",
-           "link": false, "roundabout": false, "tunnel": false, "bridge": false, "toll": false}
-        ]},
-        "lanes": {"kind": "step", "to_m": 348.0, "spots": [{"at_m": 0.0, "count": 2}]},
-        "lane_change": {"kind": "spot", "to_m": 348.0, "spots": []},
-        "curvature": {"kind": "linear", "to_m": 348.0, "spots": [
-          {"at_m": 0.0, "curvature_1pm": 0.0}, {"at_m": 348.0, "curvature_1pm": 0.0}
-        ]},
-        "gradient": {"kind": "linear", "to_m": 348.0, "spots": [{"at_m": 0.0, "gradient_pct": null}]},
-        "road_feature": {"kind": "spot", "to_m": 348.0, "spots": [
-          {"at_m": 245.2, "type": "traffic_signals", "direction": "any", "osm_node_id": 170587535}
-        ]},
-        "restriction": {"kind": "spot", "to_m": 348.0, "spots": []}
-      }
+        "curvature": {"kind": "linear", "spots": [{"at_m": 84.5, "curvature_1pm": 0}, {"at_m": 344.1, "curvature_1pm": 0}], "to_m": 348},
+        "curve": {"kind": "spot", "spots": [], "to_m": 348},
+        "gradient": {
+          "kind": "linear",
+          "spots": [
+            {"at_m": 25, "gradient_pct": -5.5},
+            {"at_m": 75, "gradient_pct": -3},
+            {"at_m": 125, "gradient_pct": 0},
+            {"at_m": 175, "gradient_pct": 2.5},
+            {"at_m": 222.6, "gradient_pct": 3},
+            {"at_m": 270.2, "gradient_pct": 3},
+            {"at_m": 317.7, "gradient_pct": 3},
+            {"at_m": 344.1, "gradient_pct": -1}
+          ],
+          "to_m": 348
+        },
+        "lane_change": {"kind": "spot", "spots": [], "to_m": 348},
+        "lanes": {"kind": "step", "spots": [{"at_m": 0, "count": 2}], "to_m": 348},
+        "restriction": {"kind": "spot", "spots": [], "to_m": 348},
+        "road": {
+          "kind": "step",
+          "spots": [
+            {
+              "at_m": 0,
+              "bridge": false,
+              "link": false,
+              "name": "North Duke Street",
+              "ref": "US 501",
+              "road": "North Duke Street",
+              "road_class": "trunk",
+              "roundabout": false,
+              "toll": false,
+              "tunnel": false
+            }
+          ],
+          "to_m": 348
+        },
+        "road_feature": {
+          "kind": "spot",
+          "spots": [
+            {
+              "applies_to": "all",
+              "at_m": 245.2,
+              "detail": "",
+              "length_m": 0,
+              "location": {"lat": 36.033466, "lon": -78.905636},
+              "osm_way_id": 42288490,
+              "type": "traffic_signals"
+            }
+          ],
+          "to_m": 348
+        },
+        "speed_limit": {
+          "kind": "step",
+          "spots": [
+            {"at_m": 0, "conditions": [], "limit_mps": 15.6, "source": "maxspeed", "unit": "mph", "value": 35},
+            {"at_m": 245.2, "conditions": [], "limit_mps": 17.9, "source": "maxspeed", "unit": "mph", "value": 40}
+          ],
+          "to_m": 348
+        }
+      },
+      "start_m": 0
     },
     {
-      "id": 2, "parent_id": 1, "parent_offset_m": 245.2, "probability": 0.12,
-      "on_route": false, "route_offset_m": null,
-      "start_m": 0.0, "end_m": 152.9, "end": "open",
-      "edges": [
-        {"edge": 2935379, "osm_way_id": 1491677023, "start_m": 0.0, "length_m": 126.9},
-        {"edge": 2935393, "osm_way_id": 1491677022, "start_m": 126.9, "length_m": 26.0}
-      ],
-      "junctions": [
-        {
-          "offset_m": 126.9, "node": 1269953, "osm_node_id": 2288107691, "control": null, "approach_lanes": null,
-          "branches": [
-            {"continuation": true, "path_id": 2, "edge": 2935393, "osm_way_id": 1491677022, "turn_angle_deg": 0,
-             "probability": 0.90, "allowed": true, "road_class": "tertiary", "road": "Stadium Drive",
-             "lane_indices": null, "on_route": false},
-            {"continuation": false, "path_id": null, "edge": 2935394, "osm_way_id": 219670132, "turn_angle_deg": -90,
-             "probability": 0.10, "allowed": true, "road_class": "service", "road": "",
-             "lane_indices": null, "on_route": false}
-          ]
-        }
-      ],
+      "edges": [{"edge": 2935377, "length_m": 69.6, "osm_way_id": 682840198, "start_m": 0}],
+      "end": "open",
+      "end_m": 69.6,
+      "id": 2,
+      "junctions": [],
+      "on_route": false,
+      "parent_id": 1,
+      "parent_offset_m": 245.2,
+      "probability": 0.052,
       "profiles": {
-        "speed_limit": {"kind": "step", "to_m": 152.9, "spots": [
-          {"at_m": 0.0, "limit_mps": 15.6, "posted": 35, "unit": "mph", "source": "tagged", "conditional": false}
-        ]},
-        "road": {"kind": "step", "to_m": 152.9, "spots": [
-          {"at_m": 0.0, "road_class": "tertiary", "name": "Stadium Drive", "ref": "", "road": "Stadium Drive",
-           "link": false, "roundabout": false, "tunnel": false, "bridge": false, "toll": false}
-        ]},
-        "lanes": {"kind": "step", "to_m": 152.9, "spots": [{"at_m": 0.0, "count": 1}]},
-        "lane_change": {"kind": "spot", "to_m": 152.9, "spots": []},
-        "curvature": {"kind": "linear", "to_m": 152.9, "spots": [
-          {"at_m": 0.0, "curvature_1pm": 0.0}, {"at_m": 152.9, "curvature_1pm": 0.0}
-        ]},
-        "gradient": {"kind": "linear", "to_m": 152.9, "spots": [{"at_m": 0.0, "gradient_pct": null}]},
-        "road_feature": {"kind": "spot", "to_m": 152.9, "spots": []},
-        "restriction": {"kind": "spot", "to_m": 152.9, "spots": []}
-      }
+        "curvature": {
+          "kind": "linear",
+          "spots": [
+            {"at_m": 15.3, "curvature_1pm": 0.00416},
+            {"at_m": 26.1, "curvature_1pm": 0.00416},
+            {"at_m": 37.9, "curvature_1pm": 0.00401},
+            {"at_m": 58.5, "curvature_1pm": 0.00387}
+          ],
+          "to_m": 69.6
+        },
+        "curve": {"kind": "spot", "spots": [], "to_m": 15.3},
+        "gradient": {"kind": "linear", "spots": [{"at_m": 25, "gradient_pct": -2.5}, {"at_m": 59.8, "gradient_pct": -1}], "to_m": 69.6},
+        "lane_change": {"kind": "spot", "spots": [], "to_m": 69.6},
+        "lanes": {"kind": "step", "spots": [{"at_m": 0, "count": 1}], "to_m": 69.6},
+        "restriction": {"kind": "spot", "spots": [], "to_m": 69.6},
+        "road": {
+          "kind": "step",
+          "spots": [
+            {
+              "at_m": 0,
+              "bridge": false,
+              "link": false,
+              "name": "Stadium Drive",
+              "ref": "",
+              "road": "Stadium Drive",
+              "road_class": "tertiary",
+              "roundabout": false,
+              "toll": false,
+              "tunnel": false
+            }
+          ],
+          "to_m": 69.6
+        },
+        "road_feature": {"kind": "spot", "spots": [], "to_m": 69.6},
+        "speed_limit": {"kind": "step", "spots": [{"at_m": 0, "conditions": [], "limit_mps": 15.6, "source": "maxspeed", "unit": "mph", "value": 35}], "to_m": 69.6}
+      },
+      "start_m": 0
+    },
+    {
+      "edges": [{"edge": 2935379, "length_m": 126.9, "osm_way_id": 1491677023, "start_m": 0}],
+      "end": "open",
+      "end_m": 126.9,
+      "id": 3,
+      "junctions": [],
+      "on_route": false,
+      "parent_id": 1,
+      "parent_offset_m": 245.2,
+      "probability": 0.052,
+      "profiles": {
+        "curvature": {
+          "kind": "linear",
+          "spots": [
+            {"at_m": 13.6, "curvature_1pm": -0.00299},
+            {"at_m": 14.6, "curvature_1pm": -0.00289},
+            {"at_m": 56.2, "curvature_1pm": 0.00173},
+            {"at_m": 79.4, "curvature_1pm": 0},
+            {"at_m": 119.6, "curvature_1pm": 0}
+          ],
+          "to_m": 126.9
+        },
+        "curve": {"kind": "spot", "spots": [], "to_m": 126.9},
+        "gradient": {
+          "kind": "linear",
+          "spots": [{"at_m": 25, "gradient_pct": 3.5}, {"at_m": 75, "gradient_pct": 3}, {"at_m": 113.4, "gradient_pct": 2.5}],
+          "to_m": 126.9
+        },
+        "lane_change": {"kind": "spot", "spots": [], "to_m": 126.9},
+        "lanes": {"kind": "step", "spots": [{"at_m": 0, "count": 1}], "to_m": 126.9},
+        "restriction": {"kind": "spot", "spots": [], "to_m": 126.9},
+        "road": {
+          "kind": "step",
+          "spots": [
+            {
+              "at_m": 0,
+              "bridge": false,
+              "link": false,
+              "name": "Stadium Drive",
+              "ref": "",
+              "road": "Stadium Drive",
+              "road_class": "tertiary",
+              "roundabout": false,
+              "toll": false,
+              "tunnel": false
+            }
+          ],
+          "to_m": 126.9
+        },
+        "road_feature": {"kind": "spot", "spots": [], "to_m": 126.9},
+        "speed_limit": {"kind": "step", "spots": [{"at_m": 0, "conditions": [], "limit_mps": 15.6, "source": "maxspeed", "unit": "mph", "value": 35}], "to_m": 126.9}
+      },
+      "start_m": 0
     }
-  ]
+  ],
+  "position": {
+    "accuracy_m": 5,
+    "edge": 2935319,
+    "edge_offset_m": 95.2,
+    "heading_deg": 357,
+    "lat": 36.03212,
+    "lon": -78.905532,
+    "match_confidence": 0.97,
+    "offset_m": 95.2,
+    "path_id": 1,
+    "speed_mps": 15.2,
+    "time": "2026-12-15T13:06:40Z"
+  },
+  "seq": 6
 }
 ```
 
 How to read it:
 
 - **The main path ahead.** The signal is 150.0 m ahead (`245.2 - 95.2`). The limit rises from 35 to 40 mph
-  there. Both lanes continue straight ahead, and only lane 1 (the right lane, 0-based) turns right.
-- **The ends.** Path 1 ends at the first node at or beyond `95.2 + 250 = 345.2` (node 1269951, at 348.0). Path 2 ends at the first node
-  beyond 150 m on Stadium Drive.
-- **Probabilities.** The branches at each junction sum to 1. Path 2's `probability` is 1.0 x 0.12. The service
-  road off path 2 would have 0.12 x 0.10 = 0.012, so it has no path.
+  there. Both lanes continue straight ahead, and only lane 1 (the right lane, 0-based) turns right. The signal is in `road_feature` and in the
+  junction's `control`.
+- **The profiles.** The road is nearly straight, so path 1's `curvature` is two `0` spots; its `gradient` has one spot per 50 m step (the last
+  step is short), and its `curve` is empty. Path 2 (Stadium Drive, left) bends right at a radius of 240 to 260 m, and it ends inside that
+  bend: its `curve.to_m` is 15.3, the start of the open curve, and a later `extend` would complete it. Path 3's `curve.to_m` is its `end_m`.
+- **The ends.** Path 1 ends at the first node at or beyond `95.2 + 250 = 345.2` (node 1269951, at 348.0). A sub-path ends at the first node beyond 60 m.
+- **Probabilities.** The branches at each junction sum to 1, and each sub-path's `probability` is 1.0 x its branch.
 
 **The car then turns right.** The next fix puts it 12 m into Stadium Drive, and the provider sends:
 
 ```json
-{"horizon_version": "1.0", "epoch": 1, "seq": 6, "type": "branch_switch", "from_path_id": 1, "to_path_id": 2, "junction_offset_m": 245.2, "reason": "turned"}
-{"horizon_version": "1.0", "epoch": 1, "seq": 7, "type": "position", "path_id": 2, "offset_m": 12.0, "edge": 2935379, "edge_offset_m": 12.0, "lat": 36.033454, "lon": -78.905503, "heading_deg": 94, "speed_mps": 7.5, "accuracy_m": 5.0, "match_confidence": 0.95, "lane_index": null, "time": "2026-12-15T08:05:25-05:00"}
-{"horizon_version": "1.0", "epoch": 1, "seq": 8, "type": "trim", "cuts": [], "removed": [1]}
+{"horizon_version": "1.1", "epoch": 1, "seq": 6, "type": "branch_switch", "from_path_id": 1, "to_path_id": 3, "junction_offset_m": 245.2, "reason": "turned"}
+{"horizon_version": "1.1", "epoch": 1, "seq": 7, "type": "position", "path_id": 3, "offset_m": 12.0, "edge": 2935379, "edge_offset_m": 12.0, "lat": 36.033454, "lon": -78.905503, "heading_deg": 94, "speed_mps": 7.5, "accuracy_m": 5.0, "match_confidence": 0.95, "lane_index": null, "time": "2026-12-15T13:06:53Z"}
+{"horizon_version": "1.1", "epoch": 1, "seq": 8, "type": "trim", "cuts": [], "removed": [1]}
 ```
 
-After these come `extend` messages that grow path 2 to `12.0 + 250` m, and `path` messages for its new
-sub-paths (not shown). Path 2 is now the main path, with `parent_id` set to `null` and `probability` 1.0. It
-was not rebuilt.
+After these come `extend` messages that grow path 3 to `12.0 + 250` m, and `path` messages for its new
+sub-paths (not shown). Path 3 is now the main path, with `parent_id` set to `null` and `probability` 1.0. It
+was not rebuilt, and its profiles keep what was sent.
 
 ## Open questions
 
-1. **LB-039 shapes.** route.md's `speed_limits` and `road_features` do not exist yet. The fields here follow
-   the wording of issue #70. If LB-039 lands with other names, LB-045 aligns the horizon to route.md, which
-   wins, and bumps this spec's minor version.
-2. **Curve warnings.** Is a derived `curve` spot (start, apex radius, advisory speed) worth adding for LB-046,
-   or does the app compute it from `curvature`? This spec leaves it to LB-045 or LB-047 as an additive type.
-3. **Lane endings.** OSM rarely says which side a lane ends on, so `lane_change.side` will usually be `null`.
-   `placement` and `lanes` changes may help later.
+1. **LB-039 shapes.** Resolved by LB-045 (v1.1): the horizon follows route.md's `speed_limits` and `road_features` names (see "Profiles").
+2. **Curve warnings.** Resolved by LB-045: a derived `curve` spot (start, length, apex radius, advisory speed) is a provider-side profile, so LB-046
+   and LB-047 do not each compute it from `curvature`. The thresholds are in "LB-045 profiles". Whether 2.0 m/s2 is the right comfort level for a
+   warning is for LB-047 to tune; the constant is `Horizon.curveLateralAccel_mps2`.
+3. **Lane endings.** `lane_change.side` is `null`: the graph has no lane placement and OSM rarely gives it. A graph field for `placement` would
+   fill it later.
 4. **Route probability.** Resolved by LB-043: see "LB-043 provider".
 5. **Multiple position candidates** (ADASIS position index) are left out until map matching v2 (M6) produces
    them.
+6. **Profile `update`.** The provider uses it for `speed_limit` only (conditional limits). Other profiles never change after they are sent.
 
 ## Sources
 
