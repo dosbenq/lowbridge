@@ -8,10 +8,12 @@
 
 /* Begin PBXBuildFile section */
 		C0610000000000000000A101 /* requests.jsonl in Resources */ = {isa = PBXBuildFile; fileRef = C0610000000000000000A201 /* requests.jsonl */; };
+		C0610000000000000000A103 /* dev_requests.jsonl in Resources */ = {isa = PBXBuildFile; fileRef = C0610000000000000000A203 /* dev_requests.jsonl */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		C0610000000000000000A201 /* requests.jsonl */ = {isa = PBXFileReference; lastKnownFileType = text; name = requests.jsonl; path = ../../tests/voice/requests.jsonl; sourceTree = SOURCE_ROOT; };
+		C0610000000000000000A203 /* dev_requests.jsonl */ = {isa = PBXFileReference; lastKnownFileType = text; name = dev_requests.jsonl; path = ../../tests/voice/dev_requests.jsonl; sourceTree = SOURCE_ROOT; };
 		C0610000000000000000A202 /* ParserSpike.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ParserSpike.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -39,6 +41,7 @@
 			children = (
 				C0610000000000000000A301 /* ParserSpike */,
 				C0610000000000000000A201 /* requests.jsonl */,
+				C0610000000000000000A203 /* dev_requests.jsonl */,
 				C0610000000000000000A502 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -108,6 +111,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C0610000000000000000A101 /* requests.jsonl in Resources */,
+				C0610000000000000000A103 /* dev_requests.jsonl in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

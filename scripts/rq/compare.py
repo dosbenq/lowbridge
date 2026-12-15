@@ -17,11 +17,14 @@ import json
 import subprocess
 import tempfile
 import urllib.request
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
 from pyproj import Transformer
 from shapely.geometry import LineString
+
+import tomtom as tt  # LB-196: TomTom Routing reference (stdlib only; see scripts/rq/tomtom.py for the terms rules)
 
 ROOT = Path(__file__).resolve().parents[2]
 DEPART = "2026-12-16T10:00:00-05:00"  # a Wednesday morning, sent to Lowbridge (conditional restrictions). OSRM and Valhalla here have no time data (no timezone db built), so they ignore it
@@ -73,16 +76,18 @@ def decode_polyline6(s):
     return out
 
 
-def lowbridge(trips, truck, graph, engine):
+def lowbridge(trips, truck, graph, engine, options=None, engine_args=()):
+    """Route every trip in one `lowbridge-route batch` process. `options` (LB-197) are merged into each request's options,
+    e.g. {"intersection_costs": true}; `engine_args` go to the engine, e.g. ["--intersection-costs", "params.json"]."""
     with tempfile.TemporaryDirectory() as td:
         req, resp = Path(td, "r.jsonl"), Path(td, "o.jsonl")
         with open(req, "w") as f:
             for t in trips:
-                r = {"origin": t["origin"], "destination": t["destination"], "departure_time": DEPART, "options": {"cost_model": "base"}}
+                r = {"origin": t["origin"], "destination": t["destination"], "departure_time": DEPART, "options": {"cost_model": "base", **(options or {})}}
                 if t["mode"] == "truck":
                     r["vehicle"] = truck
                 f.write(json.dumps(r) + "\n")
-        subprocess.run([engine, "batch", graph, str(req), str(resp)], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([engine, "batch", graph, str(req), str(resp), *engine_args], check=True, stdout=subprocess.DEVNULL)
         res = []
         for line in open(resp):
             d = json.loads(line)
@@ -145,31 +150,87 @@ def summarize(rows, refs):
                 continue
             s = {"n": len(sel)}
             for ref in refs:
-                for k in ("time_ratio", "dist_ratio", "overlap"):
+                for k in ("time_ratio", "dist_ratio", "overlap", "typical_time_ratio"):
                     v = [r[f"{ref}_{k}"] for r in sel if r.get(f"{ref}_{k}") is not None]
                     s[f"{ref}_{k}"] = {"n": len(v), "p10": pct(v, 10), "median": pct(v, 50), "p90": pct(v, 90)}
             out[f"{stratum}/{mode}"] = s
     return out
 
 
+OUTLIER_TIME_BAND = (0.5, 2.0)  # ours / TomTom traffic-off outside this band is an outlier (LB-196)
+OUTLIER_OVERLAP = 0.5
+
+
+def tomtom_extras(rows):
+    """LB-196 pass-bar numbers: share of trips within 10% of TomTom traffic-off and sharing >= 80% of length, per stratum."""
+    out = {}
+    for stratum in sorted({r["stratum"] for r in rows}) + ["all"]:
+        for mode in ("car", "truck"):
+            sel = [r for r in rows if (stratum == "all" or r["stratum"] == stratum) and r["mode"] == mode and r.get("tomtom_overlap") is not None]
+            if not sel:
+                continue
+            out[f"{stratum}/{mode}"] = {
+                "n": len(sel),
+                "share_within_10pct": round(sum(abs(r["tomtom_time_ratio"] - 1) <= 0.1 for r in sel) / len(sel), 4),
+                "share_overlap_ge_80pct": round(sum(r["tomtom_overlap"] >= 0.8 for r in sel) / len(sel), 4)}
+    return out
+
+
+def tomtom_outliers(rows):
+    """Trip ids whose time ratio is outside the band or whose overlap is low. Only our own route numbers are kept."""
+    out = []
+    for r in rows:
+        if r.get("tomtom_time_ratio") is None:
+            continue
+        why = []
+        if not OUTLIER_TIME_BAND[0] <= r["tomtom_time_ratio"] <= OUTLIER_TIME_BAND[1]:
+            why.append("time")
+        if r["tomtom_overlap"] < OUTLIER_OVERLAP:
+            why.append("overlap")
+        if why:
+            out.append({"id": r["id"], "stratum": r["stratum"], "mode": r["mode"], "lb_time_s": r["lb_time_s"], "lb_km": r["lb_km"],
+                        "lb_warnings": r["lb_warnings"], "why": why})
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--trips", required=True)
-    ap.add_argument("--out", required=True, help="output prefix; writes .csv and .json")
+    ap.add_argument("--out", required=True, help="output prefix; writes .csv and .json (with tomtom: .aggregate.json only)")
     ap.add_argument("--graph", default=str(ROOT / "data/m5/north-carolina.graph"))
     ap.add_argument("--engine", default=str(ROOT / "engine/swift/LowbridgeEngine/.build/release/lowbridge-route"))
-    ap.add_argument("--refs", default="osrm,valhalla", help="comma list of reference routers")
+    ap.add_argument("--refs", default="osrm,valhalla", help="comma list of reference routers: osrm, valhalla, tomtom")
     ap.add_argument("--osrm-url", default="http://127.0.0.1:5101")
     ap.add_argument("--valhalla-config", default=str(ROOT / "data/lb192/valhalla/valhalla.json"))
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--options", help='JSON merged into every Lowbridge request\'s options, e.g. \'{"intersection_costs": true}\' (LB-197)')
+    ap.add_argument("--intersection-costs", help="IntersectionParams JSON passed to the engine (LB-197 tuning)")
+    ap.add_argument("--ids", default="", help="comma list of trip ids to run (smoke tests)")
     a = ap.parse_args()
     trips, truck = load_trips(a.trips)
+    if a.ids:
+        want = set(a.ids.split(","))
+        trips = [t for t in trips if t["id"] in want]
     if a.limit:
         trips = trips[:a.limit]
     refs = a.refs.split(",")
-    PROVIDERS = {"osrm": lambda: osrm_provider(a.osrm_url), "valhalla": lambda: valhalla_provider(a.valhalla_config, truck)}
+    tomtom_client = tt.TomTomClient(tt.read_key()) if "tomtom" in refs else None  # key read here, once, in this process
+    errors = Counter()
+
+    def guarded(prov):
+        def route(t):
+            try:
+                return prov(t)
+            except (tt.TomTomError, tt.BudgetExhausted) as e:
+                errors[str(e)] += 1
+                return None
+        return route
+
+    PROVIDERS = {"osrm": lambda: osrm_provider(a.osrm_url), "valhalla": lambda: valhalla_provider(a.valhalla_config, truck),
+                 "tomtom": lambda: guarded(tt.tomtom_provider(tomtom_client, truck_profile=truck, depart_at=DEPART))}
     providers = {r: PROVIDERS[r]() for r in refs}
-    lb = lowbridge(trips, truck, a.graph, a.engine)
+    lb = lowbridge(trips, truck, a.graph, a.engine, json.loads(a.options) if a.options else None,
+                   ["--intersection-costs", a.intersection_costs] if a.intersection_costs else [])
     rows = []
     for i, (t, mine) in enumerate(zip(trips, lb)):
         row = {"id": t["id"], "stratum": t["stratum"], "mode": t["mode"], "s_lat": t["origin"]["lat"], "s_lon": t["origin"]["lon"],
@@ -183,14 +244,26 @@ def main():
             row[f"{name}_time_ratio"] = ref and round(mine["time_s"] / ref["time_s"], 4)
             row[f"{name}_dist_ratio"] = ref and round(mine["km"] / ref["km"], 4)
             row[f"{name}_overlap"] = ref and round(overlap(mine["line"], ref["line"]), 4)
+            if ref and ref.get("typical_s"):  # TomTom historic traffic for the departure time (same call)
+                row[f"{name}_typical_time_ratio"] = round(mine["time_s"] / ref["typical_s"], 4)
         rows.append(row)
         if (i + 1) % 25 == 0:
             print(f"{i + 1}/{len(trips)}", flush=True)
+    summary = summarize(rows, refs)
+    if tomtom_client:
+        # TomTom responses are only ever held in memory. The run writes aggregates and outlier ids (our own route data) only;
+        # no per-trip CSV or JSON, since those rows carry TomTom times and ratios.
+        agg = {"depart": DEPART, "overlap_m": OVERLAP_M, "refs": refs, "trips": len(trips), "summary": summary,
+               "tomtom_pass_bar": tomtom_extras(rows), "tomtom_outliers": tomtom_outliers(rows),
+               "tomtom_calls": tomtom_client.calls, "tomtom_retries": tomtom_client.retries, "tomtom_errors": dict(errors)}
+        json.dump(agg, open(a.out + ".aggregate.json", "w"), indent=1)
+        print(f"wrote {a.out}.aggregate.json (TomTom: {tomtom_client.calls} calls, {tomtom_client.retries} retries, {sum(errors.values())} failed trips)")
+        return
     with open(a.out + ".csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows({k: ("" if v is None else v) for k, v in r.items()} for r in rows)
-    json.dump({"depart": DEPART, "overlap_m": OVERLAP_M, "refs": refs, "truck_profile": truck, "rows": rows, "summary": summarize(rows, refs)},
+    json.dump({"depart": DEPART, "overlap_m": OVERLAP_M, "refs": refs, "truck_profile": truck, "rows": rows, "summary": summary},
               open(a.out + ".json", "w"), indent=1)
     print("wrote", a.out + ".csv/.json")
 
