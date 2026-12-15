@@ -105,4 +105,21 @@ final class SearchTests: XCTestCase {
         print("worst per-query median of 5: \(worstMedian) ms")
         XCTAssertLessThan(worstMedian, 50)  // debug build; noisy when the machine is busy
     }
+
+    /// Index rebuilt with the nearest-place fallback (data/m6, #146): "Chapel Hill" rows have a town line. Skipped if absent.
+    func testChapelHillHasTownLinesOnM6Index() throws {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("data/m6/north-carolina.search.sqlite").path
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: path), "no m6 index at \(path)")
+        let idx = try SearchIndex(path: path)
+        let rs = try idx.search(SearchQuery(text: "Chapel Hill", focus: Coordinate(lat: 35.9132, lon: -79.0558), limit: 20)).results
+        XCTAssertGreaterThan(rs.count, 5)
+        let lines = ResultLines.secondaryLines(for: rs)
+        for (r, l) in zip(rs, lines) {
+            print("\(r.name) | \(r.kind) | ctx=\(r.context) | line=\(l)")
+            if r.kind != .place { XCTAssertFalse(r.context.isEmpty, "\(r.name) has no town") }
+        }
+        XCTAssertEqual(Set(zip(rs.map(\.name), lines).map { "\($0)|\($1)" }).count, lines.count)  // same-name rows stay distinct
+    }
 }

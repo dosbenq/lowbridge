@@ -24,6 +24,7 @@
 		AB000000000000000000551B /* Regions.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000552B /* Regions.swift */; };
 		AB000000000000000000561B /* RegionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000562B /* RegionsView.swift */; };
 		AB000000000000000000561C /* PrivacyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000562C /* PrivacyView.swift */; };
+		AB000000000000000000572B /* LowbridgePlaces in Frameworks */ = {isa = PBXBuildFile; productRef = AB000000000000000000906 /* LowbridgePlaces */; };
 		AB000000000000000000571B /* LowbridgeRegions in Frameworks */ = {isa = PBXBuildFile; productRef = AB000000000000000000905 /* LowbridgeRegions */; };
 		AB000000000000000000311B /* VehicleProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000312B /* VehicleProfileView.swift */; };
 		AB000000000000000000010A /* Routing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000020A /* Routing.swift */; };
@@ -77,6 +78,7 @@
 				AB0000000000000000000110 /* LowbridgeEngine in Frameworks */,
 				AB0000000000000000000111 /* LowbridgeSearch in Frameworks */,
 				AB0000000000000000000112 /* LowbridgeGuidance in Frameworks */,
+				AB000000000000000000572B /* LowbridgePlaces in Frameworks */,
 				AB000000000000000000571B /* LowbridgeRegions in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -171,6 +173,7 @@
 				AB0000000000000000000903 /* LowbridgeSearch */,
 				AB0000000000000000000904 /* LowbridgeGuidance */,
 				AB000000000000000000905 /* LowbridgeRegions */,
+				AB000000000000000000906 /* LowbridgePlaces */,
 			);
 			productName = Lowbridge;
 			productReference = AB0000000000000000000205 /* Lowbridge.app */;
@@ -201,6 +204,7 @@
 				AB0000000000000000000803 /* XCLocalSwiftPackageReference "../Search" */,
 				AB0000000000000000000804 /* XCLocalSwiftPackageReference "../Guidance" */,
 				AB000000000000000000805 /* XCLocalSwiftPackageReference "../Regions" */,
+				AB000000000000000000806 /* XCLocalSwiftPackageReference "../Places" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = AB0000000000000000000403 /* Products */;
@@ -386,6 +390,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../Regions;
 		};
+		AB000000000000000000806 /* XCLocalSwiftPackageReference "../Places" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Places;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -420,6 +428,10 @@
 		AB000000000000000000905 /* LowbridgeRegions */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LowbridgeRegions;
+		};
+		AB000000000000000000906 /* LowbridgePlaces */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LowbridgePlaces;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
