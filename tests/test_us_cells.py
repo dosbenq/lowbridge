@@ -122,7 +122,7 @@ def built(tmp_path_factory):
     mp.setattr(cv, "LEVELS", LEVELS)
     mp.setattr(us, "BLOCK_Z", 12)
     mp.setattr(us, "MARGIN", 0.004)
-    mp.setattr(us, "timezone_of", lambda: lambda zoom, x, y: ["America/New_York"])
+    mp.setattr(us, "timezone_of", lambda: lambda latlon_e7: ["America/New_York"])
     blocks = us.blocks_for(work, ["west", "east"])
     infos = [us.build_block(work, x, y, "scc", "cells") for x, y in blocks]
     mp.undo()

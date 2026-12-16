@@ -200,7 +200,7 @@ def build_level(whole, edge_mask, level, zoom, outdir, ordinal, previous, stats,
     """Cut the edges of `edge_mask` into zoom-`zoom` cells, write the changed ones, return the index rows.
 
     For a graph that is one piece of a larger one (WW-20): `own(x, y)` says which tiles this piece owns (the others are not written),
-    `timezones(zoom, x, y)` gives a cell's `meta.timezones`, and `shapes=False` leaves the shape files out.
+    `timezones(latlon_e7)` gives a cell's `meta.timezones` from its nodes' coordinates, and `shapes=False` leaves the shape files out.
 
     Same cut as the WW-5 prototype (a node belongs to the tile it lies in, an edge to the tile of its source, a border edge names its
     target by OSM id) plus the v1 tables. `previous` maps a cell key to its row in the last cells.json: a cell whose raw bytes hash the
@@ -324,7 +324,7 @@ def build_level(whole, edge_mask, level, zoom, outdir, ordinal, previous, stats,
         meta = {"format": "lowbridge-cell", "level": level, "zoom": zoom, "x": x, "y": y, "nodes": nn, "edges": ne,
                 "border_edges": len(bidx), "shape_points": len(geom), "graph_built_at": whole.meta.get("built_at"),
                 "graph_version": whole.meta.get("version"), "country": whole.meta.get("country"),
-                "timezones": whole.meta.get("timezones") if timezones is None else timezones(zoom, x, y)}
+                "timezones": whole.meta.get("timezones") if timezones is None else timezones(whole.latlon[nodes])}
         arrays = {
             "n_osm": whole.osm[nodes], "n_latlon": whole.latlon[nodes], "n_flags": whole.nflags[nodes],
             "first_out": first_out, "e_tgt": e_tgt, "e_w": ed["w"], "e_len": ed["len"], "e_flags": ed["flags"], "e_rc": ed["rc"],

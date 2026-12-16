@@ -205,8 +205,10 @@ def read_topology(path, index=None):
         index.mkdir(parents=True, exist_ok=True)
         for name, v, dt in (("ids", ids, np.int64), ("nref", nref, np.int32), ("refs", refs, np.int64), ("bbox", bbox, np.int32)):
             np.save(index / f"{name}.npy", np.frombuffer(v, dt))
+    del bbox
     nodes = np.frombuffer(nodes, np.int64)
-    ids, nref, dirs, refs = np.frombuffer(ids, np.int64), np.frombuffer(nref, np.int32), np.frombuffer(dirs, np.int8), np.frombuffer(refs, np.int64)
+    ids, nref, dirs = np.frombuffer(ids, np.int64), np.frombuffer(nref, np.int32), np.frombuffer(dirs, np.int8)
+    refs = np.load(index / "refs.npy", mmap_mode="r") if index is not None else np.frombuffer(refs, np.int64)
     ns = np.sort(nodes)
     del nodes
     ok = ns[np.minimum(np.searchsorted(ns, refs), len(ns) - 1)] == refs if len(ns) else np.zeros(len(refs), bool)
@@ -232,16 +234,20 @@ def survivors(parts, min_island=MIN_ISLAND):
     st["ways_incomplete_in_every_extract"] = int((win & ~cat_complete).sum())
     win &= cat_complete
     st["ways"] = int(win.sum())
-    off, nref_l, dir_l, refs_l, isl_l, blocked = 0, [], [], [], [], []
-    for i, (island, (ids, nref, dirs, complete, refs, bl)) in enumerate(parts):
+    del cat_ids, cat_complete, cat_island, order, first
+    refs = np.empty(int(np.concatenate([p[1][1] for p in parts])[win].sum(dtype=np.int64)), np.int64)
+    off, at, nref_l, dir_l, isl_l, blocked = 0, 0, [], [], [], []
+    for i, (island, (ids, nref, dirs, complete, part_refs, bl)) in enumerate(parts):
         k = win[off:off + len(ids)]
         off += len(ids)
-        refs_l.append(refs[np.repeat(k, nref)])
+        sel = part_refs[np.repeat(k, nref)]
+        refs[at:at + len(sel)] = sel
+        at += len(sel)
+        del sel, part_refs
         nref_l.append(nref[k]); dir_l.append(dirs[k]); isl_l.append(np.full(int(k.sum()), island))
         blocked.append(bl)
         parts[i] = None
-    del cat_ids, cat_complete, order, first
-    refs = np.concatenate(refs_l); del refs_l
+    assert at == len(refs)
     nref, wdir, wisl = np.concatenate(nref_l).astype(np.int64), np.concatenate(dir_l), np.concatenate(isl_l)
     blocked = np.unique(np.concatenate(blocked))
     wstart = np.cumsum(nref) - nref
@@ -440,13 +446,14 @@ def timezone_of():
     from timezonefinder import TimezoneFinder  # noqa: PLC0415
     tf = TimezoneFinder()
 
-    def zones(zoom, x, y):
-        w, s, e, n = tile_bounds(zoom, x, y)
-        for fy, fx in ((.5, .5), (.25, .25), (.75, .75), (.25, .75), (.75, .25)):
-            z = tf.timezone_at(lng=w + (e - w) * fx, lat=s + (n - s) * fy)
+    def zones(latlon_e7):
+        """The zone most of the cell's roads are in, asked at up to 15 of its nodes spread through the cell (the sea has no roads)."""
+        votes = Counter()
+        for la, lo in latlon_e7[::max(1, len(latlon_e7) // 15)][:15] / 1e7:
+            z = tf.timezone_at(lng=float(lo), lat=float(la))
             if z and not z.startswith("Etc/"):
-                return [z]
-        return [ZONE_FALLBACK]
+                votes[z] += 1
+        return [votes.most_common(1)[0][0] if votes else ZONE_FALLBACK]
     return zones
 
 
@@ -513,7 +520,7 @@ def build_block(work, x, y, sccdir, cells_name, date_stamp=BUILT_AT):
 
 
 def blocks_for(work, states):
-    """The zoom-6 tiles that any of the states' header boxes touch, largest estimated input first."""
+    """The zoom-6 tiles that any of the states' header boxes touch."""
     boxes = [(json.loads((Path(work) / "filt" / f"{s}.json").read_text())) for s in states]
     out = []
     for x in range(2 ** BLOCK_Z):
@@ -531,7 +538,16 @@ def cmd_cells(a):
     if a.only:
         only = {tuple(int(v) for v in s.split("/")) for s in a.only.split(",")}
         todo = [b for b in todo if b in only]
-    log(f"{len(todo)} blocks to build, {a.jobs} at a time, {free_gb(work):.1f} GB free")
+    # largest first (by road nodes of the ways whose box touches the tile): the block that needs the most memory runs while nothing is queued behind it
+    weight = dict.fromkeys(todo, 0)
+    for s in states:
+        d = work / "index" / s
+        nref, bb = np.load(d / "nref.npy"), np.load(d / "bbox.npy").reshape(-1, 4)
+        for b in todo:
+            x0, y0, x1, y1 = (int(v * 1e7) for v in block_box(*b))
+            weight[b] += int(nref[(bb[:, 0] <= x1) & (bb[:, 2] >= x0) & (bb[:, 1] <= y1) & (bb[:, 3] >= y0)].sum(dtype=np.int64))
+    todo.sort(key=lambda b: -weight[b])
+    log(f"{len(todo)} blocks to build, {a.jobs} at a time, {free_gb(work):.1f} GB free; largest: {[(b, weight[b]) for b in todo[:6]]}")
 
     def one(b):
         while free_gb(work) < MIN_FREE_GB + 1.0:
