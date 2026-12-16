@@ -24,11 +24,14 @@ final class NetMeter: NSObject, MLNNetworkConfigurationDelegate, URLSessionTaskD
     private let path = OSAllocatedUnfairLock(initialState: "unknown")
     private let monitor = NWPathMonitor()
     private(set) var hosts = OSAllocatedUnfairLock(initialState: Set<String>())
+    /// Requests are logged (for the benches) only when something is measuring; the log would otherwise grow all session.
+    private let recording = StreamBench.enabled || TileStream.enabled
     private lazy var session: URLSession = {
         let c = URLSessionConfiguration.default
         c.urlCache = nil
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
-        if TileCache.enabled { c.protocolClasses = [TileCacheProtocol.self] + (c.protocolClasses ?? []) }  // WW-18
+        c.protocolClasses = [TileURLProtocol.self] + (TileCache.enabled ? [TileCacheProtocol.self] : []) + (c.protocolClasses ?? [])  // WW-2, WW-18
+        c.httpMaximumConnectionsPerHost = 8
         return URLSession(configuration: c, delegate: self, delegateQueue: nil)
     }()
     /// WW-18: the same session without the cache protocol; the cache fetches its misses and validation through it, so
@@ -37,6 +40,7 @@ final class NetMeter: NSObject, MLNNetworkConfigurationDelegate, URLSessionTaskD
         let c = URLSessionConfiguration.default
         c.urlCache = nil
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        c.httpMaximumConnectionsPerHost = 8
         return URLSession(configuration: c, delegate: self, delegateQueue: nil)
     }()
 
@@ -55,6 +59,7 @@ final class NetMeter: NSObject, MLNNetworkConfigurationDelegate, URLSessionTaskD
     func session(for configuration: MLNNetworkConfiguration) -> URLSession { session }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        guard recording else { return }
         if session !== rawSession, TileCache.handles(task.originalRequest) { return }  // WW-18: counted on rawSession (a hit costs no request)
         let t = metrics.transactionMetrics
         let bytes = t.reduce(Int64(0)) { $0 + $1.countOfResponseBodyBytesReceived + $1.countOfResponseHeaderBytesReceived }
@@ -99,8 +104,9 @@ final class StreamBench {
 
     /// Called from AppDelegate before any map view exists.
     static func setUp() {
+        NetMeter.install()  // WW-2: MapLibre's tile requests always go through the tile URLProtocol
+        TileSource.shared.start()
         guard TileStream.enabled || enabled else { return }
-        NetMeter.install()
         TileCache.shared.validate()
         guard enabled else { return }
         UIApplication.shared.isIdleTimerDisabled = true
@@ -130,7 +136,7 @@ final class StreamBench {
         results["cold_start"] = [
             "drawn": drawn,
             "launch_to_drawn_s": drawn ? Date().timeIntervalSince(Self.processStart()) : -1,
-            "tile_cache": TileCache.shared.stats,
+            "tile_cache": TileCache.shared.stats, "tile_source": TileSource.shared.counts,
             "map_to_drawn_s": drawn ? now - mapCreated : -1,
         ].merging(Self.net(n[...]), uniquingKeysWith: { a, _ in a })
         netMark = n.count
@@ -256,7 +262,7 @@ final class StreamBench {
         let d = UserDefaults.standard, all = NetMeter.shared.requests
         var out: [String: Any] = [
             "label": d.string(forKey: "ww0label") ?? "", "sha": d.string(forKey: "ww0sha") ?? "",
-            "stream": TileStream.enabled, "tile_cache": TileCache.shared.stats, "network": NetMeter.shared.network,
+            "stream": TileStream.enabled, "tile_cache": TileCache.shared.stats, "tile_source": TileSource.shared.counts, "network": NetMeter.shared.network,
             "hosts": NetMeter.shared.hosts.withLock { Array($0).sorted() },
             "device": model, "ios": UIDevice.current.systemVersion, "fix": MapPerf.enabled,
             "low_power": ProcessInfo.processInfo.isLowPowerModeEnabled, "thermal_state": ProcessInfo.processInfo.thermalState.rawValue,

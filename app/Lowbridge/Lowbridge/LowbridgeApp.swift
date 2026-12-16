@@ -58,7 +58,7 @@ struct MapScreen: View {
     @ViewBuilder private var content: some View {
         if !mapData.open {
             ProgressView("Updating map data").controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if TileStream.enabled || FileManager.default.fileExists(atPath: tiles.path) {
+        } else if TileSource.enabled || TileStream.enabled || FileManager.default.fileExists(atPath: tiles.path) {  // WW-2: the map always opens (skeleton, cache, network)
             MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text, model.laneStage.map { $0.showLanes ? "lanestage" : "lanestage-nolanes" } ?? "", String(format: "t=%.1f", CACurrentMediaTime())) } : nil, route: overlay,
                     landmarkStage: landmarkStage)
                 .ignoresSafeArea()
@@ -212,6 +212,7 @@ struct AboutView: View {
                 Section("Map data") {
                     NavigationLink("Regions") { RegionsView() }
                 }
+                TileCacheSection()  // WW-2
                 Section("Privacy") {
                     NavigationLink("What is stored and sent") { PrivacyView() }
                 }

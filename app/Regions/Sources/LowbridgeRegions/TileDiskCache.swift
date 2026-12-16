@@ -10,6 +10,7 @@ public final class TileDiskCache: @unchecked Sendable {
     public static let defaultLimit: Int64 = 500 << 20
 
     private let root: URL
+    public var directoryURL: URL { root }
     private let lock = NSLock()
     private var index: [String: Entry]?
     private var total: Int64 = 0
