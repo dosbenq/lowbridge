@@ -37,6 +37,12 @@ final class DriveReplayTests: XCTestCase {
 
     /// The app's per-fix loop: snap, report a step change, speak, reroute after two fixes more than 40 m off the line.
     func run(routes: [Route], fixes: [GeoPoint]) throws -> [String] {
+        try drive(routes: routes, fix: { $0 < fixes.count ? fixes[$0] : nil })
+    }
+
+    /// The same loop with the fixes pulled one at a time (LB-092: a simulated car reacts to the reroute): `fix(i)` gives
+    /// fix number `i`, nil ends the drive; `rerouted` is told when route `n` of `routes` has been loaded.
+    func drive(routes: [Route], fix next: (Int) -> GeoPoint?, rerouted: (Route) -> Void = { _ in }) throws -> [String] {
         var out: [String] = [], routeID = 0, step = -1
         var prompter = VoicePrompter(), off = OffRouteDetector()
         func line(_ r: Route) -> [GeoPoint] { r.geometry.coordinates.map { GeoPoint(latitude: $0[1], longitude: $0[0]) } }
@@ -50,7 +56,8 @@ final class DriveReplayTests: XCTestCase {
                 out.append("#\(i) say: \(s.text)")
             }
         }
-        for (i, fix) in fixes.enumerated() {
+        var i = -1
+        while let fix = { i += 1; return next(i) }() {
             guard let p = tracker.update(fix) else { continue }
             if p.step != step { step = p.step; out.append("#\(i) step \(step): \(tracker.route.maneuvers[step].instruction)") }
             speak(p, i)
@@ -60,6 +67,7 @@ final class DriveReplayTests: XCTestCase {
                 guard routeID + 1 < routes.count else { continue }
                 routeID += 1; step = -1; off.reset(); prompter.onOffRoute()
                 tracker = RouteTracker(route: routes[routeID], line: line(routes[routeID]))
+                rerouted(routes[routeID])
                 out.append("#\(i) route \(routeID + 1) of \(routes.count) loaded")
                 if let q = tracker.update(fix) { step = q.step; out.append("#\(i) step \(step): \(tracker.route.maneuvers[step].instruction)"); speak(q, i) }
             }
