@@ -1,0 +1,132 @@
+# WW-7: Swift cell store and stitcher, same routes with the real cost model (gate)
+
+**Gate: passed on the match, timing measured on the iPhone 15 Pro.**
+
+- **Same route and time: 500 of 500 (100%)** on the 500 route-quality trips, cells against the whole NC graph, with the engine's real costs: turn and intersection
+  costs, turn restrictions, the 50 truck trips with vehicle limits, a fixed departure time. Bar: 99.5%, every difference explained. There are **no differences** with
+  ring 1 and with the border-edge corridor: the same edge sequence, the same duration, and also the same distance, geometry, maneuvers (text, lanes) and warnings.
+  Nothing was an equal-time tie, nothing was faster than the whole graph.
+- **Bytes (cold, compressed):** border-edge corridor median 11.2 MB, p95 29.9, **largest 43.1 MB**; ring 1 median 13.3, p95 33.4, largest 48.2.
+- **iPhone 15 Pro (iOS 26.6.2), cold, cells read from the app's storage:** cross-town 1.8 s, Durham to Charlotte 4.3 s, Durham to Asheville 4.4 s from request to a routed answer
+  (fetch is a disk read here; add the download time of the bytes). Warm (cells already decoded): 1.0, 2.8, 2.8 s. **Peak memory 0.7, 1.4 and 1.6 GB** for the same three; that is the number to work on.
+- **Not done, on purpose:** fetching a neighbour *inside* the search when it pops a border edge. The loop fetches the neighbours behind border edges that start near the
+  route *after* each answer (below), which gets the same bytes saving over ring 1 without touching the search.
+
+Format: [docs/interfaces/graph_cells.md](../../docs/interfaces/graph_cells.md) (v1, WW-6). Code: `engine/swift/LowbridgeEngine/Sources/LowbridgeEngine/Cells/`, harness
+`Sources/lowbridge-cells`, tests `Tests/LowbridgeEngineTests/CellTests.swift`, phone harness `app/Lowbridge/Lowbridge/CellBench.swift`.
+Per-trip rows: [WW-7-trips.csv](WW-7-trips.csv), phone run: [WW-7-iphone.json](WW-7-iphone.json).
+
+## What was built
+
+| Piece | What it does |
+|---|---|
+| `CellFile` | Reads a v1 cell: container, JSON header, raw and delta-varint (`dv`) arrays; rejects another major version, accepts a newer minor. |
+| `CellStore`, `CellIndex` | Reads `cells.json`; fetches, decodes and caches cells; counts compressed bytes, decoded bytes and time per trip. xz goes through a decode closure: the system Compression framework by default (the codec the region downloads' `StreamDecoder` uses; the app passes `StreamDecoder` itself), anything that is not xz is read as an uncompressed cell (test fixtures, Linux). |
+| `FileCellFetcher`, `HTTPCellFetcher` | Fetchers: a folder (tests, Mac, the phone bench), and HTTPS with an on-disk cache folder. The app wires the second to the same bucket and cache folder as its tile reader (WW-18) when it routes from cells; the type itself has no app dependency. |
+| `CellJoin` | Joins loaded cells into **one in-memory `.graph`** (graph.md v1.4 layout, written into a buffer and opened with `Graph`), so search, maneuvers, lanes, signs and the horizon code are unchanged. Local cells win over highway-level duplicates; shape runs are shared again across cells so `twin()` works; restrictions are rebuilt from their edge keys; a restriction with an edge in a cell that is not loaded is counted as unknown (`unknownRestrictions`). |
+| `CellRouter` | The corridor loop: load the cells near the ends and the highway level for the trip, join, route with `Engine`, load what the route needs, route again until it stops asking. Rules: rings, cells within d km, or **border edges within d km of the route** (the neighbour behind every road that leaves a loaded cell near the route). |
+| `Graph(base:length:release:)`, `Engine(graph:)` | Two small changes to existing types: a graph can be opened over bytes in memory, an engine over an open graph. `Graph(path:)` is now a convenience over the first. |
+| `lowbridge-cells gate` | The gate: every trip on the whole graph and through the cells in one process, with edge sequence, time, distance, geometry and guidance compared, every difference classified with its cause. |
+| `CellBench` + `run_cells_on_device.sh` | The phone run: installs over the existing app, copies the cells of the three named trips into Documents, runs the three trips cold and warm, writes the JSON, removes the cells. |
+
+## The gate, 500 trips
+
+Whole-graph answer and cell answer come from one process, same requests as `scripts/rq/compare.py` (departure Wednesday 10:00 local, base cost model, intersection costs on).
+A trip is **same** when the driven edges (way, source node, target node) are equal and `duration_s` is equal to a microsecond, and distance, geometry, maneuvers and warnings are equal.
+
+| Corridor rule | Same | Tie | Different | Bytes median / p95 / max | Cells median / max |
+|---|---|---|---|---|---|
+| ring 1 at the ends and around the route (WW-5's rule) | **500** | 0 | 0 | 13.3 / 33.4 / 48.2 MB | 14 / 70 |
+| **border edges within 30 km of the route**, 4 km around the ends, `mid` level under 100 km | **500** | 0 | 0 | 11.2 / 29.9 / **43.1** MB | 11 / 58 |
+| cells within 5 km of the route (ends 4 km) | 490 | 0 | 10 | 5.9 / 20.0 / 29.2 MB | 4 / 29 |
+
+Per stratum, border-edge corridor: city 112/112 (median 7.8 MB, max 12.8), suburban 123/123 (9.3, 13.6), highway 133/133 (12.2, 22.0), cross-state 132/132 (22.9, 43.1). Trucks 50/50 in all
+but the 5 km run (49/50). Ring 1: city 9.7 / 15.3, suburban 10.7 / 16.4, highway 14.4 / 23.8, cross-state 25.1 / 48.2.
+
+**Every difference, 5 km corridor (a rule that is too tight, run to see what it loses).** Ten trips, all of them: the whole-graph route uses a road in a cell the corridor never loaded,
+and the cells route is longer, never shorter, and legal (it is a route in the same graph with the same restrictions). Nine of them are also among the 11 trips the plain-Dijkstra check
+of WW-6 loses at 5 km; c341 is only lost here, and c365 and c411 only there (a different cost function picks different alternatives):
+
+| Trip | Stratum | Whole graph | Cells | Cell(s) the whole route needs (zoom 10) |
+|---|---|---|---|---|
+| c256 | highway | 66.6 min | 69.8 min | 290/406 |
+| c340 | cross-state | 163.2 | 165.7 | 290/404, 291/404 |
+| c341 | cross-state | 152.7 | 157.2 | 288/404, 291/406 |
+| c344 | cross-state | 177.9 | 178.4 | 290/404, 290/405 |
+| c377 | cross-state | 265.7 | 269.1 | 290/401, 291/401 |
+| c418 | cross-state | 266.9 | 303.0 | 294/404 |
+| c423 | cross-state | 159.2 | 162.1 | 291/406, 292/406 |
+| c436 | cross-state | 130.1 | 134.8 | 289/401, 290/401, 290/402 |
+| c443 | cross-state | 119.9 | 125.1 | 284/404 |
+| t494 | cross-state truck | 185.2 | 185.7 | 282/404 |
+
+Nine of ten are cross-state trips (the tenth a highway trip) and the missing cells are at columns 282 to 294 (Charlotte's longitude to the coast). In c340, which was looked at in detail, the whole-graph route leaves the
+corridor for a trunk road and its connectors in two cells 20 to 30 km off the route. The 30 km border-edge rule and ring 1 load those cells and have no difference.
+**Unknown turn restrictions** (an edge in a cell that is not loaded) are 1 per trip at the median and at most 8, at the edge of what is loaded; none changed a route
+(the 500 are equal), and none was half found (`unresolved` is 0 in every trip).
+
+## Time on the Mac (indicative: the Mac was busy with other runs)
+
+Cold, per trip, from request to the answer, in one process, cells read from disk and xz-decoded (iterations: median 2 for ring 1, 3 for the border-edge rule, at most 5):
+
+| Rule | Total median / p95 / max | decode | join | route (incl. snap index and intersection model, per iteration) | graph size at most |
+|---|---|---|---|---|---|
+| ring 1 | 1.4 / 4.4 / 7.0 s | 0.76 / 1.9 / 2.6 s | 0.17 / 0.62 / 1.1 s | 0.48 / 1.8 / 3.5 s | 956k nodes, 2.19M edges |
+| border edges 30 km | 1.7 / 5.2 / 8.4 s | 0.64 / 1.7 / 3.0 s | 0.27 / 0.86 / 1.5 s | 0.77 / 2.7 / 4.6 s | 872k nodes, 1.99M edges |
+
+## iPhone 15 Pro (iPhone16,1, iOS 26.6.2), border-edge corridor, Release build
+
+Cells in the app's Documents (copied by `devicectl`, removed afterwards), xz decoded by the region downloads' `StreamDecoder`. "Read" is the disk read: the cells were not on R2, so the network is not in
+these numbers. Cold = nothing decoded (the first run after launch); warm = the decoded cells are kept, so it is join and route only. Peak is the app's physical footprint sampled every 20 ms
+(the whole app, not only the cells' share: the app was launched normally and the bench ran next to its map screen).
+
+| Trip | Cells (MB, xz) | Pass | Read | Decode | Join | Route | **Total** | Peak footprint |
+|---|---|---|---|---|---|---|---|---|
+| Cross-town, 16.6 km | 11 (11.6) | cold | 0.00 s | 0.59 s | 0.41 s | 0.76 s | **1.78 s** | 708 MB |
+| | | warm | | | 0.33 s | 0.70 s | 1.04 s | 878 MB |
+| Durham to Charlotte, 232 km | 30 (31.6) | cold | 0.01 s | 1.33 s | 0.95 s | 1.90 s | **4.28 s** | 1,423 MB |
+| | | warm | | | 0.86 s | 1.92 s | 2.83 s | 1,524 MB |
+| Durham to Asheville, 361 km | 43 (37.3) | cold | 0.02 s | 1.57 s | 0.84 s | 1.90 s | **4.40 s** | 1,624 MB |
+| | | warm | | | 0.83 s | 1.92 s | 2.82 s | 1,669 MB |
+
+Join and route times are summed over the iterations of the corridor loop (3 for these trips). These sit in the range of the Mac gate's (median 1.7 s, p95 5.2 s). The three phone routes equal the whole graph's (duration, distance and maneuver count compared on the Mac). **The download is not in the table:** 37 MB at 50 Mbit/s is 6 s, at 100 Mbit/s 3 s, so for the long trips the network
+is the largest part of a cold start, and decode (1.3 to 1.6 s) is the next. 
+
+**Memory is the problem to solve.** 1.6 GB for a 361 km trip is a lot for an app that also draws a map, and iOS ends apps that use too much (the limit was not measured here). What was measured: 108.6 MB of decoded
+cells for Asheville and a joined graph of 757k nodes and 1.69M edges. Where the rest goes was **not profiled**; the candidates are the per-cell arrays the join copies out of the decoded cells, the
+engine's search state, snap index and intersection model, each built again on every iteration of the loop (the previous graph is released only when the next answer exists).
+
+## What was found on the way
+
+- **Joining on OSM node ids opens barriers.** 136 pairs of dead-end nodes on NC share an OSM id; an id-only join merges them. Fixed in the v1 format with a repeat count in the node key (WW-6); the join here uses
+  full keys and writes the plain OSM id to `NODE_OSM_IDS`.
+- **Twins across cells:** `Graph.twin(e)` needs both directions of a road piece to share one shape run. In the cells each direction can sit in a different cell with its own copy, so the join
+  de-duplicates runs by content; a test counts twins against the whole graph (equal).
+- **A highway-level edge is the local cell's edge** when the source node is in a loaded local cell: dropped as a duplicate, never merged on (source, target), so parallel roads stay.
+- **Restrictions** are rebuilt from edge keys and sorted by first edge. A restriction whose edges are not all in loaded cells is "unknown", counted, and not applied, so a loaded graph never invents a ban.
+
+## What to change before building more (the verdict is go)
+
+1. **Memory.** Drop the decoded `Data` of a cell once its arrays are copied out, join cell by cell into the output buffers instead of into per-cell `Arrays` first, and build the snap index over the corridor only.
+   Target under 1 GB for the longest trip. Ask for the shape file only when the horizon is drawn.
+2. **Fewer iterations.** The border-edge rule needs 3 on the median (ring 1: 2); each iteration joins and routes again. Joining only the new cells into the previous graph, and seeding the first
+   load with the straight-line corridor, would take it to 1 or 2.
+3. **Download.** Fetch the cells of one iteration in parallel (they are independent files), start with the highway and end cells while the first answer is computed, and keep the decoded cells of the last trip for the reroute.
+4. **Fetch inside the search** (the acceptance criterion's literal form, not done): the border-edge rule after each answer already gives 43.1 MB against 48.2 for ring 1 with the same routes; a hook in
+   the search would fetch only the border edges it actually pops; whether that saves more than the 15 km rule (34.2 MB, one miss in the Python check) does is not measured.
+5. **A larger corridor test:** the 500 trips are all NC. A region with sparse roads (fewer border edges) or a dense one (more, 5 to 10 MB cells) changes the byte numbers, not the loop.
+
+## Reproduce
+
+```
+# cells: scripts/ww/cells_v1.py build (WW-6); then
+cd engine/swift/LowbridgeEngine && swift build -c release
+.build/release/lowbridge-cells gate data/lb082/north-carolina.graph data/ww6 tests/rq/trips500.json data/ww7/gate --config auto,end4,bord30
+.build/release/lowbridge-cells gate ... --config hw,1,1                       # ring 1
+.build/release/lowbridge-cells route data/ww6 request.json --config auto,end4,bord30 --list-cells cells.txt
+DEVELOPMENT_TEAM=<team> app/Lowbridge/run_cells_on_device.sh data/ww6 cells.txt auto,end4,bord30      # the phone run
+swift test --filter CellTests                                                                          # 11 tests, Linux too
+```
+
+The gate takes 20 to 40 minutes per 500 trips on a busy Mac (`nice` it). Config spelling is the same as `scripts/ww/cells_v1.py`: `<hw|mid|auto>,<end>,<route>`; `1,1` = rings, `end4` = cells within 4 km of the ends,
+`buf5` = cells within 5 km of the route, `bord30` = border edges within 30 km of the route.

@@ -75,7 +75,15 @@ case "gate":
                 note = "whole: \(w.error?.code ?? w.status), cells: \(cr?.error?.code ?? cr?.status ?? "none")"
             } else {
                 let kw = keys(whole.graph, w.route!.edge_ids ?? []), kc = keys(router.lastGraph!, cr!.route!.edge_ids ?? [])
-                if kw == kc { cls = abs(wd - cd) < 1e-6 ? "same" : "same edges, different time"; if cls != "same" { note = "\(wd) vs \(cd)" } }
+                if kw == kc {
+                    cls = abs(wd - cd) < 1e-6 ? "same" : "same edges, different time"; if cls != "same" { note = "\(wd) vs \(cd)" }
+                    // the same edges must also give the same drive: distance, geometry, every maneuver (type, text, lanes) and warning
+                    let a = w.route!, b = cr!.route!
+                    func guide(_ r: Route) -> [String] { r.maneuvers.map { "\($0.type)/\($0.modifier ?? "") \($0.instruction) \($0.distance_m) \($0.lane_guidance?.lanes.count ?? -1)" } + r.warnings.map(\.code) }
+                    if cls == "same" && (abs(a.distance_m - b.distance_m) > 1e-6 || a.geometry.coordinates != b.geometry.coordinates || guide(a) != guide(b)) {
+                        cls = "same edges, different guidance"; note = "maneuvers \(a.maneuvers.count) vs \(b.maneuvers.count)"
+                    }
+                }
                 else if abs(wd - cd) < 1e-3 { cls = "tie (other edges, same time)" }
                 else if cd < wd { cls = "cells faster than whole" }
                 else {
