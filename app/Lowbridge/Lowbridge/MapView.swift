@@ -127,6 +127,7 @@ struct MapView: UIViewRepresentable {
         }
 
         func mapView(_ map: MLNMapView, didFinishLoading style: MLNStyle) {  // a look switch reloads the source
+            reportView(map)
             drawRoute(style)
             lanes.reapply(style)  // LB-068
             RoadSignLayer.install(style, dark: night, us: RoadWarningSettings.usStyle(route.country), imperial: RoadWarningSettings.imperial(route.country))
@@ -237,7 +238,16 @@ struct MapView: UIViewRepresentable {
             puck?.isHidden = true
         }
 
+        /// WW-19: where the map looks, for the "not available here yet" banner (outside the coverage, past z6).
+        private func reportView(_ map: MLNMapView) {
+            let c = map.centerCoordinate, z = map.zoomLevel
+            MainActor.assumeIsolated { WorldCoverage.shared.viewChanged(center: c, zoom: z) }
+        }
+
+        func mapViewRegionIsChanging(_ map: MLNMapView) { reportView(map) }
+
         func mapView(_ map: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+            reportView(map)
             guard puck != nil, !reason.isDisjoint(with: Self.userMoves) else { return }
             camera.gestureEnded(at: CACurrentMediaTime())
         }
