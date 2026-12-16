@@ -122,11 +122,10 @@ extension MapScreen {
             .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
     }
 
-    /// LB-074: the lane stage starts where the lane strip shows (lane data, within about 0.5 mi); landmarks hide there.
+    /// LB-074: landmarks hide in the lane stage, using the app's shared rule (LB-067 lane moments, within 0.5 mi).
     private var landmarkStage: Landmarks.Stage {
         guard model.navigating, let r = model.route, let p = model.progress, !r.maneuvers.isEmpty else { return .overview }
-        let m = r.maneuvers[min(p.step, r.maneuvers.count - 1)]
-        return m.lane_guidance != nil && p.toStep_m <= LaneStrip.showWithin_m ? .lane : .cruise
+        return RoadWarnings.inLaneStage(route: r, step: min(p.step, r.maneuvers.count - 1), toStep_m: p.toStep_m) ? .lane : .cruise
     }
 
     private var overlay: MapView.RouteOverlay {
