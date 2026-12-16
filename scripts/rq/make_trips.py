@@ -90,14 +90,16 @@ def main():
     ap.add_argument("--graph", default=str(ROOT / "data/m5/north-carolina.graph"))
     ap.add_argument("--engine", default=str(ROOT / "engine/swift/LowbridgeEngine/.build/release/lowbridge-route"))
     ap.add_argument("--out", default=str(ROOT / "tests/rq/trips500.json"))
+    ap.add_argument("--seed", type=int, default=SEED, help="RNG seed (default 192 = the committed trips500.json)")
+    ap.add_argument("--scale", type=int, default=1, help="multiply every stratum's count (6 = 3,000 trips with the same mix)")
     a = ap.parse_args()
     g = Graph(a.graph)
-    rng = np.random.default_rng(SEED)
+    rng = np.random.default_rng(a.seed)
     trips = []
     for truck in (False, True):
         nodes, idx = eligible_nodes(g, truck)
         for name, (rng_km, straight, n_car, n_truck) in STRATA.items():
-            want = n_truck if truck else n_car
+            want = (n_truck if truck else n_car) * a.scale
             if not want:
                 continue
             kept = []
@@ -111,7 +113,7 @@ def main():
                 trips.append({"id": f"{'t' if truck else 'c'}{len(trips) + 1:03d}", "stratum": name, "mode": "truck" if truck else "car",
                               "origin": {"lat": round(float(p[0]), 6), "lon": round(float(p[1]), 6)},
                               "destination": {"lat": round(float(q[0]), 6), "lon": round(float(q[1]), 6)}, "straight_km": round(s, 1)})
-    doc = {"seed": SEED, "source": "Lowbridge NC graph nodes on primary..residential roads; see scripts/rq/make_trips.py",
+    doc = {"seed": a.seed, "source": "Lowbridge NC graph nodes on primary..residential roads; see scripts/rq/make_trips.py",
            "strata_km": {k: v[0] for k, v in STRATA.items()}, "truck_profile": TRUCK, "trips": trips}
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(doc, indent=0) + "\n")
