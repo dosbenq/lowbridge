@@ -1,4 +1,5 @@
 import FoundationModels
+import LowbridgeVoice
 
 // Guided-generation types for docs/interfaces/trip_request.md v1.0 (TripRequest and TripEdit).
 //
@@ -11,10 +12,7 @@ import FoundationModels
 // Two strategies use the same pieces: "flat" (one call, `GFlatRequest`) and "atomic" (one small call per
 // question, see Runner.swift).
 
-@Generable enum GCategory: String {
-    case fuel, ev_charging, coffee, pharmacy, restaurant, fast_food, pizza, bakery
-    case ice_cream, grocery, convenience, restroom, bank, hospital, car_wash, atm, parking, hotel
-}
+// GCategory (the category ids) lives in the LowbridgeVoice package (app/VoiceParser), shared with the app.
 
 @Generable enum GWhatKind: String {
     case specificPlace

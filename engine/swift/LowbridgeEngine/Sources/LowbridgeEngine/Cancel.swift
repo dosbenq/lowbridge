@@ -33,6 +33,7 @@ extension RouteError {
 final class RequestContext {
     var model = "base"
     var intersections = false  // turn and intersection costs applied (meta.intersection_costs)
+    var traffic: TrafficApplied?  // LB-199: what the request's traffic overlay did (Traffic.swift)
     let cancel: CancelToken?
     init(cancel: CancelToken?) { self.cancel = cancel }
     var cancelled: Bool { cancel?.isCancelled == true }

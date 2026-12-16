@@ -29,6 +29,8 @@ public final class SearchIndex {
         let tables = Set(Self.strings(db, "SELECT name FROM sqlite_master WHERE type IN ('table')"))
         hasPoiTags = tables.contains("poi_tag"); hasBrandIndex = tables.contains("brand_fts")
         hasTourism = hasPoiTags && Self.strings(db, "SELECT name FROM pragma_table_info('poi_tag')").contains("tourism")
+        hasSource = Self.strings(db, "SELECT name FROM pragma_table_info('place')").contains("source")
+        hasOvertureTable = tables.contains("overture_place")
     }
     deinit { sqlite3_close(db) }
 
@@ -72,7 +74,7 @@ public final class SearchIndex {
             let have = Set(out.map(\.id))
             out += try textResults(q, limit: limit).filter { !have.contains($0.id) }.prefix(limit - out.count)
         }
-        return response(try attachTags(out))
+        return response(attachSource(try attachTags(out)))
     }
 
     /// True when the file has the v1.1 `poi_tag` table (categories, brands, `SearchResult.poi`). Older files still search by text.
@@ -80,6 +82,9 @@ public final class SearchIndex {
     /// True when `poi_tag` has the v1.2 `tourism` column (hotel, motel). Older v1.1 files lack it, so "hotel" falls back to text.
     public private(set) var hasTourism = false
     private var hasBrandIndex = false
+    /// True when `place` has the v1.3 `source` column (LB-084: places from Overture Maps Places).
+    public private(set) var hasSource = false
+    private var hasOvertureTable = false
 
     // MARK: text search (name, context, brand)
 
@@ -432,6 +437,31 @@ public final class SearchIndex {
             tags[Int(sqlite3_column_int64(st, 0))] = PoiTags(amenity: opt(1), shop: opt(2), cuisine: opt(3), brand: opt(4), brandWikidata: opt(5), tourism: opt(6))
         }
         return results.map { var r = $0; r.poi = tags[r.id]; return r }
+    }
+
+    /// v1.3: `source` and, for Overture places, the credit line (providers from `overture_place`).
+    private func attachSource(_ results: [SearchResult]) -> [SearchResult] {
+        guard hasSource else { return results }
+        let ids = results.filter { $0.kind == .poi }.map(\.id)
+        guard !ids.isEmpty else { return results }
+        var st: OpaquePointer?
+        defer { sqlite3_finalize(st) }
+        let list = ids.map(String.init).joined(separator: ",")
+        let sql = hasOvertureTable
+            ? "SELECT p.id, p.source, coalesce(o.datasets, '') FROM place p LEFT JOIN overture_place o ON o.id = p.id WHERE p.id IN (\(list)) AND p.source != 'osm'"
+            : "SELECT id, source, '' FROM place WHERE id IN (\(list)) AND source != 'osm'"
+        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return results }
+        var found: [Int: (String, [String])] = [:]
+        while sqlite3_step(st) == SQLITE_ROW {
+            found[Int(sqlite3_column_int64(st, 0))] = (Self.text(st, 1), Self.text(st, 2).split(separator: ";").map(String.init))
+        }
+        return results.map { r in
+            guard let (src, datasets) = found[r.id] else { return r }
+            var r = r
+            r.source = src
+            if src == "overture" { r.attribution = DataLicenses.credit(datasets: datasets) }
+            return r
+        }
     }
 
     // MARK: query parsing

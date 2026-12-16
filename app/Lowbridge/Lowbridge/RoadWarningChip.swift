@@ -93,7 +93,7 @@ struct RoadWarningChip: View {
     var compact = false
 
     private var imperial: Bool { RoadWarningSettings.imperial(country) }
-    private var accent: Theme.Token? { warning.emphasis == .tight ? Theme.stop : warning.emphasis == .avoided ? Theme.act : nil }
+    private var accent: Theme.Token? { warning.emphasis == .tight || warning.emphasis == .exceeded ? Theme.stop : warning.emphasis == .avoided ? Theme.act : nil }
 
     var body: some View {
         if compact { banner } else { chip }
@@ -142,6 +142,7 @@ enum RoadWarningText {
     static func title(_ w: RoadWarning, imperial: Bool) -> String {
         let v = w.value.map { RoadWarningFormat.sign(w.kind, $0, metric: !imperial) }
         switch w.kind {
+        case .curve: return (w.emphasis == .tight ? "Sharp curve " : "Curve ") + w.detail
         case .stop: return w.detail == "all" ? "All-way stop" : "Stop sign"
         case .giveWay: return imperial ? "Yield" : "Give way"
         case .signals: return "Traffic signals"
@@ -161,6 +162,10 @@ enum RoadWarningText {
     /// Second line: how the vehicle fits a limit, or which road the route went around.
     static func note(_ w: RoadWarning, imperial: Bool) -> String? {
         if w.emphasis == .avoided { return "Route avoids \(w.road): \(w.detail)" }
+        if w.kind == .curve { return "Slow to \(RoadWarningFormat.speed(w.value ?? 0, metric: !imperial)) \(imperial ? "mph" : "km/h")" }
+        if w.emphasis == .exceeded, let lim = w.value {  // free drive: the vehicle does not clear what is ahead
+            return w.vehicleValue.map { "Your vehicle \(RoadWarningFormat.sign(w.kind, $0, metric: !imperial)) does not clear" } ?? "Limit \(RoadWarningFormat.sign(w.kind, lim, metric: !imperial))"
+        }
         guard w.kind.isLimit, w.value != nil, let mine = w.vehicleValue else { return nil }
         let fmt = { (x: Double) in RoadWarningFormat.sign(w.kind, x, metric: !imperial) }
         if let spare = spare(w, imperial: imperial) { return "Tight: your vehicle \(fmt(mine)), \(spare) to spare" }
@@ -249,6 +254,8 @@ struct WarningSign: View {
             }
             .padding(size * 0.08).frame(width: size * 0.42, height: size)
             .background(ink, in: .rect(cornerRadius: size * 0.12))
+        case .curve:
+            Image(systemName: warning.detail == "left" ? "arrow.turn.up.left" : "arrow.turn.up.right").font(.system(size: size * 0.8, weight: .bold)).foregroundStyle(ink)
         case .railCrossing:
             Image(systemName: "train.side.front.car").font(.system(size: size * 0.7, weight: .bold)).foregroundStyle(ink)
         case .calming:

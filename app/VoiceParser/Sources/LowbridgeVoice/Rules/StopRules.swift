@@ -15,15 +15,15 @@ import Foundation
 //     "near the <place>", "close to there", "around there", "of where we're going", "at the destination");
 //     every other stop is on_the_way (dev run 1: the model's own choice put 6 of 12 dev stops near the destination)
 
-public enum PlaceKind: String { case place, brand, category }
-public enum StopWhere: String { case onTheWay = "on_the_way", nearDestination = "near_destination" }
+public enum PlaceKind: String, Sendable { case place, brand, category }
+public enum StopWhere: String, Sendable { case onTheWay = "on_the_way", nearDestination = "near_destination" }
 
-public struct ModelPlace {
+public struct ModelPlace: Sendable {
     public var words: String, kind: PlaceKind, category: String
     public init(words: String, kind: PlaceKind, category: String) { self.words = words; self.kind = kind; self.category = category }
 }
 
-public struct ModelStop {
+public struct ModelStop: Sendable {
     public var place: ModelPlace, where_: StopWhere
     public init(_ place: ModelPlace, where_: StopWhere) { self.place = place; self.where_ = where_ }
 }

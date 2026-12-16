@@ -359,6 +359,9 @@ The names are indicative. The JSON above is the contract.
 `AheadFeed` (`Ahead.swift`) is the reference reader for guidance, the speed-limit badge, the warning chip and a cluster: it applies the messages and
 publishes the limit, the next features, restriction, curve and turn from the main path. It adds no fields to the horizon. The route reaches the
 provider as `HorizonRoute(route)` from route.md 1.6 `edge_ids` / `start_offset_m`. See `results/m5/LB-047.md`.
+LB-046 (free drive) adds three read-only fields to the reader's structs, so a place can be told once whatever the distance: `FeatureAhead.location`
+(the feature spot's `location`), `RestrictionAhead.key` (`<type>@way<osm_way_id>`) and `CurveAhead.key` (`curve@way<osm_way_id>+<offset along that way in 10 m steps>`,
+from the main path's edge at the curve's start). They come from the profiles already sent; the horizon messages do not change. See `results/m5/LB-046.md`.
 
 ## Relation to ADASIS v2
 

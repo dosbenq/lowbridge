@@ -1,5 +1,5 @@
 import XCTest
-@testable import VoiceRules
+@testable import LowbridgeVoice
 
 // Phrases from trip_request.md, the issue 115 scope comment, the dev set (tests/voice/dev_requests.jsonl) and new
 // ones. No gate sentence (tests/voice/requests.jsonl) is used as a test; the gate set was read before the rules were written (results/m7/LB-080.md).

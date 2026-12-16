@@ -10,6 +10,7 @@ let package = Package(
         .executableTarget(name: "search-bench", dependencies: ["LowbridgeSearch"]),
         .testTarget(name: "LowbridgeSearchTests", dependencies: ["LowbridgeSearch"],
                     resources: [.copy("durham_queries.json"), .copy("stop_queries.json"),
-                                .copy("restaurant_queries.json"), .copy("restaurant_places.json")]),
+                                .copy("restaurant_queries.json"), .copy("restaurant_places.json"),
+                                .copy("overture_queries.json")]),
     ]
 )
