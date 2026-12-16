@@ -25,9 +25,12 @@ under the regional or streamed tiles in every look, so zooming out from street l
 - Credits are unchanged and still read OpenStreetMap and Protomaps (the source carries `Credits.html`).
 - Fonts: the existing Noto Sans Regular and Medium only. Latin glyph ranges only, so a place with no English name shows
   blank boxes for its local script until WW adds fonts.
-- Overlap: at z5 to z8 over North Carolina both sources have data. Land, water and roads are drawn twice in the same
-  colour (invisible). Labels do not double: MapLibre collides symbols across sources. Checked in the simulator at z5 and
-  z7 over the Carolinas (`results/ww/img/WW-3-nc-z5.png`, `WW-3-nc-z7.png`) and the globe (`WW-3-globe.png`).
+- Layering (fixed after review): the regional file also carries z0 to z5 tiles (a z1 tile is a whole hemisphere), and
+  their opaque land and water fills hid skeleton borders and labels drawn below them (country names were cut at
+  longitude 0). The skeleton is now in three groups: fills first (also the "underlay" the pinch probes look for),
+  borders and highways above `pm`'s fills and below its roads, labels last. Where both sources have data the lines are
+  drawn twice in the same colours and labels collide with each other, so nothing doubles visibly. Checked at
+  `-camera 20,-90,1` and `20,0,1` (`WW-3-globe-west.png`, `WW-3-globe.png`: country labels on both sides of 0).
 
 ## iPhone check (iPhone 15 Pro, iOS 26.6.2, Release build, voice muted, Depth look in dark mode)
 
@@ -37,14 +40,15 @@ launch; the first is cold.
 
 | Pass | Zoom end | Worst frame gap | Main-thread gap | Stalls over 250 ms | Longest blank probe |
 |---|---|---|---|---|---|
-| 1: Durham z16 to z8, cold | 8.4 | 38 ms | 28 ms | 0 | 0 ms |
+| 1: Durham z16 to z8, cold | 8.4 | 29 ms | 19 ms | 0 | 0 ms |
 | 7: Durham z16 to z8, warm | 8.5 | 22 ms | 17 ms | 0 | 0 ms |
 | 8: Durham z16 to about z6 | 6.6 | 22 ms | 17 ms | 0 | 0 ms |
-| **9: Durham z16 to the whole globe (z0.7)** | 0.7 | **36 ms** | 23 ms | **0** | **0 ms** |
+| **9: Durham z16 to the whole globe (z0.7)** | 0.7 | **34 ms** | 21 ms | **0** | **0 ms** |
+
+(Run on the build with the layering fix. Median frame time 16.7 ms in every pass; globe pass p95 25 ms.)
 
 - **No stall over 250 ms and no blank frame in any of the 9 passes.** The probe is "nothing but the background colour
   at 9 points of the screen", which the skeleton makes impossible (`blank_*` is 0 everywhere).
-- Frame time on the globe pass: median 16.7 ms, p95 23 ms, 320 frames.
 - Detail is the only thing that arrives late: the probes for the real (regional) tile saw "only the skeleton" for 1.7 s
   at most during the globe pass. That is the intended fallback, drawn at once.
 - The globe pass did not report a settled map within the 10 s hold (`tiles_done_after_zoom_ms` is -1). The frame rate

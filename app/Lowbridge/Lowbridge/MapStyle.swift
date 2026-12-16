@@ -87,10 +87,12 @@ enum MapStyle {
                      paint: ["text-color": color, "text-halo-color": halo, "text-halo-width": 1.5])
     }
 
-    /// The skeleton's layers, drawn first. Ids `earth_low` and `water_low` are what the pinch benchmark probes for "an
-    /// underlay is showing". Where a regional tile also exists the same shapes are drawn twice in the same colours,
-    /// which is invisible; labels are not repeated because MapLibre collides symbols across sources.
-    private static func worldLayers(_ p: Palette) -> [[String: Any]] {
+    /// The skeleton's layers in three groups, because the regional or streamed tiles (source `pm`) also carry z0 to z5 tiles
+    /// (a z1 tile of the file is a whole hemisphere) whose opaque land and water fills would hide anything drawn below them:
+    /// `fills` go first, under everything (ids `earth_low` and `water_low` are what the pinch benchmark probes for "an underlay
+    /// is showing"); `lines` (borders, highways) go above `pm`'s fills and below its roads; `labels` go last. Where a
+    /// regional tile also exists, lines are drawn twice in the same colours and labels collide, so neither doubles visibly.
+    private static func worldLayers(_ p: Palette) -> (fills: [[String: Any]], lines: [[String: Any]], labels: [[String: Any]]) {
         func w(_ id: String, _ type: String, _ src: String, filter: Any? = nil, minzoom: Double? = nil, maxzoom: Double? = nil,
                layout: [String: Any] = [:], paint: [String: Any]) -> [String: Any] {
             var l: [String: Any] = ["id": id, "type": type, "source": "world", "source-layer": src, "paint": paint, "layout": layout]
@@ -106,16 +108,20 @@ enum MapStyle {
               layout: ["text-field": name, "text-font": [font], "text-size": size, "text-max-width": 7].merging(extra) { $1 },
               paint: ["text-color": color, "text-halo-color": p.halo, "text-halo-width": 1.5])
         }
-        return [
+        let fills = [
             w("earth_low", "fill", "earth", paint: ["fill-color": p.land]),
             w("water_low", "fill", "water", filter: ["==", ["geometry-type"], "Polygon"], paint: ["fill-color": p.water]),
             w("wood_low", "fill", "landcover", filter: kind("forest"), maxzoom: 9, paint: ["fill-color": p.wood]),
+        ]
+        let lines = [
             w("boundaries_low", "line", "boundaries", filter: kind("country"), maxzoom: 10,
               paint: ["line-color": p.boundary, "line-width": zoom([0, 0.5, 6, 1.1]), "line-dasharray": [3, 2]]),
             w("highway_low", "line", "roads", filter: kind("highway"), minzoom: 4, maxzoom: 10, layout: round,
               paint: ["line-color": p.highway, "line-width": zoom([4, 0.4, 8, 1.2, 10, 1.6])]),
             w("major_low", "line", "roads", filter: kind("major_road"), minzoom: 7, maxzoom: 10, layout: round,
               paint: ["line-color": p.major, "line-width": zoom([7, 0.3, 10, 0.9])]),
+        ]
+        let labels = [
             text("country_label_low", "country", minzoom: 1, maxzoom: 7, size: ["interpolate", ["linear"], ["zoom"], 1, 10, 6, 15],
                  font: "NotoSansMedium", extra: ["text-transform": "uppercase", "text-letter-spacing": 0.1], color: p.boundary),
             text("region_label_low", "region", minzoom: 3.5, maxzoom: 8, size: ["interpolate", ["linear"], ["zoom"], 4, 10, 8, 13],
@@ -124,6 +130,7 @@ enum MapStyle {
                  size: ["interpolate", ["linear"], ["zoom"], 4, ["step", ["get", "population_rank"], 10, 9, 11, 11, 12], 8, 13],
                  extra: ["symbol-sort-key": ["-", 20, ["coalesce", ["get", "population_rank"], 0]]], color: p.label),
         ]
+        return (fills, lines, labels)
     }
 
     static func layers(_ p: Palette) -> [[String: Any]] {
@@ -135,7 +142,8 @@ enum MapStyle {
         var out: [[String: Any]] = [
             layer("water_bg", "background", nil, paint: ["background-color": p.water]),
         ]
-        out += worldLayers(p)
+        let world = worldLayers(p)
+        out += world.fills
         out += [
             layer("earth", "fill", "earth", paint: ["fill-color": p.land]),
             layer("wood", "fill", "landcover", filter: kind("forest"), paint: ["fill-color": p.wood]),
@@ -186,6 +194,8 @@ enum MapStyle {
             label("places_region", "places", filter: kind("region"), minzoom: 5, maxzoom: 9, size: 14,
                   color: p.boundary, halo: p.halo, extra: ["text-transform": "uppercase", "text-letter-spacing": 0.15]),
         ]
+        out.insert(contentsOf: world.lines, at: out.firstIndex { $0["id"] as? String == "river" }!)
+        out += world.labels
         return out
     }
 }
