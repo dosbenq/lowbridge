@@ -41,6 +41,8 @@ struct MapScreen: View {
     // value of the same key, so the pick is saved under "look".)
     @State private var look = Look(rawValue: UserDefaults.standard.string(forKey: "style")
                                    ?? UserDefaults.standard.string(forKey: "look") ?? "") ?? .classic
+    @State private var freeCamera = false  // LB-097: the driver moved the map; the Recenter button shows
+    @State private var recenterTick = 0
     @State private var mapData = MapData.shared  // closed while a region is replaced or deleted (#133)
     private var tiles: URL { MapStyle.tilesURL }
 
@@ -87,7 +89,13 @@ struct MapScreen: View {
                 .overlay(alignment: .bottom) {
                     VStack(alignment: .trailing, spacing: 6) {
                         Credits.link(terrain: look.usesTerrain)
-                        SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading)  // LB-040: bottom-left, just above the ETA/End bar, in every mode
+                        HStack(alignment: .bottom) {
+                            SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12)  // LB-040: bottom-left, just above the ETA/End bar, in every mode
+                            Spacer(minLength: 8)
+                            if model.navigating && freeCamera {  // LB-097: bottom-right, in the same row, clear of the card and the warning chip
+                                RecenterButton { recenterTick += 1; freeCamera = false }.padding(.trailing, 12)
+                            }
+                        }
                         RoutePanel(model: model).padding(.horizontal, 8)
                     }
                 }
@@ -124,6 +132,7 @@ extension MapScreen {
     private var overlay: MapView.RouteOverlay {
         .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
               next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress,
+              recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
               onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
               onLocation: { model.fix($0) })
     }
