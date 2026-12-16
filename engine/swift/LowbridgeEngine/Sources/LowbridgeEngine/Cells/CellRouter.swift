@@ -76,9 +76,15 @@ public final class CellRouter {
             }
         case .border: break  // see `borderNeighbours`
         case .km(let km):
+            // the tiles under the square of half-side `km` around each point: sample its corners and edges every <= 8 km, so a radius of
+            // more than half a tile still reaches the tiles in between
+            let steps = max(1, Int((km / 4).rounded(.up)))
             for p in pts {
                 let dlat = km / 110.574, dlon = km / (111.320 * cos(p.lat * .pi / 180))
-                for sy in [-1.0, 1.0] { for sx in [-1.0, 1.0] { out.insert(cellTile(lat: p.lat + sy * dlat, lon: p.lon + sx * dlon, zoom: zoom)) } }
+                for iy in 0...(2 * steps) { for ix in 0...(2 * steps) {
+                    let sy = Double(iy - steps) / Double(steps), sx = Double(ix - steps) / Double(steps)
+                    out.insert(cellTile(lat: p.lat + sy * dlat, lon: p.lon + sx * dlon, zoom: zoom))
+                } }
             }
         }
         return out.filter { exists(level, $0) }
@@ -148,6 +154,7 @@ public final class CellRouter {
     /// Routes `req`. The response is the engine's answer on the joined graph; `lastGraph` is that graph (for mapping `edge_ids` to keys).
     public func route(_ req: RouteRequest) throws -> (response: RouteResponse, stats: CellRouteStats) {
         let t0 = DispatchTime.now().uptimeNanoseconds
+        lastGraph = nil; lastEngine = nil  // the previous trip's graph and engine are not needed any more
         store.resetCounters()
         var stats = CellRouteStats()
         guard let zl = store.index.levels["local"]?.zoom else { throw CellError.corrupt("no local level in cells.json") }
@@ -163,6 +170,7 @@ public final class CellRouter {
             var files: [CellFile] = []
             for t in local.sorted() { if let c = try store.cell("local", t.x, t.y) { files.append(c) } }
             for t in hw.sorted() { if let c = try store.cell(hwLevel, t.x, t.y) { files.append(c) } }
+            last = nil  // release the last iteration's graph and engine before the next join builds a new one
             if files.isEmpty { throw RouteError(code: "no_cells", message: "no cells for this trip") }
             let (g, js) = try CellJoin.join(files)
             stats.joinSeconds += js.seconds

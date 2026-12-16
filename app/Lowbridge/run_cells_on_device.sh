@@ -6,7 +6,7 @@
 #     <cells dir>   the builder's output (data/ww6: cells.json and local/, mid/, hw/)
 #     <cell list>   one `level/x/y` per line: the cells the three trips load (scripts/ww/cell_list.sh makes it with lowbridge-cells)
 #     [config]      corridor config, default auto,end4,buf5
-# Env: DEVELOPMENT_TEAM (your Apple team id, command line only), DEVICE (name or UDID), OUT (default data/ww7/device), WAIT_MIN (default 15).
+# Env: CELL_TRIP (0, 1 or 2: run only that trip, so its memory peak is its own), DEVELOPMENT_TEAM (your Apple team id, command line only), DEVICE (name or UDID), OUT (default data/ww7/device), WAIT_MIN (default 15).
 # The phone must be connected by cable, unlocked, trusted, Developer Mode on. The app is installed OVER the existing one (never uninstalled), so the
 # NC map and settings stay; the cells go in Documents/cells-bench and are deleted at the end. Voice is muted by launch argument only.
 set -euo pipefail
@@ -45,7 +45,7 @@ xcrun devicectl device copy to --device "$DEV" --domain-type appDataContainer --
   --source "$STAGE" --destination Documents/cells-bench >/dev/null
 rm -rf "$STAGE"
 
-xcrun devicectl device process launch --device "$DEV" --terminate-existing "$BUNDLE" -- -cellBench YES -cellConfig "$CONFIG" -voiceMuted YES
+xcrun devicectl device process launch --device "$DEV" --terminate-existing "$BUNDLE" -- -cellBench YES -cellConfig "$CONFIG" ${CELL_TRIP:+-cellTrip $CELL_TRIP} -voiceMuted YES
 JSON="$OUT/ww7-cell-bench.json"
 for _ in $(seq $((WAIT_MIN * 4))); do
   sleep 15

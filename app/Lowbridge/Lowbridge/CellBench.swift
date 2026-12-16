@@ -3,7 +3,7 @@ import LowbridgeEngine
 import LowbridgeRegions
 import os
 
-/// WW-7 measuring mode (`-cellBench YES`): routes three trips (cross-town, Durham to Charlotte, Durham to Asheville) from graph cells
+/// WW-7 measuring mode (`-cellBench YES`, optionally `-cellTrip n`): routes three trips (cross-town, Durham to Charlotte, Durham to Asheville) from graph cells
 /// in Documents/cells-bench, cold (nothing decoded) and warm (the decoded cells kept), and writes fetch, decode, join and route time and
 /// peak memory to Documents/ww7-cell-bench.json (rewritten after each trip; `"finished": true` at the end). No map, no voice.
 /// Cells are read from the app's storage here, not from R2, so the fetch column is a disk read; the network time of a fetch is the bytes
@@ -54,15 +54,19 @@ enum CellBench {
                                      "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled, "thermalStart": "\(ProcessInfo.processInfo.thermalState.rawValue)", "finished": false]
         var results: [[String: Any]] = []
         do {
+            report["baseline_footprint_mb"] = footprintMB()  // the app before any cell is read
             let store = try CellStore(fetcher: FileCellFetcher(root: root), decode: decode)
             let router = CellRouter(store: store, config: cfg)
             // peak footprint: a sampler thread reads it every 20 ms while a trip runs
             let peak = OSAllocatedUnfairLock(initialState: 0.0), running = OSAllocatedUnfairLock(initialState: true)
             Thread.detachNewThread { while running.withLock({ $0 }) { let f = footprintMB(); peak.withLock { $0 = max($0, f) }; Thread.sleep(forTimeInterval: 0.02) } }
-            for t in trips {
+            // `-cellTrip n` runs only trip n (0 cross-town, 1 Charlotte, 2 Asheville): a fresh launch per trip, so the peak is that trip's alone
+            let only = d.string(forKey: "cellTrip").flatMap { Int($0) }
+            for (i, t) in trips.enumerated() where only == nil || only == i {
                 for pass in ["cold", "warm"] {
                     if pass == "cold" { store.clearCache() }
-                    peak.withLock { $0 = footprintMB() }
+                    let start = footprintMB()
+                    peak.withLock { $0 = start }
                     var req = RouteRequest(origin: t.o, destination: t.d)
                     req.departure_time = "2026-12-16T10:00:00-05:00"; req.options = RouteOptions(cost_model: "base")
                     var row: [String: Any] = ["trip": t.name, "pass": pass]
@@ -75,7 +79,9 @@ enum CellBench {
                         row["read_s"] = st.fetchSeconds; row["decode_s"] = st.decodeSeconds; row["join_s"] = st.joinSeconds; row["route_s"] = st.routeSeconds; row["total_s"] = st.totalSeconds
                         row["nodes"] = st.nodes; row["edges"] = st.edges; row["unknown_restrictions"] = st.unknownRestrictions
                     } catch { row["error"] = "\(error)" }
+                    row["start_footprint_mb"] = start
                     row["peak_footprint_mb"] = peak.withLock { $0 }
+                    row["end_footprint_mb"] = footprintMB()
                     results.append(row)
                     report["trips"] = results; report["thermalNow"] = "\(ProcessInfo.processInfo.thermalState.rawValue)"
                     write(report)
