@@ -16,7 +16,7 @@ import Foundation
 //   4. an evening event is named (show, movie, concert, game, dinner, play) -> PM
 //   5. otherwise 12 is noon, 1 to 6 is PM, 7 to 11 is AM.
 
-public struct SpokenTimes: Equatable {
+public struct SpokenTimes: Equatable, Sendable {
     public var arriveBy: String?
     public var departAt: String?
     public var arriveInMin: Int?

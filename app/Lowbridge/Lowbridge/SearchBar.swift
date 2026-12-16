@@ -3,6 +3,7 @@ import LowbridgeAlongRoute
 import LowbridgeEngine
 import LowbridgePlaces
 import LowbridgeSearch
+import LowbridgeTripPlanner
 import SwiftUI
 
 /// On-device place search (LowbridgeSearch), on its own serial queue. `nil` result: no index in Documents.
@@ -14,12 +15,25 @@ final class PlaceSearch: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.lowbridge.search", qos: .userInitiated)
     private var index: SearchIndex?
     private var finder: AlongRoute?  // holds `index` too: cleared with it
+    private var solver: TripSolver?  // LB-065: the voice planner's solver; holds `index` too, cleared with it
     static let shared = PlaceSearch()
 
     /// Releases the SQLite handle (a region update or delete, #133) once any search already queued has finished.
-    func close() async { await withCheckedContinuation { c in queue.async { [self] in index = nil; finder = nil; c.resume() } } }
+    func close() async { await withCheckedContinuation { c in queue.async { [self] in index = nil; finder = nil; solver = nil; c.resume() } } }
     /// Opens the active region's index now rather than at the next search.
     func warm() async { await withCheckedContinuation { c in queue.async { [self] in index = try? SearchIndex(path: Self.url.path); c.resume() } } }
+
+    /// LB-065: solves a trip request on this queue (the solver is not thread safe and shares the search index). Nil: no search index.
+    func solve(_ request: TripRequest, context: SolveContext, engine: Engine) async -> Result<Plan, Error>? {
+        await withCheckedContinuation { c in
+            queue.async { [self] in
+                if index == nil { index = try? SearchIndex(path: Self.url.path) }
+                guard let index else { return c.resume(returning: nil) }
+                if solver == nil || solver?.engine !== engine { solver = TripSolver(engine: engine, index: index) }
+                c.resume(returning: Result { try solver!.solve(request, context: context) })
+            }
+        }
+    }
 
     /// With `along` and a typed phrase such as "coffee on my route": the stops that add the fewest minutes to that route instead.
     func search(_ text: String, near: CLLocationCoordinate2D?, along: Along? = nil) async -> [Hit]? {

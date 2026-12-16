@@ -38,6 +38,7 @@ struct MapScreen: View {
     @State private var fps = FrameMeter.Reading()
     @State private var showAbout = false
     @State private var model = RouteModel.shared  // shared with the CarPlay scene
+    @State private var voice = VoicePlanner.shared  // LB-065, shared with the CarPlay scene
     // `-style depth` at launch picks a look; otherwise the last one picked. (A launch argument shadows a stored
     // value of the same key, so the pick is saved under "look".)
     @State private var look = Look(rawValue: UserDefaults.standard.string(forKey: "style")
@@ -72,6 +73,7 @@ struct MapScreen: View {
                     HStack(alignment: .top, spacing: 8) {
                         fpsButton
                         SearchBar(model: model)
+                        VoiceMicButton(planner: voice)  // LB-065
                         VStack(alignment: .trailing, spacing: 8) {
                             Button { showAbout = true } label: { Image(systemName: "info.circle") }
                                 .font(.title3)
@@ -92,6 +94,7 @@ struct MapScreen: View {
                 }
                 .overlay(alignment: .bottom) {
                     VStack(alignment: .trailing, spacing: 6) {
+                        if voice.isActive && !model.navigating { VoicePlanCard(planner: voice).padding(.horizontal, 8) }  // LB-065
                         Credits.link(terrain: look.usesTerrain)
                         HStack(alignment: .bottom) {
                             SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12)  // LB-040: bottom-left, just above the ETA/End bar, in every mode
@@ -107,6 +110,8 @@ struct MapScreen: View {
                                 .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
+                .task { await voice.launchArguments() }  // LB-065: -voiceText / -voiceModelAnswer / -voiceRuns / -voiceDemo
+                .sheet(isPresented: $voice.showManual) { ManualTripSheet(planner: voice) }
         } else {
             ContentUnavailableView {
                 Label("No map file", systemImage: "map").onAppear { if LandmarkBench.requested { LandmarkBench.fail("no map file in Documents") } }
@@ -210,6 +215,7 @@ struct AboutView: View {
                 }
                 RoadWarningSettingsSection(country: RouteModel.shared.country)  // LB-041
                 FreeDriveSettingsSection()  // LB-046
+                LiveTrafficSection()  // LB-199: TomTom key (Keychain) and the live traffic toggle
                 SimDriveSection()  // LB-092
                 Section("Lane testing") {
                     NavigationLink("Motion recording") { MotionRecordingView() }  // LB-070

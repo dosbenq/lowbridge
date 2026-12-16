@@ -1,5 +1,5 @@
 import XCTest
-@testable import VoiceRules
+@testable import LowbridgeVoice
 
 // Dev-set and new phrases only; no gate sentence is a test (the gate set was read before the rules were written).
 final class StopRulesTests: XCTestCase {

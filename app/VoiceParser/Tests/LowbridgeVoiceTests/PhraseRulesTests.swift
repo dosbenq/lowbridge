@@ -1,5 +1,5 @@
 import XCTest
-@testable import VoiceRules
+@testable import LowbridgeVoice
 
 // LB-088: dev-set sentences (tests/voice/dev_requests.jsonl) and new phrases. No gate or fresh sentence is a test.
 final class PhraseRulesTests: XCTestCase {

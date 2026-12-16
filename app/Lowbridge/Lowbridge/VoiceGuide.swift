@@ -37,6 +37,23 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         synth.speak(u)
     }
 
+    /// LB-065: the one-sentence read-back of a voice plan. Honors the mute like every prompt (and is printed either way, so a
+    /// muted run shows what would have been said). Returns whether it was spoken.
+    @discardableResult func readBack(_ text: String) -> Bool {
+        print("VOICE_READBACK muted=\(muted ? 1 : 0): \(text)")
+        fflush(stdout)
+        NSLog("VOICE_READBACK muted=%d: %@", muted ? 1 : 0, text)
+        guard !muted else { return false }
+        let u = AVSpeechUtterance(string: text)
+        u.voice = voice
+        if synth.isSpeaking { synth.stopSpeaking(at: .word) }
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])  // the listening session (record) has ended by now
+        try? s.setActive(true)
+        synth.speak(u)
+        return true
+    }
+
     /// Off-route detected (LB-036): cut any prompt being spoken and queue nothing more for the old route.
     func offRoute() {
         prompter.onOffRoute()
