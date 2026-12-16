@@ -106,7 +106,8 @@ extension SearchIndex {
         }
 
         // "coffee in raleigh", "pharmacy cary": a stop category around a town
-        if hasPoiTags, plain.count >= 2, q.kinds.map({ $0.isEmpty || $0.contains(.poi) }) ?? true,
+        let readings = q.readings ?? true
+        if readings, hasPoiTags, plain.count >= 2, q.kinds.map({ $0.isEmpty || $0.contains(.poi) }) ?? true,
            let split = townSplit(words.words, focus: q.focus),
            let cat = StopCategories.resolve(split.rest.joined(separator: " ")) {
             var near = q0
@@ -137,11 +138,12 @@ extension SearchIndex {
         }
 
         // the whole query is a town's name: the town first, whatever nearer street or shop has the same word
-        if plain.count <= 4, q.kinds.map({ $0.isEmpty || $0.contains(.place) }) ?? true, q.bbox == nil, !wide,
+        if readings, plain.count <= 4, q.kinds.map({ $0.isEmpty || $0.contains(.place) }) ?? true, q.bbox == nil, !wide,
            let town = try townResult(plain, q0) {
             out = Array(([town] + out.filter { $0.id != town.id }).prefix(limit))
         }
 
+        guard readings else { return out }
         if out.isEmpty || (number == nil && !out.contains { Self.isComplete(name: $0.name, words) }) {
             out = try withTown(q0, words, q.focus, out, limit: limit)
         }
