@@ -7,18 +7,19 @@ final class DetourTests: XCTestCase {
     // Grid nodes (row r, col c) at (35.990 + 0.001 r, -78.900 + 0.001 c); every road piece takes 10 s. Route 0 -> 2 is the bottom row, 20 s.
     func at(_ r: Int, _ c: Int) -> Coordinate { Coordinate(lat: 35.990 + Double(r) * 0.001, lon: -78.900 + Double(c) * 0.001) }
 
+    /// The speed-limit search (no turn costs): the grid's 10 s pieces are exact only without them (#198 made them the default).
+    var plainReq: RouteRequest { var r = RouteRequest(origin: at(0, 0), destination: at(0, 2)); r.options = RouteOptions(intersection_costs: false); return r }
+
     func testGridDetoursAndOnRoute() throws {
         let e = try gridEngine()
-        // Hand-computed road times: no turn costs (with them the same detours are checked against re-routes in testGridMatchesReroute).
-        var req = RouteRequest(origin: at(0, 0), destination: at(0, 2)); req.options = RouteOptions(intersection_costs: false)
-        let route = try XCTUnwrap(e.route(req).route)
-        let d = try e.detours(route: route, points: [at(1, 0), at(1, 1), at(2, 2), at(0, 1), Coordinate(lat: 40, lon: -70)], request: req, maxDetourS: 600)
+        let route = try XCTUnwrap(e.route(plainReq).route)
+        let d = try e.detours(route: route, points: [at(1, 0), at(1, 1), at(2, 2), at(0, 1), Coordinate(lat: 40, lon: -70)], request: plainReq, maxDetourS: 600)
         XCTAssertEqual(d[0]?.detour_s ?? -1, 20, accuracy: 0.01)   // up a block and back to the start junction
         XCTAssertEqual(d[1]?.detour_s ?? -1, 20, accuracy: 0.01)   // middle of the grid: out at 1, back at 1 (or 0 -> 3 -> 4 -> 1, 20 - 10)
         XCTAssertEqual(d[2]?.detour_s ?? -1, 40, accuracy: 0.01)
         XCTAssertEqual(d[3]?.detour_s, 0); XCTAssertEqual(d[3]?.on_route, true)
         XCTAssertNil(d[4])                                          // far from any road
-        let capped = try e.detours(route: route, points: [at(1, 0), at(2, 2)], request: req, maxDetourS: 30)
+        let capped = try e.detours(route: route, points: [at(1, 0), at(2, 2)], request: plainReq, maxDetourS: 30)
         XCTAssertNotNil(capped[0]); XCTAssertNil(capped[1])        // 40 s > 30 s
     }
 
@@ -26,10 +27,11 @@ final class DetourTests: XCTestCase {
     func testGridMatchesReroute() throws {
         let e = try gridEngine()
         var req = RouteRequest(origin: at(0, 0), destination: at(2, 2))
+        req.options = RouteOptions(intersection_costs: false)  // the grid pieces are exact without turn costs: compare the detours with the search without them (#198)
         let route = try XCTUnwrap(e.route(req).route)
         var pts: [Coordinate] = []
         for r in 0..<3 { for c in 0..<3 { pts.append(Coordinate(lat: at(r, c).lat + 0.0002, lon: at(r, c).lon + 0.0003)) } }
-        let d = try e.detours(route: route, points: pts, maxDetourS: 600)
+        let d = try e.detours(route: route, points: pts, request: req, maxDetourS: 600)
         for (i, p) in pts.enumerated() {
             var via = req; via.waypoints = [p]
             let full = try XCTUnwrap(e.route(via).route).duration_s - route.duration_s
@@ -40,10 +42,10 @@ final class DetourTests: XCTestCase {
     /// Turn bans where the detour leaves or rejoins the route make the engine pay for them, exactly as a re-route does.
     func testTurnRestrictionsHold() throws {
         let plain = try gridEngine()
-        var req0 = RouteRequest(origin: at(0, 0), destination: at(0, 2))
+        var req0 = RouteRequest(origin: at(0, 0), destination: at(0, 2)); req0.options = RouteOptions(intersection_costs: false)
         let route0 = try XCTUnwrap(plain.route(req0).route)
         let pts = [Coordinate(lat: 35.991, lon: -78.8995), Coordinate(lat: 35.9915, lon: -78.899), Coordinate(lat: 35.9915, lon: -78.898), Coordinate(lat: 35.992, lon: -78.8995)]  // mid-road points
-        let free = try plain.detours(route: route0, points: pts, maxDetourS: 600).map { $0?.detour_s ?? -1 }
+        let free = try plain.detours(route: route0, points: pts, request: req0, maxDetourS: 600).map { $0?.detour_s ?? -1 }
         var differs = 0
         // Ban a turn (a -> b -> c) for several triples of nodes along and off the route.
         for (a, b, c) in [(0, 1, 4), (1, 2, 5), (1, 4, 5), (1, 4, 3), (4, 5, 2), (5, 2, 1), (1, 4, 7), (2, 5, 8), (0, 3, 4), (3, 4, 7)] {
@@ -53,8 +55,9 @@ final class DetourTests: XCTestCase {
             let p = tmpPath("detours-restr"); try f.write(p)
             let e = try Engine(graphPath: p)
             var req = RouteRequest(origin: at(0, 0), destination: at(0, 2))
+            req.options = RouteOptions(intersection_costs: false)  // as testGridMatchesReroute
             let route = try XCTUnwrap(e.route(req).route)
-            let d = try e.detours(route: route, points: pts, maxDetourS: 600)
+            let d = try e.detours(route: route, points: pts, request: req, maxDetourS: 600)
             for (i, pt) in pts.enumerated() {
                 var via = req; via.waypoints = [pt]
                 let full = try XCTUnwrap(e.route(via).route).duration_s - route.duration_s
@@ -67,10 +70,10 @@ final class DetourTests: XCTestCase {
 
     func testRouteWindowAndErrors() throws {
         let e = try gridEngine()
-        let route = try XCTUnwrap(e.route(RouteRequest(origin: at(0, 0), destination: at(0, 2))).route)
+        let route = try XCTUnwrap(e.route(plainReq).route)
         // Window = second half of the route: a point behind the start of the window costs more.
-        let all = try e.detours(route: route, points: [at(1, 0)], maxDetourS: 600)
-        let tail = try e.detours(route: route, points: [at(1, 0)], maxDetourS: 600, alongRangeM: (route.distance_m / 2)...route.distance_m)
+        let all = try e.detours(route: route, points: [at(1, 0)], request: plainReq, maxDetourS: 600)
+        let tail = try e.detours(route: route, points: [at(1, 0)], request: plainReq, maxDetourS: 600, alongRangeM: (route.distance_m / 2)...route.distance_m)
         XCTAssertEqual(all[0]?.detour_s ?? -1, 20, accuracy: 0.01)
         XCTAssertGreaterThan(tail[0]?.detour_s ?? 0, 20)
         var bare = route; bare.edge_ids = nil
@@ -90,7 +93,7 @@ final class DetourTests: XCTestCase {
         let e = try Engine(graphPath: p)
         let a = Coordinate(lat: 35.90, lon: -78.90), c = Coordinate(lat: 35.92, lon: -78.90), d = Coordinate(lat: 35.91, lon: -78.899)
         var req = RouteRequest(origin: a, destination: c)
-        req.options = RouteOptions(intersection_costs: false)  // hand-computed road times; the turn costs of the spur are not what this test is about
+        req.options = RouteOptions(intersection_costs: false)  // as testGridMatchesReroute
         let route = try XCTUnwrap(e.route(req).route)
         let plain = try e.detours(route: route, points: [d], request: req, maxDetourS: 3000)[0]
         XCTAssertEqual(plain?.detour_s ?? -1, 120, accuracy: 0.05)       // out and back, 60 s each way
@@ -133,7 +136,7 @@ final class DetourTests: XCTestCase {
         }
         let a = o, b = Coordinate(lat: g.coord(node: best.1).lat, lon: g.coord(node: best.1).lon)
         var req = RouteRequest(origin: a, destination: b)
-        req.options = RouteOptions(intersection_costs: intersections)
+        req.options = RouteOptions(intersection_costs: intersections)  // costs on is the default (#198); off is the speed-limit search
         let route = try XCTUnwrap(e.route(req).route)
         XCTAssertGreaterThan(route.distance_m, 3000)
         // Points: graph nodes within ~1.5 km of the route line, every 37th.
