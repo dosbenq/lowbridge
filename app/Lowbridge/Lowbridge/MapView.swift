@@ -13,6 +13,7 @@ struct MapView: UIViewRepresentable {
         var line: [CLLocationCoordinate2D] = [], start: CLLocationCoordinate2D?, end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = []
         var alts: [(index: Int, line: [CLLocationCoordinate2D])] = []  // alternative routes, drawn muted; tap one to choose it
         var next: Int?  // geometry index of the upcoming maneuver
+        var moments: [(coord: CLLocationCoordinate2D, n: Int)] = []  // numbered lane moment pins (LB-072)
         var version = 0
         var camera: CameraCommand?
         var follow: GuidanceProgress?  // navigating: the camera follows this snapped position, heading up
@@ -50,6 +51,7 @@ struct MapView: UIViewRepresentable {
         context.coordinator.key = "\(look)\(dark)"
         context.coordinator.shown = (look, dark)
         context.coordinator.route = route
+        if StreamBench.enabled { StreamBench.shared.attach(map) }  // WW-0
         context.coordinator.night = look == .night || dark
         return map
     }
@@ -130,7 +132,7 @@ struct MapView: UIViewRepresentable {
 
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
-            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts)
+            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments)
         }
 
         func mapView(_ map: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
@@ -185,6 +187,7 @@ struct MapView: UIViewRepresentable {
         func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
             let now = CACurrentMediaTime()
             pinch?.frame(now)
+            if StreamBench.enabled { StreamBench.shared.frame(now) }
             bench?.mapFrames += 1
             guard let reading = meter.tick(now) else { return }
             onFrame?(reading)
@@ -194,6 +197,7 @@ struct MapView: UIViewRepresentable {
         /// Logged when the view is fully drawn: screenshot scripts wait for this line.
         func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
             if fullyRendered { print("RENDERED \(key)") }
+            if StreamBench.enabled { StreamBench.shared.rendered(fully: fullyRendered) }
             if fullyRendered && !benchStarted && ProcessInfo.processInfo.arguments.contains("-bench") {
                 benchStarted = true
                 bench(mapView)
@@ -217,7 +221,10 @@ struct MapView: UIViewRepresentable {
             }
         }
 
-        func mapViewDidBecomeIdle(_ mapView: MLNMapView) { pinch?.idle(); reload?.idle() }
+        func mapViewDidBecomeIdle(_ mapView: MLNMapView) {
+            pinch?.idle(); reload?.idle()
+            if StreamBench.enabled { StreamBench.shared.idle() }
+        }
 
         func mapView(_ mapView: MLNMapView, tileDidTriggerAction operation: MLNTileOperation, x: Int, y: Int, z: Int,
                      wrap: Int, overscaledZ: Int, sourceID: String) {

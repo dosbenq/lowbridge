@@ -2,11 +2,12 @@ import MapLibre
 
 /// Fills the looks' signature route source (`route` in Looks.swift, `lineMetrics: true`) with the live route:
 /// features by `role`: `route` (whole line), `maneuver` (stretch around the upcoming turn), `arrow` (its head,
-/// with `bearing`), `start`, `end`, `alt` (an alternative route, with its `index`; LB-050). Call again after every
+/// with `bearing`), `start`, `end`, `alt` (an alternative route, with its `index`; LB-050), `moment` (a lane moment pin, with its number `n`; LB-072). Call again after every
 /// style load: a look switch reloads the source.
 enum RouteSource {
     static func apply(_ style: MLNStyle, line: [CLLocationCoordinate2D], next: Int?, start: CLLocationCoordinate2D?,
-                      end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = [], alts: [(index: Int, line: [CLLocationCoordinate2D])] = []) {
+                      end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = [], alts: [(index: Int, line: [CLLocationCoordinate2D])] = [],
+                      moments: [(coord: CLLocationCoordinate2D, n: Int)] = []) {
         guard let src = style.source(withIdentifier: "route") as? MLNShapeSource else { return }
         var features: [MLNShape & MLNFeature] = []
         func polyline(_ c: [CLLocationCoordinate2D], _ role: String, _ index: Int = 0) {
@@ -30,6 +31,7 @@ enum RouteSource {
         }
         if let start { point(start, ["role": "start"]) }
         for s in stops { point(s, ["role": "stop"]) }
+        for m in moments { point(m.coord, ["role": "moment", "n": m.n]) }  // LB-072
         if let end { point(end, ["role": "end"]) }
         src.shape = MLNShapeCollectionFeature(shapes: features)
     }
