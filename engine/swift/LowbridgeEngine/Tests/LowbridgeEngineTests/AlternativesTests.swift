@@ -22,7 +22,8 @@ final class AlternativesTests: XCTestCase {
     }
     func request(_ n: Int?) -> RouteRequest {
         var r = RouteRequest(origin: Coordinate(lat: 35.99, lon: -78.9495), destination: Coordinate(lat: 35.99, lon: -78.8895))
-        if let n { r.options = RouteOptions(); r.options?.alternatives = n }
+        r.options = RouteOptions(intersection_costs: false)  // the exact times below are the speed-limit search's (#198)
+        if let n { r.options?.alternatives = n }
         return r
     }
 

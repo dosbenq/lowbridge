@@ -18,6 +18,11 @@ Runs on every PR in the `swift` CI job (about 1 minute extra: it builds the CLI,
 Compare locally: `python3 tests/regression/run.py` and `cd app/Guidance && swift test`.
 After an intended change: `tests/regression/rerecord.sh`, review `git diff`, commit it with the change.
 
+**Recorded answers must pass the quality bar** (M8 route quality plan): a re-record is not "whatever the engine says now". For every trip whose
+time or route changes, list old and new in the PR and check the new one against OSRM and Valhalla (`scripts/rq/routers.sh`, `scripts/rq/compare.py`;
+median time within 10% of the references, no weird-route hit: `python3 tests/rq/weird_routes.py`, see `tests/rq/README.md`) and, when the owner has approved
+the calls, TomTom traffic-off numbers (kept as numbers only). A change that moves a trip away from the references is a bug to fix, not to record.
+
 ## Data attribution
 
 `durham.graph` is derived from OpenStreetMap data. Contains data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the ODbL.

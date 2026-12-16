@@ -21,7 +21,9 @@ final class AlongRouteTests: XCTestCase {
             if d > far.d { far = (k, d) }
         }
         let o = g.coord(node: 0), d = g.coord(node: far.k)
-        let req = RouteRequest(origin: C(lat: o.lat, lon: o.lon), destination: C(lat: d.lat, lon: d.lon))
+        var req = RouteRequest(origin: C(lat: o.lat, lon: o.lon), destination: C(lat: d.lat, lon: d.lon))
+        // Detours are searched without turn costs (costs.md), so they are compared with the search without them (#198: on by default).
+        req.options = RouteOptions(intersection_costs: false)
         let route = try XCTUnwrap(e.route(req).route)
         XCTAssertGreaterThan(route.distance_m, 3000)
         let line = route.geometry.coordinates
