@@ -13,6 +13,8 @@ struct MapView: UIViewRepresentable {
     struct RouteOverlay {
         var line: [CLLocationCoordinate2D] = [], start: CLLocationCoordinate2D?, end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = []
         var alts: [(index: Int, line: [CLLocationCoordinate2D])] = []  // alternative routes, drawn muted; tap one to choose it
+        var signs: [RoadWarning] = []  // LB-099: road signs and lights ahead on the route (empty in the lane stage)
+        var country = "US"
         var next: Int?  // geometry index of the upcoming maneuver
         var moments: [(coord: CLLocationCoordinate2D, n: Int)] = []  // numbered lane moment pins (LB-072)
         var version = 0
@@ -80,6 +82,7 @@ struct MapView: UIViewRepresentable {
         c.lanes.update(map, route.lanes)
         if route.recenterTick != old.recenterTick { c.recenter(map) }
         if let p = route.follow { if p != old.follow { c.follow(map, p) } } else if old.follow != nil { c.unfollow(map) }
+        if route.signs.map(\.id) != old.signs.map(\.id), let style = map.style { RoadSignLayer.update(style, signs: route.signs) }
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
         if route.followUser != old.followUser, route.follow == nil {
             if route.followUser, let here = map.userLocation?.location?.coordinate { map.setCenter(here, zoomLevel: 15.5, animated: false) }
@@ -126,6 +129,8 @@ struct MapView: UIViewRepresentable {
         func mapView(_ map: MLNMapView, didFinishLoading style: MLNStyle) {  // a look switch reloads the source
             drawRoute(style)
             lanes.reapply(style)  // LB-068
+            RoadSignLayer.install(style, dark: night, us: RoadWarningSettings.usStyle(route.country), imperial: RoadWarningSettings.imperial(route.country))
+            RoadSignLayer.update(style, signs: route.signs)
             landmarks = nil  // the old style took its layer with it
             if Landmarks.enabled && bench == nil { _ = setLandmarks(style, on: true) }
         }
