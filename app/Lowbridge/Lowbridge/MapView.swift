@@ -60,6 +60,9 @@ struct MapView: UIViewRepresentable {
         context.coordinator.shown = (look, dark)
         context.coordinator.route = route
         if StreamBench.enabled { StreamBench.shared.attach(map) }  // WW-0
+        if TileCache.enabled {  // WW-18: the remote file changed under the cached ranges, which were dropped: read it afresh
+            NotificationCenter.default.addObserver(forName: TileCache.invalidated, object: nil, queue: .main) { [weak map] _ in map?.reloadStyle(nil) }
+        }
         context.coordinator.night = look == .night || dark
         return map
     }
