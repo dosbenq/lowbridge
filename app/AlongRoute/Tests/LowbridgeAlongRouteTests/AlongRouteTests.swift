@@ -22,8 +22,7 @@ final class AlongRouteTests: XCTestCase {
         }
         let o = g.coord(node: 0), d = g.coord(node: far.k)
         var req = RouteRequest(origin: C(lat: o.lat, lon: o.lon), destination: C(lat: d.lat, lon: d.lon))
-        // Detours are searched without turn costs (costs.md), so they are compared with the search without them (#198: on by default).
-        req.options = RouteOptions(intersection_costs: false)
+        // The default: detours pay the same turns and delays as the route (LB-094; #198 made intersection costs the default).
         let route = try XCTUnwrap(e.route(req).route)
         XCTAssertGreaterThan(route.distance_m, 3000)
         let line = route.geometry.coordinates
@@ -78,7 +77,9 @@ final class AlongRouteTests: XCTestCase {
             // The detour is the time of the trip through the stop minus the trip itself (rounded to 0.1 min by the API).
             var via = req; via.waypoints = [C(lat: s.lat, lon: s.lon)]
             let full = try XCTUnwrap(e.route(via).route).duration_s - route.duration_s
-            XCTAssertEqual(s.detour_min * 60, max(full, 0), accuracy: 6.1, s.name)  // 0.1 min rounding, and a re-route may leave mid-edge at the start
+            print("DETOUR-TABLE alongroute \(s.name) detour_s=\(s.detour_min * 60) reroute_s=\(max(full, 0))")
+            // Within 10% (LB-094), or 6 s: the 0.1 min rounding, and a re-route may leave mid-edge at the start or turn at the stop.
+            XCTAssertEqual(s.detour_min * 60, max(full, 0), accuracy: max(6.1, 0.1 * max(full, 0)), s.name)
             XCTAssertLessThanOrEqual(s.distance_along_route_m, s.rejoin_along_route_m + route.distance_m)
             XCTAssertLessThanOrEqual(s.distance_from_route_m, 1500)
         }

@@ -87,7 +87,10 @@ final class SolverTests: XCTestCase {
         // to Duke Chapel with 1.25 mi of range (safe limit 1.0 mi): Gazelle adds 0.1 min but is 1.1 mi away by road, Family Fare adds 0.9 min
         // and is 0.85 mi away; with 1.5 mi Gazelle is within the limit and wins
         let b = try plan("Duke Chapel", range: 1.25)
-        XCTAssertEqual(b.status, .ok); XCTAssertEqual(b.stops.map(\.place.name), ["Family Fare"]); XCTAssertEqual(b.fuel?.status, .ok)
+        // With turn and intersection costs in the detours (LB-094) Shell, on the same corner as Family Fare (0.85 mi by road), adds 1.7 min
+        // against Family Fare's 1.8, so it ranks first: either is right. What matters is that it is not Gazelle (1.1 mi, beyond the limit).
+        XCTAssertEqual(b.status, .ok); XCTAssertTrue(["Family Fare", "Shell"].contains(b.stops.first?.place.name ?? ""), "\(b.stops.map(\.place.name))")
+        XCTAssertEqual(b.fuel?.status, .ok); XCTAssertLessThanOrEqual(try XCTUnwrap(b.fuel?.miles_to_fuel), 1.0)
         XCTAssertEqual(try plan("Duke Chapel", range: 1.5).stops.map(\.place.name), ["Gazelle"])
     }
 

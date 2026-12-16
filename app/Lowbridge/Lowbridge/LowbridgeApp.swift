@@ -67,6 +67,7 @@ struct MapScreen: View {
                         VStack(alignment: .leading, spacing: 8) {
                             ManeuverCard(model: model)
                             RoadWarningSlot(model: model)  // LB-041: the slot under the card (the lane cue keeps it in the lane stage)
+                            SignalAheadPill(model: model)  // LB-099: "Traffic light in 300 ft" when the chip is not already the light
                             if showFPS { fpsButton }
                         }
                         .padding(.horizontal, 12)
@@ -89,7 +90,7 @@ struct MapScreen: View {
                             .background(.ultraThinMaterial, in: .capsule)
                         }
                     }
-                    if !model.searching { FreeDriveChip(model: model) }  // LB-046: free drive's warning or curve, under the search bar
+                    if !model.searching { FreeDriveChip(model: model); SignalAheadPill(model: model) }  // LB-046: free drive's warning or curve, under the search bar; LB-099: next traffic light
                     }
                     .padding(.horizontal, 12)
                     }
@@ -145,7 +146,7 @@ extension MapScreen {
 
     private var overlay: MapView.RouteOverlay {
         .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
-              next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress,
+              signs: model.mapSigns, country: model.country, next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress,
               followUser: model.freeDrive && !model.navigating,
               lanes: model.laneStageOverlay, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
               onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
