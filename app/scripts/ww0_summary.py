@@ -21,6 +21,7 @@ COLS = [
     ("redirected", lambda d: d["total"]["redirected"], "{:.0f}"),
     ("req median ms", lambda d: d["total"]["request_ms_median"], "{:.0f}"),
     ("req p95 ms", lambda d: d["total"]["request_ms_p95"], "{:.0f}"),
+    ("req max ms", lambda d: d["total"]["request_ms_max"], "{:.0f}"),
 ]
 
 

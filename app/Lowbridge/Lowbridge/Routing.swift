@@ -60,6 +60,7 @@ final class RouteService: @unchecked Sendable {
             if let l = learned { if o == nil { o = l } else { o!.cost_model = l.cost_model } }
             req.options = o
             if alternatives > 0 { req.options = req.options ?? RouteOptions(); req.options?.alternatives = alternatives }
+            req.options = req.options ?? RouteOptions(); req.options?.lane_corridors = true  // LB-068: lane geometry for the lane stage
             let resp = engine?.route(req, cancel: cancel)
             return (resp, (CACurrentMediaTime() - t0) * 1000)
         }
@@ -142,6 +143,12 @@ final class RouteModel {
     @ObservationIgnored private var freeCost = (n: 0, sum: 0.0, max: 0.0)
     @ObservationIgnored private var lastFix: (c: CLLocationCoordinate2D, t: Double)?  // the speed when CoreLocation has none
     static let freeRouteID = -1                             // the horizon's "route" id in free drive, apart from every route's
+    /// LB-068: the lane moment the car is in (nil outside one), and whether its lanes are drawn.
+    private(set) var laneStage: LaneStageState?
+    @ObservationIgnored private var lanePlanner: LaneStagePlanner?
+    /// The lane estimate (LB-069) for the 80% rule; nil = unknown, so no lanes are drawn. Nothing in the app feeds the
+    /// estimator yet (LB-070 detector, lane-count feed), so only the debug launch argument `-laneConfidence 0.9` sets it.
+    @ObservationIgnored var laneConfidence: Double? = UserDefaults.standard.string(forKey: "laneConfidence").flatMap(Double.init)
     @ObservationIgnored private var offRoute = OffRouteDetector()  // two fixes over 40 m off the line
 
     var origin: CLLocationCoordinate2D? { start ?? here }
@@ -254,6 +261,8 @@ final class RouteModel {
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
         arrival = estimate(p)
+        let stage = lanePlanner?.state(remaining_m: p.remaining_m, confidence: laneConfidence)
+        if stage != laneStage { laneStage = stage }
         onProgress?(p)
         announceRoadWarning(speed_mps: loc.speed)  // LB-041: spoken road warnings, never over a turn prompt
         if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
@@ -374,7 +383,7 @@ final class RouteModel {
 
     func stopNavigation() {
         DrivingHistoryStore.shared.endTrip()
-        navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; voice.stop(); overlayVersion += 1
+        navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); overlayVersion += 1
         if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
     }
 
@@ -415,6 +424,7 @@ final class RouteModel {
         route = r
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
         routeID += 1; overlayVersion += 1
+        lanePlanner = LaneStagePlanner(route: r); laneStage = nil
         if navigating { tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher) }
     }
 

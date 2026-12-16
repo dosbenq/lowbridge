@@ -75,15 +75,74 @@ final class RoadWarningsTests: XCTestCase {
         XCTAssertEqual(RoadWarnings.select(ws, traveled_m: 100, speed_mps: 29, laneStage: false, toStep_m: 700).chip?.kind, .railCrossing)
     }
 
-    /// A tight limit inside an exit or fork window waits too (concept doc); outside the window it shows.
-    func testTightLimitWaitsInLaneStage() {
-        var h = RoadWarning(kind: .height, at_m: 900, location: GeoPoint(latitude: 0, longitude: 0))
-        h.value = 3.65; h.vehicleValue = 3.6; h.emphasis = .tight
+    private func limit(_ k: RoadWarning.Kind, _ at: Double, _ e: RoadWarning.Emphasis) -> RoadWarning {
+        var h = RoadWarning(kind: k, at_m: at, location: GeoPoint(latitude: 0, longitude: at / 1e5))
+        h.value = k == .weight ? 9000 : 3.65; h.vehicleValue = k == .weight ? 8500 : 3.6; h.emphasis = e
+        return h
+    }
+
+    /// LB-087: a tight vehicle limit interrupts the lane stage: it takes the slot (drawn compact, the lane cue stays in view).
+    func testTightLimitInterruptsTheLaneStage() {
+        let h = limit(.height, 900, .tight)
         let s = RoadWarnings.select([h], traveled_m: 600, speed_mps: 13, laneStage: true, toStep_m: 90)
+        XCTAssertEqual(s.chip, h)
+        XCTAssertEqual(s.distance_m, 300)
+        XCTAssertTrue(s.laneStage)
+        XCTAssertTrue(s.compact)
+        XCTAssertTrue(s.held.isEmpty)
+        XCTAssertEqual(s.inView, [h])
+        XCTAssertFalse(RoadWarnings.select([h], traveled_m: 600, speed_mps: 13, laneStage: false, toStep_m: 90).compact)  // cruise: the full chip
+        // Weight and width limits too; the nearest tight one wins, the other keeps waiting.
+        let w = limit(.weight, 1000, .tight)
+        let two = RoadWarnings.select([h, w], traveled_m: 600, speed_mps: 13, laneStage: true, toStep_m: 90)
+        XCTAssertEqual(two.chip?.kind, .height)
+        XCTAssertEqual(two.held, [w])
+        XCTAssertEqual(RoadWarnings.select([limit(.width, 800, .tight)], traveled_m: 600, speed_mps: 13, laneStage: true, toStep_m: 90).chip?.kind, .width)
+        // Not due yet (beyond the look-ahead): nothing.
+        XCTAssertNil(RoadWarnings.select([limit(.height, 5000, .tight)], traveled_m: 600, speed_mps: 13, laneStage: true, toStep_m: 90).chip)
+    }
+
+    /// LB-087: everything else keeps waiting: other warnings, and limits the vehicle clears comfortably or the route avoided.
+    func testOtherWarningsStillWaitInLaneStage() {
+        let ok = limit(.height, 800, .normal), avoided = limit(.width, 820, .avoided)
+        let cam = RoadWarning(kind: .speedCamera, at_m: 700, location: GeoPoint(latitude: 1, longitude: 0))
+        let school = RoadWarning(kind: .schoolZone, at_m: 650, location: GeoPoint(latitude: 2, longitude: 0))
+        let ws = [school, cam, ok, avoided]
+        let s = RoadWarnings.select(ws, traveled_m: 600, speed_mps: 13, laneStage: true, toStep_m: 90)
         XCTAssertNil(s.chip)
-        XCTAssertEqual(s.held, [h])
+        XCTAssertFalse(s.compact)
+        XCTAssertEqual(s.held.count, 4)
         XCTAssertTrue(s.inView.isEmpty)
-        XCTAssertEqual(RoadWarnings.select([h], traveled_m: 600, speed_mps: 13, laneStage: false, toStep_m: 90).chip, h)
+        // With a tight limit in the mix, only it comes through.
+        let t = limit(.height, 900, .tight)
+        let m = RoadWarnings.select(ws + [t], traveled_m: 600, speed_mps: 13, laneStage: true, toStep_m: 90)
+        XCTAssertEqual(m.chip, t)
+        XCTAssertEqual(m.inView, [t])
+        XCTAssertEqual(m.held.count, 4)
+        var a = RoadWarningAnnouncer()
+        XCTAssertEqual(a.update(m, traveled_m: 600, toStep_m: 400, legSpeed: 13, speed_mps: 13, busy: false)?.text, "Low clearance, 12 feet, in 1000 feet")
+        // The held ones are not spoken in the lane stage either.
+        var b = RoadWarningAnnouncer()
+        XCTAssertNil(b.update(s, traveled_m: 600, toStep_m: 400, legSpeed: 13, speed_mps: 13, busy: false))
+    }
+
+    /// LB-087: the interrupting alert is spoken in the lane stage, but never over a turn prompt.
+    func testLaneStageAlertNeverTalksOverATurn() {
+        let h = limit(.height, 500, .tight)
+        func sel(_ t: Double, _ d: Double) -> RoadWarnings.Selection { RoadWarnings.select([h], traveled_m: t, speed_mps: 13, laneStage: true, toStep_m: d) }
+        let ts = VoicePrompt.thresholds(legSpeed: 29)
+        let near = ts.first { $0 < 805 && $0 > 200 } ?? 800  // a prompt threshold inside the lane stage
+        var a = RoadWarningAnnouncer()
+        // 3 s before that prompt: held. Just after it: held. Something speaking: held.
+        XCTAssertNil(a.update(sel(0, near + 3 * 13), traveled_m: 0, toStep_m: near + 3 * 13, legSpeed: 29, speed_mps: 13, busy: false))
+        XCTAssertNil(a.update(sel(0, near - 20), traveled_m: 0, toStep_m: near - 20, legSpeed: 29, speed_mps: 13, busy: false))
+        XCTAssertNil(a.update(sel(0, 500), traveled_m: 0, toStep_m: 500, legSpeed: 29, speed_mps: 13, busy: true))
+        // Clear of every prompt: spoken, once.
+        var c = RoadWarningAnnouncer()
+        let quiet = stride(from: 790.0, through: 150, by: -10).first { RoadWarningAnnouncer.turnQuiet(toStep_m: $0, legSpeed: 29, speed_mps: 13) }
+        XCTAssertNotNil(quiet)
+        XCTAssertNotNil(c.update(sel(0, quiet!), traveled_m: 0, toStep_m: quiet!, legSpeed: 29, speed_mps: 13, busy: false))
+        XCTAssertNil(c.update(sel(0, quiet!), traveled_m: 0, toStep_m: quiet!, legSpeed: 29, speed_mps: 13, busy: false))
     }
 
     /// Only lane moments (exits and forks) make a lane stage, not every turn with lane data.

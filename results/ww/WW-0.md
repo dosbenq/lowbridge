@@ -48,19 +48,19 @@ range requests instead of from the local file?
 
 ## Results (medians of 3 runs each)
 
-| | Local file | Streamed, Wi-Fi | Streamed, cellular |
-|---|---|---|---|
-| Cold start to fully drawn, from process start (from map view) | 0.21 s (0.12 s) | 0.71 s (0.63 s) | 3.47 s (3.38 s) |
-| Pinch z16→z8: median frame time | 16.7 ms | 16.7 ms | 16.7 ms |
-| Pinch z16→z8: worst stall | 22 ms | 21 ms | 21 ms |
-| Pinch z16→z8: fully drawn after the gesture | 0.42 s | 0.19 s | 1.04 s (0.70 to 7.86) |
-| Fast pan Raleigh→Durham z13: worst stall | 36 ms | 34 ms | 34 ms |
-| Fast pan: fully drawn after the gesture | 0.72 s | 0.77 s | 0.89 s (0.84 to 6.55) |
-| Longest time a probe point showed no tile (pan, pinch) | 0, 0 ms | 0, 0 ms | 0, 0 ms |
-| Bytes fetched per run | 0 | 4.7 MB | 4.2 MB |
-| Requests per run (redirected) | 0 | 220 (208) | 177 (172) |
-| Request time, median / p95 / max | – | 52 / 80 / 393 ms | 376 / 984 / 1490 ms (run 3: 2772 / 5113 / 6193) |
-| Stalls over 250 ms | 0 | 0 | 0 |
+| | Local file | Streamed, Wi-Fi | Streamed, cellular | Pages (no redirect), Wi-Fi | Pages (no redirect), cellular |
+|---|---|---|---|---|---|
+| Cold start to fully drawn, from process start (from map view) | 0.21 s (0.12 s) | 0.71 s (0.63 s) | 3.47 s (3.38 s) | 0.87 s (0.77 s) | pending |
+| Pinch z16→z8: median frame time | 16.7 ms | 16.7 ms | 16.7 ms | 16.7 ms | pending |
+| Pinch z16→z8: worst stall | 22 ms | 21 ms | 21 ms | 22 ms | pending |
+| Pinch z16→z8: fully drawn after the gesture | 0.42 s | 0.19 s | 1.04 s (0.70 to 7.86) | 0.12 s | pending |
+| Fast pan Raleigh→Durham z13: worst stall | 36 ms | 34 ms | 34 ms | 37 ms | pending |
+| Fast pan: fully drawn after the gesture | 0.72 s | 0.77 s | 0.89 s (0.84 to 6.55) | 0.75 s | pending |
+| Longest time a probe point showed no tile (pan, pinch) | 0, 0 ms | 0, 0 ms | 0, 0 ms | 0, 500 ms (edge of the extract, see below) | pending |
+| Bytes fetched per run | 0 | 4.7 MB | 4.2 MB | 3.2 MB (smaller area, see below) | pending |
+| Requests per run (redirected) | 0 | 220 (208) | 177 (172) | 73 (0) | pending |
+| Request time, median / p95 / max | – | 52 / 80 / 393 ms | 376 / 984 / 1490 ms (run 3: 2772 / 5113 / 6193) | 33 / 81 / 484 ms | pending |
+| Stalls over 250 ms | 0 | 0 | 0 | 0 | pending |
 
 Per run:
 
@@ -75,6 +75,10 @@ Per run:
 | cellular 1 | 3.28 | 34 | 0.84 | 16.7 | 22 | 0.70 | 4.2 | 177 |
 | cellular 2 | 3.89 | 34 | 0.89 | 16.7 | 21 | 1.04 | 4.3 | 180 |
 | cellular 3 | 3.47 | 35 | 6.55 | 16.7 | 20 | 7.86 | 3.8 | 140 |
+| Pages Wi-Fi 1 | 0.99 | 37 | 0.75 | 16.7 | 22 | 0.12 | 3.3 | 74 |
+| Pages Wi-Fi 2 | 0.66 | 37 | 0.75 | 16.7 | 20 | 0.12 | 3.1 | 71 |
+| Pages Wi-Fi 3 | 0.87 | 37 | 0.75 | 16.7 | 22 | 0.12 | 3.2 | 73 |
+| Pages cellular 1 to 3 | pending | | | | | | | |
 
 Reading:
 
@@ -92,6 +96,49 @@ Reading:
   is not a real advantage.
 - **Probes.** No probe point ever showed an empty map. While a tile loads, MapLibre keeps drawing the parent or
   child tile it already has, and LB-078's underlay sits underneath.
+
+## WW-0b: the same test from GitHub Pages (no redirect)
+
+Follow-up to the finding that every tile read from the release URL paid a `302`. The same NC file, cut to the
+Triangle (bbox `-79.2,35.6,-78.3,36.2`, z0 to z14, 2,051 tiles, 28.2 MB, made with go-pmtiles 1.31.2 `extract`;
+under GitHub's 100 MB file limit), is served from GitHub Pages (`gh-pages` branch, legacy build from the root).
+The app reads it with `-streamurl` (the default URL is unchanged). Only the Wi-Fi runs are done so far: **the three
+cellular runs are pending** (they need Wi-Fi off on the phone).
+
+- **Pages answers range requests directly.** `GET` with `Range: bytes=0-126` returns `206`, `content-range:
+  bytes 0-126/28178220`, no `Location`, zero redirects. Headers: `cache-control: max-age=600`, a strong `etag`,
+  `accept-ranges: bytes`, `access-control-allow-origin: *`, served by Fastly.
+- **Catch: Pages gzips `.pmtiles` and applies the range to the compressed stream.** For `application/octet-stream`
+  (what `.pmtiles` is served as), a request with `Accept-Encoding: gzip` (which URLSession and MapLibre send) gets
+  `content-encoding: gzip` and a `content-range` of a different total (the gzipped size), so every byte offset in
+  the PMTiles directory is wrong. The first attempt failed this way: the map never drew (2 requests, cold start
+  "not drawn"). Content types Fastly does not compress (`.zip`, `.png`, `.mp4`, `.gz`) return correct ranges, so the
+  test file is published as `triangle.pmtiles.zip`. This matters for production: a host for a PMTiles archive must
+  not compress it.
+- **Test setup.** `STREAM_URL=<url> app/scripts/ww0_device_runs.sh --stream-only` builds, installs and does 3
+  streamed Wi-Fi runs (`--cellular` then does the 3 cellular runs with that URL). Same bench, same camera. The bench
+  camera stays inside the extract at z14 and z13 (Durham and Raleigh are well inside the bbox). The pinch ends at
+  z8, whose view is wider than the extract, so tiles outside it do not exist: that is why the pinch shows a 500 ms
+  "no tile" at the extract edge and 3.2 MB fetched against 4.7 MB. It is a property of the extract, not of the network.
+  One run (Pages Wi-Fi 3) was made by an installed build that lacks the per-request "slowest" list added in this
+  change; its other numbers are the same fields.
+
+| Wi-Fi, streamed | Release asset (302) | Pages (no redirect) |
+|---|---|---|
+| Requests per run | 220, of which 208 redirected | 73, none redirected |
+| Status codes | 206 and about 120 `304` revalidations | 206 only |
+| Request time, median / p95 / max | 52 / 80 / 393 ms | 33 / 81 / 484 ms |
+| Slowest requests (ms) | – | run 1: 555, 554, 162; run 2: 291, 290, 81; run 3: max 484 |
+| Cold start (process start) | 0.71 s | 0.87 s (0.66 to 0.99) |
+| Pinch / pan fully drawn after the gesture | 0.19 s / 0.77 s | 0.12 s / 0.75 s |
+| Worst stall (pinch, pan) | 21, 34 ms | 22, 37 ms |
+| Stalls over 250 ms | 0 | 0 |
+
+- The redirect and the revalidations account for the request count: removing them cut a run from about 220
+  requests to about 73, all `206`. On Wi-Fi the median request time was already small, so cold start and
+  fully-drawn times are about the same (the slowest requests, 0.3 to 0.55 s, are the first two of a run, likely connection setup).
+  The gain is expected to show on cellular, where each avoided hop is a round trip; that comparison is pending.
+- Stalls: none over 250 ms, worst 37 ms, same as before.
 
 ## Redirect and range findings
 
@@ -127,6 +174,9 @@ From the repo root, with the iPhone on the cable:
   `DEVICE=<devicectl id> nohup app/scripts/ww0_device_runs.sh --cellular >/dev/null 2>&1 &`
 
 Results go to `data/ww0/device/summary.md`, and the log to `data/ww0/device/run.log`.
+
+WW-0b (a URL with no redirect): set `STREAM_URL=<https url of the file>` and add `--stream-only` (3 streamed Wi-Fi runs)
+or `--cellular`. Results then go to `data/ww0b/device/`.
 
 ## Not done
 

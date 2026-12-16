@@ -167,14 +167,15 @@ public enum RoadWarnings {
 
     /// The lane stage (concept doc): from 805 m (0.5 mi) before a maneuver with a lane moment (route.md `lane_moments`,
     /// LB-067: freeway exits and forks with lanes to pick) until it is done. While it lasts the lane cue owns the slot under
-    /// the maneuver card. Ordinary town turns with turn lanes are not a lane stage: the chip keeps its slot there.
+    /// the maneuver card; only a tight vehicle limit comes through, as a one-line banner (LB-087). Ordinary town turns with turn lanes are not a lane stage: the chip keeps its slot there.
     public static let laneStage_m = 805.0
     public static func inLaneStage(hasLaneData: Bool, toStep_m d: Double) -> Bool { hasLaneData && d <= laneStage_m }
     public static func inLaneStage(route: Route, step: Int, toStep_m d: Double) -> Bool {
         inLaneStage(hasLaneData: route.lane_moments?.contains { $0.maneuver_index == step } ?? false, toStep_m: d)
     }
 
-    /// What the slot under the maneuver card shows on this fix.
+    /// What the slot under the maneuver card shows on this fix. In the lane stage the slot is the lane cue's, except for a tight
+    /// vehicle limit (`Selection.compact`).
     public struct Selection: Equatable {
         /// The warning in the chip, and the distance to it (0 while on a limit's stretch). nil: nothing to show, or held.
         public var chip: RoadWarning?
@@ -182,11 +183,14 @@ public enum RoadWarnings {
         /// Lane stage: rail crossings, stop lines and signals between the car and the maneuver. They are for the lane
         /// scene to draw as markers on the road (later lane-stage stories); the chip slot stays with the lane cue.
         public var laneMarkers: [RoadWarning] = []
-        /// Lane stage: the other warnings due now, held until the maneuver is done.
+        /// Lane stage: the other warnings due now, held until the maneuver is done. A tight vehicle limit is never held (LB-087).
         public var held: [RoadWarning] = []
         public var laneStage = false
+        /// Lane stage (LB-087): a tight vehicle limit (low clearance, weight, width...) interrupts the lane stage. It is `chip`,
+        /// to be drawn compact (one line) so it takes the slot under the maneuver card while the card's lane cue stays in view.
+        public var compact: Bool { laneStage && chip != nil }
         /// Everything in view that may be spoken, nearest first: what the chip could show (a rail crossing just past a
-        /// signal is in here while the chip shows the signal). In the lane stage, only a tight limit.
+        /// signal is in here while the chip shows the signal). In the lane stage, only the tight limit that interrupts it.
         public var inView: [RoadWarning] = []
         public init() {}
     }
@@ -204,7 +208,13 @@ public enum RoadWarnings {
             s.laneStage = true
             let end = t + toStep_m
             s.laneMarkers = ws.filter { $0.kind.isLaneMarker && $0.at_m >= t - 10 && $0.at_m <= end }
-            s.held = due.filter { !$0.kind.isLaneMarker || $0.at_m > end }
+            // LB-087: a tight vehicle limit is not held (nor spoken late): it takes the slot and may be spoken, never over a turn prompt.
+            // Avoided limits, and limits the vehicle clears comfortably, wait with the rest.
+            let tight = due.first { $0.kind.isLimit && $0.emphasis == .tight }
+            s.held = due.filter { $0 != tight && (!$0.kind.isLaneMarker || $0.at_m > end) }
+            if let tight {
+                s.chip = tight; s.distance_m = max(tight.at_m - t, 0); s.inView = [tight]
+            }
             return s
         }
         s.inView = due
