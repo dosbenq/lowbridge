@@ -1,0 +1,312 @@
+// Join graph cells into one in-memory graph the engine already understands: the cells are written out as a `.graph` (graph.md v1.4)
+// and opened with `Graph`, so search, maneuvers, lanes, signs and the horizon code do not change (docs/interfaces/graph_cells.md).
+import Foundation
+
+public struct JoinStats {
+    public var cells = 0, nodes = 0, edges = 0
+    /// Border edges whose target cell is not loaded (the edge is left out), and edges of highway-level cells left out because a loaded
+    /// local cell holds the same edge.
+    public var droppedBorder = 0, skippedDuplicates = 0
+    /// Turn restrictions kept, restrictions with an edge in a cell that is not loaded ("unknown", not absent), and restrictions whose cells
+    /// are loaded but whose edges were not all found (should be 0).
+    public var restrictions = 0, unknownRestrictions = 0, unresolvedRestrictions = 0
+    public var seconds = 0.0, graphBytes = 0
+}
+
+private struct Arrays {
+    var osm: [UInt64], latlon: [Int32], nflags: [UInt16], first: [UInt32], tgt: [UInt32], w: [UInt32], len: [UInt32]
+    var eflags: [UInt16], rc: [UInt8], sp: [UInt8], way: [UInt64], kord: [UInt8], gf: [UInt32], gc: [UInt16], attr: [UInt32], label: [UInt32]
+    var bEdge: [UInt32], bOsm: [UInt64], geom: [Int32], attrs: [UInt32], lanes: [UInt16], conds: [UInt8], weeks: [UInt8]
+    var labels: [UInt32], signs: [UInt32], strings: [UInt8], feat: [UInt8], trMeta: [UInt32], trKeys: [UInt64], trCell: [UInt32]
+
+    init(_ c: CellFile) throws {
+        osm = try c.array("n_osm", as: UInt64.self); latlon = try c.array("n_latlon", as: Int32.self); nflags = try c.array("n_flags", as: UInt16.self)
+        first = try c.array("first_out", as: UInt32.self); tgt = try c.array("e_tgt", as: UInt32.self)
+        w = try c.array("e_w", as: UInt32.self); len = try c.array("e_len", as: UInt32.self); eflags = try c.array("e_flags", as: UInt16.self)
+        rc = try c.array("e_rc", as: UInt8.self); sp = try c.array("e_sp", as: UInt8.self); way = try c.array("e_way", as: UInt64.self)
+        kord = try c.array("e_kord", as: UInt8.self); gf = try c.array("e_gf", as: UInt32.self); gc = try c.array("e_gc", as: UInt16.self)
+        attr = try c.array("e_attr", as: UInt32.self); label = try c.array("e_label", as: UInt32.self)
+        bEdge = try c.array("b_edge", as: UInt32.self); bOsm = try c.array("b_osm", as: UInt64.self)
+        geom = try c.array("geom", as: Int32.self); attrs = try c.array("attrs", as: UInt32.self); lanes = try c.array("lanes", as: UInt16.self)
+        conds = try c.bytes("conds"); weeks = try c.bytes("weeks"); labels = try c.array("labels", as: UInt32.self)
+        signs = try c.array("signs", as: UInt32.self); strings = try c.bytes("strings"); feat = try c.bytes("feat")
+        trMeta = try c.array("tr_meta", as: UInt32.self); trKeys = try c.array("tr_keys", as: UInt64.self); trCell = try c.array("tr_cell", as: UInt32.self)
+        let ne = c.edgeCount, nn = c.nodeCount
+        guard osm.count == nn, latlon.count == 2 * nn, nflags.count == nn, first.count == nn + 1, tgt.count == ne, w.count == ne, len.count == ne,
+              eflags.count == ne, rc.count == ne, sp.count == ne, way.count == ne, kord.count == ne, gf.count == ne, gc.count == ne,
+              attr.count == ne, label.count == ne, Int(first[nn]) == ne, labels.count == 2 * signs.count, labels.count % 4 == 0,
+              attrs.count % 8 == 0, conds.count % 24 == 0, weeks.count % 84 == 0, feat.count % 12 == 0,
+              trKeys.count == 4 * trCell.count, trMeta.count % 4 == 0 else { throw CellError.corrupt("array lengths of \(c.level)/\(c.x)/\(c.y)") }
+        for a in attr where Int(a) >= attrs.count / 8 { throw CellError.corrupt("attr row") }
+        for l in label where Int(l) >= labels.count / 4 { throw CellError.corrupt("label row") }
+    }
+}
+
+/// Little-endian writer into a fixed buffer.
+private struct Out {
+    let p: UnsafeMutableRawPointer
+    @inline(__always) func put<T>(_ v: T, _ at: Int) { p.storeBytes(of: v, toByteOffset: at, as: T.self) }
+}
+
+public enum CellJoin {
+    static let fnvOffset: UInt64 = 0xcbf2_9ce4_8422_2325, fnvPrime: UInt64 = 0x100_0000_01b3
+
+    /// Join the cells into a graph. Local cells are read first; a cell of another level adds the nodes and edges that no loaded local cell
+    /// has. `metaFrom` (default: the first cell) gives the country and time zones.
+    public static func join(_ cells: [CellFile]) throws -> (graph: Graph, stats: JoinStats) {
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        var st = JoinStats()
+        let ordered = cells.filter { $0.level == "local" }.sorted { ($0.x, $0.y) < ($1.x, $1.y) } + cells.filter { $0.level != "local" }
+        guard let first = ordered.first else { throw CellError.corrupt("no cells to join") }
+        st.cells = ordered.count
+        let A = try ordered.map { try Arrays($0) }
+        var loaded = Set<String>()
+        for c in ordered { loaded.insert("\(c.level)/\(c.x)/\(c.y)") }
+
+        // 1. Nodes, matched on OSM id. Local cells first, so "global id < nLocal" means the node lies in a loaded local cell.
+        var nodeMap = [UInt64: UInt32](minimumCapacity: A.reduce(0) { $0 + $1.osm.count })
+        var nOsm: [UInt64] = [], nLL: [Int32] = [], nFlags: [UInt16] = []
+        var nodeGlobal: [[UInt32]] = []
+        var nLocal = 0, sawHighway = false
+        for (ci, a) in A.enumerated() {
+            if ordered[ci].level != "local" && !sawHighway { sawHighway = true; nLocal = nOsm.count }
+            var g = [UInt32](repeating: 0, count: a.osm.count)
+            for i in 0..<a.osm.count {
+                if let id = nodeMap[a.osm[i]] { g[i] = id; continue }
+                let id = UInt32(nOsm.count)
+                nodeMap[a.osm[i]] = id
+                nOsm.append(a.osm[i]); nLL.append(a.latlon[2 * i]); nLL.append(a.latlon[2 * i + 1]); nFlags.append(a.nflags[i])
+                g[i] = id
+            }
+            nodeGlobal.append(g)
+        }
+        if !sawHighway { nLocal = nOsm.count }
+        let n = nOsm.count
+        st.nodes = n
+
+        // 2. Edges: source, target and where the record comes from. A highway-level edge whose source node is in a loaded local cell is
+        // the same edge as the local cell's (same key): left out. Parallel roads between the same two nodes are different edges and stay.
+        var eSrc: [UInt32] = [], eTgt: [UInt32] = [], eCell: [Int32] = [], eLoc: [Int32] = []
+        var edgeGlobalTmp: [[Int32]] = []  // per cell: local edge -> position in the unsorted list, -1 if left out
+        for (ci, a) in A.enumerated() {
+            let isLocal = ordered[ci].level == "local"
+            var map = [Int32](repeating: -1, count: a.tgt.count)
+            var k = 0, nodeI = 0
+            for j in 0..<a.tgt.count {
+                while Int(a.first[nodeI + 1]) <= j { nodeI += 1 }
+                var border: UInt64? = nil
+                if a.tgt[j] == NONE {
+                    while k < a.bEdge.count && Int(a.bEdge[k]) < j { k += 1 }
+                    if k < a.bEdge.count && Int(a.bEdge[k]) == j { border = a.bOsm[k] }
+                }
+                let s = nodeGlobal[ci][nodeI]
+                if !isLocal && Int(s) < nLocal { st.skippedDuplicates += 1; continue }
+                let t: UInt32
+                if let b = border {
+                    guard let id = nodeMap[b] else { st.droppedBorder += 1; continue }
+                    t = id
+                } else if a.tgt[j] != NONE { t = nodeGlobal[ci][Int(a.tgt[j])] } else { throw CellError.corrupt("border edge without a border row") }
+                map[j] = Int32(eSrc.count)
+                eSrc.append(s); eTgt.append(t); eCell.append(Int32(ci)); eLoc.append(Int32(j))
+            }
+            edgeGlobalTmp.append(map)
+        }
+        let m = eSrc.count
+        st.edges = m
+        // order by source (stable): CSR
+        var firstOut = [UInt32](repeating: 0, count: n + 1)
+        for s in eSrc { firstOut[Int(s) + 1] += 1 }
+        for i in 0..<n { firstOut[i + 1] += firstOut[i] }
+        var fill = firstOut
+        var newPos = [UInt32](repeating: 0, count: m)  // unsorted -> final edge id
+        for i in 0..<m { let s = Int(eSrc[i]); newPos[i] = fill[s]; fill[s] += 1 }
+        var final = [Int32](repeating: 0, count: m)  // final edge id -> unsorted index
+        for i in 0..<m { final[Int(newPos[i])] = Int32(i) }
+
+        // 3. Tables, renumbered into one: strings, attrs (+ lanes, conditionals, week masks), labels, geometry.
+        var strings: [UInt8] = [0, 0]
+        var strBase = [UInt32](), laneBase = [UInt32](), condBase = [UInt32](), weekBase = [UInt32](), attrMap = [[UInt32]](), labelMap = [[UInt32]]()
+        var attrs = [UInt32](repeating: 0, count: 8), labels = [UInt32](repeating: 0, count: 4), signs = [UInt32](repeating: 0, count: 2)
+        var lanes: [UInt16] = [], conds: [UInt8] = [], weeks: [UInt8] = []
+        for a in A {
+            let sb = UInt32(strings.count)
+            strBase.append(sb)
+            strings.append(contentsOf: a.strings.dropFirst(2))
+            func rs(_ s: UInt32) -> UInt32 { s == 0 ? 0 : sb + s - 2 }
+            laneBase.append(UInt32(lanes.count)); lanes.append(contentsOf: a.lanes)
+            let cb = UInt32(conds.count / 24), wb = UInt32(weeks.count / 84)
+            condBase.append(cb); weekBase.append(wb)
+            var cc = a.conds
+            for r in 0..<(cc.count / 24) {
+                let o = 24 * r
+                let wm = cc.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o + 12, as: UInt32.self) }
+                let raw = cc.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o + 16, as: UInt32.self) }
+                withUnsafeBytes(of: wm == NONE ? NONE : wm + wb) { for i in 0..<4 { cc[o + 12 + i] = $0[i] } }
+                withUnsafeBytes(of: rs(raw)) { for i in 0..<4 { cc[o + 16 + i] = $0[i] } }
+            }
+            conds.append(contentsOf: cc); weeks.append(contentsOf: a.weeks)
+            var am = [UInt32]()
+            for r in 0..<(a.attrs.count / 8) {
+                var row = Array(a.attrs[(8 * r)..<(8 * r + 8)])
+                if row.allSatisfy({ $0 == 0 }) { am.append(0); continue }
+                if row[4] != NONE { row[4] += laneBase.last! }
+                if row[5] != NONE { row[5] += cb }
+                am.append(UInt32(attrs.count / 8)); attrs.append(contentsOf: row)
+            }
+            attrMap.append(am)
+            var lm = [UInt32]()
+            for r in 0..<(a.labels.count / 4) {
+                let row = a.labels[(4 * r)..<(4 * r + 4)].map(rs), sg = a.signs[(2 * r)..<(2 * r + 2)].map(rs)
+                if row.allSatisfy({ $0 == 0 }) && sg.allSatisfy({ $0 == 0 }) { lm.append(0); continue }
+                lm.append(UInt32(labels.count / 4)); labels.append(contentsOf: row); signs.append(contentsOf: sg)
+            }
+            labelMap.append(lm)
+        }
+        // shape points: one run per road piece; both directions of a piece share a run even when their edges are in different cells
+        var geom: [Int32] = []
+        var runs = [UInt64: [(start: UInt32, count: Int)]]()
+        var runOf = [[UInt32: UInt32]](repeating: [:], count: A.count)
+        func run(_ ci: Int, _ gf: UInt32, _ cnt: Int) -> UInt32 {
+            if let r = runOf[ci][gf] { return r }
+            let g = A[ci].geom
+            var h = fnvOffset
+            for i in (2 * Int(gf))..<(2 * Int(gf) + 2 * cnt) { h = (h ^ UInt64(UInt32(bitPattern: g[i]))) &* fnvPrime }
+            h = (h ^ UInt64(cnt)) &* fnvPrime
+            for cand in runs[h] ?? [] where cand.count == cnt {
+                var same = true
+                for i in 0..<(2 * cnt) where geom[2 * Int(cand.start) + i] != g[2 * Int(gf) + i] { same = false; break }
+                if same { runOf[ci][gf] = cand.start; return cand.start }
+            }
+            let start = UInt32(geom.count / 2)
+            geom.append(contentsOf: g[(2 * Int(gf))..<(2 * Int(gf) + 2 * cnt)])
+            runs[h, default: []].append((start, cnt))
+            runOf[ci][gf] = start
+            return start
+        }
+
+        // 4. Output sections.
+        var wayIds = [UInt64](repeating: 0, count: m), kord = [UInt8](repeating: 0, count: m)
+        var edgeRec = [UInt8](repeating: 0, count: 32 * m)
+        edgeRec.withUnsafeMutableBytes { rec in
+            let o = Out(p: rec.baseAddress!)
+            for f in 0..<m {
+                let u = Int(final[f]), ci = Int(eCell[u]), j = Int(eLoc[u]), a = A[ci]
+                let b = 32 * f
+                o.put(eTgt[u], b); o.put(a.w[j], b + 4); o.put(a.len[j], b + 8)
+                let cnt = a.gc[j]
+                o.put(a.gf[j] == NONE || cnt == 0 ? NONE : run(ci, a.gf[j], Int(cnt)), b + 12)
+                o.put(attrMap[ci][Int(a.attr[j])], b + 16); o.put(labelMap[ci][Int(a.label[j])], b + 20)
+                o.put(cnt, b + 24); o.put(a.eflags[j], b + 26); o.put(a.rc[j], b + 28); o.put(a.sp[j], b + 29)
+                wayIds[f] = a.way[j]; kord[f] = a.kord[j]
+            }
+        }
+        // reverse CSR
+        var revFirst = [UInt32](repeating: 0, count: n + 1)
+        for u in 0..<m { revFirst[Int(eTgt[Int(final[u])]) + 1] += 1 }
+        for i in 0..<n { revFirst[i + 1] += revFirst[i] }
+        var rfill = revFirst
+        var revRec = [UInt32](repeating: 0, count: 2 * m)
+        for f in 0..<m {
+            let t = Int(eTgt[Int(final[f])]), k = Int(rfill[t]); rfill[t] += 1
+            revRec[2 * k] = eSrc[Int(final[f])]; revRec[2 * k + 1] = UInt32(f)
+        }
+        // features: every row of a cell whose edge is kept, sorted by (edge, frac)
+        var feats: [(edge: UInt32, bytes: [UInt8], frac: UInt16)] = []
+        for (ci, a) in A.enumerated() {
+            let sb = strBase[ci]
+            for r in 0..<(a.feat.count / 12) {
+                let o = 12 * r
+                let le = a.feat.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: o, as: UInt32.self)) }
+                guard le < edgeGlobalTmp[ci].count, edgeGlobalTmp[ci][le] >= 0 else { continue }
+                var row = Array(a.feat[o..<(o + 12)])
+                let ge = newPos[Int(edgeGlobalTmp[ci][le])]
+                let detail = a.feat.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o + 4, as: UInt32.self) }
+                withUnsafeBytes(of: ge) { for i in 0..<4 { row[i] = $0[i] } }
+                withUnsafeBytes(of: detail == 0 ? 0 : sb + detail - 2) { for i in 0..<4 { row[4 + i] = $0[i] } }
+                feats.append((ge, row, UInt16(row[8]) | UInt16(row[9]) << 8))
+            }
+        }
+        feats.sort { ($0.edge, $0.frac) < ($1.edge, $1.frac) }
+
+        // 5. Turn restrictions: by edge key, in the cell of their first edge. Local cells win over highway-level duplicates.
+        var trRows: [(first: UInt32, edges: [UInt32], applies: UInt32, exc: UInt32, cond: UInt32)] = []
+        var seen = Set<[UInt64]>()
+        /// The edge with this key, and whether both its end nodes are loaded (an edge to a node that is not loaded was dropped as a border edge).
+        func edgeId(_ way: UInt64, _ src: UInt64, _ tgt: UInt64, _ ord: UInt64) -> (id: UInt32?, nodesLoaded: Bool) {
+            guard let s = nodeMap[src], let t = nodeMap[tgt] else { return (nil, false) }
+            for e in Int(firstOut[Int(s)])..<Int(firstOut[Int(s) + 1]) where wayIds[e] == way && kord[e] == UInt8(truncatingIfNeeded: ord) && eTgt[Int(final[e])] == t { return (UInt32(e), true) }
+            return (nil, true)
+        }
+        for (ci, a) in A.enumerated() {
+            var pos = 0
+            for r in 0..<(a.trMeta.count / 4) {
+                let cnt = Int(a.trMeta[4 * r])
+                defer { pos += cnt }
+                let key = Array(a.trKeys[(4 * pos)..<(4 * (pos + cnt))])
+                if seen.contains(key) { continue }
+                var ids: [UInt32] = [], unknown = false
+                for k in 0..<cnt {
+                    let t = a.trCell[pos + k], lvl = ordered[ci].level
+                    if !loaded.contains("\(lvl)/\(t >> 16)/\(t & 0xFFFF)") { unknown = true }
+                    let r = edgeId(key[4 * k], key[4 * k + 1], key[4 * k + 2], key[4 * k + 3])
+                    if let id = r.id { ids.append(id) } else if !r.nodesLoaded { unknown = true }
+                }
+                if unknown { st.unknownRestrictions += 1; continue }
+                if ids.count != cnt { st.unresolvedRestrictions += 1; continue }
+                seen.insert(key)
+                let cond = a.trMeta[4 * r + 3]
+                trRows.append((ids[0], ids, a.trMeta[4 * r + 1], a.trMeta[4 * r + 2], cond == NONE ? NONE : cond + condBase[ci]))
+            }
+        }
+        trRows.sort { $0.first < $1.first }
+        st.restrictions = trRows.count
+        var trRec = [UInt8](repeating: 0, count: 12 * trRows.count), trEdges: [UInt32] = []
+        trRec.withUnsafeMutableBytes { rec in
+            let o = Out(p: rec.baseAddress!)
+            for (i, r) in trRows.enumerated() {
+                o.put(UInt32(trEdges.count), 12 * i); o.put(UInt8(r.edges.count), 12 * i + 4); o.put(UInt8(r.applies), 12 * i + 5)
+                o.put(UInt16(r.exc), 12 * i + 6); o.put(r.cond, 12 * i + 8)
+                trEdges.append(contentsOf: r.edges)
+            }
+        }
+
+        // 6. Metadata and the file.
+        var meta: [String: Any] = ["region": "cells", "built_at": first.meta["graph_built_at"] ?? "", "osm_timestamp": "", "cells": ordered.count]
+        if let c = first.meta["country"] { meta["country"] = c }
+        if let z = first.meta["timezones"] { meta["timezones"] = z }
+        let metaBytes = [UInt8](try JSONSerialization.data(withJSONObject: meta, options: [.sortedKeys]))
+        var latlonBytes = [UInt8](repeating: 0, count: 8 * n)
+        nLL.withUnsafeBytes { src in latlonBytes.withUnsafeMutableBytes { $0.copyMemory(from: src) } }
+        var secs: [(id: UInt32, rec: UInt32, bytes: UnsafeRawBufferPointer, len: Int)] = []
+        func raw<T>(_ a: [T]) -> UnsafeRawBufferPointer {
+            let p = UnsafeMutableRawBufferPointer.allocate(byteCount: max(a.count * MemoryLayout<T>.stride, 1), alignment: 16)
+            a.withUnsafeBytes { if $0.count > 0 { p.copyMemory(from: $0) } }
+            return UnsafeRawBufferPointer(p)
+        }
+        func add<T>(_ id: UInt32, _ rec: Int, _ a: [T]) { secs.append((id, UInt32(rec), raw(a), a.count * MemoryLayout<T>.stride)) }
+        add(1, 8, latlonBytes); add(2, 2, nFlags); add(3, 4, firstOut); add(4, 32, edgeRec); add(5, 4, revFirst); add(6, 8, revRec)
+        add(7, 32, attrs); add(8, 16, labels); add(9, 2, lanes); add(10, 8, geom); add(11, 24, conds); add(12, 84, weeks)
+        add(13, 12, trRec); add(14, 4, trEdges); add(15, 0, strings); add(16, 8, wayIds); add(17, 8, nOsm.map { $0 & 0x00FF_FFFF_FFFF_FFFF });  // the OSM id, without the repeat count
+         add(18, 0, metaBytes)
+        add(19, 8, signs); add(20, 12, feats.flatMap { $0.bytes })
+        defer { for s in secs { UnsafeMutableRawPointer(mutating: s.bytes.baseAddress!).deallocate() } }
+        var off = 32 + 32 * secs.count
+        var offs: [Int] = []
+        for s in secs { off = (off + 15) & ~15; offs.append(off); off += s.len }
+        let total = (off + 15) & ~15
+        let buf = UnsafeMutableRawPointer.allocate(byteCount: total, alignment: 16)
+        memset(buf, 0, total)
+        let o = Out(p: buf)
+        o.put(UInt32(0x5247_424C), 0); o.put(UInt16(1), 4); o.put(UInt16(4), 6); o.put(UInt32(secs.count), 8)
+        o.put(UInt32(n), 12); o.put(UInt32(m), 16); o.put(UInt32(0), 20); o.put(UInt64(total), 24)
+        for (i, s) in secs.enumerated() {
+            let e = 32 + 32 * i
+            o.put(s.id, e); o.put(s.rec, e + 4); o.put(UInt64(offs[i]), e + 8); o.put(UInt64(s.len), e + 16)
+            if s.len > 0 { memcpy(buf + offs[i], s.bytes.baseAddress!, s.len) }
+        }
+        st.graphBytes = total
+        let g = try Graph(base: UnsafeRawPointer(buf), length: total, verifyCRC: false, release: { buf.deallocate() })
+        st.seconds = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e9
+        return (g, st)
+    }
+}

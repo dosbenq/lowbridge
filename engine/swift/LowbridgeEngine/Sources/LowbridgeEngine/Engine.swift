@@ -111,8 +111,12 @@ public final class Engine {
     lazy var limitEdges: [UInt32] = (0..<graph.edgeCount).filter { graph.flags($0) & 768 != 0 }.map(UInt32.init)
     lazy var condEdges: [UInt32] = limitEdges.filter { graph.flags(Int($0)) & 512 != 0 }
 
-    public init(graphPath: String, speedsPath: String? = nil, intersectionParams: IntersectionParams = .init()) throws {
-        let g = try Graph(path: graphPath)
+    public convenience init(graphPath: String, speedsPath: String? = nil, intersectionParams: IntersectionParams = .init()) throws {
+        self.init(graph: try Graph(path: graphPath), speedsPath: speedsPath, intersectionParams: intersectionParams)
+    }
+
+    /// An engine over a graph that is already open (WW-7: the graph a `CellJoin` made from fetched cells).
+    public init(graph g: Graph, speedsPath: String? = nil, intersectionParams: IntersectionParams = .init()) {
         graph = g
         self.intersectionParams = intersectionParams
         model = speedsPath.flatMap { try? CostModel(path: $0, graph: g) }

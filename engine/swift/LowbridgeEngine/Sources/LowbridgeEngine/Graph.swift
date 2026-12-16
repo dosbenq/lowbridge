@@ -19,6 +19,7 @@ public final class Graph {
     public let metadata: [String: Any]
     public let versionMinor: UInt16
     private let base: UnsafeRawPointer, mapLen: Int
+    private let release: () -> Void  // unmaps (or frees) the bytes
     let sec: [UInt32: (off: Int, len: Int)]
     private let offs: [Int]  // section offset by id, for field access
     private let hasSigns: Bool  // LABEL_SIGNS present and parallel to LABELS (graph v1.1)
@@ -38,29 +39,37 @@ public final class Graph {
     static let optional: [UInt32: Int] = [17: 8, 19: 8, 20: 12, 22: 1, 23: 1, 24: 4]
     // NODE_OSM_IDS, LABEL_SIGNS (v1.1), FEATURES (v1.2), CURVATURE, GRADIENT, GRADIENT_INDEX (v1.3)
 
-    public init(path: String, verifyCRC: Bool = false) throws {
+    public convenience init(path: String, verifyCRC: Bool = false) throws {
         let fd = open(path, O_RDONLY)
         guard fd >= 0 else { throw GraphError.io("cannot open \(path)") }
         defer { close(fd) }
         var st = stat()
         guard fstat(fd, &st) == 0, st.st_size >= 32 else { throw GraphError.truncated }
-        mapLen = Int(st.st_size)
-        guard let p = mmap(nil, mapLen, PROT_READ, MAP_PRIVATE, fd, 0), p != MAP_FAILED else {
+        let len = Int(st.st_size)
+        guard let p = mmap(nil, len, PROT_READ, MAP_PRIVATE, fd, 0), p != MAP_FAILED else {
             throw GraphError.io("mmap failed")
         }
-        let base = UnsafeRawPointer(p)
+        try self.init(base: UnsafeRawPointer(p), length: len, verifyCRC: verifyCRC, release: { munmap(p, len) })
+    }
+
+    /// A graph over bytes in memory that are laid out as a `.graph` file (WW-7: the join of fetched cells writes one). `release` runs when
+    /// the graph is deallocated, or at once if the bytes are not a valid graph; it must free `base`.
+    public init(base: UnsafeRawPointer, length: Int, verifyCRC: Bool = false, release: @escaping () -> Void) throws {
+        guard length >= 32 else { release(); throw GraphError.truncated }
+        mapLen = length
         self.base = base
+        self.release = release
         var sec: [UInt32: (off: Int, len: Int)] = [:]
         func u16(_ o: Int) -> UInt16 { base.loadUnaligned(fromByteOffset: o, as: UInt16.self) }
         func u32(_ o: Int) -> UInt32 { base.loadUnaligned(fromByteOffset: o, as: UInt32.self) }
         func u64(_ o: Int) -> UInt64 { base.loadUnaligned(fromByteOffset: o, as: UInt64.self) }
-        guard u32(0) == 0x5247_424C else { munmap(p, mapLen); throw GraphError.badMagic }  // "LBGR"
+        guard u32(0) == 0x5247_424C else { release(); throw GraphError.badMagic }  // "LBGR"
         let major = u16(4)
-        guard major == 1 else { munmap(p, mapLen); throw GraphError.badVersion(major) }
+        guard major == 1 else { release(); throw GraphError.badVersion(major) }
         let count = Int(u32(8))
         versionMinor = u16(6)
         nodeCount = Int(u32(12)); edgeCount = Int(u32(16))
-        guard u64(24) == UInt64(mapLen), 32 + 32 * count <= mapLen else { munmap(p, mapLen); throw GraphError.truncated }
+        guard u64(24) == UInt64(mapLen), 32 + 32 * count <= mapLen else { release(); throw GraphError.truncated }
         let n = nodeCount, m = edgeCount
         let expected: [UInt32: Int] = [1: n, 2: n, 3: n + 1, 4: m, 5: n + 1, 6: m, 16: m]
         do {
@@ -78,7 +87,7 @@ public final class Graph {
                 sec[id] = (off, len)
             }
             for id in Graph.required.keys where sec[id] == nil { throw GraphError.missingSection(id) }
-        } catch { munmap(p, mapLen); throw error }
+        } catch { release(); throw error }
         let s = sec
         self.sec = sec
         offs = (0...24).map { sec[UInt32($0)]?.off ?? 0 }
@@ -91,7 +100,7 @@ public final class Graph {
         let tgtA = arr(4, m, stride: 32), wtA = arr(4, m, stride: 32, at: 4)
         tgt = tgtA; wt = wtA
         guard tgtA.allSatisfy({ Int($0) < n }), fwdFirst.last == UInt32(m), revFirst.last == UInt32(m) else {
-            munmap(p, mapLen); throw GraphError.badSection(4, "edge target or CSR offset out of range")
+            release(); throw GraphError.badSection(4, "edge target or CSR offset out of range")
         }
         revEdge = arr(6, m, stride: 8, at: 4); revSrc = arr(6, m, stride: 8)
         let w = wtA; revW = revEdge.map { w[Int($0)] }
@@ -127,7 +136,7 @@ public final class Graph {
         restrictionStats = (tr.len / 12, viaWay, hgv, cond)
     }
 
-    deinit { munmap(UnsafeMutableRawPointer(mutating: base), mapLen) }
+    deinit { release() }
     /// Start of the NODES section (8 bytes per node: lat_e7, lon_e7), for tight loops.
     var nodeBase: UnsafeRawPointer { base + offs[1] }
     /// Start of the EDGES section (32 bytes per edge).

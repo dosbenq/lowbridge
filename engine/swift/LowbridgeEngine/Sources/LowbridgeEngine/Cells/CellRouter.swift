@@ -1,0 +1,212 @@
+// The corridor loop (docs/interfaces/graph_cells.md, "Stitching"): fetch the cells a trip needs, join them, route with the engine,
+// fetch what the route needs that is not loaded yet, and route again until the route stays inside what is loaded.
+import Foundation
+
+public struct CellTile: Hashable, Comparable {
+    public var x: Int, y: Int
+    public init(_ x: Int, _ y: Int) { self.x = x; self.y = y }
+    public static func < (a: CellTile, b: CellTile) -> Bool { (a.x, a.y) < (b.x, b.y) }
+}
+
+/// Web Mercator (slippy map) tile of WGS84 degrees at `zoom`, as the cell builder computes it.
+public func cellTile(lat: Double, lon: Double, zoom: Int) -> CellTile {
+    let n = Double(1 << zoom)
+    let x = floor((lon + 180) / 360 * n)
+    let y = floor((1 - asinh(tan(lat * .pi / 180)) / .pi) / 2 * n)
+    return CellTile(Int(min(max(x, 0), n - 1)), Int(min(max(y, 0), n - 1)))
+}
+
+public struct CorridorConfig {
+    /// `ring(n)`: the cells the route crosses and n rings around them. `km(d)`: the cells within d km of the route line. `border(d)`: the cells
+    /// that a border edge names (a road leaving a loaded cell) when the edge starts within d km of the route.
+    public enum Reach { case ring(Int), km(Double), border(Double) }
+    /// How far to load around the start and the end, and around the route.
+    public var end: Reach = .km(4), route: Reach = .km(3)
+    /// Highway level: "hw", "mid", or "auto" (mid for a straight line under `hwSwitchKm`).
+    public var hw = "auto", hwSwitchKm = 100.0, margin = 0.25
+    public var maxIterations = 14
+    public init() {}
+
+    /// `auto,end4,buf3` / `hw,1,1` (rings) / `mid,ring2`: the same spelling as scripts/ww/cells_v1.py.
+    public init(parsing s: String) {
+        let p = s.split(separator: ",").map(String.init)
+        if let h = p.first { hw = h }
+        let rest = Array(p.dropFirst())
+        if rest.count == 2, Int(rest[0]) != nil, Int(rest[1]) != nil { end = .ring(Int(rest[0])!); route = .ring(Int(rest[1])!); return }
+        for r in rest {
+            if r.hasPrefix("buf"), let v = Double(r.dropFirst(3)) { route = .km(v) }
+            else if r.hasPrefix("end"), let v = Double(r.dropFirst(3)) { end = .km(v) }
+            else if r.hasPrefix("ring"), let v = Int(r.dropFirst(4)) { route = .ring(v) }
+            else if r.hasPrefix("bord"), let v = Double(r.dropFirst(4)) { route = .border(v) }
+        }
+    }
+    public var description: String {
+        func d(_ r: Reach) -> String { switch r { case .ring(let n): return "ring\(n)"; case .km(let k): return "\(k)km"; case .border(let k): return "border \(k)km" } }
+        return "\(hw),end \(d(end)),route \(d(route))"
+    }
+}
+
+public struct CellRouteStats {
+    public var iterations = 0, localCells = 0, hwCells = 0, hwLevel = "", nodes = 0, edges = 0
+    public var fetchedBytes = 0, fetchedFiles = 0, decodedBytes = 0
+    public var fetchSeconds = 0.0, decodeSeconds = 0.0, joinSeconds = 0.0, routeSeconds = 0.0, totalSeconds = 0.0
+    public var unknownRestrictions = 0, unresolvedRestrictions = 0, droppedBorder = 0
+    /// The cells the last route used, by `cells.json` key (`local/10/282/404`).
+    public var loaded: Set<String> = []
+    public init() {}
+}
+
+public final class CellRouter {
+    public let store: CellStore
+    public var config: CorridorConfig
+    public private(set) var lastGraph: Graph?
+    public private(set) var lastEngine: Engine?
+
+    public init(store: CellStore, config: CorridorConfig = .init()) { self.store = store; self.config = config }
+
+    func exists(_ level: String, _ t: CellTile) -> Bool { store.index.exists(level, t.x, t.y) }
+
+    func tilesNear(_ pts: [(lat: Double, lon: Double)], zoom: Int, level: String, _ reach: CorridorConfig.Reach) -> Set<CellTile> {
+        var out = Set<CellTile>()
+        switch reach {
+        case .ring(let r):
+            for p in pts {
+                let t = cellTile(lat: p.lat, lon: p.lon, zoom: zoom)
+                for dx in -r...r { for dy in -r...r { out.insert(CellTile(t.x + dx, t.y + dy)) } }
+            }
+        case .border: break  // see `borderNeighbours`
+        case .km(let km):
+            // the tiles under the square of half-side `km` around each point: sample its corners and edges every <= 8 km, so a radius of
+            // more than half a tile still reaches the tiles in between
+            let steps = max(1, Int((km / 4).rounded(.up)))
+            for p in pts {
+                let dlat = km / 110.574, dlon = km / (111.320 * cos(p.lat * .pi / 180))
+                for iy in 0...(2 * steps) { for ix in 0...(2 * steps) {
+                    let sy = Double(iy - steps) / Double(steps), sx = Double(ix - steps) / Double(steps)
+                    out.insert(cellTile(lat: p.lat + sy * dlat, lon: p.lon + sx * dlon, zoom: zoom))
+                } }
+            }
+        }
+        return out.filter { exists(level, $0) }
+    }
+
+    /// Points at most `step` km apart along a polyline of [lon, lat] pairs.
+    static func densify(_ c: [[Double]], step: Double = 1.0) -> [(lat: Double, lon: Double)] {
+        guard var prev = c.first else { return [] }
+        var out = [(lat: prev[1], lon: prev[0])]
+        for q in c.dropFirst() {
+            let d = hypot((q[1] - prev[1]) * 110.574, (q[0] - prev[0]) * 111.32 * cos(prev[1] * .pi / 180))
+            let k = max(1, Int(d / step))
+            for i in 1...k { let f = Double(i) / Double(k); out.append((prev[1] + (q[1] - prev[1]) * f, prev[0] + (q[0] - prev[0]) * f)) }
+            prev = q
+        }
+        return out
+    }
+
+    /// Where each loaded cell's border edges start and which cell they lead to, kept so the loop does not decode them again.
+    var borderCache: [String: [(lat: Double, lon: Double, tile: CellTile)]] = [:]
+
+    /// The cells named by border edges that start within `km` of the route points.
+    func borderNeighbours(_ route: [(lat: Double, lon: Double)], km: Double, cells: [CellFile], zoom: Int) throws -> Set<CellTile> {
+        // route points in a grid of ~km-sized buckets, so the test per border edge looks at a few points
+        let cosLat = cos((route.first?.lat ?? 35) * .pi / 180), dy = km / 110.574, dx = km / (111.32 * cosLat)
+        var grid: [Int64: [Int]] = [:]
+        func key(_ la: Double, _ lo: Double) -> Int64 { Int64(floor(la / dy)) << 32 | Int64(Int32(truncatingIfNeeded: Int(floor(lo / dx)))) & 0xFFFF_FFFF }
+        for (i, p) in route.enumerated() { grid[key(p.lat, p.lon), default: []].append(i) }
+        var out = Set<CellTile>()
+        for c in cells {
+            let ck = "\(c.level)/\(c.x)/\(c.y)"
+            if borderCache[ck] == nil {
+                let be = try c.array("b_edge", as: UInt32.self), bc = try c.array("b_cell", as: UInt32.self)
+                let first = try c.array("first_out", as: UInt32.self), ll = try c.array("n_latlon", as: Int32.self)
+                var rows: [(Double, Double, CellTile)] = []
+                var node = 0
+                for (k, e) in be.enumerated() {
+                    while Int(first[node + 1]) <= Int(e) { node += 1 }
+                    rows.append((Double(ll[2 * node]) * 1e-7, Double(ll[2 * node + 1]) * 1e-7, CellTile(Int(bc[k] >> 16), Int(bc[k] & 0xFFFF))))
+                }
+                borderCache[ck] = rows
+            }
+            for r in borderCache[ck]! {
+                let gy = Int64(floor(r.lat / dy)), gx = Int64(floor(r.lon / dx))
+                var near = false
+                search: for a in (gy - 1)...(gy + 1) { for b in (gx - 1)...(gx + 1) {
+                    for i in grid[a << 32 | Int64(Int32(truncatingIfNeeded: Int(b))) & 0xFFFF_FFFF] ?? [] {
+                        let p = route[i]
+                        if hypot((p.lat - r.lat) * 110.574, (p.lon - r.lon) * 111.32 * cosLat) <= km { near = true; break search }
+                    }
+                } }
+                if near { out.insert(r.tile) }
+            }
+        }
+        return out
+    }
+
+    func hwTiles(_ level: String, _ o: Coordinate, _ d: Coordinate) -> Set<CellTile> {
+        guard let z = store.index.levels[level]?.zoom else { return [] }
+        let a = cellTile(lat: max(o.lat, d.lat) + config.margin, lon: min(o.lon, d.lon) - config.margin, zoom: z)
+        let b = cellTile(lat: min(o.lat, d.lat) - config.margin, lon: max(o.lon, d.lon) + config.margin, zoom: z)
+        var out = Set<CellTile>()
+        for x in a.x...max(a.x, b.x) { for y in a.y...max(a.y, b.y) where exists(level, CellTile(x, y)) { out.insert(CellTile(x, y)) } }
+        return out
+    }
+
+    /// Routes `req`. The response is the engine's answer on the joined graph; `lastGraph` is that graph (for mapping `edge_ids` to keys).
+    public func route(_ req: RouteRequest) throws -> (response: RouteResponse, stats: CellRouteStats) {
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        lastGraph = nil; lastEngine = nil  // the previous trip's graph and engine are not needed any more
+        store.resetCounters()
+        var stats = CellRouteStats()
+        guard let zl = store.index.levels["local"]?.zoom else { throw CellError.corrupt("no local level in cells.json") }
+        let km = hypot((req.origin.lat - req.destination.lat) * 110.574, (req.origin.lon - req.destination.lon) * 111.32 * cos(req.origin.lat * .pi / 180))
+        let hwLevel = config.hw == "auto" ? (km < config.hwSwitchKm ? "mid" : "hw") : config.hw
+        stats.hwLevel = hwLevel
+        let hw = hwTiles(hwLevel, req.origin, req.destination)
+        var local = tilesNear([(req.origin.lat, req.origin.lon), (req.destination.lat, req.destination.lon)], zoom: zl, level: "local", config.end)
+        var last: (RouteResponse, Graph, Engine)?
+        var widened = 0
+        for it in 0..<config.maxIterations {
+            stats.iterations = it + 1
+            var files: [CellFile] = []
+            for t in local.sorted() { if let c = try store.cell("local", t.x, t.y) { files.append(c) } }
+            for t in hw.sorted() { if let c = try store.cell(hwLevel, t.x, t.y) { files.append(c) } }
+            last = nil  // release the last iteration's graph and engine before the next join builds a new one
+            if files.isEmpty { throw RouteError(code: "no_cells", message: "no cells for this trip") }
+            let (g, js) = try CellJoin.join(files)
+            stats.joinSeconds += js.seconds
+            stats.nodes = js.nodes; stats.edges = js.edges; stats.unknownRestrictions = js.unknownRestrictions
+            stats.unresolvedRestrictions = js.unresolvedRestrictions; stats.droppedBorder = js.droppedBorder
+            let r0 = DispatchTime.now().uptimeNanoseconds
+            let engine = Engine(graph: g)
+            let resp = engine.route(req)
+            stats.routeSeconds += Double(DispatchTime.now().uptimeNanoseconds - r0) / 1e9
+            last = (resp, g, engine)
+            guard resp.status == "ok", let route = resp.route else {
+                // no route inside what is loaded: widen by one ring, a few times, then give up with the engine's answer
+                var grown = local
+                for t in local { for dx in -1...1 { for dy in -1...1 where exists("local", CellTile(t.x + dx, t.y + dy)) { grown.insert(CellTile(t.x + dx, t.y + dy)) } } }
+                widened += 1
+                if grown == local || widened > 3 { break }
+                local = grown
+                continue
+            }
+            let pts = Self.densify(route.geometry.coordinates)
+            var need = tilesNear(pts, zoom: zl, level: "local", config.route)
+            if case .border(let km) = config.route {
+                need = try borderNeighbours(pts, km: km, cells: files.filter { $0.level == "local" }, zoom: zl)
+                for p in pts { need.insert(cellTile(lat: p.lat, lon: p.lon, zoom: zl)) }  // the cells the route itself crosses
+                need = need.filter { exists("local", $0) }
+            }
+            if need.isSubset(of: local) { break }
+            local.formUnion(need)
+        }
+        guard let (resp, g, engine) = last else { throw CellError.corrupt("no route attempt") }
+        lastGraph = g; lastEngine = engine
+        stats.localCells = local.count; stats.hwCells = hw.count
+        stats.fetchedBytes = store.fetchedBytes; stats.fetchedFiles = store.fetchedFiles; stats.decodedBytes = store.decodedBytes
+        stats.fetchSeconds = store.fetchSeconds; stats.decodeSeconds = store.decodeSeconds
+        stats.loaded = Set(local.compactMap { store.index.row("local", $0.x, $0.y)?.key } + hw.compactMap { store.index.row(hwLevel, $0.x, $0.y)?.key })
+        stats.totalSeconds = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e9
+        return (resp, stats)
+    }
+}

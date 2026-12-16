@@ -1,0 +1,143 @@
+// Cell index (cells.json), fetching, xz decoding and a cache of decoded cells (docs/interfaces/graph_cells.md).
+import Foundation
+#if canImport(Compression)
+import Compression
+#endif
+
+public struct CellRow {
+    public let key: String, level: String, zoom: Int, x: Int, y: Int
+    public let nodes: Int, edges: Int, size: Int, rawSize: Int, sha256: String, rawSha256: String
+    public let shapeSize: Int?, shapeKey: String?
+}
+
+/// `cells.json`: which levels exist and which cells have a file.
+public struct CellIndex {
+    public let levels: [String: (zoom: Int, maxRoadClass: Int?)]
+    public let graph: [String: Any]
+    let rows: [String: CellRow]  // "level/x/y"
+    public let cellCount: Int
+
+    public init(json: Data) throws {
+        guard let o = try JSONSerialization.jsonObject(with: json) as? [String: Any], (o["format_major"] as? NSNumber)?.intValue == Int(CellFile.supportedMajor),
+              let lv = o["levels"] as? [String: [String: Any]], let cs = o["cells"] as? [[String: Any]] else { throw CellError.notACell }
+        var levels: [String: (Int, Int?)] = [:]
+        for (k, v) in lv { levels[k] = ((v["zoom"] as? NSNumber)?.intValue ?? 0, (v["max_road_class"] as? NSNumber)?.intValue) }
+        self.levels = levels
+        graph = o["graph"] as? [String: Any] ?? [:]
+        var rows: [String: CellRow] = [:]
+        for c in cs {
+            func i(_ k: String) -> Int { (c[k] as? NSNumber)?.intValue ?? 0 }
+            func s(_ k: String) -> String { c[k] as? String ?? "" }
+            let r = CellRow(key: s("key"), level: s("level"), zoom: i("zoom"), x: i("x"), y: i("y"), nodes: i("nodes"), edges: i("edges"), size: i("size"),
+                            rawSize: i("raw"), sha256: s("sha256"), rawSha256: s("raw_sha256"),
+                            shapeSize: (c["shape_size"] as? NSNumber)?.intValue, shapeKey: c["shape_size"] == nil ? nil : s("key"))
+            rows["\(r.level)/\(r.x)/\(r.y)"] = r
+        }
+        self.rows = rows; cellCount = rows.count
+    }
+
+    public func row(_ level: String, _ x: Int, _ y: Int) -> CellRow? { rows["\(level)/\(x)/\(y)"] }
+    public func exists(_ level: String, _ x: Int, _ y: Int) -> Bool { rows["\(level)/\(x)/\(y)"] != nil }
+    public var allRows: [CellRow] { Array(rows.values) }
+}
+
+/// Where cell files come from: a directory in tests and on the Mac, the app's cached tile reader (same R2 bucket) on the phone.
+public protocol CellFetcher {
+    /// The stored bytes of the file at `path` (relative, e.g. `local/10/282/404.cell.xz`).
+    func fetch(_ path: String) throws -> Data
+}
+
+/// Reads cell files from a folder. If `x.cell.xz` is missing, `x.cell` (the same cell, not compressed) is read: test fixtures are stored
+/// that way so that they decode on every platform.
+public struct FileCellFetcher: CellFetcher {
+    public let root: URL
+    public init(root: URL) { self.root = root }
+    public func fetch(_ path: String) throws -> Data {
+        let u = root.appendingPathComponent(path)
+        if let d = try? Data(contentsOf: u) { return d }
+        if path.hasSuffix(".xz"), let d = try? Data(contentsOf: root.appendingPathComponent(String(path.dropLast(3)))) { return d }
+        throw CellError.io("cannot read \(path)")
+    }
+}
+
+public final class CellStore {
+    public let index: CellIndex
+    let fetcher: CellFetcher
+    let decode: (Data) throws -> Data
+    var cache: [String: CellFile] = [:]
+    var shapeCache: [String: Data] = [:]
+    var order: [String] = []
+    /// Cells kept decoded; the oldest go first. Nil: keep all (a Mac run); the app sets a limit.
+    public var maxCached: Int?
+    // Counters for the gate and for timing: compressed bytes fetched (each file once while it stays cached), decoded bytes, and time spent.
+    public private(set) var fetchedBytes = 0, fetchedFiles = 0, decodedBytes = 0
+    public private(set) var fetchSeconds = 0.0, decodeSeconds = 0.0
+
+    public init(fetcher: CellFetcher, decode: @escaping (Data) throws -> Data = CellStore.defaultDecode) throws {
+        self.fetcher = fetcher; self.decode = decode
+        index = try CellIndex(json: try fetcher.fetch("cells.json"))
+    }
+
+    public convenience init(root: URL) throws { try self.init(fetcher: FileCellFetcher(root: root)) }
+
+    public func resetCounters() { fetchedBytes = 0; fetchedFiles = 0; decodedBytes = 0; fetchSeconds = 0; decodeSeconds = 0 }
+    public func clearCache() { cache = [:]; shapeCache = [:]; order = [] }
+    public var loadedCells: Int { cache.count }
+
+    /// The cell of `level` at tile x/y, fetched and decoded on first use; nil when no file exists for it.
+    public func cell(_ level: String, _ x: Int, _ y: Int) throws -> CellFile? {
+        guard let row = index.row(level, x, y) else { return nil }
+        if let c = cache[row.key] { return c }
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        let stored = try fetcher.fetch(row.key + ".cell.xz")
+        let t1 = DispatchTime.now().uptimeNanoseconds
+        let raw = try decode(stored)
+        let c = try CellFile(raw)
+        let t2 = DispatchTime.now().uptimeNanoseconds
+        fetchedBytes += stored.count; fetchedFiles += 1; decodedBytes += raw.count
+        fetchSeconds += Double(t1 - t0) / 1e9; decodeSeconds += Double(t2 - t1) / 1e9
+        cache[row.key] = c; order.append(row.key)
+        if let m = maxCached, order.count > m { let old = order.removeFirst(); cache[old] = nil }
+        return c
+    }
+
+    /// Streams `data` through the system xz decoder when it is an xz file; anything else is returned as it is (an uncompressed cell).
+    public static func defaultDecode(_ data: Data) throws -> Data {
+        guard data.count >= 6, data.prefix(6) == Data([0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00]) else { return data }
+        #if canImport(Compression)
+        return try xzDecode(data)
+        #else
+        throw CellError.unsupportedCompression
+        #endif
+    }
+}
+
+#if canImport(Compression)
+/// Decodes one xz file (LZMA2) in memory with the system Compression framework: the same codec as the region downloads' StreamDecoder.
+public func xzDecode(_ input: Data) throws -> Data {
+    let chunk = 1 << 20
+    let stream = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
+    let out = UnsafeMutablePointer<UInt8>.allocate(capacity: chunk)
+    defer { stream.deallocate(); out.deallocate() }
+    guard compression_stream_init(stream, COMPRESSION_STREAM_DECODE, COMPRESSION_LZMA) == COMPRESSION_STATUS_OK else { throw CellError.corrupt("xz init") }
+    defer { compression_stream_destroy(stream) }
+    var result = Data()
+    result.reserveCapacity(input.count * 4)
+    return try input.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> Data in
+        stream.pointee.src_ptr = raw.bindMemory(to: UInt8.self).baseAddress!
+        stream.pointee.src_size = raw.count
+        stream.pointee.dst_ptr = out; stream.pointee.dst_size = chunk
+        while true {
+            let status = compression_stream_process(stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+            let produced = chunk - stream.pointee.dst_size
+            if produced > 0 { result.append(out, count: produced) }
+            stream.pointee.dst_ptr = out; stream.pointee.dst_size = chunk
+            switch status {
+            case COMPRESSION_STATUS_END: return result
+            case COMPRESSION_STATUS_ERROR: throw CellError.corrupt("xz stream")
+            default: if stream.pointee.src_size == 0 && produced < chunk { throw CellError.corrupt("xz stream ends early") }
+            }
+        }
+    }
+}
+#endif

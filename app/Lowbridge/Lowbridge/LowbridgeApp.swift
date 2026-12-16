@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         RegionManager.shared.reconnect()
         StreamBench.setUp()  // WW-0: network meter when tiles stream or the bench runs
+        CellBench.runIfRequested()  // WW-7: only with -cellBench YES
         Task { @MainActor in SimDrive.shared.launch() }  // LB-092: only with -simDrive 1
         return true
     }
