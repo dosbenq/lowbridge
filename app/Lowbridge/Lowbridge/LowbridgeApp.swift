@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         RegionManager.shared.reconnect()
         StreamBench.setUp()  // WW-0: network meter when tiles stream or the bench runs
+        Task { @MainActor in SimDrive.shared.launch() }  // LB-092: only with -simDrive 1
         return true
     }
 
@@ -91,7 +92,8 @@ struct MapScreen: View {
                         RoutePanel(model: model).padding(.horizontal, 8)
                     }
                 }
-                                .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
+                                .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
+                .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
         } else {
             ContentUnavailableView {
@@ -125,7 +127,7 @@ extension MapScreen {
         .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
               next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress,
               onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
-              onLocation: { model.fix($0) })
+              onLocation: { SimDrive.real($0, into: model) })  // LB-092: dropped while a simulated drive runs
     }
 }
 
@@ -192,6 +194,7 @@ struct AboutView: View {
                     ClearDrivingHistoryButton()
                 }
                 RoadWarningSettingsSection(country: RouteModel.shared.country)  // LB-041
+                SimDriveSection()  // LB-092
                 Section("Lane testing") {
                     NavigationLink("Motion recording") { MotionRecordingView() }  // LB-070
                 }
