@@ -340,8 +340,10 @@ def test_narrow_cli_gate(capsys):
 
 def test_narrow_prompts_name_no_test_query():
     """LB-061 saw words from the schema leak into outputs: the narrow prompts and guides name no case query."""
-    src = (ROOT / "app" / "ParserSpike" / "ParserSpike" / "Narrow.swift").read_text()
-    strings = " ".join(__import__("re").findall(r'"([^"\n]*)"', src) + [src.split('"""')[1]]).casefold()
+    strings = ""
+    for path in (ROOT / "app" / "ParserSpike" / "ParserSpike" / "Narrow.swift", ROOT / "app" / "VoiceParser" / "Sources" / "LowbridgeVoice" / "NarrowModel.swift"):
+        src = path.read_text()
+        strings += " " + " ".join(__import__("re").findall(r'"([^"\n]*)"', src) + [src.split('"""')[1]]).casefold()
     queries = set()
     for path in (REQUESTS, DEV, FRESH):
         for c in sc.load_jsonl(path):
