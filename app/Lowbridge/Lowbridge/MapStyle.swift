@@ -25,8 +25,13 @@ enum MapStyle {
     static func json(_ p: Palette) -> [String: Any] {
         // Build file URLs by hand: URL.absoluteString would percent-encode the {fontstack}/{range} tokens.
         let assets = "file://" + Bundle.main.bundlePath + "/MapAssets"
-        let tiles = TileStream.source ?? "pmtiles://file://" + TileAlias.url(for: tilesURL).path  // WW-0 debug: streamed
-        var sources: [String: Any] = ["pm": ["type": "vector", "url": tiles, "maxzoom": 14, "attribution": Credits.html]]
+        var sources: [String: Any]
+        if TileSource.enabled {  // WW-2: ordinary z/x/y tiles from the tile reader (saved area, then cache, then network)
+            sources = ["pm": ["type": "vector", "tiles": [TileSource.shared.tileTemplate], "minzoom": 0, "maxzoom": 14, "attribution": Credits.html]]
+        } else {  // WW-0 debug: `-streamtiles YES` reads one NC file through MapLibre itself
+            let tiles = TileStream.source ?? "pmtiles://file://" + TileAlias.url(for: tilesURL).path
+            sources = ["pm": ["type": "vector", "url": tiles, "maxzoom": 14, "attribution": Credits.html]]
+        }
         // World skeleton (WW-3): the whole planet at z0 to z6, bundled in the app (`MapAssets/world-z6.pmtiles`), drawn under
         // every regional or streamed tile. It also replaces LB-078's underlay (the regional file read to z5): that file ends at
         // its bounding box, so a zoomed-out view past about z8.5 showed bare background (the water colour) beyond it. The

@@ -63,6 +63,11 @@ struct MapView: UIViewRepresentable {
         context.coordinator.shown = (look, dark)
         context.coordinator.route = route
         if StreamBench.enabled { StreamBench.shared.attach(map) }  // WW-0
+        // WW-2: a new map version, or the cache was cleared: build the style again so MapLibre asks for the tiles afresh.
+        NotificationCenter.default.addObserver(forName: TileSource.changed, object: nil, queue: .main) { [weak map, weak c = context.coordinator] _ in
+            guard let map, let c, let s = c.shown else { return }
+            c.restyle(map, s.look, s.dark)
+        }
         if TileCache.enabled {  // WW-18: the remote file changed under the cached ranges, which were dropped: read it afresh
             NotificationCenter.default.addObserver(forName: TileCache.invalidated, object: nil, queue: .main) { [weak map] _ in map?.reloadStyle(nil) }
         }

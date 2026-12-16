@@ -22,8 +22,10 @@ struct PrivacyView: View {
                 Text("Only when you tap the microphone button to plan a trip by voice. Your speech is turned into text on this iPhone and read into a trip by Apple's on-device model. No audio or text is sent anywhere or kept after the plan card closes. If either is unavailable, the app says so and you enter the trip by hand.")
             }
             Section("Network use") {
-                Text("Maps, search and routing run from files on the device, so they work with no connection.")
-                Text("Besides live traffic (below), the only request the app makes itself is to the region manifest URL you set under Regions, and to the file addresses that manifest lists. There is none by default. Those requests carry no location, and your IP address is visible to that server.")
+                Text("Search and routing run from files on the device, so they work with no connection. The map shows saved areas (regions you downloaded) first, then pieces it kept from earlier, and only then asks for new pieces from the map server (a Cloudflare R2 bucket of ours): the request names the part of the map on screen and nothing else, no account, no identifier. The server sees your IP address and the map area, as any web server would. Without a connection the map shows what is saved or kept, and a plain world map elsewhere.")
+                Text("The pieces kept from earlier are in the map cache (About, Map cache): a size limit you can change, and a Clear button.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Text("Besides the map pieces (above) and live traffic (below), the only request the app makes itself is to the region manifest URL you set under Regions, and to the file addresses that manifest lists. There is none by default. Those requests carry no location, and your IP address is visible to that server.")
                 Text("Live traffic is off unless you save your own TomTom key under Live traffic. Then each route asks TomTom for traffic map squares (about 8 km across) along its first 40 minutes, with your key and no position or identifier. They are kept in memory for about a minute at most and never stored. No key or no connection: typical speeds, nothing sent.")
                 Text("Tapping a credit link opens that page in Safari.")
                     .font(.footnote).foregroundStyle(.secondary)
