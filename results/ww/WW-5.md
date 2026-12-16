@@ -118,5 +118,5 @@ uv run python scripts/ww/graph_cells.py eval  --graph data/lb082/north-carolina.
 uv run python scripts/ww/graph_cells.py named --graph data/lb082/north-carolina.graph --cells data/ww5 --out data/ww5/named --config primary,1,0 primary,1,1 secondary,1,1
 ```
 
-The build took about 7 minutes and `data/ww5` is 120 MB; the whole-graph reference for 500 trips took about 15 minutes and each
+The build took about 7 minutes and `data/ww5` is 114 MB; the whole-graph reference for 500 trips took about 15 minutes and each
 stitched sweep 24 to 32 minutes (single process, `nice`d; the Mac was heavily loaded).
