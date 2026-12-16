@@ -86,9 +86,14 @@ extension Router {
         for r in o.inactiveRestrictions { inactive[r] = true }
         for k in targets.keys { tmark[k] = true }
         let lab = forward ? df : db, pS = forward ? pfS : pbS, pE = forward ? pfE : pbE
+        // Edge states keep no edge buffer (SearchTurns.swift): the edge of state n + e is e; only node states (n of them) use `pE`.
+        let et = turn != nil
+        edgeStates = et
+        @inline(__always) func edgeOf(_ x: Int) -> Int { et && x >= n ? x - n : Int(pE[x]) }
         var heap = DHeap(), touched: [UInt32] = [], hits = [DetourHit](repeating: DetourHit(), count: candidates)
         defer {
-            for s in touched { let i = Int(s); lab[i] = INF; pS[i] = NONE; pE[i] = NONE }
+            for s in touched { let i = Int(s); lab[i] = INF; pS[i] = NONE; if !et || i < n { pE[i] = NONE } }
+            edgeStates = false
             for e in o.blocked { skip[Int(e)] = false }
             for r in o.inactiveRestrictions { inactive[r] = false }
             for k in targets.keys { tmark[k] = false }
@@ -97,7 +102,7 @@ extension Router {
         for (x, e, c, rc) in seeds where c < lab[x] && !(useSkip && e != Int(NONE) && skip[e]) {
             if lab[x] == INF { touched.append(UInt32(x)) }
             seedReal[x] = rc
-            lab[x] = c; pE[x] = UInt32(e); pS[x] = NONE
+            lab[x] = c; if !et || x < n { pE[x] = UInt32(e) }; pS[x] = NONE
             heap.push(DEntry(key: c, state: UInt32(x), off: 0))
         }
         var unreached = Set(targets.values.flatMap { $0.map(\.ci) }).count, maxHit = INF, settled = 0
@@ -120,7 +125,7 @@ extension Router {
                 if unreached == 0 { maxHit = hits.map(\.cost).max() ?? INF }
             }
             if unreached == 0 && d >= maxHit { break }
-            let slot = x >= n, a = Int(pE[x])
+            let slot = x >= n, a = edgeOf(x)
             if forward {
                 let v = slot ? Int(g.tgt[a]) : x
                 for k in Int(g.fwdFirst[v])..<Int(g.fwdFirst[v + 1]) {
@@ -137,7 +142,7 @@ extension Router {
                     let nd = d + tc + Int64(w)
                     if nd < lab[y] {
                         if lab[y] == INF { touched.append(UInt32(y)) }
-                        lab[y] = nd; pS[y] = UInt32(x); pE[y] = UInt32(k)
+                        lab[y] = nd; pS[y] = UInt32(x); if !et { pE[y] = UInt32(k) }
                         heap.push(DEntry(key: nd, state: UInt32(y), off: UInt32(off)))
                     }
                 }
@@ -158,7 +163,7 @@ extension Router {
                     let nd = d + tc + Int64(w)
                     if nd < lab[y] {
                         if lab[y] == INF { touched.append(UInt32(y)) }
-                        lab[y] = nd; pS[y] = UInt32(x); pE[y] = UInt32(p)
+                        lab[y] = nd; pS[y] = UInt32(x); if !et { pE[y] = UInt32(p) }
                         heap.push(DEntry(key: nd, state: UInt32(y), off: UInt32(off)))
                     }
                 }
@@ -168,11 +173,11 @@ extension Router {
         for i in hits.indices where hits[i].cost != INF {
             var s = hits[i].state, root = -1
             while s >= 0 && s != Int(NONE) {
-                root = Int(pE[s])
+                root = edgeOf(s)
                 if pS[s] == NONE { hits[i].real += seedReal[s] ?? 0; break }
-                hits[i].real += Int64(realWt[Int(pE[s])])  // real time of each edge on the path, not its penalised cost
+                hits[i].real += Int64(realWt[edgeOf(s)])  // real time of each edge on the path, not its penalised cost
                 let ps = Int(pS[s])
-                if let turn, ps >= n { hits[i].real += max(0, forward ? turn(Int(pE[ps]), Int(pE[s])) : turn(Int(pE[s]), Int(pE[ps]))) }
+                if let turn, ps >= n { hits[i].real += max(0, forward ? turn(edgeOf(ps), edgeOf(s)) : turn(edgeOf(s), edgeOf(ps))) }
                 s = ps
             }
             hits[i].root = root
