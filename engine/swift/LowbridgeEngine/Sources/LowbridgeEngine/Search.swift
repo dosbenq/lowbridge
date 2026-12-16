@@ -74,6 +74,9 @@ public final class Router {
     /// Set while the edge-based search (SearchTurns.swift) runs: a state n + e stands for edge e and `pfE` / `pbE` hold nothing for it.
     var edgeStates = false
     var hf = MinHeap(), hb = MinHeap()
+    /// WW-7: when set (one byte per node, owned by the caller), a search writes 1 at every node it pops, from either end. The cell
+    /// router reads it to fetch the neighbours behind the border edges the search reached. nil: nothing is recorded.
+    var popped: UnsafeMutablePointer<UInt8>? = nil
 
     public init(graph: Graph) {
         g = graph; n = graph.nodeCount
@@ -120,7 +123,7 @@ public final class Router {
         for r in o.inactiveRestrictions { inactive[r] = true }
         var hf = MinHeap(), hb = MinHeap(), touched: [UInt32] = []
         swap(&hf, &self.hf); swap(&hb, &self.hb); swap(&touched, &self.touched)
-        let df = df, db = db, pfS = pfS, pfE = pfE, pbS = pbS, pbE = pbE, skip = skip
+        let df = df, db = db, pfS = pfS, pfE = pfE, pbS = pbS, pbE = pbE, skip = skip, popped = popped
         // Best meeting: forward state, backward state, and their parent links at that moment
         // (labels may improve later through another parent).
         var aborted = false
@@ -169,6 +172,7 @@ public final class Router {
                     if polling && settled & (CancelToken.pollEvery - 1) == 0 && cancel!.isCancelled { aborted = true; break }  // leave through the cleanup below
                     let slot = x >= n, a = Int(pfE[x])
                     let v = slot ? Int(tg[a]) : x
+                    if let p = popped { p[v] = 1 }
                     for k in Int(ff[v])..<Int(ff[v + 1]) {
                         if useSkip && skip[k] { continue }
                         if slot && banned(a, k, x, nil, hgv) { continue }
@@ -189,6 +193,7 @@ public final class Router {
                     if polling && settled & (CancelToken.pollEvery - 1) == 0 && cancel!.isCancelled { aborted = true; break }
                     let slot = y >= n, b = Int(pbE[y])
                     let u = slot ? Int(g.src[b]) : y
+                    if let p = popped { p[u] = 1 }
                     for j in Int(rf[u])..<Int(rf[u + 1]) {
                         let p = Int(re[j])
                         if useSkip && skip[p] { continue }

@@ -97,7 +97,7 @@ extension Router {
             pot[v] = r
             return r
         }
-        let restricted = g.restricted
+        let restricted = g.restricted, popped = popped
         var aborted = false
         var mu = INF, meet = (f: -1, b: -1, fS: NONE, fE: NONE, bS: NONE, bE: NONE), settled = 0
         /// The edge a state stands for: n + e is edge e, a node state has none.
@@ -165,6 +165,7 @@ extension Router {
                     if polling && settled & (CancelToken.pollEvery - 1) == 0 && cancel!.isCancelled { aborted = true; break }
                     let a = x >= n ? x - n : -1
                     let v = a >= 0 ? Int(tg[a]) : x
+                    if let p = popped { p[v] = 1 }
                     let checkBan = a >= 0 && useR && isR[v]
                     for k in Int(ff[v])..<Int(ff[v + 1]) {
                         if useSkip && skip[k] { continue }
@@ -189,6 +190,7 @@ extension Router {
                     if polling && settled & (CancelToken.pollEvery - 1) == 0 && cancel!.isCancelled { aborted = true; break }
                     let b = y >= n ? y - n : -1
                     let u = b >= 0 ? Int(sr[b]) : y
+                    if let p = popped { p[u] = 1 }
                     let checkBan = b >= 0 && useR && isR[u]
                     for j in Int(rf[u])..<Int(rf[u + 1]) {
                         let p = Int(re[j])
