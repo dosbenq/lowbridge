@@ -1,0 +1,121 @@
+// lowbridge-cells: route from fetched graph cells, and the WW-7 gate (cells against the whole graph on the 500 route-quality trips).
+//   lowbridge-cells route <cells dir> <request.json|-> [--config auto,end4,buf3] [--list-cells file]
+//   lowbridge-cells gate <whole.graph> <cells dir> <trips500.json> <out dir> [--config auto,end4,buf3] [--limit n] [--slice i/n] [--warm]
+// The gate routes every trip twice with the engine's real costs (turn and intersection costs, restrictions, the 50 truck trips with
+// vehicle limits, a fixed departure time): on the whole graph and through the cells, then compares the edge sequences and times.
+import Foundation
+import LowbridgeEngine
+
+let a = CommandLine.arguments
+func opt(_ k: String) -> String? { a.firstIndex(of: k).flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } }
+guard a.count >= 4 else { print("usage: lowbridge-cells route|gate ..."); exit(2) }
+let config = CorridorConfig(parsing: opt("--config") ?? "auto,end4,buf3")
+let DEPART = "2026-12-16T10:00:00-05:00"  // as scripts/rq/compare.py
+
+func peakRSSMB() -> Double {
+    #if canImport(Darwin)
+    var u = rusage(); getrusage(RUSAGE_SELF, &u)
+    return Double(u.ru_maxrss) / 1_048_576  // bytes on macOS
+    #else
+    return 0  // not measured off Apple platforms
+    #endif
+}
+func json(_ o: Any) -> String { String(decoding: try! JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]), as: UTF8.self) }
+
+struct Key: Hashable { var way: UInt64, src: UInt64, tgt: UInt64 }
+func keys(_ g: Graph, _ ids: [Int]) -> [Key] {
+    ids.map { Key(way: g.wayId($0), src: g.nodeOsmId(g.source($0)) ?? 0, tgt: g.nodeOsmId(g.target($0)) ?? 0) }
+}
+
+switch a[1] {
+case "route":
+    let store = try CellStore(root: URL(fileURLWithPath: a[2]))
+    let data = a[3] != "-" ? FileManager.default.contents(atPath: a[3])! : FileHandle.standardInput.readDataToEndOfFile()
+    let req = try JSONDecoder().decode(RouteRequest.self, from: data)
+    let r = CellRouter(store: store, config: config)
+    let (resp, st) = try r.route(req)
+    let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys]
+    FileHandle.standardOutput.write(try enc.encode(resp)); print("")
+    if let f = opt("--list-cells") { try st.loaded.sorted().joined(separator: "\n").write(toFile: f, atomically: true, encoding: .utf8) }
+    FileHandle.standardError.write(Data("cells: \(st.localCells) local + \(st.hwCells) \(st.hwLevel), \(st.iterations) iterations, fetched \(Double(st.fetchedBytes) / 1e6) MB\n".utf8))
+case "gate":
+    guard a.count >= 6 else { print("usage: lowbridge-cells gate <whole.graph> <cells dir> <trips.json> <out dir> ..."); exit(2) }
+    let whole = try Engine(graphPath: a[2])
+    whole.prepare()
+    let store = try CellStore(root: URL(fileURLWithPath: a[3]))
+    let tj = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[4])!) as! [String: Any]
+    var trips = tj["trips"] as! [[String: Any]]
+    let truck = try JSONDecoder().decode(Vehicle.self, from: JSONSerialization.data(withJSONObject: tj["truck_profile"]!))
+    if let l = opt("--limit").flatMap({ Int($0) }) { trips = Array(trips.prefix(l)) }
+    if let s = opt("--slice") { let p = s.split(separator: "/").map { Int($0)! }; trips = trips.enumerated().filter { $0.offset % p[1] == p[0] }.map { $0.element } }
+    let warm = a.contains("--warm")
+    let out = a[5]
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    let router = CellRouter(store: store, config: config)
+    let zl = store.index.levels["local"]!.zoom
+    var rows: [[String: Any]] = [], counts: [String: Int] = [:]
+    var csv = "id,stratum,mode,class,whole_s,cells_s,whole_km,cells_km,local_cells,hw_cells,hw_level,iterations,fetched_mb,files,fetch_s,decode_s,join_s,route_s,total_s,nodes,edges,unknown_restr,unresolved_restr,note\n"
+    var mbs: [Double] = []
+    for (i, t) in trips.enumerated() {
+        let o = t["origin"] as! [String: Double], d = t["destination"] as! [String: Double]
+        var req = RouteRequest(origin: Coordinate(lat: o["lat"]!, lon: o["lon"]!), destination: Coordinate(lat: d["lat"]!, lon: d["lon"]!))
+        req.departure_time = DEPART; req.options = RouteOptions(cost_model: "base")
+        let mode = t["mode"] as? String ?? "car"
+        if mode == "truck" { req.vehicle = truck }
+        let w = whole.route(req)
+        if !warm { store.clearCache() }
+        var cls = "", note = "", st = CellRouteStats(), cr: RouteResponse? = nil
+        do { let r = try router.route(req); cr = r.response; st = r.stats } catch { cls = "error"; note = "\(error)" }
+        var wd = -1.0, cd = -1.0, wk = -1.0, ck = -1.0
+        if let wr = w.route { wd = wr.duration_s; wk = wr.distance_m / 1000 }
+        if let cro = cr?.route { cd = cro.duration_s; ck = cro.distance_m / 1000 }
+        if cls == "" {
+            if w.status != "ok" || cr?.status != "ok" {
+                cls = (w.status == cr?.status ?? "") && w.error?.code == cr?.error?.code ? "same error (\(w.error?.code ?? ""))" : "status differs"
+                note = "whole: \(w.error?.code ?? w.status), cells: \(cr?.error?.code ?? cr?.status ?? "none")"
+            } else {
+                let kw = keys(whole.graph, w.route!.edge_ids ?? []), kc = keys(router.lastGraph!, cr!.route!.edge_ids ?? [])
+                if kw == kc { cls = abs(wd - cd) < 1e-6 ? "same" : "same edges, different time"; if cls != "same" { note = "\(wd) vs \(cd)" } }
+                else if abs(wd - cd) < 1e-3 { cls = "tie (other edges, same time)" }
+                else if cd < wd { cls = "cells faster than whole" }
+                else {
+                    // why: is every road of the whole-graph route in the joined graph?
+                    let g = router.lastGraph!
+                    var idx = [UInt64: Int](); idx.reserveCapacity(g.nodeCount)
+                    for n in 0..<g.nodeCount { if let k = g.nodeOsmId(n) { idx[k] = n } }
+                    var missing = Set<String>()
+                    for e in w.route!.edge_ids ?? [] {
+                        let s = whole.graph.nodeOsmId(whole.graph.source(e))!, tg = whole.graph.nodeOsmId(whole.graph.target(e))!, way = whole.graph.wayId(e)
+                        var found = false
+                        if let u = idx[s] { found = g.outEdges(u).contains { g.wayId($0) == way && g.nodeOsmId(g.target($0)) == tg } }
+                        if !found {
+                            let c = whole.graph.coord(node: whole.graph.source(e)), t = cellTile(lat: c.lat, lon: c.lon, zoom: zl)
+                            missing.insert("\(t.x)/\(t.y)")
+                        }
+                    }
+                    cls = missing.isEmpty ? "whole route is in the joined graph, other choice" : "whole route uses roads that were not loaded"
+                    note = missing.isEmpty ? "\(wd) vs \(cd)" : "cells not loaded: \(missing.sorted().joined(separator: " ")); \(wd) vs \(cd)"
+                }
+            }
+        }
+        counts[cls, default: 0] += 1
+        mbs.append(Double(st.fetchedBytes) / 1e6)
+        let id = t["id"] as? String ?? "\(i)"
+        csv += "\(id),\(t["stratum"] as? String ?? ""),\(mode),\(cls),\(wd),\(cd),\(wk),\(ck),\(st.localCells),\(st.hwCells),\(st.hwLevel),\(st.iterations),\(Double(st.fetchedBytes) / 1e6),\(st.fetchedFiles),\(st.fetchSeconds),\(st.decodeSeconds),\(st.joinSeconds),\(st.routeSeconds),\(st.totalSeconds),\(st.nodes),\(st.edges),\(st.unknownRestrictions),\(st.unresolvedRestrictions),\"\(note)\"\n"
+        rows.append(["id": id, "class": cls, "note": note])
+        if i % 10 == 9 || i == trips.count - 1 {
+            print("\(i + 1)/\(trips.count) \(json(counts)) peak_rss_mb=\(Int(peakRSSMB()))"); fflush(stdout)
+            try csv.write(toFile: out + "/trips.csv", atomically: true, encoding: .utf8)
+        }
+    }
+    let sorted = mbs.sorted()
+    let same = counts["same", default: 0], tie = counts["tie (other edges, same time)", default: 0]
+    let summary: [String: Any] = ["config": config.description, "trips": trips.count, "same": same, "tie": tie, "same_pct": 100 * Double(same) / Double(trips.count),
+                                  "same_or_tie_pct": 100 * Double(same + tie) / Double(trips.count), "classes": counts,
+                                  "fetched_mb": ["median": sorted[sorted.count / 2], "p95": sorted[Int(Double(sorted.count) * 0.95)], "max": sorted.last!],
+                                  "peak_rss_mb": peakRSSMB(), "warm": warm]
+    try json(summary).write(toFile: out + "/summary.json", atomically: true, encoding: .utf8)
+    print(json(summary))
+default:
+    print("unknown command \(a[1])"); exit(2)
+}

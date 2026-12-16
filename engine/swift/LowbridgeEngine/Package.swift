@@ -10,6 +10,7 @@ let package = Package(
         .executable(name: "lowbridge-route", targets: ["lowbridge-route"]),
         .executable(name: "lowbridge-horizon", targets: ["lowbridge-horizon"]),
         .executable(name: "lowbridge-traffic", targets: ["lowbridge-traffic"]),  // LB-199: live-traffic measurement harness
+        .executable(name: "lowbridge-cells", targets: ["lowbridge-cells"]),  // WW-7: routing from fetched graph cells, and the gate harness
     ],
     targets: [
         // The engine is optimised in Debug too (#182): at -Onone the route snap index took minutes to build on the 282 MB NC graph
@@ -19,9 +20,10 @@ let package = Package(
         .target(name: "LowbridgeEngine", swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         .executableTarget(name: "lowbridge-route", dependencies: ["LowbridgeEngine"]),
         .executableTarget(name: "lowbridge-traffic", dependencies: ["LowbridgeEngine"]),
+        .executableTarget(name: "lowbridge-cells", dependencies: ["LowbridgeEngine"]),
         .target(name: "LowbridgeHorizon", dependencies: ["LowbridgeEngine"]),  // electronic horizon (LB-043)
         .executableTarget(name: "lowbridge-horizon", dependencies: ["LowbridgeEngine", "LowbridgeHorizon"]),
         .testTarget(name: "LowbridgeEngineTests", dependencies: ["LowbridgeEngine", "LowbridgeHorizon"],
-                    exclude: ["Horizon"]),  // golden files, read by path
+                    exclude: ["Horizon", "Cells"]),  // golden files and the Durham cells, read by path
     ]
 )
