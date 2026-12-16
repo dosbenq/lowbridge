@@ -56,8 +56,8 @@ extension RouteModel {
                                    laneStage: lane, toStep_m: p.toStep_m)
     }
 
-    /// Hook for the lane-stage 3D scene (later lane-stage stories): the rail crossings, stop lines and signals between the
-    /// car and the maneuver, to draw as markers on the road. Nothing draws them yet; the chip stays out of the lane stage, except a tight vehicle limit (LB-087).
+    /// The rail crossings, stop lines and signals between the car and the maneuver in the lane stage: LB-068 paints them
+    /// on the road in the lane scene (`LaneStageLayers`); the chip stays out of the lane stage, except a tight vehicle limit (LB-087).
     var laneStageMarkers: [RoadWarning] { roadWarnings?.laneMarkers ?? [] }
 
     /// Once per fix (after the progress is published): a spoken alert for the chip's warning, if one is due and no turn
