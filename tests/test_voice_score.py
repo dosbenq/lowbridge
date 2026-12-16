@@ -249,6 +249,7 @@ def test_category_destination_must_use_the_category_list():
 
 NARROW = sc.narrow_fields(["destination", "stops", "times"])
 DEV = ROOT / "tests" / "voice" / "dev_requests.jsonl"
+FRESH = ROOT / "tests" / "voice" / "fresh_requests.jsonl"
 
 
 def narrow(cases, rows):
@@ -266,10 +267,11 @@ def test_narrow_fields_expand_times():
 
 
 def test_narrow_perfect_and_dev_expected_score_100(cases):
-    for rows, cs in ((sc.load_jsonl(OUTPUTS / "perfect.jsonl"), cases), (expected_rows(sc.load_jsonl(DEV)), sc.load_jsonl(DEV))):
+    for rows, cs in ((sc.load_jsonl(OUTPUTS / "perfect.jsonl"), cases), (expected_rows(sc.load_jsonl(DEV)), sc.load_jsonl(DEV)),
+                     (expected_rows(sc.load_jsonl(FRESH)), sc.load_jsonl(FRESH))):
         r = narrow(cs, rows)
         assert r["overall"]["field_accuracy_exact"] == r["overall"]["whole_normalized"] == 1.0
-        assert r["edit"]["whole_exact"] == 1.0 and not r["problems"]
+        assert r["edit"]["whole_exact"] in (1.0, None) and not r["problems"]     # the fresh set has no edits
 
 
 def test_narrow_ignores_out_of_scope_fields(cases):
@@ -341,7 +343,7 @@ def test_narrow_prompts_name_no_test_query():
     src = (ROOT / "app" / "ParserSpike" / "ParserSpike" / "Narrow.swift").read_text()
     strings = " ".join(__import__("re").findall(r'"([^"\n]*)"', src) + [src.split('"""')[1]]).casefold()
     queries = set()
-    for path in (REQUESTS, DEV):
+    for path in (REQUESTS, DEV, FRESH):
         for c in sc.load_jsonl(path):
             for e in (c["expected"], c.get("context") or {}):
                 for p in [e.get("destination")] + (e.get("stops") or []) + (e.get("add_stops") or []):
