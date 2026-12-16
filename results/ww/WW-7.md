@@ -185,6 +185,20 @@ The second set (seed 7301) played no part in choosing the rule. Per-trip rows: [
   route cancels the requests, and no connection ends in an error after the timeout.
 - **Tested:** six unit tests on a packed fixture (read per level, cache and relaunch without network, offline, wrong bytes refused), and end to end in the iOS simulator against a local
   HTTP copy of the bucket: cold (all files over HTTP), then from the disk cache with no requests for cells, then warm, same route.
-- **Not measured yet: the real bucket.** The NC cells have not been uploaded to R2, so there is no network timing from the phone. After an upload, the run is
-  `-cellBench YES -cellSource net` (cold, disk and warm passes, network bytes and time in the JSON).
+- **Published:** the NC set is in the bucket as `cells/nc-20261215-v1/` (78.4 MB, four files), each verified by sha256 through the public address. Deleting that folder undoes it.
+
+### iPhone 15 Pro, from the real bucket
+
+Release build, rule `pop30`, one run of each trip on 2026-12-16 over the public r2.dev address (connection type not recorded). **Cold** = cell cache emptied, so every cell comes over the network;
+**disk** = cells in the on-phone cache, nothing decoded; **warm** = cells decoded. All nine answers have the whole graph's duration to the millisecond. Raw numbers: [WW-7-iphone-r2.json](WW-7-iphone-r2.json).
+
+| Trip | Cells | Downloaded | Cold: index + fetch | decode | join + route | **Cold total** | From disk | Warm |
+|---|---|---|---|---|---|---|---|---|
+| Cross-town, 16.6 km | 4 | 5.2 MB | 0.57 + 0.48 s | 0.24 s | 0.22 s | **1.5 s** | 0.45 s | 0.20 s |
+| Durham to Charlotte, 232 km | 23 | 27.8 MB | 0.18 + 1.56 s | 1.26 s | 2.68 s | **5.7 s** | 3.9 s | 2.8 s |
+| Durham to Asheville, 361 km | 31 | 29.8 MB | 0.21 + 2.71 s | 1.34 s | 2.47 s | **6.8 s** | 3.8 s | 2.5 s |
+
+"Index" is reading `cells.json` (the first trip's includes opening the connection). The three trips ran in one launch, so peak memory here (0.5 to 1.1 GB) is not per trip. This is one run per trip on one connection;
+cellular was not measured.
+
 - **Scope:** this is the fetch path, reachable from the measuring mode. The app's Directions still route on the installed region; switching them to cells, with prefetch and reroutes, is #294 and #299.
