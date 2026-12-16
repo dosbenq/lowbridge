@@ -13,9 +13,13 @@ final class WorldCoverage {
     static var cachedManifestURL: URL { URL.cachesDirectory.appending(path: "world.json") }
 
     private(set) var coverage = Coverage([])
-    /// Where the map is looking, kept by the map view.
-    private(set) var viewCenter: CLLocationCoordinate2D?
-    private(set) var viewZoom = 0.0
+    /// Where the map looks, kept by the map view. Not observed: a pinch moves it every frame, and only the flip of
+    /// `viewOutside` should redraw SwiftUI.
+    @ObservationIgnored private var viewCenter: CLLocationCoordinate2D?
+    @ObservationIgnored private var viewZoom = 0.0
+    /// Zoomed in past the world skeleton (z6) on somewhere outside the coverage: the map has no more detail than the skeleton,
+    /// and routing and search have no data. Drives the banner, the search note and the route panel hint. Set only when it flips.
+    private(set) var viewOutside = false
 
     init() { reload() }
 
@@ -25,6 +29,7 @@ final class WorldCoverage {
         for url in [Self.cachedManifestURL, bundled].compactMap({ $0 }) {
             if let data = try? Data(contentsOf: url), let m = try? WorldManifest.decode(data), !m.coverage.isEmpty {
                 coverage = m.coverage
+                update()
                 return
             }
         }
@@ -34,16 +39,14 @@ final class WorldCoverage {
     func contains(_ c: CLLocationCoordinate2D) -> Bool { coverage.isEmpty || coverage.contains(lat: c.latitude, lon: c.longitude) }
 
     func viewChanged(center: CLLocationCoordinate2D, zoom: Double) {
-        let moved = viewCenter.map { abs($0.latitude - center.latitude) + abs($0.longitude - center.longitude) > 0.01 } ?? true
-        if moved { viewCenter = center }
-        if abs(viewZoom - zoom) > 0.05 { viewZoom = zoom }
+        viewCenter = center; viewZoom = zoom
+        update()
     }
 
-    /// Zoomed in past the world skeleton (z6) on somewhere outside the coverage: the map has no more detail than the skeleton,
-    /// and routing and search have no data. Drives the banner, the search note and the route panel hint.
-    var viewOutside: Bool {
-        guard let c = viewCenter else { return false }
-        return viewZoom > OutsideCoverage.bannerZoom && !contains(c)
+    private func update() {
+        guard let c = viewCenter else { return }
+        let outside = viewZoom > OutsideCoverage.bannerZoom && !contains(c)
+        if outside != viewOutside { viewOutside = outside }
     }
 }
 
