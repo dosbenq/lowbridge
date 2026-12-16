@@ -60,6 +60,9 @@ for (i, q) in suite.queries.enumerated() {
     let shown = top.map { t in "\(t.name), \(t.context) (\(t.osm), \(t.kind.rawValue)\(t.distanceM.map { String(format: ", %.1f km", $0 / 1000) } ?? ""))" } ?? "none"
     print("| \(i + 1) | `\(q.text)`\(q.focus.map { " @\($0)" } ?? "") | \(q.expect) (\(q.osm.joined(separator: "/"))) | \(shown) | \(ok ? "yes" : "NO") | "
           + String(format: "%.1f | %.1f | %.1f | %.1f |", cold, pct(times, 0.5), pct(times, 0.95), times.max()!))
+    if !ok, ProcessInfo.processInfo.environment["SEARCH_BENCH_SHOW"] != nil {   // LB-084: the whole list of a failing query
+        for t in results { print("|  |  |  | \(t.name), \(t.context) (\(t.osm), \(t.source)\(t.distanceM.map { String(format: ", %.1f km", $0 / 1000) } ?? "")) |  |") }
+    }
 }
 print("\n\(passed)/\(suite.queries.count) correct (\(String(format: "%.1f", 100 * Double(passed) / Double(suite.queries.count)))%), \(empty) with no results; "
       + "warm runs: \(all.count), median \(String(format: "%.1f", pct(all, 0.5))) ms, p95 \(String(format: "%.1f", pct(all, 0.95))) ms, max \(String(format: "%.1f", all.max()!)) ms")

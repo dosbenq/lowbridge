@@ -9,7 +9,9 @@ import SwiftUI
 /// On-device place search (LowbridgeSearch), on its own serial queue. `nil` result: no index in Documents.
 final class PlaceSearch: @unchecked Sendable {
     static var url: URL { DataFiles.url(.search) }
-    struct Hit: Identifiable { var id: Int, name: String, context: String, line: String, coord: CLLocationCoordinate2D; var onRoute = false; var failed = false }
+    struct Hit: Identifiable { var id: Int, name: String, context: String, line: String, coord: CLLocationCoordinate2D; var onRoute = false; var failed = false
+        var credit: String? = nil   // LB-084: places from Overture Maps Places carry a credit line
+    }
     /// The current route for "coffee on my route" (LB-063): the route, the request it was made with and the metres already driven.
     struct Along { var route: Route, request: RouteRequest, from_m: Double, engine: Engine }
     private let queue = DispatchQueue(label: "app.lowbridge.search", qos: .userInitiated)
@@ -60,7 +62,8 @@ final class PlaceSearch: @unchecked Sendable {
                 }
                 let lines = ResultLines.secondaryLines(for: hits)  // town / nearest place; duplicates always differ
                 c.resume(returning: zip(hits, lines).map { h, line in
-                    Hit(id: h.id, name: h.name, context: h.context, line: line, coord: .init(latitude: h.location.lat, longitude: h.location.lon))
+                    Hit(id: h.id, name: h.name, context: h.context, line: line, coord: .init(latitude: h.location.lat, longitude: h.location.lon),
+                        credit: h.attribution)
                 })
             }
         }
@@ -76,10 +79,10 @@ struct SearchBar: View {
     @FocusState private var focused: Bool
     private static let places = PlaceSearch.shared
 
-    private func pick(_ name: String, _ c: CLLocationCoordinate2D, onRoute: Bool = false) {
+    private func pick(_ name: String, _ c: CLLocationCoordinate2D, onRoute: Bool = false, credit: String? = nil) {
         if onRoute { text = ""; hits = []; focused = false; model.addStop(c, name: name); return }  // a stop along the route is added to the trip
         text = model.addingStop ? "" : name; hits = []; focused = false  // a stop adds to the route, the field starts over
-        model.setDestination(c, name: name)  // routes to addStop() while adding a stop
+        model.setDestination(c, name: name, credit: credit)  // routes to addStop() while adding a stop
     }
 
     var body: some View {
@@ -99,10 +102,11 @@ struct SearchBar: View {
             if focused, !hits.isEmpty {
                 Divider()
                 ForEach(hits) { h in
-                    Button { pick(h.name, h.coord, onRoute: h.onRoute) } label: {
+                    Button { pick(h.name, h.coord, onRoute: h.onRoute, credit: h.credit) } label: {
                         VStack(alignment: .leading) {
                             Text(h.name).foregroundStyle(.primary)
                             Text(h.line).font(.caption).foregroundStyle(.secondary)
+                            if let c = h.credit { Text(c).font(.caption2).foregroundStyle(.tertiary) }  // LB-084
                         }
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
