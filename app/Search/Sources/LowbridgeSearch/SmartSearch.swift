@@ -73,9 +73,11 @@ extension SearchIndex {
 
     /// Centre of the most important settlement with exactly this name, the nearest to `focus` among equals.
     func townCentre(_ tokens: [String], focus: Coordinate?) -> Coordinate? {
+        // no town is called "Rd", "Street" or "27701", and matching those words means reading a large part of the index
+        if tokens.allSatisfy({ Self.streetWords.contains($0) || $0.allSatisfy(\.isNumber) }) { return nil }
         guard let m = Self.matchExpression(QueryWords(words: tokens, prefixLast: false)) else { return nil }
         let sql = """
-            SELECT p.name, p.lat_e7, p.lon_e7, p.rank FROM place_fts JOIN place p ON p.id = place_fts.rowid
+            SELECT p.name, p.lat_e7, p.lon_e7, p.rank FROM place_fts CROSS JOIN place p ON p.id = place_fts.rowid
             WHERE place_fts MATCH ?1 AND p.kind = 2 AND p.detail IN ('city', 'town', 'village', 'suburb', 'hamlet') LIMIT 300
             """
         var st: OpaquePointer?
@@ -108,6 +110,7 @@ extension SearchIndex {
         // "coffee in raleigh", "pharmacy cary": a stop category around a town
         let readings = q.readings ?? true
         if readings, hasPoiTags, plain.count >= 2, q.kinds.map({ $0.isEmpty || $0.contains(.poi) }) ?? true,
+           Self.startsWithCategory(plain),
            let split = townSplit(words.words, focus: q.focus),
            let cat = StopCategories.resolve(split.rest.joined(separator: " ")) {
             var near = q0
@@ -138,7 +141,7 @@ extension SearchIndex {
         }
 
         // the whole query is a town's name: the town first, whatever nearer street or shop has the same word
-        if readings, plain.count <= 4, q.kinds.map({ $0.isEmpty || $0.contains(.place) }) ?? true, q.bbox == nil, !wide,
+        if readings, number == nil, plain.count <= 4, q.kinds.map({ $0.isEmpty || $0.contains(.place) }) ?? true, q.bbox == nil, !wide,
            let town = try townResult(plain, q0) {
             out = Array(([town] + out.filter { $0.id != town.id }).prefix(limit))
         }
@@ -170,6 +173,13 @@ extension SearchIndex {
             out = Array(out.prefix(limit))
         }
         return out
+    }
+
+    static let streetWords: Set<String> = Set(abbreviations.keys).union(abbreviations.values.flatMap { $0 }).union(["way", "n", "s", "e", "w"])
+
+    /// Cheap test before looking for a town at the end of the words: some words at the start name a stop category.
+    static func startsWithCategory(_ words: [String]) -> Bool {
+        (1...min(3, words.count - 1)).contains { StopCategories.resolve(words.prefix($0).joined(separator: " ")) != nil }
     }
 
     private func townResult(_ tokens: [String], _ q: SearchQuery) throws -> SearchResult? {
@@ -367,7 +377,7 @@ extension SearchIndex {
     private func addressStreets(_ w: QueryWords, _ q: SearchQuery) throws -> [AddressStreet] {
         guard let m = Self.matchExpression(w) else { return [] }
         var sql = """
-            SELECT s.id, s.name, s.context, s.lat_e5, s.lon_e5, s.points FROM addr_fts JOIN addr_street s ON s.id = addr_fts.rowid
+            SELECT s.id, s.name, s.context, s.lat_e5, s.lon_e5, s.points FROM addr_fts CROSS JOIN addr_street s ON s.id = addr_fts.rowid
             WHERE addr_fts MATCH ?1
             """
         if let f = q.focus {
