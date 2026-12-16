@@ -22,6 +22,7 @@
 		AB0000000000000000000127 /* Guidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000227 /* Guidance.swift */; };
 		AB0000000000000000000128 /* ManeuverCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000228 /* ManeuverCard.swift */; };
 		CB4100000000000000000101 /* RoadWarningChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4100000000000000000201 /* RoadWarningChip.swift */; };
+		CB1990000000000000000101 /* LiveTrafficSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1990000000000000000201 /* LiveTrafficSettings.swift */; };
 		AB0000000000000000000141 /* VoiceGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000241 /* VoiceGuide.swift */; };
 		AB000000000000000000301B /* VehicleProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000302B /* VehicleProfile.swift */; };
 		AB000000000000000000501B /* Places.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000502B /* Places.swift */; };
@@ -71,6 +72,7 @@
 		AB0000000000000000000227 /* Guidance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guidance.swift; sourceTree = "<group>"; };
 		AB0000000000000000000228 /* ManeuverCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManeuverCard.swift; sourceTree = "<group>"; };
 		CB4100000000000000000201 /* RoadWarningChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadWarningChip.swift; sourceTree = "<group>"; };
+		CB1990000000000000000201 /* LiveTrafficSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTrafficSettings.swift; sourceTree = "<group>"; };
 		AB0000000000000000000241 /* VoiceGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceGuide.swift; sourceTree = "<group>"; };
 		AB000000000000000000302B /* VehicleProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleProfile.swift; sourceTree = "<group>"; };
 		AB000000000000000000502B /* Places.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Places.swift; sourceTree = "<group>"; };
@@ -140,6 +142,7 @@
 				AB0000000000000000000227 /* Guidance.swift */,
 				AB0000000000000000000228 /* ManeuverCard.swift */,
 				CB4100000000000000000201 /* RoadWarningChip.swift */,
+				CB1990000000000000000201 /* LiveTrafficSettings.swift */,
 				AB0000000000000000000241 /* VoiceGuide.swift */,
 				AB000000000000000000302B /* VehicleProfile.swift */,
 				AB000000000000000000502B /* Places.swift */,
@@ -292,6 +295,7 @@
 				AB0000000000000000000127 /* Guidance.swift in Sources */,
 				AB0000000000000000000128 /* ManeuverCard.swift in Sources */,
 				CB4100000000000000000101 /* RoadWarningChip.swift in Sources */,
+				CB1990000000000000000101 /* LiveTrafficSettings.swift in Sources */,
 				AB0000000000000000000141 /* VoiceGuide.swift in Sources */,
 				AB000000000000000000301B /* VehicleProfile.swift in Sources */,
 				AB000000000000000000501B /* Places.swift in Sources */,

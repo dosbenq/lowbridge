@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "LowbridgeHorizon", targets: ["LowbridgeHorizon"]),
         .executable(name: "lowbridge-route", targets: ["lowbridge-route"]),
         .executable(name: "lowbridge-horizon", targets: ["lowbridge-horizon"]),
+        .executable(name: "lowbridge-traffic", targets: ["lowbridge-traffic"]),  // LB-199: live-traffic measurement harness
     ],
     targets: [
         // The engine is optimised in Debug too (#182): at -Onone the route snap index took minutes to build on the 282 MB NC graph
@@ -17,6 +18,7 @@ let package = Package(
         // To step through the engine, comment the next line out.
         .target(name: "LowbridgeEngine", swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         .executableTarget(name: "lowbridge-route", dependencies: ["LowbridgeEngine"]),
+        .executableTarget(name: "lowbridge-traffic", dependencies: ["LowbridgeEngine"]),
         .target(name: "LowbridgeHorizon", dependencies: ["LowbridgeEngine"]),  // electronic horizon (LB-043)
         .executableTarget(name: "lowbridge-horizon", dependencies: ["LowbridgeEngine", "LowbridgeHorizon"]),
         .testTarget(name: "LowbridgeEngineTests", dependencies: ["LowbridgeEngine", "LowbridgeHorizon"],
