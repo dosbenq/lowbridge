@@ -13,6 +13,7 @@ struct MapView: UIViewRepresentable {
         var line: [CLLocationCoordinate2D] = [], start: CLLocationCoordinate2D?, end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = []
         var alts: [(index: Int, line: [CLLocationCoordinate2D])] = []  // alternative routes, drawn muted; tap one to choose it
         var next: Int?  // geometry index of the upcoming maneuver
+        var moments: [(coord: CLLocationCoordinate2D, n: Int)] = []  // numbered lane moment pins (LB-072)
         var version = 0
         var camera: CameraCommand?
         var follow: GuidanceProgress?  // navigating: the camera follows this snapped position, heading up
@@ -48,7 +49,9 @@ struct MapView: UIViewRepresentable {
         map.addGestureRecognizer(UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.longPress)))
         map.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
         context.coordinator.key = "\(look)\(dark)"
+        context.coordinator.shown = (look, dark)
         context.coordinator.route = route
+        if StreamBench.enabled { StreamBench.shared.attach(map) }  // WW-0
         context.coordinator.night = look == .night || dark
         return map
     }
@@ -65,8 +68,7 @@ struct MapView: UIViewRepresentable {
         if let p = route.follow { if p != old.follow { c.follow(map, p) } } else if old.follow != nil { c.unfollow(map) }
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
         if c.key != "\(look)\(dark)" {  // swap style only when the look or color scheme actually changes
-            c.key = "\(look)\(dark)"
-            map.styleURL = look.url(dark: dark)  // the route is drawn again in didFinishLoading
+            c.restyle(map, look, dark)
             if look == .depth && map.camera.pitch < 30 {  // Depth is meant to be seen tilted
                 let cam = map.camera
                 cam.pitch = 50
@@ -77,10 +79,12 @@ struct MapView: UIViewRepresentable {
 
     final class Coordinator: NSObject, MLNMapViewDelegate {
         var key = ""
+        var shown: (look: Look, dark: Bool)?
         var onFrame: ((FrameMeter.Reading) -> Void)?
         var route = RouteOverlay()
         private var meter = FrameMeter()
         private var phase = "", benchStarted = false
+        private var pinch: PinchBench?, reload: ReloadBench?
         private var puck: UIView?, lastFix = 0.0
         var landmarks: LandmarkLayer?, bench: LandmarkBench?, night = false
 
@@ -119,9 +123,16 @@ struct MapView: UIViewRepresentable {
             return l
         }
 
+        /// A new look or Light/Dark: reload the style; the route is drawn again in didFinishLoading.
+        func restyle(_ map: MLNMapView, _ look: Look, _ dark: Bool) {
+            key = "\(look)\(dark)"
+            shown = (look, dark)
+            map.styleURL = look.url(dark: dark)
+        }
+
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
-            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts)
+            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments)
         }
 
         func mapView(_ map: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
@@ -174,8 +185,11 @@ struct MapView: UIViewRepresentable {
         }
 
         func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
+            let now = CACurrentMediaTime()
+            pinch?.frame(now)
+            if StreamBench.enabled { StreamBench.shared.frame(now) }
             bench?.mapFrames += 1
-            guard let reading = meter.tick(CACurrentMediaTime()) else { return }
+            guard let reading = meter.tick(now) else { return }
             onFrame?(reading)
             if !phase.isEmpty { print("BENCH \(key) \(phase) \(reading.fps) \(Int(reading.worstMs.rounded())) \(reading.slow)") }
         }
@@ -183,6 +197,7 @@ struct MapView: UIViewRepresentable {
         /// Logged when the view is fully drawn: screenshot scripts wait for this line.
         func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
             if fullyRendered { print("RENDERED \(key)") }
+            if StreamBench.enabled { StreamBench.shared.rendered(fully: fullyRendered) }
             if fullyRendered && !benchStarted && ProcessInfo.processInfo.arguments.contains("-bench") {
                 benchStarted = true
                 bench(mapView)
@@ -192,6 +207,28 @@ struct MapView: UIViewRepresentable {
                 bench = b
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { b.start() }  // let the first tiles settle
             }
+            if fullyRendered && pinch == nil && PinchBench.enabled {  // after the graph load at launch has settled
+                let b = PinchBench(map: mapView, look: key)
+                pinch = b
+                DispatchQueue.main.asyncAfter(deadline: .now() + PinchBench.delay) { b.start() }
+            }
+            if fullyRendered && reload == nil && ReloadBench.enabled, let shown {
+                let b = ReloadBench(map: mapView, look: shown.look, dark: shown.dark) { [weak self, weak mapView] look, dark in
+                    if let self, let mapView { self.restyle(mapView, look, dark) }
+                }
+                reload = b
+                DispatchQueue.main.asyncAfter(deadline: .now() + PinchBench.delay) { b.start() }
+            }
+        }
+
+        func mapViewDidBecomeIdle(_ mapView: MLNMapView) {
+            pinch?.idle(); reload?.idle()
+            if StreamBench.enabled { StreamBench.shared.idle() }
+        }
+
+        func mapView(_ mapView: MLNMapView, tileDidTriggerAction operation: MLNTileOperation, x: Int, y: Int, z: Int,
+                     wrap: Int, overscaledZ: Int, sourceID: String) {
+            pinch?.tile(operation, x: x, y: y, z: z, overscaledZ: overscaledZ)
         }
 
         /// `-bench`: scripted pan, zoom in 2 levels, then pitch to 60° and turn (4 s each), one log line per second.
