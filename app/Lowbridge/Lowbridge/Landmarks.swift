@@ -109,7 +109,20 @@ final class LandmarkLayer: MLNCustomStyleLayer {
     /// Models drawn in the last frame and in total (the bench checks that the lane stage draws none).
     private(set) var drawnLastFrame = 0, framesDrawn = 0
 
-    private let models = Landmarks.load()
+    /// Parsed off the main thread when the layer is created (reading and parsing the GLB files on the main thread
+    /// was part of the first-second hitch); empty, so nothing draws, until it arrives.
+    private var models: [Landmarks.Model] = []
+
+    override init(identifier: String) {
+        super.init(identifier: identifier)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let loaded = Landmarks.load()
+            DispatchQueue.main.async {
+                self?.models = loaded
+                self?.setNeedsDisplay()
+            }
+        }
+    }
     private var device: MTLDevice?, pipeline: MTLRenderPipelineState?, depth: MTLDepthStencilState?
     private var resetPipeline: MTLRenderPipelineState?, resetDepth: MTLDepthStencilState?
     private var formats: (MTLPixelFormat, MTLPixelFormat, MTLPixelFormat, Int)?
