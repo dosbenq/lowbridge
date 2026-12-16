@@ -7,6 +7,8 @@ import UIKit
 final class LandmarkBench: NSObject {
     static var requested: Bool { UserDefaults.standard.bool(forKey: "landmarkBench") }
     static var output: URL { URL.documentsDirectory.appending(path: "lb074-bench.json") }
+    /// The map asks for 60 fps (MapView sets preferredFramesPerSecond), so that is the target even on a 120 Hz screen.
+    static var targetFPS: Int { min(UIScreen.main.maximumFramesPerSecond, 60) }
 
     struct Phase { var name: String, landmarks: Bool, stage: Landmarks.Stage, seconds: Double, path: Path }
     enum Path {
@@ -54,7 +56,7 @@ final class LandmarkBench: NSObject {
         phases = Self.phases(landmarks: false) + Self.phases(landmarks: true)
         let d = UIDevice.current, scr = UIScreen.main
         report = ["story": "LB-074", "model": Self.machine(), "system": "\(d.systemName) \(d.systemVersion)",
-                  "simulator": Self.simulator, "maxFPS": scr.maximumFramesPerSecond,
+                  "simulator": Self.simulator, "maxFPS": scr.maximumFramesPerSecond, "targetFPS": Self.targetFPS,
                   "screen": "\(Int(scr.nativeBounds.width))x\(Int(scr.nativeBounds.height))",
                   "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
                   "thermalStart": Self.thermal(), "look": UserDefaults.standard.string(forKey: "style") ?? "",
@@ -89,7 +91,7 @@ final class LandmarkBench: NSObject {
         let p = phases[index], t = now - phaseStart
         let dt = now - window.last
         window.ticks += 1; window.worst = max(window.worst, dt)
-        if dt > 1.5 / Double(UIScreen.main.maximumFramesPerSecond) { window.hitches += 1 }
+        if dt > 1.5 / Double(Self.targetFPS) { window.hitches += 1 }
         window.last = now
         if now - window.start >= 1 { sample(now) }
         if t >= p.seconds { return next(now) }
@@ -128,7 +130,7 @@ final class LandmarkBench: NSObject {
         let fps = samples.compactMap { $0["displayFps"] as? Double }.sorted()
         let mapFps = samples.compactMap { $0["mapFps"] as? Double }.sorted()
         let foot = samples.compactMap { $0["footprintMB"] as? Double }
-        let target = Double(UIScreen.main.maximumFramesPerSecond)
+        let target = Double(Self.targetFPS)
         func q(_ a: [Double], _ p: Double) -> Double { a.isEmpty ? 0 : a[min(a.count - 1, Int(Double(a.count - 1) * p))] }
         var s: [String: Any] = ["name": p.name, "landmarks": p.landmarks, "stage": p.stage.rawValue, "seconds": p.seconds,
                                 "medianFps": q(fps, 0.5), "p5Fps": q(fps, 0.05), "medianMapFps": q(mapFps, 0.5),

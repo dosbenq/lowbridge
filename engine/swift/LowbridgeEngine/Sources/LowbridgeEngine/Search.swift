@@ -71,6 +71,8 @@ public final class Router {
     var pot: UnsafeMutablePointer<Double>? = nil  // edge-based search: memoised node potentials (NaN: not computed)
     let skip, inactive: UnsafeMutablePointer<Bool>  // closed edges; turn restrictions that do not apply (VehicleFilter)
     var touched: [UInt32] = []
+    /// Set while the edge-based search (SearchTurns.swift) runs: a state n + e stands for edge e and `pfE` / `pbE` hold nothing for it.
+    var edgeStates = false
     var hf = MinHeap(), hb = MinHeap()
 
     public init(graph: Graph) {
@@ -234,13 +236,13 @@ public final class Router {
             for j in stride(from: i - 1, through: 0, by: -1) {
                 guard s != NONE else { continue outer }
                 s = pfS[Int(s)]
-                guard s != NONE, pfE[Int(s)] == seq[j] else { continue outer }
+                guard s != NONE, (edgeStates ? (s >= UInt32(n) ? s - UInt32(n) : NONE) : pfE[Int(s)]) == seq[j] else { continue outer }
             }
             s = y.map(UInt32.init) ?? NONE
             for j in (i + 2)..<max(i + 2, seq.count) {
                 guard s != NONE else { continue outer }
                 s = pbS[Int(s)]
-                guard s != NONE, pbE[Int(s)] == seq[j] else { continue outer }
+                guard s != NONE, (edgeStates ? (s >= UInt32(n) ? s - UInt32(n) : NONE) : pbE[Int(s)]) == seq[j] else { continue outer }
             }
             return true
         }

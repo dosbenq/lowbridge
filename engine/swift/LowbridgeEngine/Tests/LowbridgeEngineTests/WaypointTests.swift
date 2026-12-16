@@ -9,7 +9,7 @@ final class WaypointTests: XCTestCase {
 
     func testRoutesThroughStopInOrder() throws {
         var req = RouteRequest(origin: a, destination: b)
-        req.waypoints = [stop]
+        req.waypoints = [stop]; req.options = RouteOptions(intersection_costs: false)  // exact speed-limit times (#198)
         let r = try XCTUnwrap(try engine().route(req).route)
         XCTAssertEqual(r.duration_s, 60, accuracy: 0.1)
         XCTAssertEqual(r.legs?.map { $0.duration_s }, [20, 40])
@@ -123,6 +123,7 @@ final class WaypointTests: XCTestCase {
     func viaStop(_ e: Engine, at t: String?) throws -> Route {
         var req = RouteRequest(origin: Coordinate(lat: 35.991, lon: -78.900), destination: b)
         req.waypoints = [Coordinate(lat: 35.990, lon: -78.900)]; req.departure_time = t
+        req.options = RouteOptions(intersection_costs: false)  // exact speed-limit times (#198)
         return try XCTUnwrap(e.route(req).route)
     }
 
