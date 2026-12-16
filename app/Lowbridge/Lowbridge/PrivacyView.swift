@@ -18,6 +18,9 @@ struct PrivacyView: View {
                 Text("Motion recordings, only if you start one under Lane testing: motion sensors and GPS during a drive, with positions unless you turn them off. Kept on this phone, left out of backups, and sent nowhere unless you share a recording yourself.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
+            Section("Microphone and speech") {
+                Text("Only when you tap the microphone button to plan a trip by voice. Your speech is turned into text on this iPhone and read into a trip by Apple's on-device model. No audio or text is sent anywhere or kept after the plan card closes. If either is unavailable, the app says so and you enter the trip by hand.")
+            }
             Section("Network use") {
                 Text("Maps, search and routing run from files on the device, so they work with no connection.")
                 Text("Besides live traffic (below), the only request the app makes itself is to the region manifest URL you set under Regions, and to the file addresses that manifest lists. There is none by default. Those requests carry no location, and your IP address is visible to that server.")
