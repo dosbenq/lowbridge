@@ -567,6 +567,11 @@ def cmd_cells(a):
         for b in todo:
             x0, y0, x1, y1 = (int(v * 1e7) for v in block_box(*b))
             weight[b] += int(nref[(bb[:, 0] <= x1) & (bb[:, 2] >= x0) & (bb[:, 1] <= y1) & (bb[:, 3] >= y0)].sum(dtype=np.int64))
+    for b in [b for b in todo if not weight[b]]:  # sea and other countries inside a state's header box: nothing to build
+        f = work / a.out / "blocks" / f"{b[0]}_{b[1]}.json"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"x": b[0], "y": b[1], "cells": []}))
+    todo = [b for b in todo if weight[b]]
     todo.sort(key=lambda b: -weight[b])
     log(f"{len(todo)} blocks to build, {a.jobs} at a time, {free_gb(work):.1f} GB free; largest: {[(b, weight[b]) for b in todo[:6]]}")
 
