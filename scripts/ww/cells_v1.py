@@ -196,8 +196,11 @@ def sha256(b):
     return hashlib.sha256(b).hexdigest()
 
 
-def build_level(whole, edge_mask, level, zoom, outdir, ordinal, previous, stats):
+def build_level(whole, edge_mask, level, zoom, outdir, ordinal, previous, stats, own=None, timezones=None, shapes=True):
     """Cut the edges of `edge_mask` into zoom-`zoom` cells, write the changed ones, return the index rows.
+
+    For a graph that is one piece of a larger one (WW-20): `own(x, y)` says which tiles this piece owns (the others are not written),
+    `timezones(zoom, x, y)` gives a cell's `meta.timezones`, and `shapes=False` leaves the shape files out.
 
     Same cut as the WW-5 prototype (a node belongs to the tile it lies in, an edge to the tile of its source, a border edge names its
     target by OSM id) plus the v1 tables. `previous` maps a cell key to its row in the last cells.json: a cell whose raw bytes hash the
@@ -237,6 +240,8 @@ def build_level(whole, edge_mask, level, zoom, outdir, ordinal, previous, stats)
         tr_tile = ntile[whole.src[first_edge[tr_rows]]]
     index = []
     for ti, t in enumerate(tiles):
+        if own is not None and not own(*gc.tid_xy(t)):
+            continue
         na, nb_ = nb[0][ti], nb[1][ti]
         ea, eb_ = eb[0][ti], eb[1][ti]
         nodes = touched[na:nb_]
@@ -318,7 +323,8 @@ def build_level(whole, edge_mask, level, zoom, outdir, ordinal, previous, stats)
         x, y = gc.tid_xy(t)
         meta = {"format": "lowbridge-cell", "level": level, "zoom": zoom, "x": x, "y": y, "nodes": nn, "edges": ne,
                 "border_edges": len(bidx), "shape_points": len(geom), "graph_built_at": whole.meta.get("built_at"),
-                "graph_version": whole.meta.get("version"), "country": whole.meta.get("country"), "timezones": whole.meta.get("timezones")}
+                "graph_version": whole.meta.get("version"), "country": whole.meta.get("country"),
+                "timezones": whole.meta.get("timezones") if timezones is None else timezones(zoom, x, y)}
         arrays = {
             "n_osm": whole.osm[nodes], "n_latlon": whole.latlon[nodes], "n_flags": whole.nflags[nodes],
             "first_out": first_out, "e_tgt": e_tgt, "e_w": ed["w"], "e_len": ed["len"], "e_flags": ed["flags"], "e_rc": ed["rc"],
@@ -336,7 +342,7 @@ def build_level(whole, edge_mask, level, zoom, outdir, ordinal, previous, stats)
         row = {"key": key, "level": level, "zoom": zoom, "x": x, "y": y, "nodes": nn, "edges": ne, "border": len(bidx), "raw": len(raw),
                "raw_sha256": raw_sha}
         # the shape file (curvature and gradient), bound to the main file by its hash
-        has_shape = len(curv) or len(grad)
+        has_shape = shapes and (len(curv) or len(grad))
         shape_raw = pack({"format": "lowbridge-cell-shape", "level": level, "zoom": zoom, "x": x, "y": y, "cell_raw_sha256": raw_sha,
                           "edges": ne, "shape_points": len(geom)}, {"curv": curv, "grad": grad}) if has_shape else None
         for kind, data, ext in (("cell", raw, ".cell.xz"), ("shape", shape_raw, ".shape.xz")):
