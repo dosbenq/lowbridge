@@ -50,7 +50,7 @@ struct MapView: UIViewRepresentable {
         }
         map.compassViewPosition = .topLeft  // top-right holds the info button and look picker
         map.compassViewMargins = CGPoint(x: 12, y: 44)
-        map.minimumZoomLevel = 5
+        map.minimumZoomLevel = 0  // WW-3: the bundled world skeleton lets the map zoom out to the whole globe
         map.maximumZoomLevel = 19
         map.showsUserLocation = true  // the current (simulated) location is the default start
         let spy = TouchSpy(target: nil, action: nil)  // LB-097: a finger on the map holds off the auto-recenter

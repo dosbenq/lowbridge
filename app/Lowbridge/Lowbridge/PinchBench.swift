@@ -24,6 +24,7 @@ final class PinchBench {
         Pass(town: "Durham", lat: 35.9940, lon: -78.8986, seconds: 4, pinch: false),
         Pass(town: "Durham", lat: 35.9940, lon: -78.8986, seconds: 2, pinch: true),
         Pass(town: "Durham", lat: 35.9940, lon: -78.8986, seconds: 2.5, pinch: true, strokes: 5),  // on to about z6
+        Pass(town: "Durham", lat: 35.9940, lon: -78.8986, seconds: 5.5, pinch: true, strokes: 11),  // WW-3: on to the whole globe (z0)
     ]
     static var delay: Double { UserDefaults.standard.object(forKey: "pinchdelay") == nil ? 5 : UserDefaults.standard.double(forKey: "pinchdelay") }
     private static let (fromZoom, toZoom) = (16.0, 8.0)
