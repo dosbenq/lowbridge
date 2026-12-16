@@ -20,8 +20,8 @@ struct PrivacyView: View {
             }
             Section("Network use") {
                 Text("Maps, search and routing run from files on the device, so they work with no connection.")
-                Text("The only request the app makes itself is to the region manifest URL you set under Regions, and to the file addresses that manifest lists. There is none by default. Those requests carry no location, and your IP address is visible to that server.")
-                Text("Live traffic is planned and off. It would use your own TomTom key and send the area of the map you ask about to TomTom, only when you turn it on.")
+                Text("Besides live traffic (below), the only request the app makes itself is to the region manifest URL you set under Regions, and to the file addresses that manifest lists. There is none by default. Those requests carry no location, and your IP address is visible to that server.")
+                Text("Live traffic is off unless you save your own TomTom key under Live traffic. Then each route asks TomTom for traffic map squares (about 8 km across) along its first 40 minutes, with your key and no position or identifier. They are kept in memory for about a minute at most and never stored. No key or no connection: typical speeds, nothing sent.")
                 Text("Tapping a credit link opens that page in Safari.")
                     .font(.footnote).foregroundStyle(.secondary)
             }

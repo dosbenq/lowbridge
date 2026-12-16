@@ -350,6 +350,17 @@ loses 5 of 329 alternatives and saves about 40% of the time) or when a search re
 also checked against 1.3x the best route's `duration_s`. Each
 alternative is a complete route (maneuvers, warnings) under the same vehicle, options and departure time as the best.
 
+## Live traffic (LB-199)
+
+Additive fields, see [traffic.md](traffic.md):
+
+| Field | Where | Notes |
+|---|---|---|
+| `traffic` | request | optional overlay `{"edges": [[edge_id, rel_pct], ...], "closed": [edge_id, ...], "age_s", "observed_at", "graph_built_at", "source"}`: live speed of some edges as a percent of free flow (1-100), and traffic closures, for this request only. Applied on top of `cost_model`, `intersection_costs`, `avoid_*`, `vehicle`, `waypoints` and `alternatives`. Omitted: the response is exactly as without this section. |
+| `route.traffic` | response | only when the overlay was applied: `delay_s` (part of `duration_s` due to traffic), `typical_s` (= `duration_s - delay_s`), `profile` (`[metres from the start, delay so far]`), `covered_m`, `closed_edges`, `age_s`, `source`. The maneuvers' `duration_s` stay at typical speeds. On `route` and every entry of `routes`. |
+| `meta.traffic` | response | `"live"`, `"stale"` (older than 30 min: ignored, `traffic_stale` warning) or `"ignored"` (another graph, bad age, or a departure over 60 min after `observed_at`: `traffic_ignored` warning); omitted without an overlay. |
+| warning `traffic_closure` | response | the route uses an edge the overlay marks closed (closures cost a 10 h search penalty, not travel time). |
+
 ## Errors
 
 `status` is `"error"`, `route` is absent, and `error` is `{"code": .., "message": ..}`.

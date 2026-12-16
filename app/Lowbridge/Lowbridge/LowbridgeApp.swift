@@ -185,6 +185,7 @@ struct AboutView: View {
                     ClearDrivingHistoryButton()
                 }
                 RoadWarningSettingsSection(country: RouteModel.shared.country)  // LB-041
+                LiveTrafficSection()  // LB-199: TomTom key (Keychain) and the live traffic toggle
                 Section("Lane testing") {
                     NavigationLink("Motion recording") { MotionRecordingView() }  // LB-070
                 }
