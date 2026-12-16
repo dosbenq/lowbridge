@@ -19,7 +19,7 @@ The estimate in the issue was 8 to 10 GB; the real file is 8.06 GB.
   (overfetch 5%) in 273 requests for 3,868,485 tile entries (5,049,266 region tiles). A dry run of the same command
   takes 42 s and prints the size, which is how the 8.1 GB estimate was known beforehand.
 - Upload (`aws s3 cp`, multipart, about 960 parts of 8 MiB): about **49 minutes** (about 2.7 MB/s up).
-- Check: the full read-back for the hash took about 22 minutes.
+- Check: the full read-back for the hash took under 30 minutes.
 
 ## The region
 
