@@ -8,12 +8,12 @@ import FoundationModels
 // schema examples leak into outputs); tests/test_voice_score.py::test_narrow_prompts_name_no_test_query checks this file.
 // Behind `#if canImport(FoundationModels)` so the package builds on Linux; `@available` because the app targets iOS 17.
 
+#if canImport(FoundationModels)
 @available(iOS 26.0, macOS 26.0, *) @Generable public enum GCategory: String {
     case fuel, ev_charging, coffee, pharmacy, restaurant, fast_food, pizza, bakery
     case ice_cream, grocery, convenience, restroom, bank, hospital, car_wash, atm, parking, hotel
 }
 
-#if canImport(FoundationModels)
 @available(iOS 26.0, macOS 26.0, *) @Generable enum NKind: String {
     case specificPlace
     case brandOrChain
