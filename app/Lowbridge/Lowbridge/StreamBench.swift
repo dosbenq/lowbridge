@@ -28,6 +28,15 @@ final class NetMeter: NSObject, MLNNetworkConfigurationDelegate, URLSessionTaskD
         let c = URLSessionConfiguration.default
         c.urlCache = nil
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        if TileCache.enabled { c.protocolClasses = [TileCacheProtocol.self] + (c.protocolClasses ?? []) }  // WW-18
+        return URLSession(configuration: c, delegate: self, delegateQueue: nil)
+    }()
+    /// WW-18: the same session without the cache protocol; the cache fetches its misses and validation through it, so
+    /// those requests are metered like any other and a cache hit is not metered as a request.
+    lazy var rawSession: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.urlCache = nil
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration: c, delegate: self, delegateQueue: nil)
     }()
 
@@ -46,6 +55,7 @@ final class NetMeter: NSObject, MLNNetworkConfigurationDelegate, URLSessionTaskD
     func session(for configuration: MLNNetworkConfiguration) -> URLSession { session }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        if session !== rawSession, TileCache.handles(task.originalRequest) { return }  // WW-18: counted on rawSession (a hit costs no request)
         let t = metrics.transactionMetrics
         let bytes = t.reduce(Int64(0)) { $0 + $1.countOfResponseBodyBytesReceived + $1.countOfResponseHeaderBytesReceived }
         let status = (task.response as? HTTPURLResponse)?.statusCode ?? 0
@@ -91,6 +101,7 @@ final class StreamBench {
     static func setUp() {
         guard TileStream.enabled || enabled else { return }
         NetMeter.install()
+        TileCache.shared.validate()
         guard enabled else { return }
         UIApplication.shared.isIdleTimerDisabled = true
         // Every run starts cold: MapLibre keeps fetched tile ranges in its ambient cache and on the next launch
@@ -119,6 +130,7 @@ final class StreamBench {
         results["cold_start"] = [
             "drawn": drawn,
             "launch_to_drawn_s": drawn ? Date().timeIntervalSince(Self.processStart()) : -1,
+            "tile_cache": TileCache.shared.stats,
             "map_to_drawn_s": drawn ? now - mapCreated : -1,
         ].merging(Self.net(n[...]), uniquingKeysWith: { a, _ in a })
         netMark = n.count
@@ -244,7 +256,7 @@ final class StreamBench {
         let d = UserDefaults.standard, all = NetMeter.shared.requests
         var out: [String: Any] = [
             "label": d.string(forKey: "ww0label") ?? "", "sha": d.string(forKey: "ww0sha") ?? "",
-            "stream": TileStream.enabled, "network": NetMeter.shared.network,
+            "stream": TileStream.enabled, "tile_cache": TileCache.shared.stats, "network": NetMeter.shared.network,
             "hosts": NetMeter.shared.hosts.withLock { Array($0).sorted() },
             "device": model, "ios": UIDevice.current.systemVersion, "fix": MapPerf.enabled,
             "low_power": ProcessInfo.processInfo.isLowPowerModeEnabled, "thermal_state": ProcessInfo.processInfo.thermalState.rawValue,
@@ -288,4 +300,168 @@ final class StreamBench {
         let tv = info.kp_proc.p_un.__p_starttime
         return Date(timeIntervalSince1970: Double(tv.tv_sec) + Double(tv.tv_usec) / 1e6)
     }
+}
+
+// MARK: WW-18 cold-start cache for streamed tiles
+
+/// Streaming only (`TileStream.enabled`; `-streamcache NO` turns it off for before/after runs). Keeps the byte ranges
+/// MapLibre reads from the remote PMTiles file (the header and root directory in the first 16 KiB, then the leaf
+/// directories and tiles of what was viewed last) in Caches, so a cold start can draw from disk before the network
+/// answers. A range is served only while the remote file is the one it came from: the identity (ETag and total size) is
+/// stored with the ranges, re-read from the server on every launch (one 1-byte range request, in the background) and
+/// compared with every later response; a different ETag or size drops every cached range and MapLibre reloads the style.
+/// The cap is 64 MiB; the least recently used ranges go first. The ranges are our own OSM-derived tiles, which the
+/// ODbL allows us to keep; nothing is cached for any other URL.
+final class TileCache {
+    static let shared = TileCache()
+    static var enabled: Bool {
+        guard TileStream.enabled else { return false }
+        return UserDefaults.standard.object(forKey: "streamcache") == nil || UserDefaults.standard.bool(forKey: "streamcache")
+    }
+    /// Posted (main queue) after the remote file changed and the cache was dropped.
+    static let invalidated = Notification.Name("TileCacheInvalidated")
+    private static let capBytes = 64 << 20, maxEntry = 4 << 20
+
+    static func handles(_ r: URLRequest?) -> Bool {
+        guard enabled, let r, r.httpMethod == nil || r.httpMethod == "GET", r.url?.absoluteString == TileStream.url else { return false }
+        return range(r) != nil
+    }
+    /// `bytes=a-b` -> (a, b)
+    static func range(_ r: URLRequest) -> (Int, Int)? {
+        guard let h = r.value(forHTTPHeaderField: "Range"), h.hasPrefix("bytes=") else { return nil }
+        let p = h.dropFirst(6).split(separator: "-", omittingEmptySubsequences: false)
+        guard p.count == 2, let a = Int(p[0]), let b = Int(p[1]), b >= a else { return nil }
+        return (a, b)
+    }
+
+    struct Identity: Codable, Equatable { var etag: String, size: Int }
+    private let dir = URL.cachesDirectory.appending(path: "tilecache", directoryHint: .isDirectory)
+    private let lock = OSAllocatedUnfairLock(initialState: State())
+    private struct State { var id: Identity?, hits = 0, misses = 0, hitBytes = 0, writes = 0, dropped = 0, validated = "pending" }
+
+    private init() {
+        guard Self.enabled else { return }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        // the cache is for one URL: another URL starts empty
+        let url = dir.appending(path: "url.txt")
+        if (try? String(contentsOf: url, encoding: .utf8)) != TileStream.url {
+            drop()
+            try? TileStream.url.write(to: url, atomically: true, encoding: .utf8)
+        }
+        let id = (try? Data(contentsOf: dir.appending(path: "id.json"))).flatMap { try? JSONDecoder().decode(Identity.self, from: $0) }
+        lock.withLock { $0.id = id }
+        if id == nil { dropRanges() }  // ranges without an identity cannot be checked
+    }
+
+    var stats: [String: Any] {
+        lock.withLock { ["enabled": Self.enabled, "hits": $0.hits, "misses": $0.misses, "hit_bytes": $0.hitBytes,
+                         "writes": $0.writes, "dropped_for_change": $0.dropped, "validated": $0.validated,
+                         "identity": $0.id != nil] }
+    }
+
+    /// Background check against the server: one 1-byte range request.
+    func validate() {
+        guard Self.enabled, let url = URL(string: TileStream.url) else { return }
+        var r = URLRequest(url: url)
+        r.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        r.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        NetMeter.shared.rawSession.dataTask(with: r) { [self] _, resp, _ in
+            guard let h = resp as? HTTPURLResponse, h.statusCode == 206, let id = Self.identity(h) else {
+                lock.withLock { $0.validated = "unreachable" }  // offline: keep serving what we have
+                return
+            }
+            let old = lock.withLock { $0.id }
+            adopt(id)
+            lock.withLock { $0.validated = old == nil ? "new" : old == id ? "same" : "changed" }
+        }.resume()
+    }
+
+    static func identity(_ h: HTTPURLResponse) -> Identity? {
+        guard let cr = h.value(forHTTPHeaderField: "Content-Range"), let total = cr.split(separator: "/").last.flatMap({ Int($0) }),
+              let etag = h.value(forHTTPHeaderField: "ETag") else { return nil }
+        return Identity(etag: etag, size: total)
+    }
+
+    /// Make `id` the identity of the remote file; if it differs from the stored one, drop every range.
+    private func adopt(_ id: Identity) {
+        let old = lock.withLock { s -> Identity? in let o = s.id; s.id = id; return o }
+        guard old != id else { return }
+        if old != nil {
+            dropRanges()
+            lock.withLock { $0.dropped += 1 }
+            DispatchQueue.main.async { NotificationCenter.default.post(name: Self.invalidated, object: nil) }
+        }
+        try? JSONEncoder().encode(id).write(to: dir.appending(path: "id.json"), options: .atomic)
+    }
+
+    private func file(_ r: (Int, Int)) -> URL { dir.appending(path: "r\(r.0)-\(r.1)") }
+
+    func read(_ r: (Int, Int)) -> (Data, Identity)? {
+        guard let id = lock.withLock({ $0.id }), let data = try? Data(contentsOf: file(r)), data.count == r.1 - r.0 + 1 else {
+            lock.withLock { $0.misses += 1 }
+            return nil
+        }
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file(r).path)  // last viewed
+        lock.withLock { $0.hits += 1; $0.hitBytes += data.count }
+        return (data, id)
+    }
+
+    /// Keep a full 206 answer for the range; a response from a different file than the cached one drops the cache first.
+    func write(_ r: (Int, Int), _ data: Data, _ h: HTTPURLResponse) {
+        guard h.statusCode == 206, let id = Self.identity(h), data.count == r.1 - r.0 + 1, data.count <= Self.maxEntry else { return }
+        adopt(id)
+        try? data.write(to: file(r), options: .atomic)
+        let n = lock.withLock { $0.writes += 1; return $0.writes }
+        if n % 25 == 0 { prune() }
+    }
+
+    private func prune() {
+        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+        let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys)) ?? []).filter { $0.lastPathComponent.hasPrefix("r") }
+        var rows = files.compactMap { f -> (URL, Int, Date)? in
+            guard let v = try? f.resourceValues(forKeys: Set(keys)) else { return nil }
+            return (f, v.fileSize ?? 0, v.contentModificationDate ?? .distantPast)
+        }.sorted { $0.2 < $1.2 }
+        var total = rows.reduce(0) { $0 + $1.1 }
+        while total > Self.capBytes, !rows.isEmpty { let r = rows.removeFirst(); try? FileManager.default.removeItem(at: r.0); total -= r.1 }
+    }
+
+    private func dropRanges() {
+        for f in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        where f.lastPathComponent.hasPrefix("r") { try? FileManager.default.removeItem(at: f) }
+    }
+    private func drop() { try? FileManager.default.removeItem(at: dir); try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+}
+
+/// Answers ranged GETs for the stream URL from `TileCache` when it has the range, else forwards them (unchanged) and keeps
+/// the answer. Only registered on NetMeter's session, and only when `TileCache.enabled`.
+final class TileCacheProtocol: URLProtocol {
+    private var fetch: URLSessionDataTask?
+    override class func canInit(with request: URLRequest) -> Bool { TileCache.handles(request) }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let range = TileCache.range(request), let url = request.url else { return client?.urlProtocol(self, didFailWithError: URLError(.badURL)) ?? () }
+        if let (data, id) = TileCache.shared.read(range) {
+            let h = HTTPURLResponse(url: url, statusCode: 206, httpVersion: "HTTP/1.1", headerFields: [
+                "Content-Range": "bytes \(range.0)-\(range.1)/\(id.size)", "Content-Length": String(data.count),
+                "ETag": id.etag, "Content-Type": "application/octet-stream", "Accept-Ranges": "bytes"])!
+            client?.urlProtocol(self, didReceive: h, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+        fetch = NetMeter.shared.rawSession.dataTask(with: request) { [self] data, resp, err in
+            if let err { return client?.urlProtocol(self, didFailWithError: err) ?? () }
+            if let h = resp as? HTTPURLResponse {
+                if let data { TileCache.shared.write(range, data, h) }
+                client?.urlProtocol(self, didReceive: h, cacheStoragePolicy: .notAllowed)
+            }
+            if let data { client?.urlProtocol(self, didLoad: data) }
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        fetch?.resume()
+    }
+
+    override func stopLoading() { fetch?.cancel() }
 }
