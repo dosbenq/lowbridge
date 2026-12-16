@@ -91,7 +91,7 @@ def test_places_are_added_once_and_existing_places_win():
         record(),
         record(id="1123456789abcdef", lat=35.9901),                                        # the same dentist again
         record(id="2123456789abcdef", name="Bull City Cycles", cat="bicycle_shop", basic_category="bicycle_shop", lat=35.9951),   # in OSM already
-        record(id="3123456789abcdef", name="Oak Street Apartments", cat="apartments", basic_category="housing", lat=36.05,
+        record(id="3123456789abcdef", name="Oak Street Apartments", cat="apartments", basic_category="housing", lat=36.05, brand="Duke Health",
                datasets=["Foursquare", "Overture"]),
     ], "2026-11-18.0")
     assert ao.add_places(db, recs)["added"] == 2
@@ -99,3 +99,4 @@ def test_places_are_added_once_and_existing_places_win():
     assert rows == [("Durham Family Dentistry", "Durham 27701", "overture", ao.RANK), ("Oak Street Apartments", "Durham 27701", "overture", ao.RANK)]
     assert [r[0] for r in db.execute("SELECT datasets FROM overture_place")] == ["Foursquare;Overture"]   # only where a credit is owed
     assert db.execute("SELECT count(*) FROM place_fts WHERE place_fts MATCH 'dentistry'").fetchone()[0] == 1
+    assert db.execute("SELECT count(*) FROM brand_fts WHERE brand_fts MATCH 'duke'").fetchone()[0] == 0   # found by name only

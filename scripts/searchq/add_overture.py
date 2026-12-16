@@ -135,7 +135,9 @@ def add_places(db, records):
     ctx = mo.context_grid(db)
     seen = {r[0] for r in db.execute("SELECT osm_id FROM place WHERE osm_type = 'o'")}
     nid = db.execute("SELECT max(id) FROM place").fetchone()[0] or 0
-    places, fts, brand_fts, side = [], [], [], []
+    # no brand_fts rows: a brand-only match counts as the whole name, right for a gas station and wrong for the hundreds of
+    # doctors' listings branded with their health system ("duke" would list them before anything called Duke)
+    places, fts, side = [], [], []
     for r in new:
         oid = mo.osm_id(r["id"])
         if oid in seen:
@@ -146,14 +148,11 @@ def add_places(db, records):
         context = f"{title(r['locality'])} {zc if re.match(r'^[0-9]{5}$', zc) else ''}".strip() if r["locality"] else ctx(r["lat"], r["lon"], "")
         places.append((nid, 3, r["name"], context, f"overture={r['kind']}", round(r["lat"] * 1e7), round(r["lon"] * 1e7), RANK, "o", oid, "overture"))
         fts.append((nid, r["name"], context))
-        if r["brand"] and not set(mo.words(r["brand"])) <= set(mo.words(r["name"])):
-            brand_fts.append((nid, r["brand"]))
         # the side row exists for the credit line: only Foursquare and AllThePlaces need naming
         if {"Foursquare", "AllThePlaces"} & set(r["datasets"]):
             side.append((nid, r["id"], ";".join(dict.fromkeys(r["datasets"])), ";".join(dict.fromkeys(r["licenses"])), ""))
     db.executemany("INSERT INTO place(id, kind, name, context, detail, lat_e7, lon_e7, rank, osm_type, osm_id, source) VALUES(?,?,?,?,?,?,?,?,?,?,?)", places)
     db.executemany("INSERT INTO place_fts(rowid, name, context) VALUES(?,?,?)", fts)
-    db.executemany("INSERT INTO brand_fts(rowid, brand) VALUES(?,?)", brand_fts)
     db.executemany("INSERT INTO overture_place VALUES(?,?,?,?,?)", side)
     return {"filtered": len(records), "deduped": len(deduped), "added": len(places)}
 
