@@ -27,6 +27,7 @@ struct LowbridgeApp: App {
                 if p == .background {
                     DrivingHistoryStore.shared.flush()  // LB-048
                     MotionRecorder.shared.paused()      // LB-070: motion and GPS stop in the background
+                    RouteModel.shared.laneMotion.stop() // LB-091: the next fix starts it again where it is wanted
                 }
             }
     }

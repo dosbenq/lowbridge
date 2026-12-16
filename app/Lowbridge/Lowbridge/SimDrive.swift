@@ -1,6 +1,8 @@
 import CoreLocation
+import LowbridgeEngine
 import LowbridgeGuidance
 import Observation
+import QuartzCore
 import SwiftUI
 
 /// In-app route simulator (LB-092): drives the planned route as a moving position, so guidance, voice, warnings and lanes
@@ -14,7 +16,13 @@ import SwiftUI
 /// Off by default and never remembered: the state lives in memory only, and only the launch argument `-simDrive 1` (read from
 /// the process arguments, not from `UserDefaults`, which could hold an old value) or a tap in About > Simulated drive starts it.
 /// Launch arguments: `-simDrive 1` (starts as soon as a route exists), `-simSpeed 1|2|4|8`, `-simNoise 1` (GPS noise),
-/// `-simMiss <n>` (go straight at maneuver n of the first route, to test rerouting), `-simLog <file>` (replay a motion log).
+/// `-simMiss <n>` (go straight at maneuver n of the first route, to test rerouting), `-simLog <file>` (replay a motion log),
+/// `-simLanes 0` (stay on the route line, no lanes), `-simMotion 0` (lane offsets in the fixes but no gyroscope), `-simLaneSeed <n>`.
+///
+/// Lanes (LB-091): the car drives in lanes where the route has a lane stretch (`SimulatedLaneDrive`): its fixes are offset
+/// sideways to the lane it is in, and a synthetic gyroscope (`SyntheticMotion`) goes through a `LaneChangeDetector` here, as the
+/// real one does in `LaneMotion`. The estimate is then made by the same `RouteModel` code as on a drive. The lane script is
+/// the model's own (lane centres 3.6 m apart), so it shows the wiring and the best the estimator can do, not how a real road behaves.
 @MainActor @Observable
 final class SimDrive {
     static let shared = SimDrive()
@@ -36,6 +44,16 @@ final class SimDrive {
     private var epoch = Date()
     private var ticker: Task<Void, Never>?
     private var pendingMiss: Int?
+    // Lanes (LB-091): the script of the true lane, the detector on its synthetic motion, and what it costs.
+    var lanesOn = true
+    var motionOn = true
+    private var laneSeed: UInt64 = 1
+    private var lanes: SimulatedLaneDrive?
+    private var detector = LaneChangeDetector()
+    private var sampling = false
+    private var laneCost = (samples: 0, sum: 0.0)
+    /// Whether this simulated drive supplies lane-change motion (tells `RouteModel` that lane changes can be seen).
+    var laneMotion: Bool { lanesOn && motionOn }
     private var model: RouteModel { .shared }
 
     /// What `MapView` calls for a real fix: dropped while simulating.
@@ -60,6 +78,9 @@ final class SimDrive {
         if let s = Self.argument("-simSpeed").flatMap(Int.init), Self.speeds.contains(s) { multiplier = s }
         noisy = Self.isOn(Self.argument("-simNoise"))
         pendingMiss = Self.argument("-simMiss").flatMap(Int.init)
+        lanesOn = Self.argument("-simLanes").map { Self.isOn($0) } ?? true
+        motionOn = Self.argument("-simMotion").map { Self.isOn($0) } ?? true
+        laneSeed = Self.argument("-simLaneSeed").flatMap(UInt64.init) ?? 1
         let file = Self.argument("-simLog")
         Task { [self] in
             for _ in 0..<1200 {  // up to 5 minutes for the engine and the first route
@@ -83,11 +104,13 @@ final class SimDrive {
             var s = RouteSimulator(route: r, line: model.line.map(GeoPoint.init), noise: noisy ? .gps : .none)
             if let m = pendingMiss { s.miss(maneuver: m) }
             sim = s; replaying = false
+            makeLanes(for: r)
         }
         pendingMiss = nil
         if !model.navigating { model.startNavigation() }
         routeID = model.routeID; epoch = Date()
         active = true; running = true; note = nil
+        model.setLaneMotionSeen(laneMotion && !replaying)
         schedule()
     }
 
@@ -104,7 +127,7 @@ final class SimDrive {
     /// Jumps to about 10 s before the upcoming maneuver (the next one, if that is close), as a burst of fixes.
     func skip() {
         guard active, !replaying, let burst = sim?.skipToNextManeuver() else { return }
-        burst.forEach(deliver)
+        for (i, f) in burst.enumerated() { deliver(f, distance: (sim?.distance_m ?? 0) - 40 * Double(burst.count - 1 - i)) }  // fixes 40 m apart, the last at the car
     }
 
     /// The car goes straight on at the next turn, so the app has to reroute.
@@ -116,7 +139,8 @@ final class SimDrive {
     /// Ends the simulated drive and navigation with it: the next real fix must not reroute from the real position.
     func stop() {
         ticker?.cancel(); ticker = nil
-        active = false; running = false; sim = nil; log = []; replaying = false; note = nil
+        active = false; running = false; sim = nil; log = []; replaying = false; note = nil; lanes = nil; sampling = false
+        model.setLaneMotionSeen(model.laneMotion.available)
         if model.navigating { model.stopNavigation() }
     }
 
@@ -146,13 +170,40 @@ final class SimDrive {
         if model.routeID != routeID, let r = model.route {  // a reroute: the car carries on from where it is, on the new route
             routeID = model.routeID
             sim?.attach(route: r, line: model.line.map(GeoPoint.init))
+            makeLanes(for: r)
         }
         guard let f = sim?.step() else { note = "Arrived"; running = false; return }
         deliver(f)
         if sim?.offRoute == true { note = model.rerouting ? "Missed the turn: rerouting" : "Missed the turn" } else if note?.hasPrefix("Missed") == true { note = nil }
     }
 
-    private func deliver(_ f: SimulatedFix) {
+    private func makeLanes(for r: Route) {
+        var c = SimulatedLaneDrive.Config(); c.seed = laneSeed; c.hz = 50  // the phone's rate here; LaneMotion samples at 25 Hz on a drive
+        lanes = lanesOn ? SimulatedLaneDrive(route: r, config: c) : nil
+        sampling = false; detector = LaneChangeDetector()
+    }
+
+    /// The fix as the lane script has the car: in its lane, with the synthetic gyroscope's samples since the last fix going
+    /// through the detector first (the same order as a drive: motion arrives continuously, the fix once a second).
+    private func inLane(_ f: SimulatedFix, distance: Double?) -> SimulatedFix {
+        guard lanes != nil, let sim, !sim.offRoute else { return f }
+        let wants = motionOn && model.laneWantsMotion
+        if wants != sampling { sampling = wants; detector = LaneChangeDetector() }  // a fresh detector with each start of motion, as LaneMotion
+        let out = lanes!.step(distance_m: distance ?? sim.distance_m, time_s: f.t, speed_mps: f.speed_mps, motion: wants)
+        if !out.samples.isEmpty {
+            let t0 = CACurrentMediaTime()
+            for smp in out.samples { if let e = detector.push(smp) { model.laneChanged(e) } }
+            laneCost.samples += out.samples.count; laneCost.sum += CACurrentMediaTime() - t0
+            if laneCost.samples >= 500 {
+                NSLog("LANE_SIM_COST %d samples avg %.1f us per sample (detector)", laneCost.samples, laneCost.sum / Double(laneCost.samples) * 1e6)
+                laneCost = (0, 0)
+            }
+        }
+        return f.shifted(right: out.lateral_m)
+    }
+
+    private func deliver(_ f0: SimulatedFix, distance: Double? = nil) {
+        let f = replaying ? f0 : inLane(f0, distance: distance)
         model.fix(CLLocation(coordinate: .init(latitude: f.point.latitude, longitude: f.point.longitude), altitude: 0,
                              horizontalAccuracy: f.accuracy_m, verticalAccuracy: -1, course: f.course_deg, courseAccuracy: 5,
                              speed: f.speed_mps, speedAccuracy: 0.5, timestamp: epoch.addingTimeInterval(f.t)))
@@ -206,6 +257,7 @@ struct SimDriveSection: View {
             }
             .pickerStyle(.segmented)
             Toggle("GPS noise", isOn: $sim.noisy).disabled(sim.active)
+            Toggle("Lanes and synthetic motion", isOn: $sim.lanesOn).disabled(sim.active)  // LB-091
             if sim.active {
                 Button("Stop simulated drive", role: .destructive) { sim.stop() }
             } else {

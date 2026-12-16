@@ -40,6 +40,8 @@ if let e = detector.push(sample) { estimator.laneChange(e) }
 Feeding the lane estimator (`LaneEstimator`, LB-069; tested in `testEventsMoveTheLaneEstimate`): one call per lane, with the confidence as the precision,
 `for _ in 0..<e.lanes { estimator.laneChange(e.direction == .left ? .left : .right, precision: e.confidence) }`.
 
+In the app (LB-091): `LaneFeed` (`app/Guidance`) wraps the estimator for a route and `RouteModel` feeds it. A detector event goes in through `LaneFeed.laneChange(_:)` (the lines above); the detector itself runs in `LaneMotion` (CoreMotion, 25 Hz, on its own queue) while a lane stretch is near, in `MotionRecorder` while recording, and on synthetic motion in a simulated drive. 25 Hz is enough (`testDetectsLaneChangesAt25Hz`: both directions in every case, no event in 10 minutes of straight driving). The detector gets a new instance, with its 2 s warm-up, whenever motion is started again.
+
 Diagnostics: `rejected` counts swings that were not lane changes by reason (`curve`, `turn`, `tooLong`, `notReturned`,
 `shiftTooSmall`, `shiftTooLarge`, `tooShort`, `disturbed`, `slow`); `recentRejections` keeps the last 100 with times.
 
