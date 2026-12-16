@@ -216,6 +216,24 @@ def read_topology(path, index=None):
     return ids, nref, dirs, complete, refs, np.frombuffer(blocked, np.int64)
 
 
+def index_state(work, s):
+    """read_topology of one state, saved under <work>/index/<state>/ (once)."""
+    d = Path(work) / "index" / s
+    if (d / "done").exists():
+        return
+    t0 = time.time()
+    ids, nref, dirs, complete, refs, blocked = read_topology(Path(work) / "filt" / f"{s}.osm.pbf", d)
+    for name, v in (("dirs", dirs), ("complete", complete), ("blocked", blocked)):
+        np.save(d / f"{name}.npy", v)
+    (d / "done").write_text("")
+    log(f"{s}: {len(ids)} ways, {int((~complete).sum())} incomplete here, {time.time() - t0:.0f} s")
+
+
+def load_topology(work, s):
+    d = Path(work) / "index" / s
+    return tuple(np.load(d / f"{n}.npy", mmap_mode="r" if n == "refs" else None) for n in ("ids", "nref", "dirs", "complete", "refs", "blocked"))
+
+
 def survivors(parts, min_island=MIN_ISLAND):
     """parts: [(is_island_state, read_topology(...))]. -> (sorted node ids, component of each, stats): the nodes engine.build would keep."""
     from scipy.sparse import coo_matrix  # noqa: PLC0415
@@ -327,14 +345,17 @@ def cmd_scc(a):
         return
     need_disk(work, 0.8)
     states = a.states.split(",") if a.states else STATES
-    parts = []
     for s in states:
         if not (work / "filt" / f"{s}.json").exists():
             raise SystemExit(f"{s} is not fetched")
-        t0 = time.time()
-        parts.append((s in ISLAND_STATES, read_topology(work / "filt" / f"{s}.osm.pbf", work / "index" / s)))
-        p = parts[-1][1]
-        log(f"{s}: {len(p[0])} ways, {int((~p[3]).sum())} incomplete here, {time.time() - t0:.0f} s")
+
+    def one(s):  # a process per state: the reading is Python-bound
+        if subprocess.run(["nice", sys.executable, __file__, "index-one", str(work), s]).returncode:
+            raise SystemExit(f"{s}: reading the extract failed")
+
+    with ThreadPoolExecutor(a.jobs) as ex:
+        list(ex.map(one, sorted(states, key=lambda s: -(work / "filt" / f"{s}.osm.pbf").stat().st_size)))
+    parts = [(s in ISLAND_STATES, load_topology(work, s)) for s in states]
     ids, comp, st = survivors(parts)
     out.mkdir(parents=True, exist_ok=True)
     np.save(out / "kept_comp.npy", comp)
@@ -653,7 +674,8 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("fetch"); f.add_argument("--work", required=True); f.add_argument("--states"); f.add_argument("--jobs", type=int, default=3); f.add_argument("--keep-raw", action="store_true", help="do not delete the downloads (for a reference build)")
     f = sub.add_parser("filter-one"); f.add_argument("src"); f.add_argument("dst")
-    f = sub.add_parser("scc"); f.add_argument("--work", required=True); f.add_argument("--states"); f.add_argument("--out", default="scc")
+    f = sub.add_parser("scc"); f.add_argument("--work", required=True); f.add_argument("--states"); f.add_argument("--out", default="scc"); f.add_argument("--jobs", type=int, default=3)
+    f = sub.add_parser("index-one"); f.add_argument("work"); f.add_argument("state")
     for name in ("cells", "block-one", "index"):
         f = sub.add_parser(name)
         f.add_argument("--work", required=True); f.add_argument("--scc", default="scc"); f.add_argument("--out", default="cells")
@@ -666,6 +688,8 @@ def main():
     a = p.parse_args()
     if a.cmd == "filter-one":
         print(json.dumps(filter_extract(a.src, a.dst)))
+    elif a.cmd == "index-one":
+        index_state(a.work, a.state)
     elif a.cmd == "block-one":
         build_block(a.work, a.x, a.y, a.scc, a.out)
     else:

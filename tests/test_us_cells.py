@@ -111,7 +111,9 @@ def built(tmp_path_factory):
         write_osm(tmp / f"{name}.osm", nodes, ws, [r for r in rels if any(m[0] == "way" and m[1] in ids for m in r[1])])
         info = us.filter_extract(tmp / f"{name}.osm", work / "filt" / f"{name}.osm.pbf")
         (work / "filt" / f"{name}.json").write_text(json.dumps(info))
-    parts = [(False, us.read_topology(work / "filt" / f"{s}.osm.pbf", work / "index" / s)) for s in ("west", "east")]
+    for s in ("west", "east"):
+        us.index_state(work, s)
+    parts = [(False, us.load_topology(work, s)) for s in ("west", "east")]
     ids, comp, st = us.survivors(parts)
     (work / "scc").mkdir()
     us.np.save(work / "scc" / "kept_ids.npy", ids)
