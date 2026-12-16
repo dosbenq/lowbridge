@@ -2,6 +2,7 @@ import CoreLocation
 import Foundation
 import LowbridgeEngine
 import LowbridgePlaces
+import LowbridgeRegions
 import Observation
 import QuartzCore
 
@@ -578,6 +579,12 @@ final class RouteModel {
     func compute() async {
         guard let o = origin, let d = destination else {
             error = "No start yet: long-press the map to set one, or set a simulated location."
+            return
+        }
+        // WW-19: the road data and search cover the manifest's coverage only; say so instead of failing with a vague error.
+        if ([o, d] + stops.map(\.coord)).contains(where: { !WorldCoverage.shared.contains($0) }) {
+            seq += 1; busy = false; route = nil; line = []; routes = []; overlayVersion += 1
+            error = OutsideCoverage.route
             return
         }
         guard case .ready = engineState else {  // the engine is still preparing (or a region reloads): route as soon as it is ready (#182)

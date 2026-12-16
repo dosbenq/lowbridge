@@ -48,6 +48,7 @@ struct MapScreen: View {
     @State private var freeCamera = false  // LB-097: the driver moved the map; the Recenter button shows
     @State private var recenterTick = 0
     @State private var mapData = MapData.shared  // closed while a region is replaced or deleted (#133)
+    @State private var world = WorldCoverage.shared  // WW-19: is the map looking somewhere search and routing do not cover
     private var tiles: URL { MapStyle.tilesURL }
 
     var body: some View {
@@ -97,6 +98,7 @@ struct MapScreen: View {
                 }
                 .overlay(alignment: .bottom) {
                     VStack(alignment: .trailing, spacing: 6) {
+                        if world.viewOutside { OutsideCoverageBanner().frame(maxWidth: .infinity) }  // WW-19: view-only outside the coverage
                         if voice.isActive && !model.navigating { VoicePlanCard(planner: voice).padding(.horizontal, 8) }  // LB-065
                         Credits.link(terrain: look.usesTerrain)
                         HStack(alignment: .bottom) {

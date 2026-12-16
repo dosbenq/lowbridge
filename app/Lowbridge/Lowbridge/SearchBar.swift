@@ -2,6 +2,7 @@ import CoreLocation
 import LowbridgeAlongRoute
 import LowbridgeEngine
 import LowbridgePlaces
+import LowbridgeRegions
 import LowbridgeSearch
 import LowbridgeTripPlanner
 import SwiftUI
@@ -120,7 +121,8 @@ struct SearchBar: View {
         .background(.regularMaterial, in: .rect(cornerRadius: 12))
         .onChange(of: focused) { _, f in model.searching = f }
         .onChange(of: model.destinationName) { _, name in if name == nil { text = "" } }  // cleared or long-pressed
-        .task(id: text) {
+        .task(id: "\(text)|\(focused)|\(WorldCoverage.shared.viewOutside)") {  // WW-19: also when the map moves out of or into the coverage
+            if focused, WorldCoverage.shared.viewOutside { hits = []; note = OutsideCoverage.search; return }  // no search data outside the coverage
             guard text.count >= 2, focused else { hits = []; note = nil; return }
             try? await Task.sleep(for: .milliseconds(150))  // debounce typing
             guard !Task.isCancelled else { return }

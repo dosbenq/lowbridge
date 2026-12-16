@@ -30,6 +30,7 @@
 		AB000000000000000000601B /* DrivingHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000602B /* DrivingHistory.swift */; };
 		AB000000000000000000603B /* LowbridgeHorizon in Frameworks */ = {isa = PBXBuildFile; productRef = AB000000000000000000907 /* LowbridgeHorizon */; };
 		AB000000000000000000511B /* PlacesList.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000512B /* PlacesList.swift */; };
+		AB0000000000000000F901B1 /* WorldCoverage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000F902B1 /* WorldCoverage.swift */; };
 		AB000000000000000000551B /* Regions.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000552B /* Regions.swift */; };
 		AB000000000000000000561B /* RegionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000562B /* RegionsView.swift */; };
 		AB000000000000000000561C /* PrivacyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000562C /* PrivacyView.swift */; };
@@ -88,6 +89,7 @@
 		AB000000000000000000502B /* Places.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Places.swift; sourceTree = "<group>"; };
 		AB000000000000000000602B /* DrivingHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrivingHistory.swift; sourceTree = "<group>"; };
 		AB000000000000000000512B /* PlacesList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacesList.swift; sourceTree = "<group>"; };
+		AB0000000000000000F902B1 /* WorldCoverage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldCoverage.swift; sourceTree = "<group>"; };
 		AB000000000000000000552B /* Regions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Regions.swift; sourceTree = "<group>"; };
 		AB000000000000000000562B /* RegionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionsView.swift; sourceTree = "<group>"; };
 		AB000000000000000000562C /* PrivacyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyView.swift; sourceTree = "<group>"; };
@@ -167,6 +169,7 @@
 				AB000000000000000000502B /* Places.swift */,
 				AB000000000000000000602B /* DrivingHistory.swift */,
 				AB000000000000000000512B /* PlacesList.swift */,
+				AB0000000000000000F902B1 /* WorldCoverage.swift */,
 				AB000000000000000000552B /* Regions.swift */,
 				AB000000000000000000562B /* RegionsView.swift */,
 				AB000000000000000000562C /* PrivacyView.swift */,
@@ -335,6 +338,7 @@
 				AB000000000000000000501B /* Places.swift in Sources */,
 				AB000000000000000000601B /* DrivingHistory.swift in Sources */,
 				AB000000000000000000511B /* PlacesList.swift in Sources */,
+				AB0000000000000000F901B1 /* WorldCoverage.swift in Sources */,
 				AB000000000000000000551B /* Regions.swift in Sources */,
 				AB000000000000000000561B /* RegionsView.swift in Sources */,
 				AB000000000000000000561C /* PrivacyView.swift in Sources */,

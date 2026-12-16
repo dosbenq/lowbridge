@@ -1,4 +1,5 @@
 import LowbridgeEngine
+import LowbridgeRegions
 import SwiftUI
 
 /// Bottom panel: engine state, errors, route summary and the turn list (tap a turn to zoom to it).
@@ -108,6 +109,7 @@ struct RoutePanel: View {
     }
 
     private var hint: String {
+        if WorldCoverage.shared.viewOutside { return OutsideCoverage.hint }  // WW-19
         switch model.engineState {
         case .loading, .preparing: return "Preparing map…"
         case .missing: return "No road graph: copy north-carolina.graph into Documents (app/scripts/sim_data.sh)."
