@@ -1,9 +1,9 @@
 # Turn and intersection costs (`options.intersection_costs`)
 
 **Status: v1** (LB-197). The base cost model's time lost at turns, traffic signals, stop and give-way signs and on town
-streets, on top of the graph's speed-limit `weight_ms` ([graph.md](graph.md)). Requested per route with
-`options.intersection_costs: true` ([route.md](route.md) 1.9); default `false` until the regression suite is re-recorded
-under it (#198), when it becomes the default. Code: `engine/swift/LowbridgeEngine/Sources/LowbridgeEngine/TurnCosts.swift`
+streets, on top of the graph's speed-limit `weight_ms` ([graph.md](graph.md)). On by default
+since route.md 1.11 (LB-198, the regression suite is recorded under it); `options.intersection_costs: false` turns it off
+([route.md](route.md) 1.9). `Engine.prepare()` builds the model (about 1 s on the NC graph) so the first request does not. Code: `engine/swift/LowbridgeEngine/Sources/LowbridgeEngine/TurnCosts.swift`
 (model) and `SearchTurns.swift` (search). No graph format change: everything comes from graph 1.2+ sections that exist
 already (`FEATURES`, `NODE_FLAGS`, `EDGES`, `METADATA.country`).
 

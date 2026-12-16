@@ -1,5 +1,6 @@
 import CarPlay
 import LowbridgeEngine
+import LowbridgeTripPlanner
 import MapKit
 import Observation
 
@@ -16,6 +17,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private var guidance: GuidanceAdapter?
     private var guidedRoute = -1  // `model.routeID` the adapter was built from
     private var shownVersion = -1
+    private var voiceTemplate: CPVoiceControlTemplate?  // LB-065
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didConnect interface: CPInterfaceController, to window: CPWindow) {
         self.interface = interface
@@ -25,7 +27,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         template.mapDelegate = self
         template.mapButtons = [button("plus.magnifyingglass") { $0.mapVC.zoom(by: 1) },
                                button("minus.magnifyingglass") { $0.mapVC.zoom(by: -1) }]
-        template.trailingNavigationBarButtons = [CPBarButton(title: "Overview") { [weak self] _ in self?.mapVC.overview() }]
+        template.trailingNavigationBarButtons = [CPBarButton(title: "Overview") { [weak self] _ in self?.mapVC.overview() },
+                                                 CPBarButton(title: "Voice") { [weak self] _ in self?.startVoice() }]  // LB-065
         interface.setRootTemplate(template, animated: false, completion: nil)
         model.onProgress = { [weak self] p in self?.guide(p) }
         observe()
@@ -77,6 +80,54 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let choice = CPRouteChoice(summaryVariants: [via ?? "Lowbridge route"], additionalInformationVariants: notes,
                                    selectionSummaryVariants: [via ?? ""])
         return CPTrip(origin: MKMapItem(placemark: MKPlacemark(coordinate: o)), destination: dest, routeChoices: [choice])
+    }
+
+    // MARK: voice trip planner (LB-065)
+    // The same VoicePlanner as the phone: the microphone and speech run in the app (on the iPhone); the car shows the voice control
+    // template while it listens and plans, then the engine's one-sentence read-back as an alert with Go. Not tested in a car or the
+    // CarPlay simulator yet (needs the CarPlay entitlement): see results/m7/LB-065.md.
+
+    private func startVoice() {
+        guard let interface else { return }
+        let listening = CPVoiceControlState(identifier: "listening", titleVariants: ["Listening"], image: UIImage(systemName: "waveform"), repeats: true)
+        let working = CPVoiceControlState(identifier: "working", titleVariants: ["Planning your trip"], image: UIImage(systemName: "ellipsis"), repeats: false)
+        let t = CPVoiceControlTemplate(voiceControlStates: [listening, working])
+        voiceTemplate = t
+        interface.presentTemplate(t, animated: true, completion: nil)
+        t.activateVoiceControlState(withIdentifier: "listening")
+        VoicePlanner.shared.micTapped()
+        watchVoice()
+    }
+
+    private func watchVoice() {
+        withObservationTracking { _ = VoicePlanner.shared.phase } onChange: { [weak self] in Task { @MainActor in self?.voiceChanged() } }
+    }
+
+    private func voiceChanged() {
+        let planner = VoicePlanner.shared
+        switch planner.phase {
+        case .listening: voiceTemplate?.activateVoiceControlState(withIdentifier: "listening"); watchVoice()
+        case .working: voiceTemplate?.activateVoiceControlState(withIdentifier: "working"); watchVoice()
+        case .idle: voiceTemplate = nil
+        case .card(let c):
+            let text = c.readBack ?? "The trip is planned."
+            var actions = [CPAlertAction(title: "Close", style: .cancel) { [weak self] _ in self?.interface?.dismissTemplate(animated: true, completion: nil); planner.dismiss() }]
+            if c.plan.destination != nil, c.plan.route_request != nil {
+                actions.insert(CPAlertAction(title: "Go", style: .default) { [weak self] _ in self?.interface?.dismissTemplate(animated: true, completion: nil); planner.go(c) }, at: 0)
+            }
+            actions.append(CPAlertAction(title: "Edit on iPhone", style: .default) { [weak self] _ in self?.interface?.dismissTemplate(animated: true, completion: nil); planner.edit(c) })
+            present(alert: text, actions: actions)
+        case .fallback(let f):
+            present(alert: f.title + ". " + f.message, actions: [CPAlertAction(title: "OK", style: .cancel) { [weak self] _ in self?.interface?.dismissTemplate(animated: true, completion: nil); planner.dismiss() }])
+        }
+    }
+
+    private func present(alert text: String, actions: [CPAlertAction]) {
+        guard let interface else { return }
+        voiceTemplate = nil
+        interface.dismissTemplate(animated: false) { _, _ in
+            interface.presentTemplate(CPAlertTemplate(titleVariants: [text], actions: actions), animated: true, completion: nil)
+        }
     }
 
     // MARK: CPMapTemplateDelegate

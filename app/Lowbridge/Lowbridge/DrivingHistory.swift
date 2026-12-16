@@ -21,7 +21,7 @@ final class DrivingHistoryStore {
 
     /// The road the matcher put the car on at each fix while guidance runs.
     func observe(edge: Int?, graph: Graph?) {
-        guard let graph else { return }
+        guard let graph, !SimDrive.shared.active else { return }  // LB-092: a simulated drive teaches nothing
         storage.record(recorder.observe(edge: edge, graph: graph))
     }
     /// Writes what was learned (the app goes to the background).

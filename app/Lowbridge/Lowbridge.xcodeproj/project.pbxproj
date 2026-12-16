@@ -22,6 +22,7 @@
 		AB0000000000000000000127 /* Guidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000227 /* Guidance.swift */; };
 		AB0000000000000000000128 /* ManeuverCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000228 /* ManeuverCard.swift */; };
 		CB4100000000000000000101 /* RoadWarningChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4100000000000000000201 /* RoadWarningChip.swift */; };
+		CB1990000000000000000101 /* LiveTrafficSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1990000000000000000201 /* LiveTrafficSettings.swift */; };
 		AB0000000000000000000141 /* VoiceGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000241 /* VoiceGuide.swift */; };
 		AB000000000000000000301B /* VehicleProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000302B /* VehicleProfile.swift */; };
 		AB000000000000000000501B /* Places.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000502B /* Places.swift */; };
@@ -40,9 +41,12 @@
 		CB7400000000000000000102 /* LandmarkBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7400000000000000000202 /* LandmarkBench.swift */; };
 		CB7400000000000000000101 /* Landmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7400000000000000000201 /* Landmarks.swift */; };
 		CB4000000000000000000101 /* SpeedLimitBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4000000000000000000201 /* SpeedLimitBadge.swift */; };
+		CB4600000000000000000101 /* FreeDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4600000000000000000201 /* FreeDrive.swift */; };
+		CB6800000000000000000101 /* LaneStageLayers.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB6800000000000000000201 /* LaneStageLayers.swift */; };
 		CB7500000000000000000101 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7500000000000000000201 /* Theme.swift */; };
 		AB0000000000000000000109 /* RoutePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000209 /* RoutePanel.swift */; };
 		CB7000000000000000000101 /* MotionRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7000000000000000000201 /* MotionRecorder.swift */; };
+		CB9200000000000000000101 /* SimDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9200000000000000000201 /* SimDrive.swift */; };
 		CB7000000000000000000102 /* MotionRecordingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7000000000000000000202 /* MotionRecordingView.swift */; };
 		AB0000000000000000000110 /* LowbridgeEngine in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000902 /* LowbridgeEngine */; };
 		AB0000000000000000000111 /* LowbridgeSearch in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000903 /* LowbridgeSearch */; };
@@ -51,6 +55,12 @@
 		CB3200000000000000000101 /* CarPlaySceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3200000000000000000201 /* CarPlaySceneDelegate.swift */; };
 		CB3200000000000000000102 /* CarMapViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3200000000000000000202 /* CarMapViewController.swift */; };
 		CB3200000000000000000103 /* GuidanceAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3200000000000000000203 /* GuidanceAdapter.swift */; };
+		CB8000000000000000000100 /* VoicePlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB8000000000000000000200 /* VoicePlanner.swift */; };
+		CB8000000000000000000101 /* SpeechListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB8000000000000000000201 /* SpeechListener.swift */; };
+		CB8000000000000000000102 /* VoicePlanCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB8000000000000000000202 /* VoicePlanCard.swift */; };
+		CB8000000000000000000103 /* ManualTripSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB8000000000000000000203 /* ManualTripSheet.swift */; };
+		AB0000000000000000000911B /* LowbridgeTripPlanner in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000911 /* LowbridgeTripPlanner */; };
+		AB0000000000000000000912B /* LowbridgeVoice in Frameworks */ = {isa = PBXBuildFile; productRef = AB0000000000000000000912 /* LowbridgeVoice */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -69,6 +79,7 @@
 		AB0000000000000000000227 /* Guidance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guidance.swift; sourceTree = "<group>"; };
 		AB0000000000000000000228 /* ManeuverCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManeuverCard.swift; sourceTree = "<group>"; };
 		CB4100000000000000000201 /* RoadWarningChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadWarningChip.swift; sourceTree = "<group>"; };
+		CB1990000000000000000201 /* LiveTrafficSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTrafficSettings.swift; sourceTree = "<group>"; };
 		AB0000000000000000000241 /* VoiceGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceGuide.swift; sourceTree = "<group>"; };
 		AB000000000000000000302B /* VehicleProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleProfile.swift; sourceTree = "<group>"; };
 		AB000000000000000000502B /* Places.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Places.swift; sourceTree = "<group>"; };
@@ -84,15 +95,22 @@
 		CB7400000000000000000202 /* LandmarkBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandmarkBench.swift; sourceTree = "<group>"; };
 		CB7400000000000000000201 /* Landmarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Landmarks.swift; sourceTree = "<group>"; };
 		CB4000000000000000000201 /* SpeedLimitBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedLimitBadge.swift; sourceTree = "<group>"; };
+		CB4600000000000000000201 /* FreeDrive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreeDrive.swift; sourceTree = "<group>"; };
+		CB6800000000000000000201 /* LaneStageLayers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaneStageLayers.swift; sourceTree = "<group>"; };
 		CB7500000000000000000201 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		AB0000000000000000000209 /* RoutePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePanel.swift; sourceTree = "<group>"; };
 		CB7000000000000000000201 /* MotionRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionRecorder.swift; sourceTree = "<group>"; };
+		CB9200000000000000000201 /* SimDrive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimDrive.swift; sourceTree = "<group>"; };
 		CB7000000000000000000202 /* MotionRecordingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionRecordingView.swift; sourceTree = "<group>"; };
 		CB3200000000000000000201 /* CarPlaySceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CarPlaySceneDelegate.swift"; sourceTree = "<group>"; };
 		CB3200000000000000000202 /* CarMapViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CarMapViewController.swift"; sourceTree = "<group>"; };
 		CB3200000000000000000203 /* GuidanceAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GuidanceAdapter.swift"; sourceTree = "<group>"; };
 		CB3200000000000000000204 /* CarPlay-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "CarPlay-Info.plist"; sourceTree = "<group>"; };
 		CB3200000000000000000205 /* CarPlay.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "CarPlay.entitlements"; sourceTree = "<group>"; };
+		CB8000000000000000000200 /* VoicePlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicePlanner.swift; sourceTree = "<group>"; };
+		CB8000000000000000000201 /* SpeechListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechListener.swift; sourceTree = "<group>"; };
+		CB8000000000000000000202 /* VoicePlanCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicePlanCard.swift; sourceTree = "<group>"; };
+		CB8000000000000000000203 /* ManualTripSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualTripSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -108,6 +126,8 @@
 				AB000000000000000000908B /* LowbridgeAlongRoute in Frameworks */,
 				AB000000000000000000572B /* LowbridgePlaces in Frameworks */,
 				AB000000000000000000571B /* LowbridgeRegions in Frameworks */,
+				AB0000000000000000000912B /* LowbridgeVoice in Frameworks */,
+				AB0000000000000000000911B /* LowbridgeTripPlanner in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -136,6 +156,7 @@
 				AB0000000000000000000227 /* Guidance.swift */,
 				AB0000000000000000000228 /* ManeuverCard.swift */,
 				CB4100000000000000000201 /* RoadWarningChip.swift */,
+				CB1990000000000000000201 /* LiveTrafficSettings.swift */,
 				AB0000000000000000000241 /* VoiceGuide.swift */,
 				AB000000000000000000302B /* VehicleProfile.swift */,
 				AB000000000000000000502B /* Places.swift */,
@@ -152,9 +173,16 @@
 				CB7400000000000000000202 /* LandmarkBench.swift */,
 				CB7400000000000000000201 /* Landmarks.swift */,
 				CB4000000000000000000201 /* SpeedLimitBadge.swift */,
+				CB4600000000000000000201 /* FreeDrive.swift */,
+				CB6800000000000000000201 /* LaneStageLayers.swift */,
 				CB7500000000000000000201 /* Theme.swift */,
+				CB8000000000000000000200 /* VoicePlanner.swift */,
+				CB8000000000000000000201 /* SpeechListener.swift */,
+				CB8000000000000000000202 /* VoicePlanCard.swift */,
+				CB8000000000000000000203 /* ManualTripSheet.swift */,
 				AB0000000000000000000209 /* RoutePanel.swift */,
 				CB7000000000000000000201 /* MotionRecorder.swift */,
+				CB9200000000000000000201 /* SimDrive.swift */,
 				CB7000000000000000000202 /* MotionRecordingView.swift */,
 				AB0000000000000000000204 /* MapAssets */,
 				CB3200000000000000000401 /* CarPlay */,
@@ -213,6 +241,8 @@
 				AB0000000000000000000903 /* LowbridgeSearch */,
 				AB0000000000000000000904 /* LowbridgeGuidance */,
 				AB000000000000000000908 /* LowbridgeAlongRoute */,
+				AB0000000000000000000912 /* LowbridgeVoice */,
+				AB0000000000000000000911 /* LowbridgeTripPlanner */,
 				AB000000000000000000905 /* LowbridgeRegions */,
 				AB000000000000000000906 /* LowbridgePlaces */,
 				AB000000000000000000907 /* LowbridgeHorizon */,
@@ -248,6 +278,8 @@
 				AB000000000000000000807 /* XCLocalSwiftPackageReference "../AlongRoute" */,
 				AB000000000000000000805 /* XCLocalSwiftPackageReference "../Regions" */,
 				AB000000000000000000806 /* XCLocalSwiftPackageReference "../Places" */,
+				AB000000000000000000809 /* XCLocalSwiftPackageReference "../TripPlanner" */,
+				AB000000000000000000810 /* XCLocalSwiftPackageReference "../VoiceParser" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = AB0000000000000000000403 /* Products */;
@@ -286,7 +318,12 @@
 				AB0000000000000000000127 /* Guidance.swift in Sources */,
 				AB0000000000000000000128 /* ManeuverCard.swift in Sources */,
 				CB4100000000000000000101 /* RoadWarningChip.swift in Sources */,
+				CB1990000000000000000101 /* LiveTrafficSettings.swift in Sources */,
 				AB0000000000000000000141 /* VoiceGuide.swift in Sources */,
+				CB8000000000000000000100 /* VoicePlanner.swift in Sources */,
+				CB8000000000000000000101 /* SpeechListener.swift in Sources */,
+				CB8000000000000000000102 /* VoicePlanCard.swift in Sources */,
+				CB8000000000000000000103 /* ManualTripSheet.swift in Sources */,
 				AB000000000000000000301B /* VehicleProfile.swift in Sources */,
 				AB000000000000000000501B /* Places.swift in Sources */,
 				AB000000000000000000601B /* DrivingHistory.swift in Sources */,
@@ -300,9 +337,12 @@
 				CB7400000000000000000102 /* LandmarkBench.swift in Sources */,
 				CB7400000000000000000101 /* Landmarks.swift in Sources */,
 				CB4000000000000000000101 /* SpeedLimitBadge.swift in Sources */,
+				CB4600000000000000000101 /* FreeDrive.swift in Sources */,
+				CB6800000000000000000101 /* LaneStageLayers.swift in Sources */,
 				CB7500000000000000000101 /* Theme.swift in Sources */,
 				AB0000000000000000000109 /* RoutePanel.swift in Sources */,
 				CB7000000000000000000101 /* MotionRecorder.swift in Sources */,
+				CB9200000000000000000101 /* SimDrive.swift in Sources */,
 				CB7000000000000000000102 /* MotionRecordingView.swift in Sources */,
 				AB0000000000000000000106 /* Looks.swift in Sources */,
 				CB7200000000000000000101 /* DriveStyle.swift in Sources */,
@@ -365,6 +405,8 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Lowbridge;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is the default start of a route.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone listens when you tap the microphone button, so you can say where you want to go. Your voice is turned into text on this iPhone and is never sent anywhere.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Speech recognition turns what you say into a trip, such as a destination and stops. It runs on this iPhone, not on a server.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;  /* manifest with the CarPlay scene: CarPlay-Info.plist */
 				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -393,6 +435,8 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Lowbridge;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is the default start of a route.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone listens when you tap the microphone button, so you can say where you want to go. Your voice is turned into text on this iPhone and is never sent anywhere.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Speech recognition turns what you say into a trip, such as a destination and stops. It runs on this iPhone, not on a server.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;  /* manifest with the CarPlay scene: CarPlay-Info.plist */
 				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -453,6 +497,14 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../Places;
 		};
+		AB000000000000000000809 /* XCLocalSwiftPackageReference "../TripPlanner" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../TripPlanner;
+		};
+		AB000000000000000000810 /* XCLocalSwiftPackageReference "../VoiceParser" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../VoiceParser;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -499,6 +551,14 @@
 		AB000000000000000000907 /* LowbridgeHorizon */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LowbridgeHorizon;
+		};
+		AB0000000000000000000911 /* LowbridgeTripPlanner */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LowbridgeTripPlanner;
+		};
+		AB0000000000000000000912 /* LowbridgeVoice */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LowbridgeVoice;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

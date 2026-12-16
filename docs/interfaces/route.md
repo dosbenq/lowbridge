@@ -1,6 +1,6 @@
 # Route request / response
 
-**Status: v1.10** (1.10 adds `options.lane_corridors` and `route.lane_corridors`, LB-066; 1.9 adds `options.intersection_costs` and `meta.intersection_costs`, LB-197; 1.8 adds `route.lane_moments` and lookahead `preferred` lanes, LB-067; 1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
+**Status: v1.12** (1.12 adds the `traffic` request overlay, LB-199; 1.11 makes `options.intersection_costs` default `true`, LB-198; 1.10 adds `options.lane_corridors` and `route.lane_corridors`, LB-066; 1.9 adds `options.intersection_costs` and `meta.intersection_costs`, LB-197; 1.8 adds `route.lane_moments` and lookahead `preferred` lanes, LB-067; 1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
 `route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051; 1.5 adds `options.alternatives` and `routes`, LB-050; 1.6 adds `route.edge_ids` and `route.start_offset_m`, LB-047; 1.7 adds `waypoints[i].number` and the `waypoint_index`, `waypoint_number`, `waypoint_label` response fields, #121). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
@@ -40,7 +40,7 @@ Renaming or removing a field, or changing a unit, needs `2.0`.
 | `options.avoid_highways` | bool | no | default `false`. Motorways and their links (`road_class` 0); trunk and primary roads are not highways here. (1.3) |
 | `options.avoid_ferries` | bool | no | default `false`. Car ferries (graph flag bit 4, built from LB-052 on). |
 | `options.cost_model` | string | no | `"base"` (default; `"speed_limit"` is an accepted alias): edge time from the graph `weight_ms`. `"learned"`: edge time from the learned speed factors, chosen by `departure_time` (see [speeds.md](speeds.md)); if the engine has no valid speeds file it falls back to `"base"`, sets `meta.cost_model` to `"base"` and adds a `cost_model_fallback` warning. `"traffic"` is reserved and returns `unsupported_option`. |
-| `options.intersection_costs` | bool | no | (1.9) default `false`: turn and intersection costs ([costs.md](costs.md)): time lost at turns (by angle and side of the road; U-turns costly, and not allowed in the middle of a road), at traffic signals, stop and give-way signs on the route's approach, and on town streets. They count in the search and in every `duration_s`. Combines with `cost_model` (under `"learned"` the learned weights stay on top, see costs.md), `avoid_*`, `vehicle`, `waypoints` and `alternatives`. Becomes the default when the regression suite is re-recorded under it (#198). |
+| `options.intersection_costs` | bool | no | (1.9) default `true` (1.11; `false` in 1.9 and 1.10; `false` now gives the speed-limit search without turn costs, for tests and comparisons): turn and intersection costs ([costs.md](costs.md)): time lost at turns (by angle and side of the road; U-turns costly, and not allowed in the middle of a road), at traffic signals, stop and give-way signs on the route's approach, and on town streets. They count in the search and in every `duration_s`. Combines with `cost_model` (under `"learned"` the learned weights stay on top, see costs.md), `avoid_*`, `vehicle`, `waypoints` and `alternatives`. |
 | `options.alternatives` | int | no | (1.5) 0-3 (else `invalid_request`), default 0; ignored when `waypoints` are given: how many alternative routes to look for besides the best one; see "Alternatives". 0 or omitted: the response has no `routes` and is otherwise unchanged. |
 | `options.lane_corridors` | bool | no | (1.10) default `false`: also return `route.lane_corridors` (lane geometry near lane moments, see "Lane corridors"), on `route` and on every entry of `routes`. Off, the response is unchanged. |
 | `options.units` | string | no | `"imperial"` (default) or `"metric"`: units in `instruction` text only |
@@ -83,7 +83,7 @@ A preference, not a ban. In the search an avoided edge costs 10 times its time p
 | `meta.engine_version` | string | |
 | `meta.graph` | object | `region`, `osm_timestamp`, `built_at` from the graph `METADATA` |
 | `meta.cost_model` | string | the model actually used: `"base"` or `"learned"` |
-| `meta.intersection_costs` | bool | (1.9) `true` when turn and intersection costs were applied; omitted otherwise |
+| `meta.intersection_costs` | bool | (1.9) `true` when turn and intersection costs were applied (the default since 1.11); omitted when the request turned them off |
 | `meta.compute_ms` | number | engine time, excluding JSON encoding |
 
 ### Maneuver
@@ -186,7 +186,8 @@ particular lane(s). City turn bays are not listed yet. One entry per such maneuv
 | `lane_count` | int | lanes in `lane_guidance` |
 | `target_lanes` | list of int | 0-based from the left: the lanes with `preferred` true |
 | `side` | string | `"left"`, `"right"` or `"middle"` |
-| `start_before_m` | number | metres before `location` where the driver should start moving: 805 m (0.5 mi), cut short by the start of the tagged lanes (`starts_at_m`) and by the previous maneuver (`distance_before_m`); rounded to 10 m |
+| `start_before_m` | number | metres before `location` where the driver should hear the advice: 805 m (0.5 mi), cut short only by the previous maneuver (`distance_before_m`); rounded to 10 m (LB-089: no longer cut by where the tagged lanes begin) |
+| `lanes_from_m` | number | (LB-089; absent in older routes) how far back the lane count is known, at most `start_before_m`: draw lanes within it, say only `phrase` before it. See "Carrying the advice back" |
 | `chained_to_previous` | bool | the previous maneuver is closer than 805 m (back to back) |
 | `phrase` | string | en-US, e.g. `"right lane from 0.5 mi"`, `"two left lanes from 0.3 mi"`, `"left lane from 1000 ft"` (miles from 0.2 mi, else feet to 100) |
 
@@ -194,6 +195,15 @@ particular lane(s). City turn bays are not listed yet. One entry per such maneuv
   its road (valid lanes are all nearer the left edge, or all nearer the right edge), the leftmost (rightmost) valid lane
   of this maneuver is the only one `preferred`. If the next maneuver needs no side (all lanes valid, or the middle), or
   has no lane data, every valid lane stays preferred. `valid` is never changed.
+- **Carrying the advice back (LB-089).** OSM `turn:lanes` often begin only tens of metres before the gore, so the
+  target-lane advice is carried back along the route's previous edges (same road) up to `start_before_m`. The walk stops
+  at the first edge with no lane count (`turn:lanes` count, else `lanes`; nothing is guessed), at an edge of a different
+  kind (ramp against mainline), and at a count change it cannot map. When the count changes it maps by side: the
+  exit-side lanes stay exit-side, so a left or right target carries over any upstream road with at least two lanes and
+  more lanes than the target uses; a middle target does not. `lanes_from_m` is how far this reached; where the approach
+  has no lane count at all it stays at the length of the tagged way and the app says only `phrase`
+  ("right lane from 0.5 mi"). `target_lanes` and `lane_count` always describe the lanes at the exit. Lane corridors
+  already follow lane counts back to the previous maneuver (up to 1 km), so `approach_m` is at least `lanes_from_m`.
 - **No moment** when there is no `lane_guidance` (nothing is guessed), or every lane is preferred (nothing to say).
 - **Estimate below 80%.** The engine does not know the driver's lane. The app decides with the lane estimate (LB-069):
   at 0.8 or more draw the lanes; below that (or unknown) draw none, ease back to normal navigation and still say
@@ -349,6 +359,17 @@ loses 5 of 329 alternatives and saves about 40% of the time) or when a search re
 `avoid_*` option the tests use the search weights, which include the avoid penalty; a kept alternative's `duration_s` is
 also checked against 1.3x the best route's `duration_s`. Each
 alternative is a complete route (maneuvers, warnings) under the same vehicle, options and departure time as the best.
+
+## Live traffic (LB-199)
+
+Additive fields, see [traffic.md](traffic.md):
+
+| Field | Where | Notes |
+|---|---|---|
+| `traffic` | request | optional overlay `{"edges": [[edge_id, rel_pct], ...], "closed": [edge_id, ...], "age_s", "observed_at", "graph_built_at", "source"}`: live speed of some edges as a percent of free flow (1-100), and traffic closures, for this request only. Applied on top of `cost_model`, `intersection_costs`, `avoid_*`, `vehicle`, `waypoints` and `alternatives`. Omitted: the response is exactly as without this section. |
+| `route.traffic` | response | only when the overlay was applied: `delay_s` (part of `duration_s` due to traffic), `typical_s` (= `duration_s - delay_s`), `profile` (`[metres from the start, delay so far]`), `covered_m`, `closed_edges`, `age_s`, `source`. The maneuvers' `duration_s` stay at typical speeds. On `route` and every entry of `routes`. |
+| `meta.traffic` | response | `"live"`, `"stale"` (older than 30 min: ignored, `traffic_stale` warning) or `"ignored"` (another graph, bad age, or a departure over 60 min after `observed_at`: `traffic_ignored` warning); omitted without an overlay. |
+| warning `traffic_closure` | response | the route uses an edge the overlay marks closed (closures cost a 10 h search penalty, not travel time). |
 
 ## Errors
 

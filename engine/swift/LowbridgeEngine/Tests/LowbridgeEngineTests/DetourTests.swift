@@ -23,7 +23,8 @@ final class DetourTests: XCTestCase {
     /// The detour of a point equals the re-route through it: route(origin -> P -> destination) - route(origin -> destination).
     func testGridMatchesReroute() throws {
         let e = try gridEngine()
-        let req = RouteRequest(origin: at(0, 0), destination: at(2, 2))
+        var req = RouteRequest(origin: at(0, 0), destination: at(2, 2))
+        req.options = RouteOptions(intersection_costs: false)  // detours have no turn costs (costs.md), so compare with the search without them (#198)
         let route = try XCTUnwrap(e.route(req).route)
         var pts: [Coordinate] = []
         for r in 0..<3 { for c in 0..<3 { pts.append(Coordinate(lat: at(r, c).lat + 0.0002, lon: at(r, c).lon + 0.0003)) } }
@@ -38,7 +39,8 @@ final class DetourTests: XCTestCase {
     /// Turn bans where the detour leaves or rejoins the route make the engine pay for them, exactly as a re-route does.
     func testTurnRestrictionsHold() throws {
         let plain = try gridEngine()
-        let route0 = try XCTUnwrap(plain.route(RouteRequest(origin: at(0, 0), destination: at(0, 2))).route)
+        var req0 = RouteRequest(origin: at(0, 0), destination: at(0, 2)); req0.options = RouteOptions(intersection_costs: false)
+        let route0 = try XCTUnwrap(plain.route(req0).route)
         let pts = [Coordinate(lat: 35.991, lon: -78.8995), Coordinate(lat: 35.9915, lon: -78.899), Coordinate(lat: 35.9915, lon: -78.898), Coordinate(lat: 35.992, lon: -78.8995)]  // mid-road points
         let free = try plain.detours(route: route0, points: pts, maxDetourS: 600).map { $0?.detour_s ?? -1 }
         var differs = 0
@@ -49,7 +51,8 @@ final class DetourTests: XCTestCase {
             f.restrictions = [[e1, e2]]
             let p = tmpPath("detours-restr"); try f.write(p)
             let e = try Engine(graphPath: p)
-            let req = RouteRequest(origin: at(0, 0), destination: at(0, 2))
+            var req = RouteRequest(origin: at(0, 0), destination: at(0, 2))
+            req.options = RouteOptions(intersection_costs: false)  // as testGridMatchesReroute
             let route = try XCTUnwrap(e.route(req).route)
             let d = try e.detours(route: route, points: pts, maxDetourS: 600)
             for (i, pt) in pts.enumerated() {
@@ -87,11 +90,12 @@ final class DetourTests: XCTestCase {
         let e = try Engine(graphPath: p)
         let a = Coordinate(lat: 35.90, lon: -78.90), c = Coordinate(lat: 35.92, lon: -78.90), d = Coordinate(lat: 35.91, lon: -78.899)
         var req = RouteRequest(origin: a, destination: c)
+        req.options = RouteOptions(intersection_costs: false)  // as testGridMatchesReroute
         let route = try XCTUnwrap(e.route(req).route)
         let plain = try e.detours(route: route, points: [d], request: req, maxDetourS: 3000)[0]
         XCTAssertEqual(plain?.detour_s ?? -1, 120, accuracy: 0.05)       // out and back, 60 s each way
         XCTAssertEqual(plain?.detour_real_s ?? -1, 120, accuracy: 0.05)  // no avoid option: cost == clock time
-        req.options = RouteOptions(avoid_tolls: true)
+        req.options = RouteOptions(avoid_tolls: true, intersection_costs: false)
         let avoid = try XCTUnwrap(e.detours(route: route, points: [d], request: req, maxDetourS: 3000)[0])
         XCTAssertEqual(avoid.detour_s, 2 * (600 + 60), accuracy: 0.05)   // 660 s per toll edge in the search
         XCTAssertEqual(avoid.detour_real_s, 120, accuracy: 0.05)         // the clock still says 2 minutes
@@ -100,7 +104,7 @@ final class DetourTests: XCTestCase {
         let on = try XCTUnwrap(e.detours(route: route, points: [mid], request: req, maxDetourS: 3000)[0])
         XCTAssertEqual(on.detour_real_s, 0)
         // The same detour with the route itself unaffected by the option: re-route through the stop gives the real time.
-        var via = RouteRequest(origin: a, destination: c); via.waypoints = [d]
+        var via = req; via.waypoints = [d]
         XCTAssertEqual(try XCTUnwrap(e.route(via).route).duration_s - route.duration_s, avoid.detour_real_s, accuracy: 0.05)
     }
 
@@ -129,7 +133,7 @@ final class DetourTests: XCTestCase {
         }
         let a = o, b = Coordinate(lat: g.coord(node: best.1).lat, lon: g.coord(node: best.1).lon)
         var req = RouteRequest(origin: a, destination: b)
-        if intersections { req.options = RouteOptions(intersection_costs: true) }
+        req.options = RouteOptions(intersection_costs: intersections)
         let route = try XCTUnwrap(e.route(req).route)
         XCTAssertGreaterThan(route.distance_m, 3000)
         // Points: graph nodes within ~1.5 km of the route line, every 37th.

@@ -64,7 +64,7 @@ jobs:
               - '.github/workflows/ci.yml'
 
   swift-linux:
-    # Foundation-only packages (LowbridgeEngine, Guidance, Places, ParserSpike voice rules) plus the route regression and weird-route checks.
+    # Foundation-only packages (LowbridgeEngine, Guidance, Places, the voice parser rules (VoiceParser)) plus the route regression and weird-route checks.
     name: Swift packages (Linux)
     runs-on: ubuntu-latest
     container: swift:6.2.3
@@ -87,7 +87,7 @@ jobs:
 
       - name: Test Linux-capable packages
         run: |
-          for pkg in engine/swift/LowbridgeEngine app/Guidance app/Places app/ParserSpike; do
+          for pkg in engine/swift/LowbridgeEngine app/Guidance app/Places app/VoiceParser; do
             echo "::group::$pkg"
             (cd "$pkg" && swift test)
             echo "::endgroup::"
@@ -98,11 +98,10 @@ jobs:
           (cd engine/swift/LowbridgeEngine && swift build -c release --product lowbridge-route)
           python3 tests/regression/run.py --bin engine/swift/LowbridgeEngine/.build/release/lowbridge-route
 
-      - name: Weird-route detectors (the same 50 trips with turn and intersection costs; fails on any hit not in tests/rq/weird_allowlist.json, and on an allowlist entry that no longer hits)
+      - name: Weird-route detectors (the same 50 trips; fails on any hit not in tests/rq/weird_allowlist.json, and on an allowlist entry that no longer hits)
         run: |
           python3 tests/rq/weird_routes.py --graph tests/regression/durham.graph --trips tests/regression/trips.json \
-            --allowlist tests/rq/weird_allowlist.json --bin engine/swift/LowbridgeEngine/.build/release/lowbridge-route \
-            --options '{"intersection_costs": true}'
+            --allowlist tests/rq/weird_allowlist.json --bin engine/swift/LowbridgeEngine/.build/release/lowbridge-route
 
   swift:
     # Apple-only packages: SQLite3 module (Search, AlongRoute, TripPlanner) and CryptoKit/Compression (Regions).

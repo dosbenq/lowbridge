@@ -8,6 +8,15 @@
 #       Wi-Fi off on the phone first: 3 streamed runs over cellular with the build already made (reinstalled only if
 #       another build replaced it). A run is kept only if the app saw a cellular path.
 #   app/scripts/ww0_device_runs.sh --summary      only rewrite data/ww0/device/summary.md
+#   STREAM_URL=<https url> ... --stream-only      (WW-0b) build, install, then 3 streamed runs from that URL on the
+#       current network (Wi-Fi); with --cellular the 3 streamed runs use the URL too. Results go to
+#       data/ww0b/device (OUT_DIR overrides) with labels prefixed "pages-" (LABEL_PREFIX overrides).
+<<<<<<< HEAD
+#
+#   (WW-0c) STREAM_CACHE=YES|NO passes -streamcache (the WW-18 tile cache; default on when streaming), RUNS=<n> runs per series,
+#       DD_DIR=<dir> a build dir of its own. R2 runs: LABEL_PREFIX=r2- (or r2cache-) OUT_DIR=data/ww0c/device.
+=======
+>>>>>>> origin/main
 #
 # Each run: `devicectl device process launch --terminate-existing` with -voiceMuted YES -streambench 1, Durham z14,
 # waits for Documents/bench/ww0-<label>.json, copies it to data/ww0/device/ and checks its label, build and network.
@@ -18,10 +27,18 @@
 set -u
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
-OUT=$ROOT/data/ww0/device
+OUT=${OUT_DIR:-$ROOT/data/ww0/device}
+STREAM_URL=${STREAM_URL:-}
+LABEL_PREFIX=${LABEL_PREFIX:-${STREAM_URL:+pages-}}
+[ -n "$STREAM_URL" ] && [ -z "${OUT_DIR:-}" ] && OUT=$ROOT/data/ww0b/device
 LOG=$OUT/run.log
 BUNDLE=app.lowbridge.Lowbridge
 DD=$ROOT/data/ww0/DerivedData-device
+[ -n "$STREAM_URL" ] && DD=$ROOT/data/ww0b/DerivedData-device
+<<<<<<< HEAD
+DD=${DD_DIR:-$DD}  # DD_DIR: own build dir (WW-0c, so a parallel story's build is never reused)
+=======
+>>>>>>> origin/main
 APP=$DD/Build/Products/Release-iphoneos/Lowbridge.app
 SHA=$(git rev-parse --short HEAD)
 STAMP=$(date +%Y%m%d-%H%M)
@@ -29,7 +46,7 @@ MODE=${1:-wifi}
 mkdir -p "$OUT"
 exec >>"$LOG" 2>&1
 log() { echo "$(date '+%H:%M:%S') $*"; }
-summary() { python3 -I "$ROOT/app/scripts/ww0_summary.py" "$OUT" && log "summary: data/ww0/device/summary.md"; }
+summary() { python3 -I "$ROOT/app/scripts/ww0_summary.py" "$OUT" && log "summary: $OUT/summary.md"; }
 [ "$MODE" = --summary ] && { summary; exit 0; }
 DEVICE=${DEVICE:?set DEVICE to the devicectl id of the iPhone}
 caffeinate -i -w $$ &
@@ -73,7 +90,11 @@ install_app() {
 launch() {
   wait_idle
   xcrun devicectl device process launch --device "$DEVICE" --terminate-existing --json-output "$TMP/launch.json" "$BUNDLE" -- \
-    -voiceMuted YES -streambench 1 -streamtiles "$2" -ww0label "$1" -ww0sha "$SHA" -camera 35.9940,-78.8986,14 \
+<<<<<<< HEAD
+    -voiceMuted YES -streambench 1 -streamtiles "$2" -ww0label "$1" -ww0sha "$SHA" -camera 35.9940,-78.8986,14 ${STREAM_URL:+-streamurl "$STREAM_URL"} ${STREAM_CACHE:+-streamcache "$STREAM_CACHE"} \
+=======
+    -voiceMuted YES -streambench 1 -streamtiles "$2" -ww0label "$1" -ww0sha "$SHA" -camera 35.9940,-78.8986,14 ${STREAM_URL:+-streamurl "$STREAM_URL"} \
+>>>>>>> origin/main
     >"$TMP/launch.txt" 2>&1
   local rc=$?
   if [ $rc -ne 0 ]; then
@@ -154,7 +175,11 @@ run() {
 log "=== WW-0 device runs, mode $MODE, build $SHA ==="
 if [ "$MODE" = --cellular ]; then
   [ -d "$APP" ] || { log "no device build at data/ww0/DerivedData-device; run without --cellular first"; exit 1; }
-  for i in 1 2 3; do run "cellular-$i-$STAMP" YES cellular; done
+<<<<<<< HEAD
+  for i in $(seq 1 "${RUNS:-3}"); do run "${LABEL_PREFIX}cellular-$i-$STAMP" YES cellular; done
+=======
+  for i in 1 2 3; do run "${LABEL_PREFIX}cellular-$i-$STAMP" YES cellular; done
+>>>>>>> origin/main
 else
   wait_idle
   log "building for the device"
@@ -163,9 +188,13 @@ else
     ${DEVELOPMENT_TEAM:+DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM"} build >"$TMP/build.txt" 2>&1 \
     || { log "build failed:"; grep -E "error:" "$TMP/build.txt" | head -20; exit 1; }
   install_app || exit 1
+<<<<<<< HEAD
+  for i in $(seq 1 "${RUNS:-3}"); do
+=======
   for i in 1 2 3; do
-    run "local-$i-$STAMP" NO ""
-    run "wifi-$i-$STAMP" YES wifi
+>>>>>>> origin/main
+    [ "$MODE" = --stream-only ] || run "${LABEL_PREFIX}local-$i-$STAMP" NO ""
+    run "${LABEL_PREFIX}wifi-$i-$STAMP" YES wifi
   done
 fi
 summary

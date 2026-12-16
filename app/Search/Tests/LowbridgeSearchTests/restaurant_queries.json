@@ -167,10 +167,13 @@
    "text": "starbucks",
    "focus": "durham",
    "osm": [
-    "n8419557453"
+    "n8419557453",
+    "o276984772767200287",
+    "o1035002708789027938"
    ],
    "expect": "Starbucks, Durham 27707 (6.7 km)",
-   "category": false
+   "category": false,
+   "lb084": "LB-084: a nearer Overture place (meta business listing, confidence >= 0.97) is also a right answer: Starbucks 2.2 km and 5.3 km (both meta, confidence 1.0) are nearer than the OSM branch at 6.7 km"
   },
   {
    "text": "starbuck",
@@ -585,10 +588,14 @@
    "osm": [
     "w297458261",
     "n5651995412",
-    "w146579108"
+    "w146579108",
+    "o89916356374824082",
+    "o232407201434236058",
+    "o267867259394556929"
    ],
    "expect": "Happy China, Durham 27707 (3.2 km)",
-   "category": true
+   "category": true,
+   "lb084": "LB-084: a nearer Overture place (meta business listing, confidence >= 0.97) is also a right answer: Wang's Garden 1.0 km, China King 1.8 km, Nan Xiang Express 2.5 km (meta, 0.99 each) are Chinese restaurants nearer than the OSM ones from 3.2 km"
   },
   {
    "text": "chinese food",
@@ -717,10 +724,13 @@
    "osm": [
     "n300269657",
     "w80574609",
-    "w821726144"
+    "w821726144",
+    "o578945122818458689",
+    "o980487848809465041"
    ],
    "expect": "Sho Nuff Seafood, Durham 27705 (3.0 km)",
-   "category": true
+   "category": true,
+   "lb084": "LB-084: a nearer Overture place (meta business listing, confidence >= 0.97) is also a right answer: Nerra 0.4 km (meta, 0.97) and Shuckin' Shack Oyster Bar 3.0 km (meta, 0.99) are seafood restaurants as near as or nearer than the OSM ones from 3.0 km"
   },
   {
    "text": "wings",
@@ -883,10 +893,13 @@
    "text": "starbucks coffee",
    "focus": "ninth",
    "osm": [
-    "w146314878"
+    "w146314878",
+    "o321357316297057492",
+    "o1035002708789027938"
    ],
    "expect": "Starbucks, Durham 27704 (5.2 km)",
-   "category": false
+   "category": false,
+   "lb084": "LB-084: a nearer Overture place (meta business listing, confidence >= 0.97) is also a right answer: Starbucks 1.5 km (meta, 0.99) and 2.5 km (meta, 1.0) are nearer than the OSM branch at 5.2 km"
   },
   {
    "text": "jersey mikes subs",

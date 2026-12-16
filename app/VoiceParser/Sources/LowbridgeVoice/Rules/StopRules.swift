@@ -15,15 +15,15 @@ import Foundation
 //     "near the <place>", "close to there", "around there", "of where we're going", "at the destination");
 //     every other stop is on_the_way (dev run 1: the model's own choice put 6 of 12 dev stops near the destination)
 
-public enum PlaceKind: String { case place, brand, category }
-public enum StopWhere: String { case onTheWay = "on_the_way", nearDestination = "near_destination" }
+public enum PlaceKind: String, Sendable { case place, brand, category }
+public enum StopWhere: String, Sendable { case onTheWay = "on_the_way", nearDestination = "near_destination" }
 
-public struct ModelPlace {
+public struct ModelPlace: Sendable {
     public var words: String, kind: PlaceKind, category: String
     public init(words: String, kind: PlaceKind, category: String) { self.words = words; self.kind = kind; self.category = category }
 }
 
-public struct ModelStop {
+public struct ModelStop: Sendable {
     public var place: ModelPlace, where_: StopWhere
     public init(_ place: ModelPlace, where_: StopWhere) { self.place = place; self.where_ = where_ }
 }
@@ -35,7 +35,8 @@ public enum StopRules {
         ("ev_charging", ["charger", "charging station", "ev charger", "ev charging", "ev charging station", "supercharger"]),
         ("coffee", ["coffee", "coffee shop", "cafe", "coffee place"]),
         ("pharmacy", ["pharmacy", "drugstore", "drug store"]),
-        ("restaurant", ["restaurant", "somewhere to eat", "something to eat", "place to eat", "lunch", "dinner", "breakfast", "food"]),
+        ("restaurant", ["restaurant", "somewhere to eat", "something to eat", "place to eat", "lunch", "dinner", "breakfast", "food",
+                        "eat", "eat somewhere", "a bite", "bite to eat", "grab a bite", "get a bite", "grab a bite to eat", "something to grab"]),
         ("fast_food", ["fast food", "drive through", "drive thru", "burger", "burgers", "fast food place"]),
         ("pizza", ["pizza", "pizza place", "pizzeria"]),
         ("bakery", ["bakery", "donut", "donuts", "doughnut", "doughnuts", "donut shop", "donut place"]),
@@ -105,7 +106,7 @@ public enum StopRules {
             if capitalized(p.words, in: utterance) || q.isEmpty { return ["query": q.isEmpty ? p.words : q, "kind": "brand"] }
             return ["query": p.category, "kind": "category"]
         case .brand: return ["query": q, "kind": "brand"]
-        case .place: return ["query": q, "kind": "place"]
+        case .place: return ["query": q, "kind": KnownBrands.isBrand(q) ? "brand" : "place"]   // LB-088: a known chain is a brand
         }
     }
 

@@ -25,7 +25,7 @@ public struct RouteOptions: Codable {
     public var avoid_tolls, avoid_highways, avoid_ferries: Bool?
     public var cost_model, units, language: String?
     public var alternatives: Int?  // 0-3 alternatives besides the best route (LB-050)
-    /// Turn and intersection costs (route.md 1.9, LB-197): default false until the regression suite is re-recorded (#198).
+    /// Turn and intersection costs (route.md 1.9, LB-197): default true (#198); false gives the node-based speed-limit search.
     public var intersection_costs: Bool?
     public var lane_corridors: Bool? = nil  // route.md 1.10: fill route.lane_corridors (LB-066)
     public init(avoid_tolls: Bool? = nil, avoid_highways: Bool? = nil, avoid_ferries: Bool? = nil, cost_model: String? = nil, units: String? = nil, language: String? = nil,
@@ -45,6 +45,8 @@ public struct RouteRequest: Codable {
     public var options: RouteOptions?
     /// Stops to pass through in order, between origin and destination (LB-051, see Waypoints.swift).
     public var waypoints: [Coordinate]?
+    /// Live speeds and closures for this request only (LB-199, Traffic.swift, docs/interfaces/traffic.md). nil: typical speeds.
+    public var traffic: TrafficOverlay? = nil
     public init(origin: Coordinate, destination: Coordinate) { self.origin = origin; self.destination = destination }
 }
 
@@ -90,6 +92,7 @@ public struct Route: Codable {
     public var start_offset_m: Double? = nil       // route.md 1.6: where the route starts on edge_ids[0]
     public var lane_moments: [LaneMoment]? = nil   // route.md 1.8: where to be in which lane before exits and forks (LB-067)
     public var lane_corridors: [LaneCorridor]? = nil  // route.md 1.10: lane geometry near lane moments, with options.lane_corridors (LB-066)
+    public var traffic: RouteTraffic? = nil           // LB-199: the live-traffic delay in duration_s, only when request.traffic was applied
 }
 
 /// One stretch between two stops; `arrive_maneuver_index` is the `arrive_waypoint` (or final `arrive`) maneuver that ends it.
@@ -110,6 +113,7 @@ public struct Meta: Codable {
     public var graph: GraphInfo
     public var cost_model = "base"
     public var intersection_costs: Bool? = nil  // route.md 1.9: true when turn and intersection costs were applied
+    public var traffic: String? = nil  // LB-199: "live", "stale" or "ignored" when the request carried a traffic overlay
     public var compute_ms: Double
 }
 

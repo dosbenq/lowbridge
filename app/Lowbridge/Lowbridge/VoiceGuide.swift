@@ -37,6 +37,23 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         synth.speak(u)
     }
 
+    /// LB-065: the one-sentence read-back of a voice plan. Honors the mute like every prompt (and is printed either way, so a
+    /// muted run shows what would have been said). Returns whether it was spoken.
+    @discardableResult func readBack(_ text: String) -> Bool {
+        print("VOICE_READBACK muted=\(muted ? 1 : 0): \(text)")
+        fflush(stdout)
+        NSLog("VOICE_READBACK muted=%d: %@", muted ? 1 : 0, text)
+        guard !muted else { return false }
+        let u = AVSpeechUtterance(string: text)
+        u.voice = voice
+        if synth.isSpeaking { synth.stopSpeaking(at: .word) }
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])  // the listening session (record) has ended by now
+        try? s.setActive(true)
+        synth.speak(u)
+        return true
+    }
+
     /// Off-route detected (LB-036): cut any prompt being spoken and queue nothing more for the old route.
     func offRoute() {
         prompter.onOffRoute()
@@ -46,6 +63,24 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
 
     /// Cuts the prompt being spoken. What was already said stays said, so unmuting does not repeat it.
     private func silence() { synth.stopSpeaking(at: .immediate); end() }
+
+    /// Free drive (LB-046): spoken alerts with no route, so no turn prompt to wait for. Same rules, mute and log line as `announce`.
+    func announceFree(_ sel: RoadWarnings.Selection, speed_mps: Double, enabled: Bool, metric: Bool) {
+        warner.enabled = enabled; warner.muted = muted
+        guard let p = warner.update(sel, traveled_m: 0, toStep_m: .infinity, legSpeed: 0, speed_mps: speed_mps, busy: synth.isSpeaking, metric: metric) else { return }
+        print(String(format: "VOICE_WARN t=%.1fs free muted=%d: %@", Date().timeIntervalSince(t0), p.audible ? 0 : 1, p.text))
+        fflush(stdout)
+        guard p.audible else { return }
+        let u = AVSpeechUtterance(string: p.text)
+        u.voice = voice
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
+        try? s.setActive(true)
+        synth.speak(u)
+    }
+
+    /// Free drive ended: the next drive says each place again.
+    func endFree() { warner.reset() }
 
     func stop() {
         synth.stopSpeaking(at: .immediate)

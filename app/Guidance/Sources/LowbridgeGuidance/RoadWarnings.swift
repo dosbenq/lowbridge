@@ -8,12 +8,14 @@ public struct RoadWarning: Equatable, Identifiable {
     public enum Kind: String, CaseIterable {
         case stop, giveWay, signals, railCrossing, calming, hazard, speedCamera, schoolZone
         case height, width, length, weight, axleLoad
+        case curve  // free drive (LB-046): a bend the car takes faster than its advisory speed; `value` is that speed (m/s), `detail` the side
         public var isLimit: Bool { [.height, .width, .length, .weight, .axleLoad].contains(self) }
         /// Drawn as markers on the road in the lane stage's 3D scene (concept doc), not in the chip slot.
         public var isLaneMarker: Bool { [.railCrossing, .stop, .giveWay, .signals].contains(self) }
     }
     /// How the route meets a vehicle limit: it fits with room to spare, it fits with little room, or the route had to go around it.
-    public enum Emphasis: Equatable { case normal, tight, avoided }
+    /// `exceeded` (free drive, where no route avoids anything): the vehicle does not clear the limit ahead. A `curve` is `tight` when sharp.
+    public enum Emphasis: Equatable { case normal, tight, avoided, exceeded }
 
     public var kind: Kind
     public var at_m: Double          // along the route, from its start (a limit: where it starts)
@@ -24,9 +26,10 @@ public struct RoadWarning: Equatable, Identifiable {
     public var vehicleValue: Double? // the profile's matching dimension
     public var emphasis = Emphasis.normal
     public var road = ""             // avoided limits: the road the route went around
+    public var key: String?          // free drive: where it is on the ground, when `location` is not known (a curve, a limit)
     public var id: String { "\(kind.rawValue)@\(Int(at_m.rounded()))" }
     /// Where on the ground: survives a reroute, so a warning is spoken once per place.
-    public var placeKey: String { "\(kind.rawValue)@\(Int((location.latitude * 1e4).rounded())),\(Int((location.longitude * 1e4).rounded()))" }
+    public var placeKey: String { key ?? "\(kind.rawValue)@\(Int((location.latitude * 1e4).rounded())),\(Int((location.longitude * 1e4).rounded()))" }
 
     public init(kind: Kind, at_m: Double, location: GeoPoint) { self.kind = kind; self.at_m = at_m; self.location = location }
 }
@@ -158,19 +161,21 @@ public enum RoadWarnings {
     /// (a truck needs time to choose another way), 400 m to 2400 m.
     public static func lookahead_m(speed_mps v: Double, kind: RoadWarning.Kind, emphasis: RoadWarning.Emphasis = .normal) -> Double {
         let base = min(max(max(v, 0) * 25, 150), 1200)
+        if kind == .curve { return min(base, 400) }
         return kind.isLimit || emphasis != .normal ? min(max(base * 2, 400), 2400) : base
     }
 
     /// The lane stage (concept doc): from 805 m (0.5 mi) before a maneuver with a lane moment (route.md `lane_moments`,
     /// LB-067: freeway exits and forks with lanes to pick) until it is done. While it lasts the lane cue owns the slot under
-    /// the maneuver card. Ordinary town turns with turn lanes are not a lane stage: the chip keeps its slot there.
+    /// the maneuver card; only a tight vehicle limit comes through, as a one-line banner (LB-087). Ordinary town turns with turn lanes are not a lane stage: the chip keeps its slot there.
     public static let laneStage_m = 805.0
     public static func inLaneStage(hasLaneData: Bool, toStep_m d: Double) -> Bool { hasLaneData && d <= laneStage_m }
     public static func inLaneStage(route: Route, step: Int, toStep_m d: Double) -> Bool {
         inLaneStage(hasLaneData: route.lane_moments?.contains { $0.maneuver_index == step } ?? false, toStep_m: d)
     }
 
-    /// What the slot under the maneuver card shows on this fix.
+    /// What the slot under the maneuver card shows on this fix. In the lane stage the slot is the lane cue's, except for a tight
+    /// vehicle limit (`Selection.compact`).
     public struct Selection: Equatable {
         /// The warning in the chip, and the distance to it (0 while on a limit's stretch). nil: nothing to show, or held.
         public var chip: RoadWarning?
@@ -178,11 +183,14 @@ public enum RoadWarnings {
         /// Lane stage: rail crossings, stop lines and signals between the car and the maneuver. They are for the lane
         /// scene to draw as markers on the road (later lane-stage stories); the chip slot stays with the lane cue.
         public var laneMarkers: [RoadWarning] = []
-        /// Lane stage: the other warnings due now, held until the maneuver is done.
+        /// Lane stage: the other warnings due now, held until the maneuver is done. A tight vehicle limit is never held (LB-087).
         public var held: [RoadWarning] = []
         public var laneStage = false
+        /// Lane stage (LB-087): a tight vehicle limit (low clearance, weight, width...) interrupts the lane stage. It is `chip`,
+        /// to be drawn compact (one line) so it takes the slot under the maneuver card while the card's lane cue stays in view.
+        public var compact: Bool { laneStage && chip != nil }
         /// Everything in view that may be spoken, nearest first: what the chip could show (a rail crossing just past a
-        /// signal is in here while the chip shows the signal). In the lane stage, only a tight limit.
+        /// signal is in here while the chip shows the signal). In the lane stage, only the tight limit that interrupts it.
         public var inView: [RoadWarning] = []
         public init() {}
     }
@@ -200,7 +208,13 @@ public enum RoadWarnings {
             s.laneStage = true
             let end = t + toStep_m
             s.laneMarkers = ws.filter { $0.kind.isLaneMarker && $0.at_m >= t - 10 && $0.at_m <= end }
-            s.held = due.filter { !$0.kind.isLaneMarker || $0.at_m > end }
+            // LB-087: a tight vehicle limit is not held (nor spoken late): it takes the slot and may be spoken, never over a turn prompt.
+            // Avoided limits, and limits the vehicle clears comfortably, wait with the rest.
+            let tight = due.first { $0.kind.isLimit && $0.emphasis == .tight }
+            s.held = due.filter { $0 != tight && (!$0.kind.isLaneMarker || $0.at_m > end) }
+            if let tight {
+                s.chip = tight; s.distance_m = max(tight.at_m - t, 0); s.inView = [tight]
+            }
             return s
         }
         s.inView = due

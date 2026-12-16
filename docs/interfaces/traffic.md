@@ -1,7 +1,28 @@
 # Traffic overlay (live flow speeds per edge)
 
-**Status: draft** (LB-195 smoke test; numbers in `results/rq/LB-195.md`). Contract between the traffic fetcher/matcher and
-the route engine. Out of scope here: engine changes, historical or predicted speeds (LB-196 and the ML work), incidents.
+**Status: v1** (LB-199: engine overlay, on-device matcher, app client; LB-195 smoke test numbers in `results/rq/LB-195.md`, LB-199
+measurement in `results/rq/LB-199.md`). Contract between the traffic fetcher/matcher and the route engine. Out of scope here:
+historical or predicted speeds (LB-196 and the ML work), incidents, rerouting during the drive.
+
+## Implementation (LB-199)
+
+| Piece | Where |
+|---|---|
+| Overlay type, costing, staleness, `route.traffic` | `engine/.../LowbridgeEngine/Traffic.swift` (`TrafficOverlay`, `RouteRequest.traffic`) |
+| MVT decoder, matcher, corridor tiles | `engine/.../LowbridgeEngine/TrafficMatch.swift` (`Engine.trafficOverlay`, `Engine.corridorTiles`) |
+| Tile client: memory cache bounded by max-age, no key no request, failure means typical speeds; arrival-time hook | `app/Guidance/Sources/LowbridgeGuidance/LiveTraffic.swift` (`LiveTraffic`, `TrafficDelay`) |
+| App: Keychain key, toggle, URLSession (ephemeral, no URL cache), attribution | `app/Lowbridge/Lowbridge/LiveTrafficSettings.swift`, `Routing.swift`, `RoutePanel.swift` |
+| Mac measurement harness (same engine matcher through `lowbridge-traffic serve`) | `scripts/lb199/eta.py` |
+
+Flow in the app: route at typical speeds and show it; if a key is saved and live traffic is on, fetch the zoom-12 tiles within 1 km
+of the route's first 40 min (`horizon_s` 2400, at most 40 tiles), match them on the device, ask for the same route again with the
+overlay and replace the shown route if the request is still current; alternatives use the overlay too. Reroutes reuse the trip's
+overlay with its age updated (no new fetch: a reroute must not wait for the network).
+
+The engine reads no clock: the overlay carries its `age_s`, so the same request and overlay always give the same route. Maneuver
+durations stay typical; `route.duration_s` includes the traffic and `route.traffic` says how much (`delay_s`) and where (`profile`, by
+distance along the route). The app's arrival estimator (LB-053) adds the delay still ahead (`TrafficDelay.hook`), faded with the
+data's age by the staleness rule below, so the ETA at the start is typical + delay, counted once.
 
 The `.graph` file never carries live speeds (see "Cost overlays" in `graph.md`). Live flow arrives as a small in-memory
 **overlay** that the engine consults when it costs an edge.
@@ -37,10 +58,16 @@ In memory only. One overlay entry per **directed graph edge id** (the `EDGES` in
 
 and per tile: `{z, x, y, fetched_at, data_version}`. Edges not in the overlay use the base `weight_ms` unchanged.
 
-**Costing**: `time_ms = weight_ms * 100 / rel_pct` for a covered edge, never less than `weight_ms`. The engine multiplies **our** free-flow
+On the wire (`RouteRequest.traffic`, JSON) the overlay is `{"edges": [[edge, rel_pct], ...], "closed": [edge, ...], "age_s": n,
+"observed_at": iso8601?, "graph_built_at": string?, "source": "TomTom"}`; `abs_kmh` and the per-tile index stay in the matcher.
+`graph_built_at` must equal the loaded graph's `built_at` (else the overlay is ignored with `traffic_ignored`).
+
+**Costing**: `time_ms = weight_ms * 100 / rel_pct` for a covered edge, never less than `weight_ms`, where `weight_ms` is the request's own
+edge weight (base, learned or with intersection costs); junction delays at the end of an edge (costs.md) are not scaled. The engine multiplies **our** free-flow
 time by TomTom's relative speed; it does not substitute `absolute_speed`, because TomTom's free-flow speeds on local roads sit about 25%
-below our OSM-derived speeds (median ratio 0.83, tertiary and street 0.75) and substitution would slow every covered street. `closed` edges are
-treated as blocked for routing but flagged as a "traffic closure" so a route can still start or end on them.
+below our OSM-derived speeds (median ratio 0.83, tertiary and street 0.75) and substitution would slow every covered street. `closed` edges get a
+10 hour search penalty (not travel time, like the avoid penalties) rather than a ban, so a route can still start or end on them; a route
+that still uses one gets a `traffic_closure` warning.
 
 ## Matching TomTom pieces to edges
 
@@ -58,6 +85,9 @@ street, 97.2% for primary links, 80% for secondary links; 99.9% of our motorway 
 of residential and 2% of service. Median 4 edges per piece, maximum 43. OpenLR decoding is not needed. Region caveat: this was tested on one
 metropolitan area and one Interstate; other regions (rural, mountain) should be re-checked before the pass bar relies on it.
 
+**Matching in Swift** (`Engine.trafficOverlay`): the same rules; edge samples are built per tile only for edges passing within about
+100 m of a flow piece. Pieces without `openlr` are kept as they are. Measured on live tiles in `results/rq/LB-199.md`.
+
 **Caching of matches**: only for the lifetime of the tile in memory. Do **not** persist OpenLR-to-edge tables or decoded pieces until the terms
 question in `results/rq/LB-195.md` is settled (LB-196).
 
@@ -65,10 +95,10 @@ question in `results/rq/LB-195.md` is settled (LB-196).
 
 - Fresh: age at most 10 min, use `rel_pct` as is.
 - Aging: 10 to 30 min, blend linearly towards 100% (free flow), reaching it at 30 min.
-- Dropped: older than 30 min, or a fetch that failed with no earlier tile: use the base `weight_ms` and report `traffic: stale` in the route's
-  warnings (name to be settled with `route.md`).
-- Live flow only describes now. For the part of a route that starts more than 60 min in the future, or a trip with a future depart time, ignore the overlay
-  (prediction is a separate layer).
+- Dropped: older than 30 min: use the base `weight_ms`, `meta.traffic` is `"stale"` and the route has a `traffic_stale` warning. A fetch
+  that failed sends no overlay at all (typical speeds, nothing reported).
+- Live flow only describes now. The app fetches tiles only for the first 40 min of the route, so later parts have no overlay. A request whose
+  `departure_time` is more than 60 min after the overlay's `observed_at` ignores it (`traffic_ignored`; prediction is a separate layer).
 
 ## Request budgeting
 

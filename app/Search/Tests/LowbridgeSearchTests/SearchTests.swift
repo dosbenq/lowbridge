@@ -30,6 +30,45 @@ final class SearchTests: XCTestCase {
         return try SearchIndex(path: path)
     }
 
+    /// v1.3 (LB-084): `place.source` and the `overture_place` side table; a v1.0 file (no column) reports every place as "osm".
+    func testSourceAndAttribution() throws {
+        XCTAssertFalse(try makeIndex().hasSource)
+        XCTAssertEqual(try makeIndex().search(SearchQuery(text: "cafe muller")).results.first?.source, "osm")
+        let path = NSTemporaryDirectory() + UUID().uuidString + ".search.sqlite"
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(path, &db), SQLITE_OK)
+        let sql = """
+            CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+            INSERT INTO meta VALUES('format','lowbridge-search'),('version','1'),('version_minor','3'),('region','test'),('osm_timestamp','');
+            CREATE TABLE place(id INTEGER PRIMARY KEY, kind INT, name TEXT, context TEXT, detail TEXT, lat_e7 INT, lon_e7 INT, rank INT, osm_type TEXT, osm_id INT);
+            ALTER TABLE place ADD COLUMN source TEXT NOT NULL DEFAULT 'osm';
+            CREATE TABLE overture_place(id INTEGER PRIMARY KEY, gers_id TEXT NOT NULL, datasets TEXT NOT NULL, licenses TEXT NOT NULL, name TEXT NOT NULL);
+            CREATE VIRTUAL TABLE place_fts USING fts5(name, context, content='place', content_rowid='id', tokenize='unicode61 remove_diacritics 2', prefix='2 3');
+            INSERT INTO place(id,kind,name,context,detail,lat_e7,lon_e7,rank,osm_type,osm_id) VALUES(1,3,'Koumi Grill','Durham 27701','amenity=restaurant',359950000,-789000000,30,'n',7);
+            INSERT INTO place VALUES(2,3,'Koumi Japanese','Durham 27701','amenity=restaurant',359960000,-789010000,30,'o',8,'overture');
+            INSERT INTO place VALUES(3,3,'Koumi Sushi','Durham 27701','amenity=restaurant',359970000,-789020000,30,'o',9,'overture');
+            INSERT INTO overture_place VALUES(2,'0000-gers','meta;Foursquare;Overture','CDLA-Permissive-2.0;Apache-2.0','Koumi Japanese');
+            INSERT INTO place_fts(rowid,name,context) SELECT id,name,context FROM place;
+            """
+        XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+        let idx = try SearchIndex(path: path)
+        XCTAssertTrue(idx.hasSource)
+        let r = try idx.search(SearchQuery(text: "koumi", focus: Coordinate(lat: 35.995, lon: -78.9))).results
+        let by = Dictionary(uniqueKeysWithValues: r.map { ($0.id, $0) })
+        XCTAssertEqual(by[1]?.source, "osm"); XCTAssertNil(by[1]?.attribution)
+        XCTAssertEqual(by[2]?.source, "overture"); XCTAssertEqual(by[2]?.osm, "o8")
+        XCTAssertEqual(by[2]?.attribution, "Place data: Overture Maps Foundation, Foursquare")
+        XCTAssertEqual(by[3]?.attribution, "Place data: Overture Maps Foundation")   // no side-table row: no provider credit
+        let json = String(data: try JSONEncoder().encode(by[2]!), encoding: .utf8)!
+        XCTAssertTrue(json.contains("\"source\":\"overture\""), json)
+        let old = #"{"id":5,"kind":"poi","name":"A","context":"","location":{"lat":36,"lon":-79},"distance_m":null,"score":0.5,"osm":"n1"}"#
+        XCTAssertEqual(try JSONDecoder().decode(SearchResult.self, from: Data(old.utf8)).source, "osm")   // JSON from before v1.3
+        XCTAssertFalse(DataLicenses.texts.contains { $0.text.isEmpty })
+        XCTAssertTrue(DataLicenses.cdlaPermissive2.contains("makes available the text of this agreement"))
+        XCTAssertTrue(DataLicenses.apache2.contains("END OF TERMS AND CONDITIONS"))
+    }
+
     func testMatchExpression() {
         XCTAssertEqual(SearchIndex.matchExpression("101 w main s"), "\"101\" AND (\"w\" OR \"west\") AND \"main\" AND \"s\"*")
         XCTAssertEqual(SearchIndex.matchExpression("Main St "), "\"main\" AND (\"st\" OR \"street\")")  // trailing space: no prefix
