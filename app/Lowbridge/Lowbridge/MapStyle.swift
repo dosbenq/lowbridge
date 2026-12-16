@@ -27,11 +27,11 @@ enum MapStyle {
         let assets = "file://" + Bundle.main.bundlePath + "/MapAssets"
         let tiles = TileStream.source ?? "pmtiles://file://" + TileAlias.url(for: tilesURL).path  // WW-0 debug: streamed
         var sources: [String: Any] = ["pm": ["type": "vector", "url": tiles, "maxzoom": 14, "attribution": Credits.html]]
-        // LB-078 underlay: the same file read only to z5. The region's tiles end at its bounding box (36.6 N for NC at
-        // z6-z14), so a view zoomed out past about z8.5 showed bare background (the water colour) beyond them; the z5
-        // tiles reach far past it. Two plain fills draw that coarse land and water under the real layers at every
-        // zoom, also under any tile still loading. `-mapfix NO` leaves them out (before/after runs).
-        if MapPerf.enabled { sources["pm_low"] = ["type": "vector", "url": tiles, "maxzoom": 5] }
+        // World skeleton (WW-3): the whole planet at z0 to z6, bundled in the app (`MapAssets/world-z6.pmtiles`), drawn under
+        // every regional or streamed tile. It also replaces LB-078's underlay (the regional file read to z5): that file ends at
+        // its bounding box, so a zoomed-out view past about z8.5 showed bare background (the water colour) beyond it. The
+        // skeleton reaches everywhere, so zooming out from street level never shows an empty map. Past z6 it is stretched.
+        sources["world"] = ["type": "vector", "url": World.skeletonSource, "maxzoom": World.skeletonMaxZoom, "attribution": Credits.html]
         return [
             "version": 8,
             "glyphs": assets + "/glyphs/{fontstack}/{range}.pbf",
@@ -87,6 +87,45 @@ enum MapStyle {
                      paint: ["text-color": color, "text-halo-color": halo, "text-halo-width": 1.5])
     }
 
+    /// The skeleton's layers, drawn first. Ids `earth_low` and `water_low` are what the pinch benchmark probes for "an
+    /// underlay is showing". Where a regional tile also exists the same shapes are drawn twice in the same colours,
+    /// which is invisible; labels are not repeated because MapLibre collides symbols across sources.
+    private static func worldLayers(_ p: Palette) -> [[String: Any]] {
+        func w(_ id: String, _ type: String, _ src: String, filter: Any? = nil, minzoom: Double? = nil, maxzoom: Double? = nil,
+               layout: [String: Any] = [:], paint: [String: Any]) -> [String: Any] {
+            var l: [String: Any] = ["id": id, "type": type, "source": "world", "source-layer": src, "paint": paint, "layout": layout]
+            if let filter { l["filter"] = filter }
+            if let minzoom { l["minzoom"] = minzoom }
+            if let maxzoom { l["maxzoom"] = maxzoom }
+            return l
+        }
+        let round: [String: Any] = ["line-cap": "round", "line-join": "round"]
+        func text(_ id: String, _ k: String, minzoom: Double, maxzoom: Double, size: Any, font: String = "NotoSansRegular",
+                  extra: [String: Any] = [:], color: String) -> [String: Any] {
+            w(id, "symbol", "places", filter: kind(k), minzoom: minzoom, maxzoom: maxzoom,
+              layout: ["text-field": name, "text-font": [font], "text-size": size, "text-max-width": 7].merging(extra) { $1 },
+              paint: ["text-color": color, "text-halo-color": p.halo, "text-halo-width": 1.5])
+        }
+        return [
+            w("earth_low", "fill", "earth", paint: ["fill-color": p.land]),
+            w("water_low", "fill", "water", filter: ["==", ["geometry-type"], "Polygon"], paint: ["fill-color": p.water]),
+            w("wood_low", "fill", "landcover", filter: kind("forest"), maxzoom: 9, paint: ["fill-color": p.wood]),
+            w("boundaries_low", "line", "boundaries", filter: kind("country"), maxzoom: 10,
+              paint: ["line-color": p.boundary, "line-width": zoom([0, 0.5, 6, 1.1]), "line-dasharray": [3, 2]]),
+            w("highway_low", "line", "roads", filter: kind("highway"), minzoom: 4, maxzoom: 10, layout: round,
+              paint: ["line-color": p.highway, "line-width": zoom([4, 0.4, 8, 1.2, 10, 1.6])]),
+            w("major_low", "line", "roads", filter: kind("major_road"), minzoom: 7, maxzoom: 10, layout: round,
+              paint: ["line-color": p.major, "line-width": zoom([7, 0.3, 10, 0.9])]),
+            text("country_label_low", "country", minzoom: 1, maxzoom: 7, size: ["interpolate", ["linear"], ["zoom"], 1, 10, 6, 15],
+                 font: "NotoSansMedium", extra: ["text-transform": "uppercase", "text-letter-spacing": 0.1], color: p.boundary),
+            text("region_label_low", "region", minzoom: 3.5, maxzoom: 8, size: ["interpolate", ["linear"], ["zoom"], 4, 10, 8, 13],
+                 extra: ["text-transform": "uppercase", "text-letter-spacing": 0.12], color: p.boundary),
+            text("locality_label_low", "locality", minzoom: 3, maxzoom: 9,
+                 size: ["interpolate", ["linear"], ["zoom"], 4, ["step", ["get", "population_rank"], 10, 9, 11, 11, 12], 8, 13],
+                 extra: ["symbol-sort-key": ["-", 20, ["coalesce", ["get", "population_rank"], 0]]], color: p.label),
+        ]
+    }
+
     static func layers(_ p: Palette) -> [[String: Any]] {
         let highway = kind("highway")
         let major = kind("major_road")
@@ -96,11 +135,7 @@ enum MapStyle {
         var out: [[String: Any]] = [
             layer("water_bg", "background", nil, paint: ["background-color": p.water]),
         ]
-        if MapPerf.enabled {
-            out += [["id": "earth_low", "type": "fill", "source": "pm_low", "source-layer": "earth", "paint": ["fill-color": p.land]],
-                    ["id": "water_low", "type": "fill", "source": "pm_low", "source-layer": "water",
-                     "filter": ["==", ["geometry-type"], "Polygon"], "paint": ["fill-color": p.water]]]
-        }
+        out += worldLayers(p)
         out += [
             layer("earth", "fill", "earth", paint: ["fill-color": p.land]),
             layer("wood", "fill", "landcover", filter: kind("forest"), paint: ["fill-color": p.wood]),
@@ -153,4 +188,11 @@ enum MapStyle {
         ]
         return out
     }
+}
+
+/// The bundled world skeleton (WW-3), z0 to z6 of the Protomaps planet build, cut by `scripts/ww/make_skeleton.sh`.
+enum World {
+    static let skeletonMaxZoom = 6
+    /// A file URL built by hand, like the glyph and sprite URLs: nothing here may percent-encode the style tokens.
+    static var skeletonSource: String { "pmtiles://file://" + Bundle.main.bundlePath + "/MapAssets/world-z6.pmtiles" }
 }
