@@ -100,6 +100,7 @@ class Whole:
         g = Graph(str(path))
         self.path, self.meta = str(path), g.meta
         s = g.sec
+        self.sec = s  # the raw sections, for subclasses (WW-6 reads LANES, CONDITIONALS, WEEK_MASKS)
         self.n, self.m = g.n, g.m
         self.latlon = np.frombuffer(s["NODES"][1], dtype="<i4").reshape(-1, 2)
         self.nflags = np.frombuffer(s["NODE_FLAGS"][1], dtype="<u2")
