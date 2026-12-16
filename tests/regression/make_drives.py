@@ -12,7 +12,11 @@ EXE = ROOT / "engine/swift/LowbridgeEngine/.build/release/lowbridge-route"
 
 
 def route(a, b, vehicle=None):
-    req = {"origin": {"lat": a[0], "lon": a[1]}, "destination": {"lat": b[0], "lon": b[1]}, "vehicle": vehicle}
+    # The drives are recorded GPX (or walked along the route), so they follow the speed-limit route: the fixtures are routed
+    # without turn and intersection costs (#198 made them the default). With them on, the reroute of drive 1 no longer joins
+    # the recorded track and the replay degenerates into a loop of off-route events.
+    req = {"origin": {"lat": a[0], "lon": a[1]}, "destination": {"lat": b[0], "lon": b[1]}, "vehicle": vehicle,
+           "options": {"intersection_costs": False}}
     out = subprocess.run([EXE, "route", HERE / "durham.graph", "-"], input=json.dumps(req), capture_output=True, text=True, check=True).stdout
     return json.loads(out)["route"]
 

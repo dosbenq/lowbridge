@@ -22,7 +22,7 @@ final class AlongRouteTests: XCTestCase {
         }
         let o = g.coord(node: 0), d = g.coord(node: far.k)
         var req = RouteRequest(origin: C(lat: o.lat, lon: o.lon), destination: C(lat: d.lat, lon: d.lon))
-        req.options = RouteOptions(intersection_costs: true)  // detours pay the same turns and delays as the route (LB-094)
+        // The default: detours pay the same turns and delays as the route (LB-094; #198 made intersection costs the default).
         let route = try XCTUnwrap(e.route(req).route)
         XCTAssertGreaterThan(route.distance_m, 3000)
         let line = route.geometry.coordinates

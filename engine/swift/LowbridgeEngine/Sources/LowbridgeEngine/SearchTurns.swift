@@ -55,13 +55,17 @@ struct PHeap {
 }
 
 extension Router {
-    /// Grow the label buffers to `s` states (all reset: every search leaves them at INF / NONE).
+    /// Allocate the edge-based label buffers now (`Engine.prepare()`), instead of on the first search.
+    func reserve() { ensureCapacity(n + g.edgeCount) }
+
+    /// Grow the label buffers to `s` states (all reset: every search leaves them at INF / NONE). The edge-based search keeps no
+    /// edge buffers (`pfE`, `pbE`): the edge of state n + e is e, so they stay at the node-based size (saves 8 bytes a state).
     func ensureCapacity(_ s: Int) {
         guard s > capacity else { return }
-        [df, db].forEach { $0.deallocate() }; [pfS, pfE, pbS, pbE].forEach { $0.deallocate() }
+        [df, db].forEach { $0.deallocate() }; [pfS, pbS].forEach { $0.deallocate() }
         func buf<T>(_ v: T, _ c: Int) -> UnsafeMutablePointer<T> { let p = UnsafeMutablePointer<T>.allocate(capacity: c); p.initialize(repeating: v, count: c); return p }
         df = buf(INF, s); db = buf(INF, s)
-        pfS = buf(NONE, s); pfE = buf(NONE, s); pbS = buf(NONE, s); pbE = buf(NONE, s)
+        pfS = buf(NONE, s); pbS = buf(NONE, s)
         capacity = s
         if fAt == nil { fAt = buf(false, n); bAt = buf(false, n); pot = buf(Double.nan, n) }
     }
@@ -71,6 +75,7 @@ extension Router {
         let useSkip = !o.blocked.isEmpty, cancel = o.cancel, polling = o.cancel != nil
         if cancel?.isCancelled == true { return nil }
         ensureCapacity(n + g.edgeCount)
+        edgeStates = true
         let sc = o.searchCosts ?? o.costs, wts = sc?.wt ?? g.wt, rws = sc?.revW ?? g.revW
         for e in o.blocked { skip[Int(e)] = true }
         for r in o.inactiveRestrictions { inactive[r] = true }
@@ -82,7 +87,7 @@ extension Router {
         let sNode = fwd.first.map { $0.0 < n ? $0.0 : Int(g.tgt[$0.0 - n]) } ?? 0
         let tNode = bwd.first.map { $0.0 < n ? $0.0 : Int(g.src[$0.0 - n]) } ?? 0
         let (sx, sy) = P.xy(sNode), (tx, ty) = P.xy(tNode)
-        let df = df, db = db, pfS = pfS, pfE = pfE, pbS = pbS, pbE = pbE, skip = skip, fAt = fAt!, bAt = bAt!, pot = pot!
+        let df = df, db = db, pfS = pfS, pbS = pbS, skip = skip, fAt = fAt!, bAt = bAt!, pot = pot!
         /// Potential of node v, memoised per search (reset with fAt / bAt: callers mark the node first).
         @inline(__always) func pf(_ v: Int) -> Double {
             let m = pot[v]
@@ -95,8 +100,10 @@ extension Router {
         let restricted = g.restricted
         var aborted = false
         var mu = INF, meet = (f: -1, b: -1, fS: NONE, fE: NONE, bS: NONE, bE: NONE), settled = 0
+        /// The edge a state stands for: n + e is edge e, a node state has none.
+        @inline(__always) func eOf(_ s: Int) -> UInt32 { s >= n ? UInt32(s - n) : NONE }
         @inline(__always) func cand(_ c: Int64, _ x: Int, _ y: Int) {
-            if c < mu { mu = c; meet = (x, y, pfS[x], pfE[x], pbS[y], pbE[y]) }
+            if c < mu { mu = c; meet = (x, y, pfS[x], eOf(x), pbS[y], eOf(y)) }
         }
         @inline(__always) func mark(_ x: Int) { if df[x] == INF && db[x] == INF { touched.append(UInt32(x)) } }
         @inline(__always) func atNode(_ v: Int, _ flags: UnsafeMutablePointer<Bool>) {
@@ -136,10 +143,10 @@ extension Router {
         @inline(__always) func fNode(_ x: Int) -> Int { x < n ? x : Int(g.tgt[x - n]) }
         @inline(__always) func bNode(_ y: Int) -> Int { y < n ? y : Int(g.src[y - n]) }
         for (x, e, c) in fwd where c < df[x] && (e == NONE || !useSkip || !skip[Int(e)]) {
-            mark(x); df[x] = c; pfE[x] = e; atNode(fNode(x), fAt); hf.push(PEntry(key: Double(c) + pf(fNode(x)), state: UInt32(x)))
+            mark(x); df[x] = c; atNode(fNode(x), fAt); hf.push(PEntry(key: Double(c) + pf(fNode(x)), state: UInt32(x)))
         }
         for (y, e, c) in bwd where c < db[y] && (e == NONE || !useSkip || !skip[Int(e)]) {
-            mark(y); db[y] = c; pbE[y] = e; atNode(bNode(y), bAt); hb.push(PEntry(key: Double(c) - pf(bNode(y)), state: UInt32(y)))
+            mark(y); db[y] = c; atNode(bNode(y), bAt); hb.push(PEntry(key: Double(c) - pf(bNode(y)), state: UInt32(y)))
         }
         for (x, _, _) in fwd where df[x] != INF { meetF(x, fNode(x), df[x]) }
         g.fwdFirst.withUnsafeBufferPointer { ff in g.tgt.withUnsafeBufferPointer { tg in
@@ -168,7 +175,7 @@ extension Router {
                         let nd = d + tc + Int64(w[k])
                         if nd < df[y] {
                             if df[y] == INF && db[y] == INF { touched.append(UInt32(y)) }
-                            df[y] = nd; pfS[y] = UInt32(x); pfE[y] = UInt32(k)
+                            df[y] = nd; pfS[y] = UInt32(x)
                             let t = Int(tg[k])
                             if !fAt[t] { atNode(t, fAt) }
                             hf.push(PEntry(key: Double(nd) + pf(t), state: UInt32(y)))
@@ -193,7 +200,7 @@ extension Router {
                         let nd = d + tc + Int64(rw[j])
                         if nd < db[x] {
                             if df[x] == INF && db[x] == INF { touched.append(UInt32(x)) }
-                            db[x] = nd; pbS[x] = UInt32(y); pbE[x] = UInt32(p)
+                            db[x] = nd; pbS[x] = UInt32(y)
                             let z = Int(rs[j])
                             if !bAt[z] { atNode(z, bAt) }
                             hb.push(PEntry(key: Double(nd) - pf(z), state: UInt32(x)))
@@ -204,7 +211,8 @@ extension Router {
             }
         }}}}}}}}}
         defer {
-            for s in touched { let i = Int(s); df[i] = INF; db[i] = INF; pfS[i] = NONE; pfE[i] = NONE; pbS[i] = NONE; pbE[i] = NONE }
+            edgeStates = false
+            for s in touched { let i = Int(s); df[i] = INF; db[i] = INF; pfS[i] = NONE; pbS[i] = NONE }
             for v in nodes { fAt[Int(v)] = false; bAt[Int(v)] = false; pot[Int(v)] = .nan }
             touched.removeAll(keepingCapacity: true)
             swap(&touched, &self.touched)
@@ -214,10 +222,10 @@ extension Router {
         guard meet.f >= 0, !aborted else { return nil }
         var path: [Int] = []
         var e = meet.fE, x = meet.fS
-        while e != NONE { path.append(Int(e)); if x == NONE { break }; e = pfE[Int(x)]; x = pfS[Int(x)] }
+        while e != NONE { path.append(Int(e)); if x == NONE { break }; e = eOf(Int(x)); x = pfS[Int(x)] }
         path.reverse()
         e = meet.bE; x = meet.bS
-        while e != NONE { path.append(Int(e)); if x == NONE { break }; e = pbE[Int(x)]; x = pbS[Int(x)] }
+        while e != NONE { path.append(Int(e)); if x == NONE { break }; e = eOf(Int(x)); x = pbS[Int(x)] }
         return SearchResult(costMs: mu, edges: path, settled: settled)
     }
 }

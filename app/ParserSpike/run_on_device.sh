@@ -6,8 +6,9 @@
 #
 # Env: DEVELOPMENT_TEAM (your Apple team id; omit if Xcode already has a team selected for the project),
 #      ALLOW_PROVISIONING=1 (let xcodebuild create or refresh signing assets through Xcode's own account),
-#      SET (gate|dev), STRATEGY (LB-061: atomic|flat|gated|text; LB-080: narrowlex (the gate run), narrow, narrowplain, narrow1, narrowsplit; or a comma list), OUT (default
-#      data/lb061/device-SET-STRATEGY, or data/lb080/... for the LB-080 narrow strategies), WAIT_MIN (default 20).
+#      SET (gate|dev|fresh), STRATEGY (LB-061: atomic|flat|gated|text; LB-080: narrowlex (the gate run), narrow, narrowplain, narrow1, narrowsplit; or a comma list), OUT (default
+#      data/lb061/device-SET-STRATEGY, or data/lb088/... for the narrow strategies (data/lb080/ in LB-080)), WAIT_MIN (default 20).
+# LB-088: SET=fresh is the held-out set (tests/voice/fresh_requests.jsonl, one gate run only); narrow* outputs go to data/lb088/.
 # LB-080: a narrow* strategy runs only the request cases and is scored with --fields destination,stops,times; it also
 # writes <strategy>-raw (the model's answer and the time rules, without the stop rules) for comparison.
 # Needs: iPhone connected by cable, unlocked, trusted, Developer Mode on, Apple Intelligence on (model downloaded).
@@ -15,13 +16,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 BUNDLE=app.lowbridge.ParserSpike
-SET=${SET:-gate}              # gate: tests/voice/requests.jsonl (the 60 LB-060 cases); dev: tests/voice/dev_requests.jsonl (tuning set)
+SET=${SET:-gate}              # gate: tests/voice/requests.jsonl (the 60 LB-060 cases); dev: tests/voice/dev_requests.jsonl (tuning set); fresh: tests/voice/fresh_requests.jsonl (LB-088 held-out)
 STRATEGY=${STRATEGY:-atomic}    # atomic (one small call per question), flat (one call), or a comma list to compare in one run
 DIR=data/lb061
-case "$STRATEGY" in narrow*) DIR=data/lb080 ;; esac
+case "$STRATEGY" in narrow*) DIR=data/lb088 ;; esac
 OUT=${OUT:-$DIR/device-$SET-${STRATEGY//,/+}}
 REQUESTS=tests/voice/requests.jsonl
 [ "$SET" = dev ] && REQUESTS=tests/voice/dev_requests.jsonl
+[ "$SET" = fresh ] && REQUESTS=tests/voice/fresh_requests.jsonl
 WAIT_MIN=${WAIT_MIN:-20}
 mkdir -p "$OUT"
 

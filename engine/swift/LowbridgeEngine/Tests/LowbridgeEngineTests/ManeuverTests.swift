@@ -76,7 +76,9 @@ final class ManeuverTests: XCTestCase {
             ("u-turn", (35.9116257, -78.9342801), (35.910831, -78.9345045), ["Make a U-turn onto Fayetteville Road"]),
         ]
         for (name, o, d, want) in cases {
-            let r = e.route(RouteRequest(origin: Coordinate(lat: o.0, lon: o.1), destination: Coordinate(lat: d.0, lon: d.1)))
+            var req = RouteRequest(origin: Coordinate(lat: o.0, lon: o.1), destination: Coordinate(lat: d.0, lon: d.1))
+            if name == "273B" { req.options = RouteOptions(intersection_costs: false) }  // with turn costs the left turn is avoided: exit 273A and straight on (#198)
+            let r = e.route(req)
             let got = r.route?.maneuvers.map(\.instruction) ?? []
             XCTAssertEqual(Array(got.dropFirst().prefix(want.count)), want, name)
             if want.isEmpty || name == "u-turn" { XCTAssertEqual(got.count, want.count + 2, "\(name): \(got)") }
