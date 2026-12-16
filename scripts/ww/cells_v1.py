@@ -153,6 +153,23 @@ def unpack(buf):
 
 # ---------------------------------------------------------------- whole graph with the rule tables
 
+KEY_ID_MASK = (1 << 56) - 1
+
+
+def node_keys(osm):
+    """Unique node keys: the OSM id in bits 0..55 and, in bits 56..63, how many nodes before this one (in node order) have the same id."""
+    osm = np.asarray(osm, dtype=np.uint64)
+    order = np.argsort(osm, kind="stable")
+    s = osm[order]
+    new = np.ones(len(s), dtype=bool)
+    new[1:] = s[1:] != s[:-1]
+    start = np.maximum.accumulate(np.where(new, np.arange(len(s)), 0))
+    rep = np.empty(len(s), dtype=np.uint64)
+    rep[order] = (np.arange(len(s)) - start).astype(np.uint64)
+    assert rep.max(initial=0) < 256 and (osm >> np.uint64(56)).max(initial=0) == 0
+    return osm | (rep << np.uint64(56))
+
+
 class Whole(gc.Whole):
     """gc.Whole plus the tables a v1 cell carries: LANES, CONDITIONALS, WEEK_MASKS."""
 
@@ -162,6 +179,11 @@ class Whole(gc.Whole):
         self.lanes = np.frombuffer(s["LANES"][1], dtype="<u2")
         self.conds = np.frombuffer(s["CONDITIONALS"][1], dtype=COND_DT)
         self.weeks = np.frombuffer(s["WEEK_MASKS"][1], dtype="u1").reshape(-1, 84)
+        # Node keys. An OSM node id is not unique in the graph: the builder splits a barrier node into two dead ends (136 on NC), both with
+        # the same OSM id. Joining on the id alone would merge the two sides and open the barrier, so the key carries a repeat count in
+        # its top byte (0 for the first node with that id). Everything below (n_osm, border and restriction keys) uses the key.
+        self.osm_id = self.osm
+        self.osm = node_keys(self.osm)
 
 
 # ---------------------------------------------------------------- builder
@@ -477,11 +499,32 @@ class Stitcher:
 
     def cells_for(self, cfg, points):
         kind, v = cfg
+        if kind == "border":
+            kind, v = "ring", 0  # the cells the route crosses; `route` adds the border neighbours
         ex = lambda x, y: self.st.exists("local", x, y)  # noqa: E731
         if kind == "km":
             return tiles_near(points, self.zl, v, ex)
         px, py = gc.tile_xy(np.asarray(points)[:, 0], np.asarray(points)[:, 1], self.zl)
         return {c for c in gc.ring(set(zip(px.tolist(), py.tolist())), v, 2 ** self.zl) if ex(*c)}
+
+    def border_cells(self, local, pts, km):
+        """Cells that a border edge of the loaded local cells leads to, for border edges whose source node is within `km` of `pts`."""
+        from scipy.spatial import cKDTree  # noqa: PLC0415
+        k = math.cos(math.radians(pts[0][0]))
+        tree = cKDTree(np.column_stack([pts[:, 0] * 110.574, pts[:, 1] * 111.32 * k]))
+        out = set()
+        for c in local:
+            cell = self.st.get("local", *c)
+            if not len(cell.b_edge):
+                continue
+            node = np.searchsorted(cell.first, cell.b_edge, side="right") - 1
+            ll = cell.latlon[node] / 1e7
+            d, _ = tree.query(np.column_stack([ll[:, 0] * 110.574, ll[:, 1] * 111.32 * k]), distance_upper_bound=km)
+            for t in np.unique(cell.b_cell[np.isfinite(d)]):
+                x, y = gc.tid_xy(t)
+                if self.st.exists("local", x, y):
+                    out.add((x, y))
+        return out
 
     def route(self, o, d):
         """o, d = (lat, lon). Returns a dict (cost, OSM path, cells loaded, bytes) or None."""
@@ -505,7 +548,10 @@ class Stitcher:
                 path.append(int(pred[path[-1]]))
             path.reverse()
             ll = g["latlon"][path] / 1e7
-            need = self.cells_for(self.route_cfg, densify(ll))
+            pts = densify(ll)
+            need = self.cells_for(self.route_cfg, pts)
+            if self.route_cfg[0] == "border":
+                need = self.cells_for(("ring", 0), pts) | self.border_cells(local, pts, self.route_cfg[1])
             res = (float(dist[b]), path, g)
             if need <= local:
                 break
@@ -535,6 +581,8 @@ def parse_config(s):
                 end = ("km", float(r[3:]))
             elif r.startswith("ring"):
                 route = ("ring", int(r[4:]))
+            elif r.startswith("bord"):
+                route = ("border", float(r[4:]))
     return hw, end, route
 
 
@@ -660,12 +708,55 @@ def array_report(raw_v0_arrays, v1_arrays):
     return rows
 
 
+def cmd_report(a):
+    """Bytes per array before (the WW-5 prototype's cell) and after (v1) on the densest local cell, and the totals of the whole tree."""
+    store = CellStore(a.cells)
+    rows = [r for r in store.index["cells"] if r["level"] == "local"]
+    dense = max(rows, key=lambda r: r["edges"])
+    old = gc.unpack(lzma.decompress((Path(a.ww5) / "local-z10" / f"{dense['x']}_{dense['y']}.cell.xz").read_bytes()))[1]
+    cell = store.get("local", dense["x"], dense["y"])
+    new = dict(cell.a)
+    shape = store.shape("local", dense["x"], dense["y"]) or {}
+    new.update(shape)
+    rep = array_report(old, new)
+    print(f"dense local cell {dense['x']}/{dense['y']}: {dense['nodes']} nodes, {dense['edges']} edges")
+    print("array,before_xz_bytes,after_main_xz_bytes,note")
+    tb = ta = 0
+    for k in sorted(set(rep) | set(new)):
+        b, af = rep.get(k, (None, None))
+        note = "moved to the shape file" if k in AUX_ARRAYS else ("new in v1" if b is None else "")
+        if k in ("b_latlon", "lanes", "conds", "weeks", "tr_cell"):
+            note = "new in v1"
+        if b is None:
+            af = len(lzma.compress(np.ascontiguousarray(new[k]).tobytes(), preset=XZ_PRESET)) if k not in DELTA_ARRAYS else \
+                len(lzma.compress(delta_encode(new[k]), preset=XZ_PRESET))
+        print(f"{k},{b if b is not None else ''},{af if af is not None else ''},{note}")
+        tb += b or 0
+        ta += af or 0
+    print(f"sum of arrays,{tb},{ta},")
+    print(f"whole file,{dense_old_size(a, dense)},{store.rows[('local', dense['x'], dense['y'])]['size']} main + {store.rows[('local', dense['x'], dense['y'])].get('shape_size', 0)} shape,")
+    for lvl in ("local", "mid", "hw"):
+        rs = [r for r in store.index["cells"] if r["level"] == lvl]
+        if not rs:
+            continue
+        sizes = sorted(r["size"] for r in rs)
+        print(f"level {lvl}: {len(rs)} cells, main {sum(sizes) / 1e6:.1f} MB (median {sizes[len(sizes) // 2] / 1e6:.2f}, p95 {sizes[int(len(sizes) * .95)] / 1e6:.2f}, "
+              f"largest {sizes[-1] / 1e6:.2f}), shape {sum(r.get('shape_size', 0) for r in rs) / 1e6:.1f} MB, raw main {sum(r['raw'] for r in rs) / 1e6:.1f} MB")
+
+
+def dense_old_size(a, dense):
+    return (Path(a.ww5) / "local-z10" / f"{dense['x']}_{dense['y']}.cell.xz").stat().st_size
+
+
 def main():
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build")
     b.add_argument("--graph", required=True)
     b.add_argument("--out", required=True)
+    r = sub.add_parser("report")
+    r.add_argument("--cells", required=True)
+    r.add_argument("--ww5", default="data/ww5")
     for name in ("eval", "named"):
         e = sub.add_parser(name)
         e.add_argument("--graph", required=True)
@@ -680,6 +771,8 @@ def main():
         build(Whole(a.graph), a.out)
     elif a.cmd == "eval":
         cmd_eval(a)
+    elif a.cmd == "report":
+        cmd_report(a)
     else:
         cmd_named(a)
 

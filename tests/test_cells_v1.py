@@ -100,6 +100,17 @@ def test_every_edge_is_in_exactly_one_local_cell_with_a_unique_key(built):
     assert (keys[:, 3] > 0).any(), "the Durham graph has repeated (way, source, target) keys, so some ordinals are above 0"
 
 
+def test_a_split_barrier_node_gets_two_keys(built):
+    """The builder splits a barrier node into two dead ends with one OSM id; the node key must tell them apart or a join opens the barrier."""
+    whole, out, index, _ = built
+    assert len(np.unique(whole.osm_id)) < whole.n, "the Durham graph has a split barrier node"
+    assert len(np.unique(whole.osm)) == whole.n
+    store = cv.CellStore(out)
+    keys = np.concatenate([store.get("local", r["x"], r["y"]).osm for r in index["cells"] if r["level"] == "local"])
+    assert len(np.unique(keys)) == whole.n
+    assert (keys >> np.uint64(56)).max() == 1 and ((keys & np.uint64(cv.KEY_ID_MASK)) == keys).sum() == whole.n - 2
+
+
 def test_cells_json_lists_every_file_with_its_size_and_sha256(built):
     _, out, index, _ = built
     assert index["format_major"] == cv.MAJOR
