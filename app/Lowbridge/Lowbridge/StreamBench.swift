@@ -269,6 +269,7 @@ final class StreamBench {
             "cancelled": r.filter(\.cancelled).count,
             "status": Dictionary(grouping: r, by: { String($0.status) }).mapValues(\.count),
             "request_ms_median": pct(ms, 0.5), "request_ms_p95": pct(ms, 0.95), "request_ms_max": ms.max() ?? 0,
+            "slowest_ms": Array(ms.sorted(by: >).prefix(5)).map { ($0 * 10).rounded() / 10 },
         ]
     }
 
