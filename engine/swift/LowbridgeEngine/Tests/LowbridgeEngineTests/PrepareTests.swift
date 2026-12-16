@@ -14,7 +14,7 @@ final class PrepareTests: XCTestCase {
         XCTAssertTrue(seen.allSatisfy { (0...1).contains($0) })
         var again: [Double] = []
         e.prepare { again.append($0) }  // already built: only the closing reports
-        XCTAssertEqual(again, [0.9, 1])
+        XCTAssertEqual(again, [0.8, 0.9, 1])
         var req = RouteRequest(origin: Coordinate(lat: 35.95, lon: -78.94), destination: Coordinate(lat: 36.05, lon: -78.9))
         req.departure_time = "2026-12-16T15:00:00Z"
         XCTAssertEqual(e.route(req).status, "ok")

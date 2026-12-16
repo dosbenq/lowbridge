@@ -82,13 +82,17 @@ extension SpikeRunner {
     }
 
     /// (output with the rules, raw output: the model's answer plus the time rules, no stop rules).
-    /// "narrowlex" (dev run 3): "narrow" plus StopRules' category-word recovery.
+    /// "narrowlex" (LB-080 dev run 3): "narrow" plus StopRules' category-word recovery; LB-088 adds PhraseRules (avoid
+    /// phrases removed before the model, sentence-shape fixes of the destination, "a <Brand>" stops).
     /// "narrow1" (dev run 1): one call for destination, stops and each stop's location. "narrowsplit" (dev run 1): a destination
     /// call, then a stops call that is told the destination. "narrow" / "narrowplain": one call without the location question,
     /// with / without the destination hint; `where` by rule.
     func parseNarrow(_ c: SpikeCase, strategy: String) async throws -> (rules: [String: Any], raw: [String: Any]) {
         let opts = GenerationOptions(samplingMode: .greedy)
-        let (times, rest) = TimeRules.extract(c.text)
+        // LB-088 ("narrowlex"): avoid phrases are removed first, so they reach neither the model nor the stop rules
+        let phrases = strategy == "narrowlex"
+        let utterance = phrases ? PhraseRules.stripAvoid(c.text) : c.text
+        let (times, rest) = TimeRules.extract(utterance)
         let sentence = "Sentence: \"\(rest)\""
         func ask<T: Generable>(_ type: T.Type, _ prompt: String) async throws -> T {
             let s = LanguageModelSession(model: SystemLanguageModel.default, instructions: Self.narrowInstructions)
@@ -111,9 +115,17 @@ extension SpikeRunner {
             dest = trip.destination; stops = trip.stops
         }
         let mp = Self.modelPlace(dest)
-        let d = StopRules.place(mp, utterance: c.text)
+        var place = mp, modelStops = stops.map(Self.modelStop)
+        if phrases {
+            // LB-088: sentence-shape fixes (see PhraseRules.swift): way-to and then-home destinations, corrections, qualifiers, brand stops
+            (place, modelStops) = PhraseRules.fix(destination: mp, stops: modelStops, text: rest)
+            for b in PhraseRules.brandStops(rest, destinationWords: place.words, stops: modelStops) {
+                modelStops.append(ModelStop(ModelPlace(words: b, kind: .brand, category: "fuel"), where_: .onTheWay))
+            }
+        }
+        let d = StopRules.place(place, utterance: utterance)
         var rules: [String: Any] = ["destination": d,
-                                    "stops": StopRules.stops(stops.map(Self.modelStop), destination: d, destinationWords: dest.words, utterance: c.text,
+                                    "stops": StopRules.stops(modelStops, destination: d, destinationWords: place.words, utterance: utterance,
                                                              whereByRule: byRule, recover: strategy == "narrowlex")]
         var raw: [String: Any] = ["destination": StopRules.rawPlace(mp), "stops": StopRules.rawStops(stops.map(Self.modelStop))]
         for (k, v) in times.json { rules[k] = v; raw[k] = v }

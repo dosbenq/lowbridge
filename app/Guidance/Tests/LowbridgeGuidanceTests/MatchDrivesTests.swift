@@ -84,8 +84,11 @@ final class MatchDrivesTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(res.after.0, res.before.0, url.lastPathComponent)
         // Route state along the planned route: today's tracker (40 m, two fixes) against the matched one.
-        let route = try XCTUnwrap(engine.route(RouteRequest(origin: Coordinate(lat: plan[0], lon: plan[1]),
-                                                            destination: Coordinate(lat: plan[2], lon: plan[3]))).route, url.lastPathComponent)
+        // The drives were driven (and their on_plan flags set) along the speed-limit route, so the plan is routed without turn and
+        // intersection costs (#198: on by default); these floors measure the matcher, not the route.
+        var planReq = RouteRequest(origin: Coordinate(lat: plan[0], lon: plan[1]), destination: Coordinate(lat: plan[2], lon: plan[3]))
+        planReq.options = RouteOptions(intersection_costs: false)
+        let route = try XCTUnwrap(engine.route(planReq).route, url.lastPathComponent)
         let line = route.geometry.coordinates.map { GeoPoint(latitude: $0[1], longitude: $0[0]) }
         var old = RouteTracker(route: route, line: line), new = MatchedRouteTracker(route: route, line: line, matcher: engine.makeMatcher())
         new.gate = Self.gate
@@ -108,6 +111,7 @@ final class MatchDrivesTests: XCTestCase {
         func replay(matched: Bool) throws -> Int {
             func follow(_ o: Coordinate, _ h: Double?) throws -> MatchedRouteTracker {
                 var q = RouteRequest(origin: o, destination: Coordinate(lat: plan[2], lon: plan[3])); q.start_heading_deg = h
+                q.options = RouteOptions(intersection_costs: false)  // as the plan above
                 let r = try XCTUnwrap(engine.route(q).route)
                 var t = MatchedRouteTracker(route: r, line: r.geometry.coordinates.map { GeoPoint(latitude: $0[1], longitude: $0[0]) },
                                             matcher: matched ? matcher : nil)

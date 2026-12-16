@@ -25,7 +25,7 @@ public struct RouteOptions: Codable {
     public var avoid_tolls, avoid_highways, avoid_ferries: Bool?
     public var cost_model, units, language: String?
     public var alternatives: Int?  // 0-3 alternatives besides the best route (LB-050)
-    /// Turn and intersection costs (route.md 1.9, LB-197): default false until the regression suite is re-recorded (#198).
+    /// Turn and intersection costs (route.md 1.9, LB-197): default true (#198); false gives the node-based speed-limit search.
     public var intersection_costs: Bool?
     public var lane_corridors: Bool? = nil  // route.md 1.10: fill route.lane_corridors (LB-066)
     public init(avoid_tolls: Bool? = nil, avoid_highways: Bool? = nil, avoid_ferries: Bool? = nil, cost_model: String? = nil, units: String? = nil, language: String? = nil,
