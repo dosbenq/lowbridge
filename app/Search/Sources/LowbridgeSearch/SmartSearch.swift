@@ -96,9 +96,14 @@ extension SearchIndex {
     func smartResults(_ q: SearchQuery, limit: Int, wide: Bool) throws -> [SearchResult] {
         var q0 = q
         q0.text = Self.cleanText(q.text, region: region)
-        let words = Self.queryWords(q0.text)
+        var words = Self.queryWords(q0.text)
         let plain = words.words.map(Self.strip)
         guard !plain.isEmpty else { return [] }
+        // "123 main st": the street type is finished, and st* would match nearly every street in the index
+        if words.prefixLast, plain.count >= 3, Self.houseNumber(plain[0]) != nil, let l = plain.last, l.count >= 2, Self.abbreviations[l] != nil {
+            words.prefixLast = false
+            q0.text += " "
+        }
 
         // "coffee in raleigh", "pharmacy cary": a stop category around a town
         if hasPoiTags, plain.count >= 2, q.kinds.map({ $0.isEmpty || $0.contains(.poi) }) ?? true,
@@ -329,9 +334,8 @@ extension SearchIndex {
             return r.kind == .address && Self.houseNumber(t.first ?? "") == number && (t.dropFirst().first { !Self.directions.contains($0) }.map { $0.hasPrefix(key) || Self.editDistance($0, key) <= 1 } ?? false)
         }
         // OSM's own address rows with that number; one row per door when both sources have it
-        var osm = text.filter(exactInText)
-        osm.removeAll { o in exact.contains { Self.haversine($0.location, o.location) < 250 } }
-        var doors = exact + osm
+        let osm = text.filter(exactInText)
+        var doors = osm + exact.filter { e in !osm.contains { Self.haversine($0.location, e.location) < 250 } }
         if q.focus != nil, !osm.isEmpty, !exact.isEmpty { doors.sort { ($0.distanceM ?? 0, $0.id) < ($1.distanceM ?? 0, $1.id) } }
         var other = text.filter { !exactInText($0) }
         if let first = found.nearest.first, let d = first.distanceM, d < 30_000, !doors.isEmpty, doors.allSatisfy({ ($0.distanceM ?? 0) > Self.farDoorM }) {
