@@ -67,6 +67,21 @@ public struct SearchResult: Codable {
     }
 }
 
+/// Decoding tolerates JSON written before v1.3 (no `source` / `attribution`) and before v1.1 (no `category` / `poi`).
+extension SearchResult {
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(Int.self, forKey: .id), kind: try c.decode(Kind.self, forKey: .kind), name: try c.decode(String.self, forKey: .name),
+                  context: try c.decode(String.self, forKey: .context), location: try c.decode(Coordinate.self, forKey: .location),
+                  distanceM: try c.decodeIfPresent(Double.self, forKey: .distanceM), score: try c.decode(Double.self, forKey: .score),
+                  osm: try c.decode(String.self, forKey: .osm))
+        category = try c.decodeIfPresent(String.self, forKey: .category)
+        poi = try c.decodeIfPresent(PoiTags.self, forKey: .poi)
+        source = try c.decodeIfPresent(String.self, forKey: .source) ?? "osm"
+        attribution = try c.decodeIfPresent(String.self, forKey: .attribution)
+    }
+}
+
 public struct SearchResponse: Codable {
     public struct IndexInfo: Codable { public var region: String; public var osmTimestamp: String
         enum CodingKeys: String, CodingKey { case region, osmTimestamp = "osm_timestamp" } }

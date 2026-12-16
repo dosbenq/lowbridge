@@ -62,6 +62,8 @@ final class SearchTests: XCTestCase {
         XCTAssertEqual(by[3]?.attribution, "Place data: Overture Maps Foundation")   // no side-table row: no provider credit
         let json = String(data: try JSONEncoder().encode(by[2]!), encoding: .utf8)!
         XCTAssertTrue(json.contains("\"source\":\"overture\""), json)
+        let old = #"{"id":5,"kind":"poi","name":"A","context":"","location":{"lat":36,"lon":-79},"distance_m":null,"score":0.5,"osm":"n1"}"#
+        XCTAssertEqual(try JSONDecoder().decode(SearchResult.self, from: Data(old.utf8)).source, "osm")   // JSON from before v1.3
         XCTAssertFalse(DataLicenses.texts.contains { $0.text.isEmpty })
         XCTAssertTrue(DataLicenses.cdlaPermissive2.contains("makes available the text of this agreement"))
         XCTAssertTrue(DataLicenses.apache2.contains("END OF TERMS AND CONDITIONS"))
