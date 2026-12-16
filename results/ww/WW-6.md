@@ -88,7 +88,8 @@ On the real cost model (WW-7) the 5 km rule loses ten trips, nine of them the sa
 
 (An earlier version of the distance rule sampled only the four corners of its square and so under-counted tiles at 15 km and above; the rows above are from the fixed version.)
 
-**The choice of 30 km was made on these same 500 trips** (15 km lost one), so the 500/500 here is not a held-out result; see "Held-out trips" below. Ring 1 was fixed before the first run.
+**The choice of 30 km was made on these same 500 trips** (15 km lost one), so the 500/500 here is not a held-out result. WW-7 ran both rules on **500 other trips** (generator seed 7301) with the real engine: ring 1 500/500, largest 50.0 MB (p95 34.3, median 13.3);
+border edges within 30 km 500/500, largest **44.5 MB** (p95 32.0, median 11.7). So the 45 MB target holds on 1,000 trips, by 0.5 MB on the second set. Ring 1 was fixed before the first run.
 
 ## The three named trips (cold, nothing cached)
 
