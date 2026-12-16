@@ -73,7 +73,7 @@ public struct CurveSpot: ProfileSpot {
     public var direction: String, radius_m: Double, apex_at_m: Double, advisory_mps: Double
     public var span_end: Double { at_m + length_m }
 }
-public struct HorizonCoordinate: Codable, Equatable { public var lat: Double, lon: Double }
+public struct HorizonCoordinate: Codable, Equatable { public var lat: Double, lon: Double; public init(lat: Double, lon: Double) { self.lat = lat; self.lon = lon } }
 /// `road_feature` (spot): route.md `road_features` entry (point features only; vehicle limits are `restriction`).
 public struct FeatureSpot: ProfileSpot {
     public var at_m: Double, length_m: Double

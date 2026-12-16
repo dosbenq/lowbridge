@@ -47,6 +47,24 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     /// Cuts the prompt being spoken. What was already said stays said, so unmuting does not repeat it.
     private func silence() { synth.stopSpeaking(at: .immediate); end() }
 
+    /// Free drive (LB-046): spoken alerts with no route, so no turn prompt to wait for. Same rules, mute and log line as `announce`.
+    func announceFree(_ sel: RoadWarnings.Selection, speed_mps: Double, enabled: Bool, metric: Bool) {
+        warner.enabled = enabled; warner.muted = muted
+        guard let p = warner.update(sel, traveled_m: 0, toStep_m: .infinity, legSpeed: 0, speed_mps: speed_mps, busy: synth.isSpeaking, metric: metric) else { return }
+        print(String(format: "VOICE_WARN t=%.1fs free muted=%d: %@", Date().timeIntervalSince(t0), p.audible ? 0 : 1, p.text))
+        fflush(stdout)
+        guard p.audible else { return }
+        let u = AVSpeechUtterance(string: p.text)
+        u.voice = voice
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
+        try? s.setActive(true)
+        synth.speak(u)
+    }
+
+    /// Free drive ended: the next drive says each place again.
+    func endFree() { warner.reset() }
+
     func stop() {
         synth.stopSpeaking(at: .immediate)
         prompter.stop()

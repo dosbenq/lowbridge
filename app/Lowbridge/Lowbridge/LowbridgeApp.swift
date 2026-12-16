@@ -53,7 +53,7 @@ struct MapScreen: View {
         if !mapData.open {
             ProgressView("Updating map data").controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if TileStream.enabled || FileManager.default.fileExists(atPath: tiles.path) {
-            MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text) } : nil, route: overlay,
+            MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text); fflush(stdout) } : nil, route: overlay,
                     landmarkStage: landmarkStage)
                 .ignoresSafeArea()
                 .overlay(alignment: .top) {
@@ -65,6 +65,7 @@ struct MapScreen: View {
                         }
                         .padding(.horizontal, 12)
                     } else {
+                    VStack(spacing: 8) {
                     HStack(alignment: .top, spacing: 8) {
                         fpsButton
                         SearchBar(model: model)
@@ -81,13 +82,20 @@ struct MapScreen: View {
                             .background(.ultraThinMaterial, in: .capsule)
                         }
                     }
+                    if !model.searching { FreeDriveChip(model: model) }  // LB-046: free drive's warning or curve, under the search bar
+                    }
                     .padding(.horizontal, 12)
                     }
                 }
                 .overlay(alignment: .bottom) {
                     VStack(alignment: .trailing, spacing: 6) {
                         Credits.link(terrain: look.usesTerrain)
-                        SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading)  // LB-040: bottom-left, just above the ETA/End bar, in every mode
+                        HStack(alignment: .bottom) {
+                            SpeedLimitBadge(badge: model.speedBadge)  // LB-040: bottom-left, just above the ETA/End bar, in every mode
+                            Spacer(minLength: 8)
+                            FreeDriveButton(model: model)  // LB-046
+                        }
+                        .padding(.horizontal, 12)
                         RoutePanel(model: model).padding(.horizontal, 8)
                     }
                 }
@@ -124,6 +132,7 @@ extension MapScreen {
     private var overlay: MapView.RouteOverlay {
         .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
               next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress,
+              followUser: model.freeDrive && !model.navigating,
               onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
               onLocation: { model.fix($0) })
     }
@@ -192,6 +201,7 @@ struct AboutView: View {
                     ClearDrivingHistoryButton()
                 }
                 RoadWarningSettingsSection(country: RouteModel.shared.country)  // LB-041
+                FreeDriveSettingsSection()  // LB-046
                 Section("Lane testing") {
                     NavigationLink("Motion recording") { MotionRecordingView() }  // LB-070
                 }
