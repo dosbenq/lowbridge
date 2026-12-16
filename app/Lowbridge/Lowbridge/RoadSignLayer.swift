@@ -78,12 +78,14 @@ extension RouteModel {
 
     /// The signs to draw on the map now; none in the lane stage or when not navigating.
     var mapSigns: [RoadWarning] {
+        if freeDrive && !navigating { return freeSigns }  // free drive: read from the horizon, no route
         guard let t = traveledForSigns, let s = roadWarnings else { return [] }
         return MapSigns.visible(roadWarningList, traveled_m: t, laneStage: s.laneStage)
     }
 
     /// The next traffic light and the distance to it, unless the chip already shows it.
     var signalAhead: (warning: RoadWarning, distance_m: Double)? {
+        if freeDrive && !navigating { return freeSignal }
         guard let t = traveledForSigns, let s = roadWarnings else { return nil }
         return MapSigns.nextSignal(roadWarningList, traveled_m: t, laneStage: s.laneStage, chip: s.chip)
     }

@@ -89,7 +89,7 @@ struct MapScreen: View {
                             .background(.ultraThinMaterial, in: .capsule)
                         }
                     }
-                    if !model.searching { FreeDriveChip(model: model) }  // LB-046: free drive's warning or curve, under the search bar
+                    if !model.searching { FreeDriveChip(model: model); SignalAheadPill(model: model) }  // LB-046: free drive's warning or curve, under the search bar; LB-099: next traffic light
                     }
                     .padding(.horizontal, 12)
                     }

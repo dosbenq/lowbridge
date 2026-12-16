@@ -141,6 +141,8 @@ final class RouteModel {
     private(set) var speedBadge: SpeedBadge?  // LB-040: the limit in force and the GPS speed; nil where the limit is unknown or not navigating
     // Free drive (LB-046): the horizon without a route. `FreeDriveTrigger` (app/Guidance) says when it is on.
     private(set) var freeDrive = false                      // on: the limit, warnings and curve alerts of the most probable path
+    private(set) var freeSigns: [RoadWarning] = []              // LB-099: signs and lights ahead, drawn on the map in free drive
+    private(set) var freeSignal: (warning: RoadWarning, distance_m: Double)?  // LB-099: the next traffic light, for the pill
     private(set) var freeAlert: FreeDriveAlert?             // the chip: the nearest warning or curve ahead
     @ObservationIgnored private var freeTrigger = FreeDriveTrigger()
     @ObservationIgnored private var freeTimer: Task<Void, Never>?
@@ -315,6 +317,11 @@ final class RouteModel {
         let sel = FreeDriveAlerts.selection(a.state, speed_mps: v, vehicle: vehicle.request,
                                             cameras: SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting))
         let alert = sel.chip.map { FreeDriveAlert(warning: $0, distance_m: ($0.at_m / 5).rounded() * 5) }
+        let all = FreeDriveAlerts.warnings(a.state, speed_mps: v >= 0 ? v : a.state.speedLimit?.limit_mps ?? 0, vehicle: vehicle.request,
+                                           cameras: SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting))
+        let signs = MapSigns.visible(all, traveled_m: 0, laneStage: false)  // LB-099
+        if signs.map(\.id) != freeSigns.map(\.id) { freeSigns = signs }
+        freeSignal = MapSigns.nextSignal(all, traveled_m: 0, laneStage: false, chip: sel.chip).map { ($0.warning, ($0.distance_m / 5).rounded() * 5) }
         if alert != freeAlert { freeAlert = alert }  // the distance moves in steps of 5 m: a fix that shows the same draws nothing
         voice.announceFree(sel, speed_mps: v >= 0 ? v : a.state.speedLimit?.limit_mps ?? 0, enabled: RoadWarningSettings.spoken, metric: !RoadWarningSettings.imperial(country))
     }
@@ -360,7 +367,7 @@ final class RouteModel {
     private func endFreeDrive(routeStarted: Bool) {
         guard freeDrive else { return }
         freeTimer?.cancel(); freeTimer = nil
-        freeDrive = false; freeAlert = nil; speedBadge = nil
+        freeDrive = false; freeAlert = nil; freeSigns = []; freeSignal = nil; speedBadge = nil
         if !routeStarted { voice.endFree() }
         NSLog("FREE_DRIVE off (%@)", routeStarted ? "route started" : "stopped")
     }
