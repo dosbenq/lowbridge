@@ -106,7 +106,19 @@ final class DetourTests: XCTestCase {
 
     /// Durham (committed graph): detours of nodes around two cross-town routes against full re-routes; never below the re-route,
     /// and equal for nearly all of them (the re-route may leave the route mid-edge at its start).
-    func testDurhamMatchesReroute() throws {
+    func testDurhamMatchesReroute() throws { let r = try durhamVsReroute(intersections: false); print("DETOUR-TABLE plain \(r.map { String(format: "%.1f/%.1f", $0.0, $0.1) }.joined(separator: " "))") }
+
+    /// LB-094: with turn and intersection costs the detour pays the same turns, signals and stops as the re-route, so it is within
+    /// 10% of it (a few seconds where the re-route turns at the stop itself, which a detour does not count).
+    func testDurhamMatchesRerouteWithIntersectionCosts() throws {
+        let r = try durhamVsReroute(intersections: true)
+        print("DETOUR-TABLE durham intersections=\(r.map { String(format: "%.1f/%.1f", $0.0, $0.1) }.joined(separator: " "))")
+        let within = r.filter { abs($0.0 - $0.1) <= max(0.1 * $0.1, 3) }.count
+        XCTAssertGreaterThanOrEqual(Double(within) / Double(r.count), 0.9, "\(within) of \(r.count) within 10%")
+    }
+
+    /// (detour, re-route) seconds per checked point.
+    func durhamVsReroute(intersections: Bool) throws -> [(Double, Double)] {
         let e = try Engine(graphPath: CancelTests.graph)
         let g = e.graph
         let o = Coordinate(lat: g.coord(node: 0).lat, lon: g.coord(node: 0).lon)
@@ -116,7 +128,8 @@ final class DetourTests: XCTestCase {
             let d = dist(g.coord(node: 0), g.coord(node: k)); if d > best.2 { best = (0, k, d) }
         }
         let a = o, b = Coordinate(lat: g.coord(node: best.1).lat, lon: g.coord(node: best.1).lon)
-        let req = RouteRequest(origin: a, destination: b)
+        var req = RouteRequest(origin: a, destination: b)
+        if intersections { req.options = RouteOptions(intersection_costs: true) }
         let route = try XCTUnwrap(e.route(req).route)
         XCTAssertGreaterThan(route.distance_m, 3000)
         // Points: graph nodes within ~1.5 km of the route line, every 37th.
@@ -128,18 +141,21 @@ final class DetourTests: XCTestCase {
             if pts.count == 40 { break }
         }
         XCTAssertGreaterThan(pts.count, 20)
-        let d = try e.detours(route: route, points: pts, maxDetourS: 900)
-        var checked = 0, equal = 0
+        let d = try e.detours(route: route, points: pts, request: req, maxDetourS: 900)
+        var checked = 0, equal = 0, rows: [(Double, Double)] = []
         for (i, p) in pts.enumerated() {
             guard let di = d[i] else { continue }
             var via = req; via.waypoints = [p]
             guard let r = e.route(via).route else { continue }
             let full = max(r.duration_s - route.duration_s, 0)
             checked += 1
+            rows.append((di.detour_s, full))
+            if intersections { continue }
             XCTAssertGreaterThanOrEqual(di.detour_s, full - 0.05, "point \(i) is cheaper than a re-route")
             if abs(di.detour_s - full) < 0.05 { equal += 1 }
         }
         XCTAssertGreaterThan(checked, 15)
-        XCTAssertGreaterThanOrEqual(Double(equal) / Double(checked), 0.9, "\(equal) of \(checked) equal")
+        if !intersections { XCTAssertGreaterThanOrEqual(Double(equal) / Double(checked), 0.9, "\(equal) of \(checked) equal") }
+        return rows
     }
 }

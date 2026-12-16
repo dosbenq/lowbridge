@@ -1,14 +1,16 @@
-// Usage: along-route-bench GRAPH SEARCH.sqlite [repeats]
+// Usage: along-route-bench GRAPH SEARCH.sqlite [repeats] [--intersections]   (--intersections: route and detours with options.intersection_costs)
 // Times stopsAlongRoute on Triangle routes (release build, this Mac, not the phone). Prints a markdown table.
 import Foundation
 import LowbridgeAlongRoute
 import LowbridgeEngine
 import LowbridgeSearch
 
-let a = CommandLine.arguments
+let ic = CommandLine.arguments.contains("--intersections")
+let a = CommandLine.arguments.filter { $0 != "--intersections" }
 guard a.count >= 3 else { print("usage: along-route-bench GRAPH SEARCH.sqlite [repeats]"); exit(2) }
 let repeats = a.count > 3 ? Int(a[3]) ?? 20 : 20
 func now() -> UInt64 { DispatchTime.now().uptimeNanoseconds }
+func cpuMs() -> Double { Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)) / 1e6 }  // CPU time: stable when the Mac is busy
 let t0 = now()
 let engine = try Engine(graphPath: a[1])
 let t1 = now(); engine.prepare()
@@ -28,14 +30,18 @@ let queries: [(String, StopQuery)] = [("coffee", .category("coffee")), ("fuel", 
 func pct(_ v: [Double], _ p: Double) -> Double { v.sorted()[min(v.count - 1, Int(p * Double(v.count)))] }
 print("| trip | km | query | candidates (before / now) | reachable | top result (+min) | median ms (before / now) | p95 ms now | max ms now | search / detours now (median ms) | top 5 changed |\n|---|---|---|---|---|---|---|---|---|---|---|")
 for (name, o, d) in trips {
-    guard let r = engine.route(RouteRequest(origin: o, destination: d)).route else { print("| \(name) | no route |"); continue }
+    var req = RouteRequest(origin: o, destination: d)
+    if ic { req.options = RouteOptions(intersection_costs: true) }
+    guard let r = engine.route(req).route else { print("| \(name) | no route |"); continue }
     for (qn, q) in queries {
         var results: [Bool: [AlongRouteResult]] = [:], total: [Bool: [Double]] = [:], cand: [Double] = [], det: [Double] = []
         for aware in [false, true] {
             finder.junctionAwareCandidates = aware
             for i in 0...repeats {
-                let res = try finder.stopsAlongRoute(route: r, query: q, n: 5, maxDetourMin: 10)
-                if i > 0 { total[aware, default: []].append(res.timing.totalMs); if aware { cand.append(res.timing.candidatesMs); det.append(res.timing.detoursMs) } }
+                let c0 = cpuMs()
+                let res = try finder.stopsAlongRoute(route: r, query: q, n: 5, maxDetourMin: 10, request: req)
+                let cpu = cpuMs() - c0
+                if i > 0 { total[aware, default: []].append(cpu); if aware { cand.append(res.timing.candidatesMs); det.append(res.timing.detoursMs) } }
                 if i == repeats { results[aware, default: []].append(res) }
             }
         }

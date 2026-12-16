@@ -86,5 +86,11 @@ non-negative and the optimum is the same as plain Dijkstra's). `IntersectionCost
 one-directional edge-based Dijkstra on the Durham graph. Ties break the same way on every run: the result is
 deterministic.
 
-What does not use turn costs: the fuel-stop detour search (`Engine.detours`) uses the edge weights above (delays and urban
-slowdown) but not turn costs; the horizon and the arrival-time estimator in the app use edge times as before.
+**Detours (LB-094).** `Engine.detours` and the along-route and fuel-stop searches built on it use the same model when the request
+has `options.intersection_costs: true`: the two detour searches are edge-based like the route search (state = edge, every turn
+pays `turn_ms`, turn bans and forbidden bend U-turns hold), run over the same edge weights (signals, stops, urban slowdown,
+learned factors), and the route's own time includes its turns. A detour is then the re-route through the stop minus the route
+within a few percent (the re-route may also turn at the stop itself, which a detour does not count). Without the option the
+detour search is unchanged. Pass the same `request` the route was made with.
+
+What does not use turn costs: the horizon and the arrival-time estimator in the app use edge times as before.
