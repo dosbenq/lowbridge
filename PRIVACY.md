@@ -17,6 +17,10 @@ This describes the app as built today. If a later version changes any of it, thi
 
 Your position comes from iOS Location Services while the app is in use. It is used on the device to show you on the map, start routes and follow guidance. The position itself is never written to disk by the app and never sent anywhere, except into a motion recording that you start yourself (table above), which stays on the device unless you share it. While you follow a route, the app also notes which road you took at each junction and keeps only a count per junction (the driving history in the table above), so it can predict your usual turns; it holds no coordinates, times or trips. Routes and searches are computed on the device, so where you search and where you drive are not sent to anyone.
 
+## Voice trip planner (microphone and speech recognition)
+
+Only when you tap the microphone button. iOS asks for two permissions the first time, "Microphone" and "Speech Recognition", and the app listens only while the Listening card is showing (until you tap Done, or about 1.6 seconds after you stop talking, or 20 seconds at most). Speech is turned into text **on the iPhone** (the app asks iOS for on-device recognition only and does not listen at all if the iPhone cannot do that for the language), and the text is read into a trip by Apple's on-device model. No audio and no text is sent to Lowbridge or to anyone else, and none is stored: the sentence is kept in memory while its card is on screen. If the on-device model or on-device recognition is not available, the app says so and you type the trip instead. A spoken read-back of the plan uses the voice prompts' on-device voice and follows the voice mute.
+
 ## What is never collected
 
 - No location history, search history, route history or driving history leaves the device.

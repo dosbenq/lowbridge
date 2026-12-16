@@ -46,12 +46,17 @@ public enum VoiceParseError: Error, Equatable, CustomStringConvertible {
     case noDestination
     /// The model call failed or the output is not a usable request.
     case failed(String)
-    public var description: String {
+    /// A sentence the driver can read on the fallback card (no internal error text).
+    public var message: String {
         switch self {
         case .modelUnavailable(let r): return r
-        case .noDestination: return "I could not find a destination in that."
-        case .failed(let r): return "I could not understand that (\(r))."
+        case .noDestination: return "I could not find a destination in that. Say where you want to go, or enter the trip yourself."
+        case .failed: return "Say it again, or enter the trip yourself."
         }
+    }
+    public var description: String {
+        if case .failed(let r) = self { return "failed: \(r)" }
+        return message
     }
 }
 

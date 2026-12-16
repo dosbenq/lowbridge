@@ -334,6 +334,16 @@ final class RouteModel {
         if let name { PlacesStore.shared.addRecent(Place(name: name, coord: c)) }  // #123: a named stop is a recent too
     }
 
+    /// LB-065 (Go on the voice plan card): the planned stops in the plan's order and the destination become the trip, routed once
+    /// from the current position. `startNow` also starts guidance when the route is ready.
+    func setTrip(destination d: CLLocationCoordinate2D, name: String, stops planned: [Stop], startNow: Bool) async {
+        if navigating { stopNavigation() }
+        start = nil; stops = planned; stopsReached = 0; addingStop = false
+        destination = d; destinationName = name; nextPressIsStart = true; overlayVersion += 1
+        await compute()
+        if startNow, route != nil, error == nil, !navigating { startNavigation() }
+    }
+
     func moveStops(from: IndexSet, to: Int) { stops.move(fromOffsets: from, toOffset: to); stopsChanged() }
     func removeStops(at: IndexSet) { stops.remove(atOffsets: at); stopsChanged() }
 
