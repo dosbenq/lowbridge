@@ -150,7 +150,8 @@ A restriction is stored in the cell of its **first** edge, and only at a level w
 touches a minor road is in `local` cells only). Each edge is named by edge key, and `tr_cell` says which cell it lives in. A reader
 resolves a restriction when every cell in its `tr_cell` is loaded. If one is **not** loaded, the restriction is **unknown**, not absent:
 the reader counts it (`unknownRestrictions`) and a router must not treat the turn as free to take without saying so (WW-7 reports the
-count; a corridor ring of at least one cell makes it zero in practice, because an edge and its neighbours lie in adjacent cells).
+count). The corridor loop only stops once every cell the route crosses is loaded, so a restriction on the route is resolved; the unknown ones sit at the
+edge of what is loaded (WW-7: a median of 1 per 500-trip route, at most 8, and no route changed).
 
 ## Joining cells (the rules a reader follows)
 

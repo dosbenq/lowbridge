@@ -65,8 +65,8 @@ node sequence and time as the whole NC graph. The shape files are not fetched (r
 | the same with `mid` (zoom 8) for trips under 100 km | **500/500** | 12.3 MB | 33.2 MB | 48.2 MB |
 | **border edges within 30 km of the route**, 4 km around the ends, `mid` under 100 km | **500/500** | **11.2 MB** | **29.4 MB** | **43.1 MB** |
 | border edges within 15 km of the route | 499/500 | 8.1 MB | 23.1 MB | 34.2 MB |
-| cells within 20 km of the route line | 498/500 | 9.1 MB | 26.9 MB | 38.8 MB |
-| cells within 15 km (ends 8 km) | 499/500 | 8.5 MB | 23.1 MB | 34.1 MB |
+| cells within 20 km of the route line | 499/500 | 9.4 MB | 26.9 MB | 38.8 MB |
+| cells within 15 km of the route line | 499/500 | 8.5 MB | 23.1 MB | 34.1 MB |
 | cells within 12 km (ends 6 km) | 499/500 | 7.6 MB | 22.7 MB | 33.2 MB |
 | cells within 8 km (ends 5 km) | 496/500 | 6.6 MB | 21.0 MB | 31.4 MB |
 | cells within 5 km (ends 4 km) | 489/500 | 5.9 MB | 19.8 MB | 29.2 MB |
@@ -80,12 +80,15 @@ against ring 1; a neighbour behind a road is fetched. The loop is the WW-5 loop:
 Per stratum (border edges within 30 km): city 112/112, median 7.8 MB, max 12.8; suburban 123/123, 9.3, 13.6; highway 133/133, 12.1, 22.0;
 cross-state 132/132, 22.9, 43.1. Ring 1: city 9.7 / 15.3, suburban 10.7 / 16.4, highway 14.4 / 23.8, cross-state 25.1 / 48.2.
 
-**A pure distance rule cannot promise 500/500.** At 15 km and at 20 km the cells within the distance still miss one or two trips. The miss at 15 km is c340
-(Jacksonville to Fayetteville, a cross-state trip): the whole-graph route is 1.4 minutes quicker (158.9 against 160.3) and uses a trunk road and its
-connectors in two cells 20 to 30 km off the route found on loaded cells. A road-following rule catches it because it fetches along actual roads
-that leave the corridor; a distance rule needs the distance to be the whole tile.
+**A pure distance rule did not reach 500/500 here.** Cells within 12 km, 15 km and 20 km of the route all still miss one trip (c340, a cross-state trip from the coast at 34.73, -76.55 to 35.03, -78.51): the whole-graph route is
+1.4 minutes quicker (158.9 against 160.3) and uses a trunk road and its connectors in two cells (zoom 10 tiles 290/404 and 291/404) that the corridor did not load. A rule that follows the
+roads leaving the corridor loads them; a distance rule would need a distance of about a tile.
 
-The ten misses of the 5 km rule on the real cost model (WW-7) are the same trips as here, so the real costs do not add misses.
+On the real cost model (WW-7) the 5 km rule loses ten trips, nine of them the same trips as here; the real costs do not add a kind of miss.
+
+(An earlier version of the distance rule sampled only the four corners of its square and so under-counted tiles at 15 km and above; the rows above are from the fixed version.)
+
+**The choice of 30 km was made on these same 500 trips** (15 km lost one), so the 500/500 here is not a held-out result; see "Held-out trips" below. Ring 1 was fixed before the first run.
 
 ## The three named trips (cold, nothing cached)
 

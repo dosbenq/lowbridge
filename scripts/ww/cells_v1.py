@@ -448,13 +448,16 @@ class CellStore:
 
 
 def tiles_near(points, zoom, radius_km, exists):
-    """Tiles of `zoom` that a disk of `radius_km` around any (lat, lon) point touches (its square's four corners)."""
+    """Tiles of `zoom` under the square of half-side `radius_km` around any (lat, lon) point. The square's corners and edges are sampled every
+    4 km or less, so a radius of more than half a tile still reaches the tiles in between."""
     pts = np.asarray(points, dtype=np.float64)
+    steps = max(1, math.ceil(radius_km / 4))
     dlat = radius_km / 110.574
     dlon = radius_km / (111.320 * np.cos(np.radians(pts[:, 0])))
     out = set()
-    for sy in (-1, 1):
-        for sx in (-1, 1):
+    for iy in range(2 * steps + 1):
+        for ix in range(2 * steps + 1):
+            sy, sx = (iy - steps) / steps, (ix - steps) / steps
             x, y = gc.tile_xy(pts[:, 0] + sy * dlat, pts[:, 1] + sx * dlon, zoom)
             out |= set(zip(x.tolist(), y.tolist()))
     return {c for c in out if exists(*c)}
