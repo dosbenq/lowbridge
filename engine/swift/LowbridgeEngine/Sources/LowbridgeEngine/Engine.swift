@@ -376,6 +376,6 @@ public final class Engine {
                      geometry: LineString(coordinates: coords.map { [($0.lon * 1e6).rounded() / 1e6, ($0.lat * 1e6).rounded() / 1e6] }),
                      snapped_origin: C(so.point), snapped_destination: C(sd.point), maneuvers: mans, warnings: warnings,
                      speed_limits: limits, road_features: feats, edge_ids: pieces.map(\.e), start_offset_m: (a0 * g.lengthM(pieces[0].e) * 100).rounded() / 100,
-                     lane_moments: laneMoments(mans))
+                     lane_moments: laneMoments(mans, reach: laneReach(g, mans, pieces, startIdx)))
     }
 }

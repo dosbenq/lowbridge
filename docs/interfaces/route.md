@@ -186,7 +186,8 @@ particular lane(s). City turn bays are not listed yet. One entry per such maneuv
 | `lane_count` | int | lanes in `lane_guidance` |
 | `target_lanes` | list of int | 0-based from the left: the lanes with `preferred` true |
 | `side` | string | `"left"`, `"right"` or `"middle"` |
-| `start_before_m` | number | metres before `location` where the driver should start moving: 805 m (0.5 mi), cut short by the start of the tagged lanes (`starts_at_m`) and by the previous maneuver (`distance_before_m`); rounded to 10 m |
+| `start_before_m` | number | metres before `location` where the driver should hear the advice: 805 m (0.5 mi), cut short only by the previous maneuver (`distance_before_m`); rounded to 10 m (LB-089: no longer cut by where the tagged lanes begin) |
+| `lanes_from_m` | number | (LB-089; absent in older routes) how far back the lane count is known, at most `start_before_m`: draw lanes within it, say only `phrase` before it. See "Carrying the advice back" |
 | `chained_to_previous` | bool | the previous maneuver is closer than 805 m (back to back) |
 | `phrase` | string | en-US, e.g. `"right lane from 0.5 mi"`, `"two left lanes from 0.3 mi"`, `"left lane from 1000 ft"` (miles from 0.2 mi, else feet to 100) |
 
@@ -194,6 +195,15 @@ particular lane(s). City turn bays are not listed yet. One entry per such maneuv
   its road (valid lanes are all nearer the left edge, or all nearer the right edge), the leftmost (rightmost) valid lane
   of this maneuver is the only one `preferred`. If the next maneuver needs no side (all lanes valid, or the middle), or
   has no lane data, every valid lane stays preferred. `valid` is never changed.
+- **Carrying the advice back (LB-089).** OSM `turn:lanes` often begin only tens of metres before the gore, so the
+  target-lane advice is carried back along the route's previous edges (same road) up to `start_before_m`. The walk stops
+  at the first edge with no lane count (`turn:lanes` count, else `lanes`; nothing is guessed), at an edge of a different
+  kind (ramp against mainline), and at a count change it cannot map. When the count changes it maps by side: the
+  exit-side lanes stay exit-side, so a left or right target carries over any upstream road with at least two lanes and
+  more lanes than the target uses; a middle target does not. `lanes_from_m` is how far this reached; where the approach
+  has no lane count at all it stays at the length of the tagged way and the app says only `phrase`
+  ("right lane from 0.5 mi"). `target_lanes` and `lane_count` always describe the lanes at the exit. Lane corridors
+  already follow lane counts back to the previous maneuver (up to 1 km), so `approach_m` is at least `lanes_from_m`.
 - **No moment** when there is no `lane_guidance` (nothing is guessed), or every lane is preferred (nothing to say).
 - **Estimate below 80%.** The engine does not know the driver's lane. The app decides with the lane estimate (LB-069):
   at 0.8 or more draw the lanes; below that (or unknown) draw none, ease back to normal navigation and still say
