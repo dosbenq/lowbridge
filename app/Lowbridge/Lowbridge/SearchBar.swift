@@ -25,6 +25,12 @@ final class PlaceSearch: @unchecked Sendable {
     func close() async { await withCheckedContinuation { c in queue.async { [self] in index = nil; finder = nil; solver = nil; c.resume() } } }
     /// Opens the active region's index now rather than at the next search.
     func warm() async { await withCheckedContinuation { c in queue.async { [self] in index = try? SearchIndex(path: Self.url.path); c.resume() } } }
+    /// Opens the index if it is not open yet, so the first letters typed do not wait for it.
+    func prepare() { queue.async { [self] in if index == nil { index = try? SearchIndex(path: Self.url.path) } } }
+    private let latest = NSLock()
+    private var generation = 0
+    private func nextGeneration() -> Int { latest.withLock { generation += 1; return generation } }
+    private func isLatest(_ g: Int) -> Bool { latest.withLock { g == generation } }
 
     /// LB-065: solves a trip request on this queue (the solver is not thread safe and shares the search index). Nil: no search index.
     func solve(_ request: TripRequest, context: SolveContext, engine: Engine) async -> Result<Plan, Error>? {
@@ -40,8 +46,10 @@ final class PlaceSearch: @unchecked Sendable {
 
     /// With `along` and a typed phrase such as "coffee on my route": the stops that add the fewest minutes to that route instead.
     func search(_ text: String, near: CLLocationCoordinate2D?, along: Along? = nil) async -> [Hit]? {
-        await withCheckedContinuation { c in
+        let g = nextGeneration()
+        return await withCheckedContinuation { c in
             queue.async { [self] in
+                guard isLatest(g) else { return c.resume(returning: []) }  // a newer keystroke is waiting: do not search for this one
                 if index == nil { index = try? SearchIndex(path: Self.url.path) }
                 guard let index else { return c.resume(returning: nil) }
                 if let a = along, let q = AlongRouteQuery.parse(text) {
@@ -119,7 +127,7 @@ struct SearchBar: View {
             }
         }
         .background(.regularMaterial, in: .rect(cornerRadius: 12))
-        .onChange(of: focused) { _, f in model.searching = f }
+        .onChange(of: focused) { _, f in model.searching = f; if f { Self.places.prepare() } }
         .onChange(of: model.destinationName) { _, name in if name == nil { text = "" } }  // cleared or long-pressed
         .task(id: "\(text)|\(focused)|\(WorldCoverage.shared.viewOutside)") {  // WW-19: also when the map moves out of or into the coverage
             if focused, WorldCoverage.shared.viewOutside { hits = []; note = OutsideCoverage.search; return }  // no search data outside the coverage
@@ -127,7 +135,7 @@ struct SearchBar: View {
             try? await Task.sleep(for: .milliseconds(150))  // debounce typing
             guard !Task.isCancelled else { return }
             let a = model.alongRoute, e = model.engine
-            let r = await Self.places.search(text, near: model.origin, along: a.flatMap { x in e.map { .init(route: x.route, request: x.request, from_m: x.from_m, engine: $0) } })
+            let r = await Self.places.search(text, near: model.origin ?? WorldCoverage.shared.mapCenter, along: a.flatMap { x in e.map { .init(route: x.route, request: x.request, from_m: x.from_m, engine: $0) } })
             guard !Task.isCancelled else { return }
             if let f = r?.first(where: \.failed) { hits = []; note = "\(f.name): \(f.line)"; return }
             hits = r ?? []

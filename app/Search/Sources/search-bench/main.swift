@@ -34,11 +34,11 @@ if a[2] == "--eval" {
         let c = try JSONSerialization.jsonObject(with: Data(line.utf8)) as! [String: Any]
         let f = (c["focus"] as? [Double]).map { Coordinate(lat: $0[0], lon: $0[1]) }
         let q = SearchQuery(text: c["q"] as! String, focus: f, limit: limit)
-        let s = DispatchTime.now().uptimeNanoseconds
+        let s = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)   // CPU time: steady on a busy machine
         var rec: [String: Any] = ["id": c["id"]!]
         do {
             let r = try index.search(q).results
-            rec["ms"] = Double(DispatchTime.now().uptimeNanoseconds - s) / 1e6
+            rec["ms"] = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - s) / 1e6
             rec["results"] = r.map { x -> [String: Any] in
                 var d: [String: Any] = ["name": x.name, "context": x.context, "kind": x.kind.rawValue, "lat": x.location.lat, "lon": x.location.lon, "osm": x.osm]
                 if let p = x.poi { d["poi"] = [p.amenity ?? "", p.shop ?? "", p.cuisine ?? "", p.brand ?? "", p.tourism ?? ""] }

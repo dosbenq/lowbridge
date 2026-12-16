@@ -4,7 +4,7 @@ import SQLite3
 /// Read-only handle on one region's `*.search.sqlite`. Not thread-safe: use from one queue at a time.
 public final class SearchIndex {
     public let region: String, osmTimestamp: String
-    private var db: OpaquePointer?
+    var db: OpaquePointer?
     private static let candidateLimit = 200
     private static let kindList = Kind.allCases   // index = place.kind
 
@@ -31,6 +31,7 @@ public final class SearchIndex {
         hasTourism = hasPoiTags && Self.strings(db, "SELECT name FROM pragma_table_info('poi_tag')").contains("tourism")
         hasSource = Self.strings(db, "SELECT name FROM pragma_table_info('place')").contains("source")
         hasOvertureTable = tables.contains("overture_place")
+        hasAddressPoints = tables.contains("addr_street") && tables.contains("addr_fts")
     }
     deinit { sqlite3_close(db) }
 
@@ -72,7 +73,7 @@ public final class SearchIndex {
         if let cat = category, hasPoiTags, poiAllowed { out = try categoryResults(cat, q, limit) }
         if category == nil || out.count < limit {   // plain text, or fill up a short category list
             let have = Set(out.map(\.id))
-            out += try textResults(q, limit: limit).filter { !have.contains($0.id) }.prefix(limit - out.count)
+            out += try smartResults(q, limit: limit, wide: maxLimit > 50).filter { !have.contains($0.id) }.prefix(limit - out.count)
         }
         return response(attachSource(try attachTags(out)))
     }
@@ -85,12 +86,15 @@ public final class SearchIndex {
     /// True when `place` has the v1.3 `source` column (LB-084: places from Overture Maps Places).
     public private(set) var hasSource = false
     private var hasOvertureTable = false
+    /// True when the file has the v1.4 packed address points (`addr_street`, `addr_fts`).
+    public private(set) var hasAddressPoints = false
 
     // MARK: text search (name, context, brand)
 
     private typealias Cand = (r: SearchResult, bm: Double?, rank: Int)   // bm nil: matched only through the brand field
 
-    private func textResults(_ q: SearchQuery, limit: Int) throws -> [SearchResult] {
+    /// `expand`: also try the joined, split and typo forms of the words when few places match them.
+    func textResults(_ q: SearchQuery, limit: Int, expand: Bool = true) throws -> [SearchResult] {
         let words = Self.queryWords(q.text)
         guard let match = Self.matchExpression(words) else { return [] }
         var sql = """
@@ -168,7 +172,7 @@ public final class SearchIndex {
         // LB-079: the words as typed found nothing, or nothing within 25 km: try joined ("mc donalds"), split ("cookout",
         // "chickfila") and one-typo ("chipolte") forms of the words, built from the index's own vocabulary.
         // Many matches as typed ("starbucks charlotte", "100 n tryon st") mean the words are right and the place is far.
-        if cands.isEmpty || (q.focus != nil && cands.count < Self.fewMatches && !cands.contains { ($0.r.distanceM ?? .infinity) <= Self.nearbyM }) {
+        if expand, cands.isEmpty || (q.focus != nil && cands.count < Self.fewMatches && !cands.contains { ($0.r.distanceM ?? .infinity) <= Self.nearbyM }) {
             for v in try variants(words) { if let m = Self.matchExpression(v) { try add(v, m, nameOnly: true) } }   // readings of a name
         }
         // LB-079: the brand of the places named exactly like the query, when its words differ: "dunkin donuts" also finds the
@@ -231,7 +235,7 @@ public final class SearchIndex {
     }
 
     /// Document count of each of `terms` that is an index term.
-    private func termCounts(_ terms: Set<String>) -> [String: Int] {
+    func termCounts(_ terms: Set<String>) -> [String: Int] {
         guard vocab(), !terms.isEmpty else { return [:] }
         let list = terms.map { "'" + $0.replacingOccurrences(of: "'", with: "''") + "'" }.joined(separator: ",")
         var st: OpaquePointer?
@@ -243,7 +247,7 @@ public final class SearchIndex {
     }
 
     /// Index terms starting with `first`, with lengths in `lengths`, and their document counts (at most `limit`).
-    private func terms(startingWith first: String, lengths: ClosedRange<Int>, limit: Int = 100_000) -> [(String, Int)] {
+    func terms(startingWith first: String, lengths: ClosedRange<Int>, limit: Int = 100_000) -> [(String, Int)] {
         guard vocab() else { return [] }
         var st: OpaquePointer?
         defer { sqlite3_finalize(st) }
@@ -365,7 +369,7 @@ public final class SearchIndex {
 
     /// Nearest (or, without focus, highest-ranked) places of one category. Looks in a growing box around the focus
     /// and stops when the box holds `limit` results that are all inside the box's inscribed circle.
-    private func categoryResults(_ cat: StopCategory, _ q: SearchQuery, _ limit: Int) throws -> [SearchResult] {
+    func categoryResults(_ cat: StopCategory, _ q: SearchQuery, _ limit: Int) throws -> [SearchResult] {
         func quoted(_ v: [String]) -> String { v.map { "'" + $0 + "'" }.joined(separator: ",") }   // values come from the static table
         var terms: [String] = []
         if !cat.amenities.isEmpty { terms.append("t.amenity IN (\(quoted(cat.amenities)))") }
@@ -471,6 +475,9 @@ public final class SearchIndex {
         "hwy": ["highway"], "ln": ["lane"], "ct": ["court"], "pl": ["place"], "pkwy": ["parkway"], "cir": ["circle"],
         "trl": ["trail"], "ter": ["terrace"], "n": ["north"], "s": ["south"], "e": ["east"], "w": ["west"],
         "ne": ["northeast"], "nw": ["northwest"], "se": ["southeast"], "sw": ["southwest"],
+        "xing": ["crossing"], "cv": ["cove"], "pt": ["point"], "trce": ["trace"], "sq": ["square"], "expy": ["expressway"],
+        "fwy": ["freeway"], "ext": ["extension"], "hts": ["heights"], "rdg": ["ridge"], "crk": ["creek"], "wds": ["woods"],
+        "byp": ["bypass"], "mt": ["mount"], "ft": ["fort"],
     ]
 
     /// The typed text as words, lowercased and without diacritics. Apostrophes stay inside a word ("mcdonald's"; curly ones are
@@ -571,7 +578,7 @@ public final class SearchIndex {
         return out
     }
 
-    private static func text(_ st: OpaquePointer?, _ i: Int32) -> String {
+    static func text(_ st: OpaquePointer?, _ i: Int32) -> String {
         sqlite3_column_text(st, i).map { String(cString: $0) } ?? ""
     }
 
