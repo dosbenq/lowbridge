@@ -81,9 +81,12 @@ final class IntersectionCostTests: XCTestCase {
         var p = IntersectionParams(); p.traffic_signals_s = 8
         let eng = try Engine(graphPath: path, intersectionParams: p)
         var req = RouteRequest(origin: Coordinate(lat: 35.9995, lon: -79.0), destination: Coordinate(lat: 36.0, lon: -79.0006))  // S arm to W arm: a left
+        req.options = RouteOptions(intersection_costs: false)
         let plain = eng.route(req)
+        let on = eng.route(req.withOptions(RouteOptions()))  // the default is on (#198)
         req.options = RouteOptions(intersection_costs: true)
         let r = eng.route(req)
+        XCTAssertEqual(on.route?.duration_s, r.route?.duration_s)
         XCTAssertNil(plain.meta.intersection_costs); XCTAssertEqual(r.meta.intersection_costs, true)
         let left = eng.intersections.turnCost(from: f.ids[e["S0"]!], to: f.ids[e["0W"]!])
         XCTAssertEqual((r.route?.duration_s ?? 0) - (plain.route?.duration_s ?? 0), 8 + left, accuracy: 0.01)
@@ -192,4 +195,8 @@ final class IntersectionCostTests: XCTestCase {
         }
         XCTAssertGreaterThan(checked, 15)
     }
+}
+
+extension RouteRequest {
+    func withOptions(_ o: RouteOptions) -> RouteRequest { var r = self; r.options = o; return r }
 }

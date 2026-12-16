@@ -202,6 +202,7 @@ final class EngineTests: XCTestCase {
         let e = try engine(f)
         // From mid Row 0 (between nodes 0 and 1) to mid Col 2 (between nodes 5 and 8).
         var req = RouteRequest(origin: Coordinate(lat: 35.99001, lon: -78.8995), destination: Coordinate(lat: 35.9915, lon: -78.89801))
+        req.options = RouteOptions(intersection_costs: false)  // exact speed-limit times (#198)
         let resp = e.route(req)
         XCTAssertEqual(resp.status, "ok", "\(String(describing: resp.error))")
         let rt = try XCTUnwrap(resp.route)

@@ -17,7 +17,8 @@ public struct LaneMoment: Codable, Equatable {
     public var lane_count: Int
     public var target_lanes: [Int]          // 0-based from the left, the maneuver's preferred lanes
     public var side: String                 // "left", "right" or "middle"
-    public var start_before_m: Double       // where to start moving: metres before `location`
+    public var start_before_m: Double       // where to start moving: metres before `location` (805 m, or back to the previous maneuver)
+    public var lanes_from_m: Double?        // (absent in routes from before LB-089) how far back the lane count is known (LB-089): draw lanes within it, say only `phrase` before
     public var chained_to_previous: Bool    // the previous maneuver cuts the stretch short (back to back)
     public var phrase: String               // "right lane from 0.5 mi"
 }
@@ -57,21 +58,50 @@ func laneSideNeeded(_ g: LaneGuidance) -> String {
     return left < right ? "left" : left > right ? "right" : "any"
 }
 
+/// LB-089: how far back from each exit or fork (keyed by maneuver index) the target-lane advice carries along the route.
+/// The walk goes back over the route's previous edges, up to the lane window or the previous maneuver, and stops at
+/// the first edge with no lane count (no guessing), at a different kind of road (ramp against mainline), and at a count
+/// change it cannot map. When the count changes, lanes are mapped by side: the exit-side lanes stay exit-side, which
+/// works for a left or right target when the upstream road has more lanes than the target uses; a middle target can't be mapped.
+func laneReach(_ g: Graph, _ mans: [Maneuver], _ pieces: [(e: Int, pts: [LL], part: Double)], _ startIdx: [Int]) -> [Int: Double] {
+    var out: [Int: Double] = [:]
+    for (k, m) in mans.enumerated() where k > 0 {
+        guard ["off_ramp", "fork", "keep"].contains(m.type), let lg = m.lane_guidance,
+              let i = startIdx.firstIndex(of: m.geometry_index), i > 0, i <= pieces.count else { continue }
+        let n = lg.lanes.count, t = lg.lanes.indices.filter { lg.lanes[$0].preferred }
+        guard n > 1, !t.isEmpty, t.count < n else { continue }
+        let side = t.first! == 0 ? "left" : t.last! == n - 1 ? "right" : "middle"
+        let link = g.flags(pieces[i - 1].e) & EdgeFlag.link
+        let limit = min(laneMomentWindowM, m.distance_before_m)
+        var reach = 0.0, j = i - 1
+        while j >= 0 && reach < limit {
+            let e = pieces[j].e, c = j == i - 1 ? n : g.corridorLanes(e)
+            guard c > 0, g.flags(e) & EdgeFlag.link == link, c == n || (side != "middle" && c > t.count) else { break }
+            reach += g.lengthM(e) * pieces[j].part
+            j -= 1
+        }
+        out[k] = max(reach, lg.starts_at_m)
+    }
+    return out
+}
+
 /// The lane moments of a route: freeway exits and forks that have lane data and need a particular lane.
-func laneMoments(_ mans: [Maneuver]) -> [LaneMoment] {
+/// `reach` (from `laneReach`) says how far back the lane count is known; without it, the tagged way's `starts_at_m`.
+func laneMoments(_ mans: [Maneuver], reach: [Int: Double] = [:]) -> [LaneMoment] {
     var out: [LaneMoment] = []
     for (k, m) in mans.enumerated() where k > 0 {
         let kind = m.type == "off_ramp" ? "exit" : ["fork", "keep"].contains(m.type) ? "fork" : nil
         guard let kind, let g = m.lane_guidance else { continue }
         let n = g.lanes.count, t = g.lanes.indices.filter { g.lanes[$0].preferred }
         guard n > 1, !t.isEmpty, t.count < n else { continue }  // all lanes work: nothing to say
-        var start = min(laneMomentWindowM, m.distance_before_m)
-        if g.starts_at_m > 0 { start = min(start, g.starts_at_m) }
-        start = (start / 10).rounded() * 10
+        // The phrase is said from the usual distance; the lanes are drawn only as far back as they are known.
+        let usual = min(laneMomentWindowM, m.distance_before_m)
+        let known = max(reach[k] ?? 0, g.starts_at_m)
+        let start = (usual / 10).rounded() * 10, from = known > 0 ? (min(usual, known) / 10).rounded() * 10 : start
         let chained = k > 1 && m.distance_before_m < laneMomentWindowM  // the previous maneuver is inside the window
         let side = t.first! == 0 && t.last! < n - 1 ? "left" : t.last! == n - 1 && t.first! > 0 ? "right" : "middle"
         out.append(LaneMoment(maneuver_index: k, kind: kind, location: m.location, road: m.road, exit_ref: m.exit_ref, lane_count: n,
-                              target_lanes: t, side: side, start_before_m: start, chained_to_previous: chained,
+                              target_lanes: t, side: side, start_before_m: start, lanes_from_m: from, chained_to_previous: chained,
                               phrase: "\(lanePhrase(t, of: n)) from \(distancePhrase(start))"))
     }
     return out
