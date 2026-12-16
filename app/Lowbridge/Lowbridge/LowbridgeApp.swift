@@ -69,6 +69,7 @@ struct MapScreen: View {
                         }
                         .padding(.horizontal, 12)
                     } else {
+                    VStack(spacing: 8) {
                     HStack(alignment: .top, spacing: 8) {
                         fpsButton
                         SearchBar(model: model)
@@ -86,6 +87,8 @@ struct MapScreen: View {
                             .background(.ultraThinMaterial, in: .capsule)
                         }
                     }
+                    if !model.searching { FreeDriveChip(model: model) }  // LB-046: free drive's warning or curve, under the search bar
+                    }
                     .padding(.horizontal, 12)
                     }
                 }
@@ -99,6 +102,7 @@ struct MapScreen: View {
                             if model.navigating && freeCamera {  // LB-097: bottom-right, in the same row, clear of the card and the warning chip
                                 RecenterButton { recenterTick += 1; freeCamera = false }.padding(.trailing, 12)
                             }
+                            FreeDriveButton(model: model).padding(.trailing, 12)  // LB-046: only while not navigating, so it never shares the corner with Recenter
                         }
                         RoutePanel(model: model).padding(.horizontal, 8)
                     }
@@ -140,6 +144,7 @@ extension MapScreen {
     private var overlay: MapView.RouteOverlay {
         .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
               next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress,
+              followUser: model.freeDrive && !model.navigating,
               lanes: model.laneStageOverlay, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
               onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
               onLocation: { SimDrive.real($0, into: model) })  // LB-092: dropped while a simulated drive runs
@@ -209,6 +214,7 @@ struct AboutView: View {
                     ClearDrivingHistoryButton()
                 }
                 RoadWarningSettingsSection(country: RouteModel.shared.country)  // LB-041
+                FreeDriveSettingsSection()  // LB-046
                 LiveTrafficSection()  // LB-199: TomTom key (Keychain) and the live traffic toggle
                 SimDriveSection()  // LB-092
                 Section("Lane testing") {

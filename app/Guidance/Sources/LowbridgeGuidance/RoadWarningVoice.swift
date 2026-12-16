@@ -11,7 +11,7 @@ public struct RoadWarningAnnouncer {
     private var said = Set<String>()           // `placeKey`s already spoken: survives reroutes, so a place is said once
     public static let clearBefore_s = 8.0, clearAfter_s = 5.0, latest_s = 4.0
     /// Kinds worth a spoken alert. Signals, stop and give-way signs and speed humps are too frequent in town to speak.
-    public static let spoken: Set<RoadWarning.Kind> = [.railCrossing, .hazard, .speedCamera, .schoolZone, .height, .width, .length, .weight, .axleLoad]
+    public static let spoken: Set<RoadWarning.Kind> = [.railCrossing, .hazard, .speedCamera, .schoolZone, .height, .width, .length, .weight, .axleLoad, .curve]
 
     public init() {}
 
@@ -45,6 +45,9 @@ public struct RoadWarningAnnouncer {
     public static func text(_ w: RoadWarning, distance_m: Double, metric: Bool = false) -> String {
         let when = distance_m < 30 ? "ahead" : "in " + VoicePrompt.distance(distance_m)
         if w.emphasis == .avoided { return "Route avoids a \(name(w.kind).lowercased()) on \(VoicePrompt.speakable(w.road))" }
+        if w.kind == .curve {  // "Sharp curve left in 800 feet, slow to 25"
+            return (w.emphasis == .tight ? "Sharp curve " : "Curve ") + w.detail + " " + when + ", slow to \(RoadWarningFormat.speed(w.value ?? 0, metric: metric))"
+        }
         var s = name(w.kind)
         if w.kind == .hazard, !w.detail.isEmpty { s = "Hazard, " + w.detail.replacingOccurrences(of: "_", with: " ") }
         if w.kind.isLimit, let v = w.value { s += ", " + RoadWarningFormat.spokenValue(w.kind, v, metric: metric) + "," }
@@ -62,6 +65,7 @@ public struct RoadWarningAnnouncer {
         case .length: "Length limit"
         case .weight: "Weight limit"
         case .axleLoad: "Axle weight limit"
+        case .curve: "Curve"
         case .stop: "Stop sign"
         case .giveWay: "Yield sign"
         case .signals: "Traffic signals"
@@ -72,6 +76,9 @@ public struct RoadWarningAnnouncer {
 
 /// Limit values as signs and voices put them: US signs in feet and inches and short tons, elsewhere metres and tonnes.
 public enum RoadWarningFormat {
+    /// A speed in the unit the road posts, to the nearest 5 (an advisory speed is a round number on a sign): 25 mph, 40 km/h.
+    public static func speed(_ mps: Double, metric: Bool) -> Int { Int((mps * (metric ? 3.6 : 2.236936) / 5).rounded()) * 5 }
+
     public static func sign(_ k: RoadWarning.Kind, _ v: Double, metric: Bool) -> String {
         switch k {
         case .weight, .axleLoad: return metric ? trim(v / 1000) + " t" : trim(v / 907.18474) + " T"

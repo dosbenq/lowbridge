@@ -18,6 +18,7 @@ struct MapView: UIViewRepresentable {
         var version = 0
         var camera: CameraCommand?
         var follow: GuidanceProgress?  // navigating: the camera follows this snapped position, heading up
+        var followUser = false  // free drive (LB-046): the map follows the car's location and heading until the driver pans
         var lanes: LaneStageOverlay?  // LB-068: the lane moment the car is in (LaneStageLayers.swift)
         var recenterTick = 0  // LB-097: bumped by the Recenter button; the camera eases back to follow mode
         var onFreeMode: (Bool) -> Void = { _ in }  // LB-097: the driver moved the map (true) or the camera follows again (false)
@@ -80,6 +81,10 @@ struct MapView: UIViewRepresentable {
         if route.recenterTick != old.recenterTick { c.recenter(map) }
         if let p = route.follow { if p != old.follow { c.follow(map, p) } } else if old.follow != nil { c.unfollow(map) }
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
+        if route.followUser != old.followUser, route.follow == nil {
+            if route.followUser, let here = map.userLocation?.location?.coordinate { map.setCenter(here, zoomLevel: 15.5, animated: false) }
+            map.userTrackingMode = route.followUser ? .followWithCourse : .none
+        }
         if c.key != "\(look)\(dark)" {  // swap style only when the look or color scheme actually changes
             c.restyle(map, look, dark)
             if look == .depth && map.camera.pitch < 30 {  // Depth is meant to be seen tilted

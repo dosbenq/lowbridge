@@ -136,6 +136,14 @@ final class RouteModel {
     @ObservationIgnored private(set) var ahead: AheadGuidance?  // LB-047: what's ahead, read from the horizon; no view reads it yet (#71, #72)
     private(set) var arrival: Date?  // smoothed arrival time, updated every fix
     private(set) var speedBadge: SpeedBadge?  // LB-040: the limit in force and the GPS speed; nil where the limit is unknown or not navigating
+    // Free drive (LB-046): the horizon without a route. `FreeDriveTrigger` (app/Guidance) says when it is on.
+    private(set) var freeDrive = false                      // on: the limit, warnings and curve alerts of the most probable path
+    private(set) var freeAlert: FreeDriveAlert?             // the chip: the nearest warning or curve ahead
+    @ObservationIgnored private var freeTrigger = FreeDriveTrigger()
+    @ObservationIgnored private var freeTimer: Task<Void, Never>?
+    @ObservationIgnored private var freeCost = (n: 0, sum: 0.0, max: 0.0)
+    @ObservationIgnored private var lastFix: (c: CLLocationCoordinate2D, t: Double)?  // the speed when CoreLocation has none
+    static let freeRouteID = -1                             // the horizon's "route" id in free drive, apart from every route's
     /// LB-068: the lane moment the car is in (nil outside one), and whether its lanes are drawn.
     private(set) var laneStage: LaneStageState?
     @ObservationIgnored private var lanePlanner: LaneStagePlanner?
@@ -219,6 +227,8 @@ final class RouteModel {
             choose(args.integer(forKey: "alt"))
         }  // `-alt i`: select alternative i (screenshots)
         if args.bool(forKey: "navigate") { startNavigation() }
+        if args.double(forKey: "freedriveStop") > 0 { freeTrigger.stopAfter_s = args.double(forKey: "freedriveStop") }  // LB-046: `-freedriveStop 20` ends it after 20 s stopped (demos)
+        if args.bool(forKey: "freedrive") { toggleFreeDrive() }  // LB-046: `-freedrive YES` starts it as the button does
         if args.double(forKey: "fly") > 0 { await flyTest(seconds: args.double(forKey: "fly"), routing: false) }
         if args.double(forKey: "routeloop") > 0 { await flyTest(seconds: args.double(forKey: "routeloop"), routing: true) }
     }
@@ -248,7 +258,8 @@ final class RouteModel {
     func fix(_ loc: CLLocation) {
         let t0 = CACurrentMediaTime()
         setHere(loc.coordinate)
-        guard navigating, let m = tracker?.update(GPSFix(loc)) else { return }
+        guard navigating else { freeDriveFix(loc); return }
+        guard let m = tracker?.update(GPSFix(loc)) else { return }
         DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: matcher?.graph)  // LB-048: the turn actually taken
         let p = m.progress
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
@@ -262,16 +273,93 @@ final class RouteModel {
             ahead = ahead ?? AheadGuidance(graph: g)
             ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road,
                            history: DrivingHistoryStore.shared.history)  // #171: the learned turns, empty after Clear
-            let l = ahead?.state.speedLimit, country = g.metadata["country"] as? String ?? "US"
-            let b = SpeedBadge.make(value: l?.value, unit: l?.unit, conditional: l?.conditional ?? false, country: country,
-                                    speed_mps: loc.speed, margin: SpeedBadge.margin)
-            if b != speedBadge { speedBadge = b }
+            publishBadge(loc, graph: g)
         }
         let confirmed = offRoute.record(offset_m: m.offRouteOffset_m, at: GeoPoint(loc.coordinate), speed_mps: loc.speed,
                                         accuracy_m: loc.horizontalAccuracy)  // LB-049: on another road, or far off the line; LB-081: only while moving
         if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
         if m.offRouteOffset_m <= offRoute.threshold_m { speak(p) }  // no new prompt on a fix that may be the first off-route one
         if confirmed && !rerouting { Task { await reroute(from: loc, road: m.road, since: t0) } }
+    }
+
+    private func publishBadge(_ loc: CLLocation, graph g: Graph) {
+        let l = ahead?.state.speedLimit, country = g.metadata["country"] as? String ?? "US"
+        let b = SpeedBadge.make(value: l?.value, unit: l?.unit, conditional: l?.conditional ?? false, country: country,
+                                speed_mps: loc.speed, margin: SpeedBadge.margin)
+        if b != speedBadge { speedBadge = b }  // published on change only: no redraw for a fix that shows the same
+    }
+
+    // MARK: free drive (LB-046)
+
+    /// Free drive is "no route driven": it starts by itself when the car holds speed (`FreeDriveTrigger`), or by the button, and
+    /// gives way to a route the moment one starts. Foreground only, like every fix the app gets.
+    /// Not navigating: decide whether free drive is on, and while it is, match the fix to a road (no route to follow),
+    /// run the horizon on it with no route, and show the limit, the nearest warning or curve and say it once.
+    private func freeDriveFix(_ loc: CLLocation) {
+        let t0 = CACurrentMediaTime()
+        defer { if freeDrive { logFreeCost((CACurrentMediaTime() - t0) * 1000) } }
+        let now = Date.now.timeIntervalSinceReferenceDate, speed = loc.speed >= 0 ? loc.speed : derivedSpeed(loc, now: now)
+        if FreeDriveSettings.auto || freeDrive { freeTrigger.update(speed_mps: speed, now: now, routeActive: false) }
+        if freeTrigger.active != freeDrive { freeTrigger.active ? beginFreeDrive() : endFreeDrive(routeStarted: false) }
+        guard freeDrive, let matcher else { return }
+        let g = matcher.graph, gps = GPSFix(loc)
+        let road = matcher.update(gps)
+        let a = ahead ?? AheadGuidance(graph: g)
+        ahead = a
+        a.update(route: nil, routeID: Self.freeRouteID, vehicle: vehicle.request, fix: gps, road: road, history: DrivingHistoryStore.shared.history)
+        publishBadge(loc, graph: g)
+        let country = g.metadata["country"] as? String ?? "US", v = speed ?? -1
+        let sel = FreeDriveAlerts.selection(a.state, speed_mps: v, vehicle: vehicle.request,
+                                            cameras: SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting))
+        let alert = sel.chip.map { FreeDriveAlert(warning: $0, distance_m: ($0.at_m / 5).rounded() * 5) }
+        if alert != freeAlert { freeAlert = alert }  // the distance moves in steps of 5 m: a fix that shows the same draws nothing
+        voice.announceFree(sel, speed_mps: v >= 0 ? v : a.state.speedLimit?.limit_mps ?? 0, enabled: RoadWarningSettings.spoken, metric: !RoadWarningSettings.imperial(country))
+    }
+
+    /// Main-thread cost of one free-drive fix (match, horizon, chip, voice), logged every 30 fixes: `FREE_DRIVE_COST`.
+    private func logFreeCost(_ ms: Double) {
+        freeCost.n += 1; freeCost.sum += ms; freeCost.max = max(freeCost.max, ms)
+        if freeCost.n == 30 {
+            NSLog("FREE_DRIVE_COST 30 fixes avg %.2f ms max %.2f ms", freeCost.sum / 30, freeCost.max)
+            freeCost = (0, 0, 0)
+        }
+    }
+
+    /// GPS speed from two fixes, for a fix CoreLocation gave none (-1).
+    private func derivedSpeed(_ loc: CLLocation, now: Double) -> Double? {
+        defer { lastFix = (loc.coordinate, now) }
+        guard let l = lastFix, now - l.t > 0.2, now - l.t < 10 else { return nil }
+        return MapMatcher.meters(l.c.latitude, l.c.longitude, loc.coordinate.latitude, loc.coordinate.longitude) / (now - l.t)
+    }
+
+    /// The button: start free drive now, or end it (a car moving on does not start it again until it has stopped once).
+    func toggleFreeDrive() {
+        guard !navigating else { return }
+        if freeDrive { freeTrigger.end(); endFreeDrive(routeStarted: false) }
+        else { freeTrigger.start(now: Date.now.timeIntervalSinceReferenceDate); beginFreeDrive() }
+    }
+
+    private func beginFreeDrive() {
+        freeDrive = true
+        NSLog("FREE_DRIVE on%@", freeTrigger.manual ? " (button)" : "")
+        freeTimer?.cancel()
+        freeTimer = Task { [weak self] in  // the clock ends it when the car stops and no more fixes come
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self, !Task.isCancelled else { return }
+                if !freeTrigger.tick(now: Date.now.timeIntervalSinceReferenceDate) { endFreeDrive(routeStarted: false); return }
+            }
+        }
+    }
+
+    /// Ends free drive and clears what it showed. A route starting keeps what was said (the places ahead are not said again);
+    /// stopping, or the driver ending it, starts the next drive with nothing said.
+    private func endFreeDrive(routeStarted: Bool) {
+        guard freeDrive else { return }
+        freeTimer?.cancel(); freeTimer = nil
+        freeDrive = false; freeAlert = nil; speedBadge = nil
+        if !routeStarted { voice.endFree() }
+        NSLog("FREE_DRIVE off (%@)", routeStarted ? "route started" : "stopped")
     }
 
     private func estimate(_ p: GuidanceProgress) -> Date {
@@ -293,6 +381,7 @@ final class RouteModel {
         guard let r = route else { return }
         altsCancel?.cancel(); altsCancel = nil  // #155: no alternatives are wanted from here on, and a reroute may follow soon
         start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); overlayVersion += 1
+        freeTrigger.update(speed_mps: nil, now: Date.now.timeIntervalSinceReferenceDate, routeActive: true); endFreeDrive(routeStarted: true)  // LB-046
         tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
     }
 
