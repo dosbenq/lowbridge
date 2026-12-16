@@ -44,7 +44,7 @@ enum CellBench {
     }
 
     static func runIfRequested() {
-        if UserDefaults.standard.bool(forKey: "cellBenchCleanup") { try? FileManager.default.removeItem(at: root); try? FileManager.default.removeItem(at: output); return }
+        if UserDefaults.standard.bool(forKey: "cellBenchCleanup") { try? FileManager.default.removeItem(at: root); try? FileManager.default.removeItem(at: output); CellSource.makeCache().clear(); return }
         guard requested else { return }
         Thread.detachNewThread { run() }
     }
