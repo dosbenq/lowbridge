@@ -13,7 +13,7 @@
 //   lowbridge-route compare <graph> <pairs.csv> <out.csv> --speeds <speed_factors.json> [--depart ISO8601]
 // Any command takes --speeds <file> to enable cost_model "learned" (see docs/interfaces/speeds.md), and --intersection-costs <file>
 // to replace the turn and intersection constants (JSON, any subset of IntersectionParams; LB-197 tuning). bench --full takes
-// --intersections to send options.intersection_costs.
+// --no-intersections to send options.intersection_costs: false (the default is on, #198).
 // pairs.csv columns: idx,s,t,s_lat,s_lon,t_lat,t_lon (scripts/m1/lb-011/pairs.py).
 import Foundation
 import LowbridgeEngine
@@ -46,7 +46,7 @@ case "info":
     let g = engine.graph, s = g.restrictionStats
     print("nodes=\(g.nodeCount) edges=\(g.edgeCount) load_ms=\(String(format: "%.1f", loadMs))")
     print("turn_restrictions=\(s.total) via_way=\(s.viaWay) hgv_only=\(s.hgvOnly) conditional=\(s.conditional)")
-    if a.contains("--intersections") {
+    if a.contains("--intersections") {  // also builds the model, so its time and size are shown
         let t2 = now(), m = engine.intersections, st = m.stats
         print(String(format: "intersection_model_ms=%.1f", Double(now() - t2) / 1e6) + " right_hand=\(m.rightHand) junctions=\(st.junctions) signal_edges=\(st.signals) stop_edges=\(st.stops) urban_edges=\(st.urbanEdges)")
         print(String(format: "vmax_kmh base=%.1f graph=%.1f", m.vmaxKmh(m.baseCostsPublic), m.vmaxKmh(nil)))
@@ -66,7 +66,7 @@ case "bench":
     let veh = opt("--vehicle").map { s -> Vehicle in
         let p = s.split(separator: ",").map { Double($0)! }; return Vehicle(height_m: p[0], weight_kg: p[1], hgv: true) }
     var o = SearchOptions(); o.turnRestrictions = !a.contains("--no-restrictions")
-    if a.contains("--intersections") && !a.contains("--full") { o.turns = engine.intersections; o.costs = engine.intersections.baseCostsPublic }
+    if !a.contains("--no-intersections") && !a.contains("--full") { o.turns = engine.intersections; o.costs = engine.intersections.baseCostsPublic }
     let rows = try! String(contentsOfFile: a[3], encoding: .utf8).split(separator: "\n").dropFirst()
         .map { $0.split(separator: ",").map(String.init) }
     if full { engine.prepare() }
@@ -81,7 +81,7 @@ case "bench":
             var req = RouteRequest(origin: Coordinate(lat: Double(r[3])!, lon: Double(r[4])!),
                                    destination: Coordinate(lat: Double(r[5])!, lon: Double(r[6])!))
             req.vehicle = veh; req.departure_time = opt("--departure")
-            if a.contains("--intersections") { req.options = RouteOptions(intersection_costs: true) }
+            if a.contains("--no-intersections") { req.options = RouteOptions(intersection_costs: false) }
             let resp = engine.route(req)
             let dt = now() - q0
             let rt = resp.route
