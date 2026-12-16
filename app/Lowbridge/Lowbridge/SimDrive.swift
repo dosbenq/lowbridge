@@ -53,7 +53,7 @@ final class SimDrive {
     private var sampling = false
     private var laneCost = (samples: 0, sum: 0.0)
     /// Whether this simulated drive supplies lane-change motion (tells `RouteModel` that lane changes can be seen).
-    var laneMotion: Bool { lanesOn && motionOn }
+    var laneMotion: Bool { lanesOn && motionOn && !replaying }
     private var model: RouteModel { .shared }
 
     /// What `MapView` calls for a real fix: dropped while simulating.
@@ -110,7 +110,7 @@ final class SimDrive {
         if !model.navigating { model.startNavigation() }
         routeID = model.routeID; epoch = Date()
         active = true; running = true; note = nil
-        model.setLaneMotionSeen(laneMotion && !replaying)
+        model.setLaneMotionSeen(laneMotion)
         schedule()
     }
 

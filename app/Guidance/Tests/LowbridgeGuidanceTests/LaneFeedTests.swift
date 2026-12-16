@@ -4,12 +4,16 @@ import XCTest
 @testable import LowbridgeGuidance
 
 /// LB-091: the lane estimator and the lane-change detector wired along a planned route. The drive is the NC-147 exit on the
-/// Durham route (`lb091-nc147-exit.route.json`, a real engine response with lane moments and corridors): on-ramp merge, a
-/// 2-lane freeway that gains a lane near the exit, the exit lane on the right.
+/// Durham route to Chapel Hill Street (`lb091-nc147-exit4a.route.json`, a real engine response with lane moments and corridors):
+/// the on-ramp onto NC-147 and exit 4A, with an acceleration lane that ends and the exit lane that starts 101 m before the exit.
 final class LaneFeedTests: XCTestCase {
-    static let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/lb091-nc147-exit.route.json")
+    static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures")
 
-    func route() throws -> Route { try JSONDecoder().decode(Route.self, from: Data(contentsOf: Self.fixture)) }
+    /// `lb091-nc147-exit4a` (the issue's exit, 806 m of lane data) or `lb091-nc147-exit3` (the same drive to a destination
+    /// further on: the next exit, 1 km of lane data and a 2-lane road that gains a lane).
+    func route(_ name: String = "lb091-nc147-exit4a") throws -> Route {
+        try JSONDecoder().decode(Route.self, from: Data(contentsOf: Self.fixtures.appendingPathComponent("\(name).route.json")))
+    }
     func line(_ r: Route) -> [GeoPoint] { r.geometry.coordinates.map { GeoPoint(latitude: $0[1], longitude: $0[0]) } }
 
     // MARK: The profile (what the route says about lanes)
@@ -21,16 +25,30 @@ final class LaneFeedTests: XCTestCase {
         XCTAssertEqual(z.maneuverIndex, 4)
         XCTAssertEqual(z.laneCount, 3)
         XCTAssertEqual(z.targetLanes, [2])
-        XCTAssertEqual(z.startCount, 2)  // two lanes at the start of the corridor; the third starts later
+        XCTAssertEqual(z.startCount, 3)  // the third lane is the acceleration lane of the on-ramp
+        // The acceleration lane ends 497 m before the exit, and the exit lane starts 101 m before it.
+        XCTAssertEqual(z.changes.map(\.change), [.ends(.right), .added(.right)])
+        for (c, d) in zip(z.changes, [497.0, 101]) { XCTAssertEqual(z.at_m - c.at_m, d, accuracy: 15) }
+        XCTAssertEqual(z.count(at: z.at_m - 600), 3)
+        XCTAssertEqual(z.count(at: z.at_m - 300), 2)
+        XCTAssertEqual(z.count(at: z.at_m - 10), 3)
+        // The on-ramp merge 806 m back is the anchor; the estimator starts with the corridor, where the lane count is known.
+        let a = try XCTUnwrap(z.anchor)
+        XCTAssertEqual(a.side, .right)
+        XCTAssertEqual(z.at_m - a.at_m, 806, accuracy: 15)
+        XCTAssertEqual(z.at_m - z.from_m, 808, accuracy: 15)
+        XCTAssertLessThan(z.at_m - z.from_m, LaneProfile.anchorReach_m)
+    }
+
+    func testProfileOnTheLongerApproach() throws {
+        let z = try XCTUnwrap(LaneProfile(route: try route("lb091-nc147-exit3")).zones.first)
+        XCTAssertEqual(z.startCount, 2)  // two lanes at the start of the corridor, 1 km out
         // The right lane starts 676 m before the exit, ends 405 m before it (an acceleration lane), and starts again 330 m before.
         XCTAssertEqual(z.changes.map(\.change), [.added(.right), .ends(.right), .added(.right)])
         for (c, d) in zip(z.changes, [676.0, 405, 330]) { XCTAssertEqual(z.at_m - c.at_m, d, accuracy: 15) }
         XCTAssertEqual(z.count(at: z.at_m - 500), 3)
         XCTAssertEqual(z.count(at: z.at_m - 380), 2)
-        XCTAssertEqual(z.count(at: z.at_m - 10), 3)
-        // The on-ramp merge 2 km back is the anchor, so the estimator starts there.
-        let a = try XCTUnwrap(z.anchor)
-        XCTAssertEqual(a.side, .right)
+        let a = try XCTUnwrap(z.anchor)  // the merge 2 km back: the estimator starts there
         XCTAssertEqual(z.from_m, a.at_m, accuracy: 0.01)
         XCTAssertGreaterThan(z.at_m - z.from_m, 1500)
         XCTAssertLessThan(z.at_m - z.from_m, LaneProfile.anchorReach_m)
@@ -41,15 +59,20 @@ final class LaneFeedTests: XCTestCase {
         r.maneuvers[3].type = "turn"; r.maneuvers[3].modifier = "left"  // a left turn is not an anchor, and blocks the ramp behind it
         var z = try XCTUnwrap(LaneProfile(route: r).zones.first)
         XCTAssertNil(z.anchor)
-        XCTAssertEqual(z.from_m, z.at_m - 1000, accuracy: 15)  // the estimator starts where the lane count is known
+        XCTAssertEqual(z.at_m - z.from_m, 808, accuracy: 15)  // the estimator starts where the lane count is known
         r.maneuvers[3].modifier = "right"  // a right turn is
         z = try XCTUnwrap(LaneProfile(route: r).zones.first)
         XCTAssertEqual(z.anchor?.side, .right)
         r.maneuvers[3].type = "fork"  // anything else between the anchor and the exit breaks the chain
         XCTAssertNil(try XCTUnwrap(LaneProfile(route: r).zones.first).anchor)
         r = try route()
-        r.maneuvers[3].type = "continue"  // ... the on-ramp (maneuver 2) is 2.3 km back and ends at the "continue": still an anchor
+        r.maneuvers[3].modifier = "slight_left"  // a merge that bears left: the route does not say it joins from the right, so no anchor
+        XCTAssertNil(try XCTUnwrap(LaneProfile(route: r).zones.first).anchor)
+        r = try route()
+        r.maneuvers[3].type = "continue"  // ... the on-ramp (maneuver 2) ends at the "continue": still an anchor
         XCTAssertNotNil(try XCTUnwrap(LaneProfile(route: r).zones.first).anchor)
+        r.maneuvers[2].modifier = "left"  // ... unless the ramp bears left
+        XCTAssertNil(try XCTUnwrap(LaneProfile(route: r).zones.first).anchor)
     }
 
     func testNoLaneDataNoZones() throws {
@@ -82,11 +105,11 @@ final class LaneFeedTests: XCTestCase {
         var feedSeconds = 0.0, detectorSeconds = 0.0, samples = 0
         /// The share of fixes in the lane stage (the last 805 m before the exit) where lanes would be drawn, and the share of those with the right lane.
         /// `settled`: fixes with no lane change under way or in the last 3 s (the detector reports about 2 s after one ends).
-        func shown(_ window: Double = 805) -> (shown: Double, right: Double, rightSettled: Double, n: Int, drawn: Int) {
+        func shown(_ window: Double = 805) -> (shown: Double, right: Double, rightSettled: Double, n: Int, drawn: Int, settled: Int) {
             let w = fixes.filter { $0.toExit > 0 && $0.toExit <= window }
             let d = w.filter { $0.est?.lane != nil }, ds = d.filter(\.settled)
             func share(_ x: [(s: Double, toExit: Double, truth: Int?, est: LaneEstimate?, settled: Bool)]) -> Double { x.isEmpty ? 1 : Double(x.filter { $0.est?.lane == $0.truth }.count) / Double(x.count) }
-            return (w.isEmpty ? 0 : Double(d.count) / Double(w.count), share(d), share(ds), w.count, d.count)
+            return (w.isEmpty ? 0 : Double(d.count) / Double(w.count), share(d), share(ds), w.count, d.count, ds.count)
         }
     }
 
@@ -138,27 +161,30 @@ final class LaneFeedTests: XCTestCase {
     // MARK: Statistics (printed; the numbers in results/m8/LB-091.md)
 
     func testConfidenceStatistics() throws {
-        let r = try route()
         struct Case { var name: String; var gps: SimulatorNoise; var motion: Bool; var noise: SyntheticMotion.Noise; var wrong = 0.0 }
         let cases = [Case(name: "GPS offset and anchor only (no motion)", gps: .none, motion: false, noise: .mounted),
-                     Case(name: "with synthetic motion, mounted phone, no GPS noise", gps: .none, motion: true, noise: .mounted),
-                     Case(name: "with synthetic motion, mounted phone, GPS noise", gps: .gps, motion: true, noise: .mounted),
-                     Case(name: "with synthetic motion, loose phone, GPS noise", gps: .gps, motion: true, noise: .loose),
+                     Case(name: "synthetic motion, mounted phone, no GPS noise", gps: .none, motion: true, noise: .mounted),
+                     Case(name: "synthetic motion, mounted phone, GPS noise", gps: .gps, motion: true, noise: .mounted),
+                     Case(name: "synthetic motion, loose phone, GPS noise", gps: .gps, motion: true, noise: .loose),
                      Case(name: "held phone, GPS noise", gps: .gps, motion: true, noise: .handheld),
                      Case(name: "mounted, GPS noise, anchor wrong 25%", gps: .gps, motion: true, noise: .mounted, wrong: 0.25)]
-        for c in cases {
-            var drawn = 0, n = 0, right = 0.0, settled = 0.0, truth = 0, det = 0, reached = 0
-            let seeds = Int(ProcessInfo.processInfo.environment["LB_LANE_STATS"] ?? "") ?? 3
-            for seed in 1...UInt64(seeds) {
-                var g = c.gps; g.seed = seed
-                let run = drive(r, seed: seed, gps: g, motion: c.motion, motionNoise: c.noise, wrongAnchor: c.wrong)
-                let s = run.shown()
-                n += s.n; drawn += s.drawn; truth += run.truthChanges; det += run.detected
-                right += s.right * Double(s.drawn); settled += s.rightSettled * Double(s.drawn)
-                if run.fixes.contains(where: { $0.toExit > 0 && $0.toExit <= 805 && $0.est?.lane != nil }) { reached += 1 }
+        for name in ["lb091-nc147-exit4a", "lb091-nc147-exit3"] {
+            let r = try route(name)
+            for c in cases {
+                var drawn = 0, settledFixes = 0, n = 0, right = 0.0, settled = 0.0, truth = 0, det = 0, reached = 0
+                let seeds = Int(ProcessInfo.processInfo.environment["LB_LANE_STATS"] ?? "") ?? 3
+                for seed in 1...UInt64(seeds) {
+                    var g = c.gps; g.seed = seed
+                    let run = drive(r, seed: seed, gps: g, motion: c.motion, motionNoise: c.noise, wrongAnchor: c.wrong)
+                    let s = run.shown()
+                    n += s.n; drawn += s.drawn; truth += run.truthChanges; det += run.detected
+                    right += s.right * Double(s.drawn); settled += s.rightSettled * Double(s.settled); settledFixes += s.settled
+                    if run.fixes.contains(where: { $0.toExit > 0 && $0.toExit <= 805 && $0.est?.lane != nil }) { reached += 1 }
+                }
+                print(String(format: "LB091 STATS %@ | %@: lanes drawn %.1f%% of stage fixes (%d of %d drives reach 80%% in the stage), right %.1f%% of those (%.1f%% when no change is under way), detector %d reports for %d true changes",
+                             name, c.name, Double(drawn) / Double(max(n, 1)) * 100, reached, seeds, right / Double(max(drawn, 1)) * 100,
+                             settled / Double(max(settledFixes, 1)) * 100, det, truth))
             }
-            print(String(format: "LB091 STATS %@: lanes drawn %.1f%% of stage fixes (%d of %d drives reach 80%% in the stage), right %.1f%% of those (%.1f%% when no change is under way), detector %d reports for %d true changes",
-                         c.name, Double(drawn) / Double(max(n, 1)) * 100, reached, seeds, right / Double(max(drawn, 1)) * 100, settled / Double(max(drawn, 1)) * 100, det, truth))
         }
     }
 
@@ -197,12 +223,12 @@ final class LaneFeedTests: XCTestCase {
         }
         for (i, s) in stride(from: z.from_m + 1, to: z.from_m + 200, by: 25).enumerated() { try fix(at: s, t: Double(i)) }
         let before = try XCTUnwrap(feed.estimate)
-        XCTAssertEqual(before.probabilities.count, 2)
-        XCTAssertGreaterThan(before.probabilities[1], 0.8)  // anchored in the right lane (of 2)
+        XCTAssertEqual(before.probabilities.count, 3)
+        XCTAssertGreaterThan(before.probabilities[2], 0.8)  // anchored at the merge: the right lane (the acceleration lane)
         let left = LaneChangeDetector.Event(start: 0, end: 5, direction: .left, lanes: 1, lateral: 3.6, peakHeading: 0.1, confidence: 0.9, reportedAt: 6)
         feed.laneChange(left)
-        XCTAssertGreaterThan(try XCTUnwrap(feed.estimate).probabilities[0], 0.5)  // the change moves the mass to the left lane
-        feed.laneChange(.init(start: 9, end: 14, direction: .left, lanes: 2, lateral: 7.2, peakHeading: 0.1, confidence: 0.9, reportedAt: 15))  // off the edge: false alarm
+        XCTAssertGreaterThan(try XCTUnwrap(feed.estimate).probabilities[1], 0.5)  // the change moves the mass one lane left
+        feed.laneChange(.init(start: 9, end: 14, direction: .left, lanes: 2, lateral: 7.2, peakHeading: 0.1, confidence: 0.9, reportedAt: 15))  // a double change
         XCTAssertEqual(try XCTUnwrap(feed.estimate).probabilities.reduce(0, +), 1, accuracy: 1e-9)
     }
 
@@ -231,15 +257,18 @@ final class LaneFeedTests: XCTestCase {
         XCTAssertTrue(run.fixes.filter { $0.s < z.from_m - 5 }.allSatisfy { $0.est == nil })
     }
 
-    func testWithoutMotionTheEstimatorStaysUnsure() throws {
-        // No gyroscope: lane changes go unnoticed, so the feed must not claim a lane from the GPS offset alone.
-        let r = try route()
-        var most = 0.0
+    func testWithoutMotionTheEstimatorClaimsLessThanWithIt() throws {
+        // No gyroscope: lane changes go unnoticed, so the feed must not claim a lane it cannot follow. On the longer approach
+        // (random lane changes) it stays below a quarter of the stage; with a gyroscope it draws lanes most of the time.
+        let r = try route("lb091-nc147-exit3")
+        var blind = 0.0, seen = 0.0
         for seed in 1...6 as ClosedRange<UInt64> {
             var g = SimulatorNoise.gps; g.seed = seed
-            most = max(most, drive(r, seed: seed, gps: g, motion: false).shown().shown)
+            blind = max(blind, drive(r, seed: seed, gps: g, motion: false).shown().shown)
+            seen += drive(r, seed: seed, gps: g, motion: true).shown().shown / 6
         }
-        XCTAssertLessThan(most, 0.25)
+        XCTAssertLessThan(blind, 0.25)
+        XCTAssertGreaterThan(seen, 0.5)
     }
 
     func testSkippingAheadAndOddFixesNeverBreakTheFeed() throws {

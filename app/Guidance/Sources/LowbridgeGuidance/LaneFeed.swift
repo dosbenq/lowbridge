@@ -79,17 +79,18 @@ public struct LaneProfile {
             }
             changes.sort { $0.at_m < $1.at_m }
             // Anchor: the nearest on-ramp merge or right turn before the maneuver, with nothing else between (LB-069 anchors).
+            // Always the right lane: the route does not say which side a merge joins from (its modifier is the turn's
+            // geometry), so a merge that looks like it comes from the left is no anchor.
             var anchor: Anchor?
             for j in stride(from: k - 1, through: 0, by: -1) {
-                if let a = Self.anchorPoint(ms, j, at: at) {
-                    if a >= here - Self.anchorReach_m { anchor = Anchor(at_m: a, side: Self.anchorSide(ms[j])) }
+                if let a = Self.anchorPoint(ms, j, next: j + 1 < ms.count ? ms[j + 1] : nil, at: at) {
+                    if a >= here - Self.anchorReach_m, a < here - 1 { anchor = Anchor(at_m: a, side: .right) }
                     break
                 }
-                if !["continue", "new name", "notification", "merge", "on_ramp"].contains(ms[j].type) { break }
+                if !["continue", "new name", "notification"].contains(ms[j].type) { break }
             }
             // An anchor before the lane count is known starts the estimator there, with the first known count.
             let from = max(min(anchor?.at_m ?? knownFrom, knownFrom), 0)
-            if let a = anchor, a.at_m > here { anchor = nil }
             zones.append(Zone(maneuverIndex: k, from_m: from, at_m: here, end_m: here + Self.holdAfter_m,
                               startCount: lanes.isEmpty ? moment.lane_count : max(active(knownFrom + 1).count, 1),
                               anchor: anchor, changes: changes, targetLanes: moment.target_lanes, laneCount: moment.lane_count))
@@ -97,18 +98,17 @@ public struct LaneProfile {
         zones.sort { $0.at_m < $1.at_m }
     }
 
-    /// Where along the route a maneuver puts the car in a known lane: the end of an on-ramp (the merge), a merge, a right turn.
-    static func anchorPoint(_ ms: [Maneuver], _ j: Int, at: (Int) -> Double) -> Double? {
-        let m = ms[j]
+    /// Where along the route a maneuver puts the car in the right lane: a merge (onto a freeway), the end of an on-ramp (its
+    /// merge), a right turn. nil for anything else, and for a merge or ramp that bears left.
+    static func anchorPoint(_ ms: [Maneuver], _ j: Int, next: Maneuver?, at: (Int) -> Double) -> Double? {
+        let m = ms[j], left = (m.modifier ?? "").contains("left")
         switch m.type {
-        case "merge": return at(j)
-        case "on_ramp": return j + 1 < ms.count && ms[j + 1].type != "merge" ? at(j + 1) : nil  // the ramp ends at the next maneuver
+        case "merge": return left ? nil : at(j)
+        case "on_ramp": return left || next == nil ? nil : at(j + 1)  // the ramp ends at the next maneuver
         case "turn", "end of road": return ["right", "sharp_right"].contains(m.modifier ?? "") ? at(j) + 20 : nil
         default: return nil
         }
     }
-
-    static func anchorSide(_ m: Maneuver) -> LaneSide { m.type == "merge" && (m.modifier ?? "").contains("left") ? .left : .right }
 
     /// Distance along the route of the point nearest to `p` ([lon, lat]), nil when it is more than 15 m from the line.
     static func project(_ p: [Double], _ line: [GeoPoint], _ along: [Double]) -> Double? {
