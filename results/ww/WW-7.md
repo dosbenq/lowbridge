@@ -7,7 +7,7 @@
   ring 1 (the rule fixed before the runs) and with the border-edge corridor: the same edge sequence, the same duration, and also the same distance, geometry, maneuvers (text, lanes) and warnings.
   Nothing was an equal-time tie, nothing was faster than the whole graph.
 - **Bytes (cold, compressed):** ring 1 median 13.3 MB, p95 33.4, largest 48.2; border-edge corridor median 11.2 MB, p95 29.9, **largest 43.1 MB**. The 30 km of the second rule was
-  chosen on these same 500 trips (15 km lost one in the Python check), and 43.1 against the 45 MB target is thin; a held-out set of 500 other trips is in "Held-out trips" below.
+  chosen on these same 500 trips (15 km lost one in the Python check), and 43.1 against the 45 MB target is thin; on 500 other trips (a held-out set) it is 500/500 with a largest trip of 44.5 MB, see "Held-out trips".
 - **iPhone 15 Pro (iOS 26.6.2), cold, cells read from the app's storage:** cross-town 1.8 s, Durham to Charlotte 4.2 to 5.3 s, Durham to Asheville 4.4 to 4.7 s from request to a routed answer
   (fetch is a disk read here; add the download time of the bytes). Warm (cells already decoded): 1.0, 2.8 to 3.1, 2.8 s. **Peak memory 0.7, 1.1 and 1.2 GB** (each trip in its own launch): the number to work on.
 - **Not done (two acceptance criteria of #293):**
@@ -18,7 +18,7 @@
 
 Format: [docs/interfaces/graph_cells.md](../../docs/interfaces/graph_cells.md) (v1, WW-6). Code: `engine/swift/LowbridgeEngine/Sources/LowbridgeEngine/Cells/`, harness
 `Sources/lowbridge-cells`, tests `Tests/LowbridgeEngineTests/CellTests.swift`, phone harness `app/Lowbridge/Lowbridge/CellBench.swift`.
-Per-trip rows: [WW-7-trips.csv](WW-7-trips.csv), phone run: [WW-7-iphone.json](WW-7-iphone.json).
+Per-trip rows: [WW-7-trips.csv](WW-7-trips.csv) and [WW-7-holdout-trips.csv](WW-7-holdout-trips.csv), phone run: [WW-7-iphone.json](WW-7-iphone.json).
 
 ## What was built
 
@@ -47,6 +47,18 @@ A trip is **same** when the driven edges (way, source node, target node) are equ
 Per stratum, border-edge corridor: city 112/112 (median 7.8 MB, max 12.8), suburban 123/123 (9.3, 13.6), highway 133/133 (12.2, 22.0), cross-state 132/132 (22.9, 43.1). Trucks 50/50 in all
 but the 5 km run (49/50). Ring 1: city 9.7 / 15.3, suburban 10.7 / 16.4, highway 14.4 / 23.8, cross-state 25.1 / 48.2.
 
+### Held-out trips
+
+The 30 km of the border-edge rule was picked on the 500 trips above, so it was run again on **500 other trips**: the same generator with another seed (`scripts/rq/make_trips.py --seed 7301`, same strata and the same 50 truck trips,
+not used for any choice). Per-trip rows: [WW-7-holdout-trips.csv](WW-7-holdout-trips.csv).
+
+| Corridor rule | Same | Different | Bytes median / p95 / max |
+|---|---|---|---|
+| ring 1 | **500** | 0 | 13.3 / 34.3 / **50.0** MB |
+| **border edges within 30 km** | **500** | 0 | 11.7 / 32.0 / **44.5** MB |
+
+Both rules hold (trucks 50/50, none unresolved). The margin under the 45 MB target is 0.5 MB, so "under 45 MB" is true on these 1,000 trips but not by much: the largest trips of the two sets are 43.1 and 44.5 MB.
+
 **Every difference, 5 km corridor (a rule that is too tight, run to see what it loses).** Ten trips, all of them: the whole-graph route uses a road in a cell the corridor never loaded,
 and the cells route is longer, never shorter, and legal (it is a route in the same graph with the same restrictions). Nine of them are also among the 11 trips the plain-Dijkstra check
 of WW-6 loses at 5 km; c341 is only lost here, and c365 and c411 only there (a different cost function picks different alternatives):
@@ -71,7 +83,7 @@ corridor for a trunk road and its connectors in two cells 20 to 30 km off the ro
 
 ## Time on the Mac (indicative: the Mac was busy with other runs)
 
-Cold, per trip, from request to the answer, in one process, cells read from disk and xz-decoded (iterations: median 2 for ring 1, 3 for the border-edge rule, at most 5):
+Cold, per trip, from request to the answer, in one process, cells read from disk and xz-decoded (iterations: 1 or 2 for ring 1, about half each, at most 3; 3 for the border-edge rule on the median, at most 5):
 
 | Rule | Total median / p95 / max | decode | join | route (incl. snap index and intersection model, per iteration) | graph size at most |
 |---|---|---|---|---|---|
