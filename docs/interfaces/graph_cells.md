@@ -173,6 +173,12 @@ edge of what is loaded (WW-7: a median of 1 per 500-trip route, at most 8, and n
 3. Load the `local` cells within the **route radius** of the route (the cells it passes through plus a ring, or the cells within a distance of
    the route line) and every cell holding a node of the route. Join again and route again, until the route stays inside cells that are loaded.
 
+In place of a route radius, a reader may fetch **what the search asks for**: the cells behind the border edges whose source node the route search popped, limited to
+edges within a distance of the route found (`pop30` in the Swift router; `results/ww/WW-7.md` has the measurements).
+
+**Hosted form.** For range requests a cell tree is packed as one PMTiles file per level, `cells/<version>/<level>.pmtiles`, with `cells/<version>/cells.json` next to them; a tile's
+bytes are the stored `.cell.xz` of the same z/x/y (`scripts/ww/pack_cells.py`). A version's files never change.
+
 The result is exact within what is loaded. It differs from the whole-graph route only when that route needs a road that was not loaded
 (`results/ww/WW-6.md` counts each reason).
 
@@ -187,7 +193,6 @@ The result is exact within what is loaded. It differs from the whole-graph route
 
 ## Not in v1
 
-- Border-driven fetching inside the search (WW-7 measures it against a corridor of cells).
 - Inbound border table: a one-way road that enters a loaded cell from an unloaded cell is not visible. The corridor loads the neighbours, so
   it matters only at the edge of what is loaded.
 - Delta coding of way ids and labels (measured: no smaller after xz, `results/ww/WW-6.md`), a coarser shape-point grid (changes the geometry).

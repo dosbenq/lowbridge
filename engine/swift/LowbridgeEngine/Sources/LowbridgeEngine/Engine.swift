@@ -141,6 +141,16 @@ public final class Engine {
         }
     }
 
+    /// Routes `req` and reports, for each of `nodes`, whether a search of this request popped it (WW-7: the cell router's frontier).
+    func route(_ req: RouteRequest, cancel: CancelToken? = nil, watching nodes: [UInt32]) -> (RouteResponse, [Bool]) {
+        let buf = UnsafeMutablePointer<UInt8>.allocate(capacity: max(graph.nodeCount, 1))
+        buf.initialize(repeating: 0, count: max(graph.nodeCount, 1))
+        requestLock.withLock { router.popped = buf }
+        defer { requestLock.withLock { router.popped = nil }; buf.deallocate() }
+        let resp = route(req, cancel: cancel)
+        return (resp, nodes.map { buf[Int($0)] != 0 })
+    }
+
     func snap(_ c: Coordinate, _ o: SearchOptions) -> Snap? {
         let p: LL = (c.lat, c.lon)
         let cosLat = cos(c.lat * .pi / 180), q = xy(p, cosLat)

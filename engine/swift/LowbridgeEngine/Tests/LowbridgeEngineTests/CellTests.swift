@@ -173,28 +173,58 @@ final class CellTests: XCTestCase {
         XCTAssertEqual(again.fetchedBytes, 0)
     }
 
-    #if canImport(Darwin)
-    /// The HTTP fetcher against a `file:` URL (URLSession reads those): a miss fetches and caches, a second read comes from the cache.
-    func testHTTPFetcherCachesWhatItFetches() throws {
-        let cache = FileManager.default.temporaryDirectory.appendingPathComponent("cellcache-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: cache) }
-        let server = FileManager.default.temporaryDirectory.appendingPathComponent("cellserver-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: server) }
-        try FileManager.default.copyItem(at: Self.root, to: server)
-        for case let u as URL in FileManager.default.enumerator(at: server, includingPropertiesForKeys: nil)! where u.pathExtension == "cell" {
-            try FileManager.default.moveItem(at: u, to: u.appendingPathExtension("xz"))  // the names a bucket serves; the bytes are an uncompressed cell
-        }
-        let f = HTTPCellFetcher(base: server, cacheDir: cache)
-        let s = try CellStore(fetcher: f)
-        let r = CellRouter(store: s, config: CorridorConfig(parsing: "mid,1,1"))
-        let (resp, st) = try r.route(Self.trips[0])
-        XCTAssertEqual(resp.status, "ok")
-        XCTAssertGreaterThan(f.networkBytes, 0)
-        let first = f.networkBytes
-        s.clearCache()
-        _ = try r.route(Self.trips[0])  // the store decodes again but the files come from the cache folder
-        XCTAssertEqual(f.networkBytes, first); XCTAssertGreaterThan(f.cacheHits, 0)
-        XCTAssertGreaterThan(st.fetchedBytes, 0)
+    // MARK: fetching during the search
+
+    func testJoinReportsTheBorderEdgesThatLeadOutOfWhatIsLoaded() throws {
+        let s = try store()
+        let all = try cells(s)
+        XCTAssertTrue(try CellJoin.join(all).stats.frontier.isEmpty, "nothing leads out of a complete set of cells")
+        let some = Array(all.prefix(all.count / 3)), loaded = Set(some.map { CellTile($0.x, $0.y) })
+        let (g, st) = try CellJoin.join(some)
+        XCTAssertFalse(st.frontier.isEmpty)
+        for f in st.frontier { XCTAssertFalse(loaded.contains(f.tile)); XCTAssertLessThan(Int(f.node), g.nodeCount) }
     }
-    #endif
+
+    func testTheSearchReportsWhichNodesItPopped() throws {
+        let w = Self.whole, req = Self.trips[0], n = w.graph.nodeCount
+        let (resp, reached) = w.route(req, watching: (0..<UInt32(n)).map { $0 })
+        same(w.route(req), resp, "watching changes nothing")
+        let popped = reached.filter { $0 }.count
+        XCTAssertGreaterThan(popped, 0); XCTAssertLessThanOrEqual(popped, n)
+        XCTAssertNil(w.router.popped, "recording is off again after the request")
+    }
+
+    func testPopRuleRoutesLikeTheWholeGraphAndAsksForCellsInRounds() throws {
+        final class Spy: CellFetcher {
+            let files = FileCellFetcher(root: CellTests.root)
+            var rounds: [[String]] = []
+            func fetch(_ path: String) throws -> Data { try files.fetch(path) }
+            func prefetch(_ paths: [String], cancel: CancelToken?) throws { rounds.append(paths) }
+        }
+        let spy = Spy(), s = try CellStore(fetcher: spy)
+        var cfg = CorridorConfig(parsing: "mid,end2,pop")
+        cfg.margin = 0.02
+        let router = CellRouter(store: s, config: cfg)
+        var multi = 0
+        for (i, req) in Self.trips.prefix(24).enumerated() {
+            s.clearCache(); spy.rounds = []
+            let (resp, st) = try router.route(req)
+            same(Self.whole.route(req), resp, "trip \(i)")
+            XCTAssertEqual(spy.rounds.flatMap { $0 }.count, st.fetchedFiles, "every cell is announced once, before it is read")
+            if spy.rounds.count > 1 { multi += 1 }
+        }
+        XCTAssertGreaterThan(multi, 0, "at least one trip fetched neighbours that its search reached")
+    }
+
+    func testACancelledRequestFetchesNothing() throws {
+        let s = try store(), t = CancelToken()
+        t.cancel()
+        XCTAssertThrowsError(try CellRouter(store: s).route(Self.trips[0], cancel: t)) { XCTAssertEqual(($0 as? RouteError)?.code, "cancelled") }
+        XCTAssertEqual(s.fetchedFiles, 0)
+    }
+
+    func testConfigSpelling() {
+        XCTAssertEqual(CorridorConfig(parsing: "auto,end4,pop").description, "auto,end 4.0km,route search pops")
+        XCTAssertEqual(CorridorConfig(parsing: "auto,end4,pop30").description, "auto,end 4.0km,route search pops within 30.0km")
+    }
 }

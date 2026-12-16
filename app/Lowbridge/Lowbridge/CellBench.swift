@@ -3,11 +3,13 @@ import LowbridgeEngine
 import LowbridgeRegions
 import os
 
-/// WW-7 measuring mode (`-cellBench YES`, optionally `-cellTrip n`): routes three trips (cross-town, Durham to Charlotte, Durham to Asheville) from graph cells
-/// in Documents/cells-bench, cold (nothing decoded) and warm (the decoded cells kept), and writes fetch, decode, join and route time and
-/// peak memory to Documents/ww7-cell-bench.json (rewritten after each trip; `"finished": true` at the end). No map, no voice.
-/// Cells are read from the app's storage here, not from R2, so the fetch column is a disk read; the network time of a fetch is the bytes
-/// over the connection (results/ww/WW-7.md). xz is decoded by the region downloads' `StreamDecoder`.
+/// WW-7 measuring mode (`-cellBench YES`): routes three trips (cross-town, Durham to Charlotte, Durham to Asheville) from graph cells and
+/// writes fetch, decode, join and route time and peak memory to Documents/ww7-cell-bench.json (rewritten after each pass; `"finished": true`
+/// at the end). No routing UI, no voice. `-cellTrip n` runs one trip, `-cellConfig` picks the corridor rule.
+///
+/// Where the cells come from: by default the folder Documents/cells-bench, so fetch is a disk read. With `-cellSource net` they come
+/// through `CellSource`, the streamed map's reader and cache on the R2 bucket, in three passes: cold (cache emptied, everything over the
+/// network), disk (files cached, nothing decoded) and warm (cells decoded). xz is decoded by the region downloads' `StreamDecoder`.
 enum CellBench {
     static var requested: Bool { UserDefaults.standard.bool(forKey: "cellBench") }
     static var root: URL { URL.documentsDirectory.appending(path: "cells-bench") }
@@ -49,29 +51,46 @@ enum CellBench {
 
     static func run() {
         let d = UserDefaults.standard
-        let cfg = CorridorConfig(parsing: d.string(forKey: "cellConfig") ?? "auto,end4,buf5")
+        let cfg = CorridorConfig(parsing: d.string(forKey: "cellConfig") ?? "auto,end4,pop30")
         var report: [String: Any] = ["story": "WW-7", "config": cfg.description, "model": machine(), "system": ProcessInfo.processInfo.operatingSystemVersionString,
                                      "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled, "thermalStart": "\(ProcessInfo.processInfo.thermalState.rawValue)", "finished": false]
         var results: [[String: Any]] = []
         do {
             report["baseline_footprint_mb"] = footprintMB()  // the app before any cell is read
-            let store = try CellStore(fetcher: FileCellFetcher(root: root), decode: decode)
-            let router = CellRouter(store: store, config: cfg)
+            let net = d.string(forKey: "cellSource") == "net"
+            let cache = CellSource.makeCache()
+            var source: CellSource?
+            func open() throws -> CellRouter {
+                if net {
+                    let s = CellSource(cache: cache)
+                    source = s
+                    return CellRouter(store: try CellStore(fetcher: s, decode: decode), config: cfg)
+                }
+                return CellRouter(store: try CellStore(fetcher: FileCellFetcher(root: root), decode: decode), config: cfg)
+            }
+            if net { report["source"] = "\(CellSource.baseURL.host() ?? "?") cells/\(CellSource.version)" }
             // peak footprint: a sampler thread reads it every 20 ms while a trip runs
             let peak = OSAllocatedUnfairLock(initialState: 0.0), running = OSAllocatedUnfairLock(initialState: true)
             Thread.detachNewThread { while running.withLock({ $0 }) { let f = footprintMB(); peak.withLock { $0 = max($0, f) }; Thread.sleep(forTimeInterval: 0.02) } }
             // `-cellTrip n` runs only trip n (0 cross-town, 1 Charlotte, 2 Asheville): a fresh launch per trip, so the peak is that trip's alone
             let only = d.string(forKey: "cellTrip").flatMap { Int($0) }
             for (i, t) in trips.enumerated() where only == nil || only == i {
-                for pass in ["cold", "warm"] {
-                    if pass == "cold" { store.clearCache() }
+                var router: CellRouter?
+                for pass in net ? ["cold", "disk", "warm"] : ["cold", "warm"] {
+                    if pass == "cold" { router = nil; if net { cache.clear() } }
+                    if pass == "disk" { router = nil }
                     let start = footprintMB()
                     peak.withLock { $0 = start }
                     var req = RouteRequest(origin: t.o, destination: t.d)
                     req.departure_time = "2026-12-16T10:00:00-05:00"; req.options = RouteOptions(cost_model: "base")
                     var row: [String: Any] = ["trip": t.name, "pass": pass]
                     do {
-                        let (resp, st) = try router.route(req)
+                        let o0 = CFAbsoluteTimeGetCurrent()
+                        if router == nil { router = try open() }  // reads cells.json: over the network when cold
+                        row["index_s"] = CFAbsoluteTimeGetCurrent() - o0
+                        source?.archive.resetStats()
+                        let (resp, st) = try router!.route(req)
+                        if let n = source?.archive.stats { row["network_mb"] = Double(n.networkBytes) / 1e6; row["network_files"] = n.network }
                         row["status"] = resp.status; row["error"] = resp.error?.code ?? ""
                         row["duration_s"] = resp.route?.duration_s ?? -1; row["km"] = (resp.route?.distance_m ?? -1) / 1000
                         row["iterations"] = st.iterations; row["local_cells"] = st.localCells; row["hw_cells"] = st.hwCells; row["hw_level"] = st.hwLevel

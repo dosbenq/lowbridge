@@ -45,6 +45,13 @@ public struct CellIndex {
 public protocol CellFetcher {
     /// The stored bytes of the file at `path` (relative, e.g. `local/10/282/404.cell.xz`).
     func fetch(_ path: String) throws -> Data
+    /// Called with everything the next round needs before the files are asked for one by one, so a fetcher that goes to the network
+    /// can get them at the same time. The default does nothing.
+    func prefetch(_ paths: [String], cancel: CancelToken?) throws
+}
+
+public extension CellFetcher {
+    func prefetch(_ paths: [String], cancel: CancelToken?) throws {}
 }
 
 /// Reads cell files from a folder. If `x.cell.xz` is missing, `x.cell` (the same cell, not compressed) is read: test fixtures are stored
@@ -65,7 +72,6 @@ public final class CellStore {
     let fetcher: CellFetcher
     let decode: (Data) throws -> Data
     var cache: [String: CellFile] = [:]
-    var shapeCache: [String: Data] = [:]
     var order: [String] = []
     /// Cells kept decoded; the oldest go first. Nil: keep all (a Mac run); the app sets a limit.
     public var maxCached: Int?
@@ -81,8 +87,20 @@ public final class CellStore {
     public convenience init(root: URL) throws { try self.init(fetcher: FileCellFetcher(root: root)) }
 
     public func resetCounters() { fetchedBytes = 0; fetchedFiles = 0; decodedBytes = 0; fetchSeconds = 0; decodeSeconds = 0 }
-    public func clearCache() { cache = [:]; shapeCache = [:]; order = [] }
+    public func clearCache() { cache = [:]; order = [] }
     public var loadedCells: Int { cache.count }
+
+    /// Tells the fetcher which of these cells are about to be read and are not decoded yet (one network round, not one per cell).
+    public func prefetch(_ cells: [(level: String, tile: CellTile)], cancel: CancelToken? = nil) throws {
+        let paths = cells.compactMap { c -> String? in
+            guard let row = index.row(c.level, c.tile.x, c.tile.y), cache[row.key] == nil else { return nil }
+            return row.key + ".cell.xz"
+        }
+        guard !paths.isEmpty else { return }
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        defer { fetchSeconds += Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e9 }
+        try fetcher.prefetch(paths, cancel: cancel)
+    }
 
     /// The cell of `level` at tile x/y, fetched and decoded on first use; nil when no file exists for it.
     public func cell(_ level: String, _ x: Int, _ y: Int) throws -> CellFile? {

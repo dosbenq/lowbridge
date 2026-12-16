@@ -19,12 +19,14 @@ public func cellTile(lat: Double, lon: Double, zoom: Int) -> CellTile {
 public struct CorridorConfig {
     /// `ring(n)`: the cells the route crosses and n rings around them. `km(d)`: the cells within d km of the route line. `border(d)`: the cells
     /// that a border edge names (a road leaving a loaded cell) when the edge starts within d km of the route.
-    public enum Reach { case ring(Int), km(Double), border(Double) }
+    /// `pop(d)`: the cells behind the border edges that the route search itself popped, counting only edges that start within d km of
+    /// the route it found (no limit when d is infinite).
+    public enum Reach { case ring(Int), km(Double), border(Double), pop(Double) }
     /// How far to load around the start and the end, and around the route.
     public var end: Reach = .km(4), route: Reach = .km(3)
     /// Highway level: "hw", "mid", or "auto" (mid for a straight line under `hwSwitchKm`).
     public var hw = "auto", hwSwitchKm = 100.0, margin = 0.25
-    public var maxIterations = 14
+    public var maxIterations = 40
     public init() {}
 
     /// `auto,end4,buf3` / `hw,1,1` (rings) / `mid,ring2`: the same spelling as scripts/ww/cells_v1.py.
@@ -38,10 +40,12 @@ public struct CorridorConfig {
             else if r.hasPrefix("end"), let v = Double(r.dropFirst(3)) { end = .km(v) }
             else if r.hasPrefix("ring"), let v = Int(r.dropFirst(4)) { route = .ring(v) }
             else if r.hasPrefix("bord"), let v = Double(r.dropFirst(4)) { route = .border(v) }
+            else if r == "pop" { route = .pop(.infinity) }
+            else if r.hasPrefix("pop"), let v = Double(r.dropFirst(3)) { route = .pop(v) }
         }
     }
     public var description: String {
-        func d(_ r: Reach) -> String { switch r { case .ring(let n): return "ring\(n)"; case .km(let k): return "\(k)km"; case .border(let k): return "border \(k)km" } }
+        func d(_ r: Reach) -> String { switch r { case .ring(let n): return "ring\(n)"; case .km(let k): return "\(k)km"; case .border(let k): return "border \(k)km"; case .pop(let k): return k.isFinite ? "search pops within \(k)km" : "search pops" } }
         return "\(hw),end \(d(end)),route \(d(route))"
     }
 }
@@ -54,6 +58,25 @@ public struct CellRouteStats {
     /// The cells the last route used, by `cells.json` key (`local/10/282/404`).
     public var loaded: Set<String> = []
     public init() {}
+}
+
+/// "Is this point within `km` of the route?", with the route's points in a grid of km-sized buckets.
+struct Near {
+    let pts: [(lat: Double, lon: Double)], km: Double, dy: Double, dx: Double, cosLat: Double
+    var grid: [Int64: [Int]] = [:]
+    init(_ pts: [(lat: Double, lon: Double)], km: Double) {
+        self.pts = pts; self.km = km
+        cosLat = cos((pts.first?.lat ?? 35) * .pi / 180); dy = km / 110.574; dx = km / (111.32 * cosLat)
+        for (i, p) in pts.enumerated() { grid[Self.key(Int64(floor(p.lat / dy)), Int64(floor(p.lon / dx))), default: []].append(i) }
+    }
+    static func key(_ a: Int64, _ b: Int64) -> Int64 { a << 32 | Int64(Int32(truncatingIfNeeded: b)) & 0xFFFF_FFFF }
+    func contains(_ lat: Double, _ lon: Double) -> Bool {
+        let gy = Int64(floor(lat / dy)), gx = Int64(floor(lon / dx))
+        for a in (gy - 1)...(gy + 1) { for b in (gx - 1)...(gx + 1) {
+            for i in grid[Self.key(a, b)] ?? [] where hypot((pts[i].lat - lat) * 110.574, (pts[i].lon - lon) * 111.32 * cosLat) <= km { return true }
+        } }
+        return false
+    }
 }
 
 public final class CellRouter {
@@ -74,7 +97,7 @@ public final class CellRouter {
                 let t = cellTile(lat: p.lat, lon: p.lon, zoom: zoom)
                 for dx in -r...r { for dy in -r...r { out.insert(CellTile(t.x + dx, t.y + dy)) } }
             }
-        case .border: break  // see `borderNeighbours`
+        case .border, .pop: break  // see `borderNeighbours` and `popped`
         case .km(let km):
             // the tiles under the square of half-side `km` around each point: sample its corners and edges every <= 8 km, so a radius of
             // more than half a tile still reaches the tiles in between
@@ -152,7 +175,8 @@ public final class CellRouter {
     }
 
     /// Routes `req`. The response is the engine's answer on the joined graph; `lastGraph` is that graph (for mapping `edge_ids` to keys).
-    public func route(_ req: RouteRequest) throws -> (response: RouteResponse, stats: CellRouteStats) {
+    /// `cancel` stops the loop between fetches and stops the engine's search; a cancelled request throws `RouteError` `cancelled`.
+    public func route(_ req: RouteRequest, cancel: CancelToken? = nil) throws -> (response: RouteResponse, stats: CellRouteStats) {
         let t0 = DispatchTime.now().uptimeNanoseconds
         lastGraph = nil; lastEngine = nil  // the previous trip's graph and engine are not needed any more
         store.resetCounters()
@@ -167,6 +191,8 @@ public final class CellRouter {
         var widened = 0
         for it in 0..<config.maxIterations {
             stats.iterations = it + 1
+            if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
+            try store.prefetch(local.sorted().map { ("local", $0) } + hw.sorted().map { (hwLevel, $0) }, cancel: cancel)
             var files: [CellFile] = []
             for t in local.sorted() { if let c = try store.cell("local", t.x, t.y) { files.append(c) } }
             for t in hw.sorted() { if let c = try store.cell(hwLevel, t.x, t.y) { files.append(c) } }
@@ -178,7 +204,9 @@ public final class CellRouter {
             stats.unresolvedRestrictions = js.unresolvedRestrictions; stats.droppedBorder = js.droppedBorder
             let r0 = DispatchTime.now().uptimeNanoseconds
             let engine = Engine(graph: g)
-            let resp = engine.route(req)
+            var resp: RouteResponse, reached: [Bool] = []
+            if case .pop = config.route { (resp, reached) = engine.route(req, cancel: cancel, watching: js.frontier.map(\.node)) }
+            else { resp = engine.route(req, cancel: cancel) }
             stats.routeSeconds += Double(DispatchTime.now().uptimeNanoseconds - r0) / 1e9
             last = (resp, g, engine)
             guard resp.status == "ok", let route = resp.route else {
@@ -195,6 +223,15 @@ public final class CellRouter {
             if case .border(let km) = config.route {
                 need = try borderNeighbours(pts, km: km, cells: files.filter { $0.level == "local" }, zoom: zl)
                 for p in pts { need.insert(cellTile(lat: p.lat, lon: p.lon, zoom: zl)) }  // the cells the route itself crosses
+                need = need.filter { exists("local", $0) }
+            }
+            if case .pop(let km) = config.route {
+                need = Set(pts.map { cellTile(lat: $0.lat, lon: $0.lon, zoom: zl) })  // the cells the route itself crosses
+                let near = km.isFinite ? Near(pts, km: km) : nil
+                for (i, f) in js.frontier.enumerated() where reached[i] && !need.contains(f.tile) {
+                    if let n = near { let c = g.coord(node: Int(f.node)); if !n.contains(c.lat, c.lon) { continue } }
+                    need.insert(f.tile)
+                }
                 need = need.filter { exists("local", $0) }
             }
             if need.isSubset(of: local) { break }

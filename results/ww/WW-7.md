@@ -10,11 +10,8 @@
   chosen on these same 500 trips (15 km lost one in the Python check), and 43.1 against the 45 MB target is thin; on 500 other trips (a held-out set) it is 500/500 with a largest trip of 44.5 MB, see "Held-out trips".
 - **iPhone 15 Pro (iOS 26.6.2), cold, cells read from the app's storage:** cross-town 1.8 s, Durham to Charlotte 4.2 to 5.3 s, Durham to Asheville 4.4 to 4.7 s from request to a routed answer
   (fetch is a disk read here; add the download time of the bytes). Warm (cells already decoded): 1.0, 2.8 to 3.1, 2.8 s. **Peak memory 0.7, 1.1 and 1.2 GB** (each trip in its own launch): the number to work on.
-- **Not done (two acceptance criteria of #293):**
-  1. Fetching a neighbour *inside* the search when it pops a border edge. The loop fetches the neighbours behind border edges that start near the route *after* each answer (below), which
-     gets a bytes saving over ring 1 without touching the search.
-  2. Fetching through the app's cached tile reader on the R2 bucket. `HTTPCellFetcher` (HTTPS plus a cache folder) exists and is tested against a `file:` URL, and the phone run reads the cells
-     from Documents; **nothing in the app uses `HTTPCellFetcher` yet**, and the cells are not on R2. The network time of a fetch is therefore not measured.
+- **The two criteria that were open after the first PR** (fetching during the search, and fetching through the app's cached tile reader) are in
+  "Follow-up: fetching during the search and from R2" at the end of this note. The sections before it describe the first PR.
 
 Format: [docs/interfaces/graph_cells.md](../../docs/interfaces/graph_cells.md) (v1, WW-6). Code: `engine/swift/LowbridgeEngine/Sources/LowbridgeEngine/Cells/`, harness
 `Sources/lowbridge-cells`, tests `Tests/LowbridgeEngineTests/CellTests.swift`, phone harness `app/Lowbridge/Lowbridge/CellBench.swift`.
@@ -26,7 +23,7 @@ Per-trip rows: [WW-7-trips.csv](WW-7-trips.csv) and [WW-7-holdout-trips.csv](WW-
 |---|---|
 | `CellFile` | Reads a v1 cell: container, JSON header, raw and delta-varint (`dv`) arrays; rejects another major version, accepts a newer minor. |
 | `CellStore`, `CellIndex` | Reads `cells.json`; fetches, decodes and caches cells; counts compressed bytes, decoded bytes and time per trip. xz goes through a decode closure: the system Compression framework by default (the codec the region downloads' `StreamDecoder` uses; the app passes `StreamDecoder` itself), anything that is not xz is read as an uncompressed cell (test fixtures, Linux). |
-| `FileCellFetcher`, `HTTPCellFetcher` | Fetchers: a folder (tests, Mac, the phone bench), and HTTPS with an on-disk cache folder. **Not wired into the app** (see above): it is not WW-18's `TileCache`, which is a MapLibre URL protocol, and the cells are not on R2 yet. |
+| `FileCellFetcher` | Reads cells from a folder (tests, Mac, the phone bench). The network fetcher is the app's `CellSource`, see the follow-up at the end. |
 | `CellJoin` | Joins loaded cells into **one in-memory `.graph`** (graph.md v1.4 layout, written into a buffer and opened with `Graph`), so search, maneuvers, lanes, signs and the horizon code are unchanged. Local cells win over highway-level duplicates; shape runs are shared again across cells so `twin()` works; restrictions are rebuilt from their edge keys; a restriction with an edge in a cell that is not loaded is counted as unknown (`unknownRestrictions`). |
 | `CellRouter` | The corridor loop: load the cells near the ends and the highway level for the trip, join, route with `Engine`, load what the route needs, route again until it stops asking. Rules: rings, cells within d km, or **border edges within d km of the route** (the neighbour behind every road that leaves a loaded cell near the route). |
 | `Graph(base:length:release:)`, `Engine(graph:)` | Two small changes to existing types: a graph can be opened over bytes in memory, an engine over an open graph. `Graph(path:)` is now a convenience over the first. |
@@ -147,3 +144,47 @@ swift test --filter CellTests                                                   
 
 The gate takes 20 to 40 minutes per 500 trips on a busy Mac (`nice` it). Config spelling is the same as `scripts/ww/cells_v1.py`: `<hw|mid|auto>,<end>,<route>`; `1,1` = rings, `end4` = cells within 4 km of the ends,
 `buf5` = cells within 5 km of the route, `bord30` = border edges within 30 km of the route.
+
+## Follow-up: fetching during the search and from R2
+
+### Fetch a neighbour when the search pops a border edge
+
+The engine's search can now report which nodes it pops, from either end (`Router.popped`, off unless a caller asks). The join reports which border
+edges of the loaded local cells lead to a cell that is not loaded. The corridor rule `pop30` puts the two together: after a round's search, a
+neighbouring cell is fetched if **the search popped a node with a border edge into it, and that node is within 30 km of the route found**. The cells the
+route itself crosses are always fetched. Then join and search again, until nothing new is asked for. A graph is immutable, so "fetch when popped" is per round:
+every cell popped in a round is fetched together, which is also what a network wants.
+
+Same gate as above: real costs, 50 truck trips per set, edges, time, distance, geometry, maneuvers and warnings compared with the whole NC graph.
+The second set (seed 7301) played no part in choosing the rule. Per-trip rows: [WW-7-search-fetch-trips.csv](WW-7-search-fetch-trips.csv).
+
+| Rule | Same, 500 trips | Same, 500 other trips | Median | p95 | Largest |
+|---|---|---|---|---|---|
+| ring 1 | 500 | 500 | 13.3 / 13.3 MB | 33.4 / 34.3 MB | 48.2 / 50.0 MB |
+| border edges within 30 km (no search) | 500 | 500 | 11.2 / 11.7 MB | 29.9 / 32.0 MB | 43.1 / 44.5 MB |
+| **border edges the search pops, within 30 km** | **500** | **499** | **6.2 / 6.2 MB** | **27.5 / 28.4 MB** | **40.0 / 39.9 MB** |
+
+(Two numbers in a cell: the first set / the second set. Bytes are compressed cells, cold.)
+
+- **999 of 1,000 (99.9%) against a bar of 99.5%**, at about half the median download of ring 1.
+- **The one difference** is c418 of the second set (cross-state): the whole-graph route takes 172.5 min and uses a road in cell 286/406, which no round asked for;
+  the cells route takes 173.2 min, 41 s (0.4%) longer. It is a legal route in the same graph. Ring 1 and the 30 km rule without the search do not lose it, so there is a
+  real trade: one slightly longer route in a thousand for 45% less data on the median trip.
+- **Rounds:** median 2, p95 4, at most 5. On the Mac (heavily loaded by other work, so only indicative) a cold trip took 1.9 s on the median and 10.5 s at p95 from local files.
+- **Without the 30 km limit** the search asks for much more on long trips: on every fifth trip of the first set (100 trips, all the same route) p95 was 37.3 MB and the largest 50.9 MB,
+  against 25.6 and 40.0 with the limit.
+- **What it does not see:** a one-way road that enters a loaded cell from a cell that is not loaded is invisible to the backward search (the border table lists outgoing edges only).
+
+### Fetching through the app's cached tile reader
+
+- `scripts/ww/pack_cells.py` packs a cell tree into one PMTiles file per level (a tile = that cell's `.cell.xz`), next to `cells.json`.
+  `scripts/ww/publish_cells.sh` uploads a set under `cells/<version>/` in the basemap's bucket and verifies it through the public address. It only adds files and does not touch `world.json`.
+- `CellArchive` (app/Regions) reads a cell with the basemap's own pieces: `PMTilesReader` for range requests, `TileDiskCache` for what stays on the phone, and checks each cell
+  against the sha256 in `cells.json` before caching it. It has its own cache folder (300 MB), because the basemap's cache drops other versions when the basemap changes.
+- `CellSource` (app) gives that to the engine's `CellStore` over `HTTPByteSource`, on the same metered session as map tiles. A round's cells are fetched six at a time; a cancelled
+  route cancels the requests, and no connection ends in an error after the timeout.
+- **Tested:** six unit tests on a packed fixture (read per level, cache and relaunch without network, offline, wrong bytes refused), and end to end in the iOS simulator against a local
+  HTTP copy of the bucket: cold (all files over HTTP), then from the disk cache with no requests for cells, then warm, same route.
+- **Not measured yet: the real bucket.** The NC cells have not been uploaded to R2, so there is no network timing from the phone. After an upload, the run is
+  `-cellBench YES -cellSource net` (cold, disk and warm passes, network bytes and time in the JSON).
+- **Scope:** this is the fetch path, reachable from the measuring mode. The app's Directions still route on the installed region; switching them to cells, with prefetch and reroutes, is #294 and #299.
