@@ -50,8 +50,8 @@ decoder dictionary on the phone), byte planes instead of varints (smaller by 1%,
 | mid, zoom 8, secondary and up | 20 | 6.9 MB | 0.18 MB | 1.32 MB | 1.32 MB | 1.1 MB | 21.8 MB |
 | hw, zoom 6, primary and up | 4 | 3.9 MB | 1.22 MB | 2.72 MB | 2.72 MB | 0.6 MB | 12.1 MB |
 
-WW-5 for comparison: local 87.5 MB (largest cell 3.27 MB), hw primary 4.9 MB. The local level is 23% smaller. The whole tree is 92.4 MB with shape files
-(400 main files and 400 shape files... 396 shape files; four cells have no gradient). **The middle level:** a 17 km trip no longer fetches a 4.9 MB highway tile; it fetches
+WW-5 for comparison: local 87.5 MB (largest cell 3.27 MB), hw primary 4.9 MB. The local level is 23% smaller. The whole tree is 92.4 MB with the shape files
+(200 cells, a main file and a shape file each). **The middle level:** a 17 km trip no longer fetches a 4.9 MB highway tile; it fetches
 the one or two `mid` tiles it overlaps, 0.2 to 1.3 MB each (cross-town trip: two `mid` tiles, 2.2 MB, against 4.9 MB at zoom 6).
 
 ## 500 trips: which cells, and how many bytes
@@ -100,10 +100,9 @@ All twelve give the same route as the whole graph. Both long trips are under 45 
 ## Node keys (a spike bug, fixed)
 
 The `.graph` builder splits a barrier node (`NODE_FLAGS` bit 4) into two dead ends, one on each side, with the same OSM id: **136 pairs on NC**, 2 on the Durham graph.
-WW-5 joined cells on the OSM id, which would merge the two sides of a barrier and let a route drive through it (WW-5's results do not contain such a route,
-because its test only ever joined cells once and compared cost). v1 keys carry a repeat count in the top byte: `n_osm = osm_id | count << 56`.
+WW-5 joined cells on the OSM id, which would merge the two sides of a barrier and let a route drive through it. v1 keys carry a repeat count in the top byte: `n_osm = osm_id | count << 56`.
 A test builds Durham and checks the two keys. Edge keys that repeat (way, source, target) are 9,862 of 3,187,999 on NC (0.309%), down from 9,864 in WW-5 because two
-of them were this bug. Because only cells with such nodes changed, **rebuilding NC after the fix wrote 98 of 400 files and left 302 alone**: the incremental
+of them were this bug. Because only cells with such nodes changed, **rebuilding NC after the fix wrote 98 of the 400 files (200 cells, main and shape file) and left 302 alone**: the incremental
 builder working as meant.
 
 ## What was not done, and what is open
@@ -124,6 +123,6 @@ uv run python scripts/ww/cells_v1.py eval   --graph data/lb082/north-carolina.gr
 uv run python scripts/ww/cells_v1.py named  --graph data/lb082/north-carolina.graph --cells data/ww6 --out data/ww6/named --config hw,1,1 auto,end4,bord30
 ```
 
-The build takes under 2 minutes on the Mac (WW-5: about 7), 98 seconds with `nice`; one 500-trip sweep takes 3 to 10 minutes; `data/ww6` is 93 MB.
+The first build of the three levels took about 75 seconds on the Mac (WW-5: about 7 minutes for four levels); one 500-trip sweep takes 3 to 10 minutes; `data/ww6` is 93 MB.
 Config spelling: `<highway level>,<ends>,<route>` with `hw`, `mid` or `auto` (mid for a straight line under 100 km); `1,1` = rings; `end4` = cells within 4 km of the ends;
 `buf5` = cells within 5 km of the route; `bord30` = border edges within 30 km.
