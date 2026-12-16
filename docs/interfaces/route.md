@@ -1,6 +1,6 @@
 # Route request / response
 
-**Status: v1.11** (1.11 makes `options.intersection_costs` default `true`, LB-198; 1.10 adds `options.lane_corridors` and `route.lane_corridors`, LB-066; 1.9 adds `options.intersection_costs` and `meta.intersection_costs`, LB-197; 1.8 adds `route.lane_moments` and lookahead `preferred` lanes, LB-067; 1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
+**Status: v1.12** (1.12 adds the `traffic` request overlay, LB-199; 1.11 makes `options.intersection_costs` default `true`, LB-198; 1.10 adds `options.lane_corridors` and `route.lane_corridors`, LB-066; 1.9 adds `options.intersection_costs` and `meta.intersection_costs`, LB-197; 1.8 adds `route.lane_moments` and lookahead `preferred` lanes, LB-067; 1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
 `route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051; 1.5 adds `options.alternatives` and `routes`, LB-050; 1.6 adds `route.edge_ids` and `route.start_offset_m`, LB-047; 1.7 adds `waypoints[i].number` and the `waypoint_index`, `waypoint_number`, `waypoint_label` response fields, #121). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
@@ -359,6 +359,17 @@ loses 5 of 329 alternatives and saves about 40% of the time) or when a search re
 `avoid_*` option the tests use the search weights, which include the avoid penalty; a kept alternative's `duration_s` is
 also checked against 1.3x the best route's `duration_s`. Each
 alternative is a complete route (maneuvers, warnings) under the same vehicle, options and departure time as the best.
+
+## Live traffic (LB-199)
+
+Additive fields, see [traffic.md](traffic.md):
+
+| Field | Where | Notes |
+|---|---|---|
+| `traffic` | request | optional overlay `{"edges": [[edge_id, rel_pct], ...], "closed": [edge_id, ...], "age_s", "observed_at", "graph_built_at", "source"}`: live speed of some edges as a percent of free flow (1-100), and traffic closures, for this request only. Applied on top of `cost_model`, `intersection_costs`, `avoid_*`, `vehicle`, `waypoints` and `alternatives`. Omitted: the response is exactly as without this section. |
+| `route.traffic` | response | only when the overlay was applied: `delay_s` (part of `duration_s` due to traffic), `typical_s` (= `duration_s - delay_s`), `profile` (`[metres from the start, delay so far]`), `covered_m`, `closed_edges`, `age_s`, `source`. The maneuvers' `duration_s` stay at typical speeds. On `route` and every entry of `routes`. |
+| `meta.traffic` | response | `"live"`, `"stale"` (older than 30 min: ignored, `traffic_stale` warning) or `"ignored"` (another graph, bad age, or a departure over 60 min after `observed_at`: `traffic_ignored` warning); omitted without an overlay. |
+| warning `traffic_closure` | response | the route uses an edge the overlay marks closed (closures cost a 10 h search penalty, not travel time). |
 
 ## Errors
 

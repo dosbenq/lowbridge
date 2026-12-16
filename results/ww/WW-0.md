@@ -140,6 +140,96 @@ cellular runs are pending** (they need Wi-Fi off on the phone).
   The gain is expected to show on cellular, where each avoided hop is a round trip; that comparison is pending.
 - Stalls: none over 250 ms, worst 37 ms, same as before.
 
+## WW-0c: Cloudflare R2, and the cold-start cache (WW-18)
+
+Part of #245. The NC file (372,156,626 bytes, sha256 `3c9f4daf...3199a`) is in a Cloudflare R2 bucket and read through
+its public `r2.dev` URL (`https://pub-beb60f9e073c4c5d991bb0788acb0a90.r2.dev/nc-z14.pmtiles`). It was uploaded with
+the S3 API (AWS CLI), `Content-Type: application/octet-stream`, no `Content-Encoding`; the stored size matches the
+file, the ETag is `4ebbf78f531283182390b7379cbb6c87-45` (multipart, so not an MD5).
+
+**Headers.** `curl -r 0-126 -H 'Accept-Encoding: gzip, br'` returns `206`, `Content-Range: bytes 0-126/372156626`,
+no `Content-Encoding`, no redirect, `Accept-Ranges: bytes`, a strong `ETag`, `Server: cloudflare`, and the 127 bytes are
+identical to the local file. Unlike GitHub Pages, R2 does not gzip the archive, so ranges stay correct.
+It sends **no `Cache-Control`**, so MapLibre revalidates every range it reuses (the `304` count below).
+`r2.dev` URLs are for testing (Cloudflare rate limits them); production needs a custom domain and a long `Cache-Control`.
+
+### R2 against the release asset and Pages (Wi-Fi, medians, 3 runs; cellular 6 runs)
+
+All streamed, no cache (`-streamcache NO`), same bench, same build for the R2 columns (Release, iPhone 15 Pro).
+
+| | Release asset, Wi-Fi | Pages (no redirect), Wi-Fi | **R2, Wi-Fi** | Release asset, cellular | **R2, cellular** |
+|---|---|---|---|---|---|
+| Cold start to fully drawn (from map view) | 0.71 s (0.63 s) | 0.87 s (0.77 s) | **1.10 s (0.96 s)** | 3.47 s (3.38 s) | **1.76 s (1.65 s)** (1.20 to 2.88) |
+| Pinch fully drawn after the gesture | 0.19 s | 0.12 s | **0.57 s** | 1.04 s (0.70 to 7.86) | **0.58 s** (0.42 to 1.09) |
+| Pan fully drawn after the gesture | 0.77 s | 0.75 s | **0.80 s** | 0.89 s (0.84 to 6.55) | **0.92 s** (0.69 to 1.32) |
+| Worst stall (pan, pinch) | 34, 21 ms | 37, 22 ms | **35, 21 ms** | 34, 21 ms | **35, 20 ms** |
+| Requests per run | 220 (208 redirected) | 73 (0) | **212 (0 redirected; 87 `206`, 107 to 120 `304`)** | 177 | **191 (87 `206`, 90 to 101 `304`)** |
+| Request time, median / p95 / max | 52 / 80 / 393 ms | 33 / 81 / 484 ms | **106 / 190 / 314 ms** | 376 / 984 / 1490 ms | **204 / 570 / 786 ms** |
+| Bytes per run | 4.7 MB | 3.2 MB (smaller area) | **3.7 MB** | 4.2 MB | **3.5 MB** |
+| Stalls over 250 ms | 0 | 0 | **0** | 0 | **0** |
+
+The R2 cellular runs were taken while the phone happened to be on cellular (the script's Wi-Fi runs were rejected
+for that and kept, with the network the app saw; the later Wi-Fi runs are the Wi-Fi column). The cellular column is
+therefore real cellular data, but from a different time of day than the release-asset column.
+
+Reading:
+
+- **R2 removes the redirect and the full-file risk**: 0 redirected requests, only `206`/`304`, no `200`, no gzip.
+- **On cellular R2 is clearly better than the release asset**: cold start 1.76 s against 3.47 s, median request
+  204 ms against 376 ms, and no run took the multi-second tail seen on the release asset (worst pan 1.3 s, pinch 1.1 s).
+  It still misses "fully drawn within about 1 s" on cold start, and the pan finished within 1 s in 4 of 6 runs (worst 1.32 s).
+- **On Wi-Fi, R2 is slower than GitHub (release asset 52 ms, Pages 33 ms median) at 106 ms**, and cold start 1.10 s. That is
+  the `r2.dev` endpoint (a public development URL), not the S3 data path. A custom domain behind Cloudflare's CDN
+  should be measured before deciding.
+- **About half of all requests are `304` revalidations** (R2 sends no `Cache-Control`). With `Cache-Control:
+  public, max-age=31536000` on the object (the file is immutable if renamed per version) most would disappear.
+  Not changed here; it needs a bucket-owner decision on versioned names.
+- The pinch's "drawn after" of 0.57 s on R2 Wi-Fi against 0.12 to 0.19 s on GitHub is likely the same request-time effect.
+
+### WW-18: the cold-start cache
+
+`TileCache` (in `StreamBench.swift`, active only when streaming; `-streamcache NO` turns it off) keeps the byte
+ranges MapLibre reads from the remote file: the header and root directory (first 16 KiB), leaf directories and
+the tiles of what was viewed, in the app's Caches folder (64 MiB cap, least recently used first). A `URLProtocol`
+on the metered session answers a ranged request for that one URL from disk when it has the range, else forwards it
+and keeps the answer. A cold start therefore draws from disk before the network answers.
+
+- **Correctness.** The cache is tied to the remote file's identity (ETag and total size). On every launch one
+  1-byte range request reads the identity in the background; every later response is compared too. A different
+  ETag or size drops every cached range and reloads the style (tested in the simulator by editing the stored ETag:
+  next launch reported `validated: changed`, dropped the ranges, refetched and rebuilt them, and the launch after
+  that said `same`). If the network is unreachable the cache still serves. A different URL starts with an empty cache.
+  Known gap: MapLibre keeps the file header and directories in memory for the life of the process, so if the file
+  changes during a session, directory reads served before the check can be stale until the next launch.
+  The identity check runs in the first second, so this is a small window.
+- **Licence.** The cached bytes are our own PMTiles archive built from OpenStreetMap data (ODbL, attribution unchanged), stored on
+  the user's device; ODbL allows keeping and using it. Nothing from another URL is cached, and the cache is in
+  Caches, so iOS can purge it.
+- **Result, iPhone 15 Pro, Wi-Fi, R2, cold start to fully drawn at Durham z14** (median):
+
+| | No cache (3 runs) | Cache warm (4 runs, all primed by earlier runs) |
+|---|---|---|
+| From process start (from map view) | 1.10 s (0.96 s) | **0.26 s (0.16 s)** (0.21 to 0.30) |
+| Same on cellular | 1.76 s (1.65 s) | **0.25 s (0.15 s)** (0.22 to 0.26; 3 runs, the first run of that series primed the cache: 1.59 s) |
+| Requests per run | 212 | **1** (the identity check) |
+| Bytes from the network | 3.7 MB | **0 MB** |
+| Pinch / pan fully drawn after gesture | 0.57 s / 0.80 s | **0.11 s / 0.74 s** |
+| Worst stall | 21 to 35 ms | 21 to 37 ms (unchanged) |
+
+A warm cold start (0.26 s) is the same as the local file (0.21 s). The bench's gestures (pan, pinch) repeat the same
+views each run, so the whole run is served from the cache; for a real user the benefit is the first view and
+anywhere they had been. The cache primed in one run (about 11 MB for these views). The first run on a new
+install pays the full no-cache cost. The warm Wi-Fi runs followed the cellular cache series, so the cache
+had been primed on cellular; its identity matched (`validated: same`).
+
+### Pending: cellular with and without the cache
+
+R2 cellular numbers above already exist for no cache (6 runs) and cache (4 runs) because the phone was on cellular
+for part of the session. To repeat them deliberately (Wi-Fi off on the phone):
+
+- No cache: `DEVICE=<id> DEVELOPMENT_TEAM=<team> STREAM_URL=<R2 url>/nc-z14.pmtiles STREAM_CACHE=NO LABEL_PREFIX=r2- OUT_DIR=data/ww0c/device DD_DIR=data/ww0c/DerivedData-device app/scripts/ww0_device_runs.sh --cellular`
+- Cache: the same with `STREAM_CACHE=YES RUNS=4 LABEL_PREFIX=r2cache-` (the first run primes it).
+
 ## Redirect and range findings
 
 - **Range requests work through the redirect.** Every tile and directory read came back `206` (86 to 88 a run) or

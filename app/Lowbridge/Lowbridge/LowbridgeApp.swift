@@ -1,5 +1,6 @@
 import LowbridgeEngine
 import LowbridgeGuidance
+import LowbridgeSearch
 import SwiftUI
 
 /// Reconnects the region downloads' background URLSession and finishes what completed while the app was not running (#132).
@@ -38,6 +39,7 @@ struct MapScreen: View {
     @State private var fps = FrameMeter.Reading()
     @State private var showAbout = false
     @State private var model = RouteModel.shared  // shared with the CarPlay scene
+    @State private var voice = VoicePlanner.shared  // LB-065, shared with the CarPlay scene
     // `-style depth` at launch picks a look; otherwise the last one picked. (A launch argument shadows a stored
     // value of the same key, so the pick is saved under "look".)
     @State private var look = Look(rawValue: UserDefaults.standard.string(forKey: "style")
@@ -65,13 +67,16 @@ struct MapScreen: View {
                         VStack(alignment: .leading, spacing: 8) {
                             ManeuverCard(model: model)
                             RoadWarningSlot(model: model)  // LB-041: the slot under the card (the lane cue keeps it in the lane stage)
+                            SignalAheadPill(model: model)  // LB-099: "Traffic light in 300 ft" when the chip is not already the light
                             if showFPS { fpsButton }
                         }
                         .padding(.horizontal, 12)
                     } else {
+                    VStack(spacing: 8) {
                     HStack(alignment: .top, spacing: 8) {
                         fpsButton
                         SearchBar(model: model)
+                        VoiceMicButton(planner: voice)  // LB-065
                         VStack(alignment: .trailing, spacing: 8) {
                             Button { showAbout = true } label: { Image(systemName: "info.circle") }
                                 .font(.title3)
@@ -85,12 +90,15 @@ struct MapScreen: View {
                             .background(.ultraThinMaterial, in: .capsule)
                         }
                     }
+                    if !model.searching { FreeDriveChip(model: model); SignalAheadPill(model: model) }  // LB-046: free drive's warning or curve, under the search bar; LB-099: next traffic light
+                    }
                     .padding(.horizontal, 12)
                     }
                 }
                 .overlay(alignment: .bottom) {
                     VStack(alignment: .trailing, spacing: 6) {
                         if world.viewOutside { OutsideCoverageBanner().frame(maxWidth: .infinity) }  // WW-19: view-only outside the coverage
+                        if voice.isActive && !model.navigating { VoicePlanCard(planner: voice).padding(.horizontal, 8) }  // LB-065
                         Credits.link(terrain: look.usesTerrain)
                         HStack(alignment: .bottom) {
                             SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12)  // LB-040: bottom-left, just above the ETA/End bar, in every mode
@@ -98,6 +106,7 @@ struct MapScreen: View {
                             if model.navigating && freeCamera {  // LB-097: bottom-right, in the same row, clear of the card and the warning chip
                                 RecenterButton { recenterTick += 1; freeCamera = false }.padding(.trailing, 12)
                             }
+                            FreeDriveButton(model: model).padding(.trailing, 12)  // LB-046: only while not navigating, so it never shares the corner with Recenter
                         }
                         RoutePanel(model: model).padding(.horizontal, 8)
                     }
@@ -105,6 +114,8 @@ struct MapScreen: View {
                                 .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
+                .task { await voice.launchArguments() }  // LB-065: -voiceText / -voiceModelAnswer / -voiceRuns / -voiceDemo
+                .sheet(isPresented: $voice.showManual) { ManualTripSheet(planner: voice) }
         } else {
             ContentUnavailableView {
                 Label("No map file", systemImage: "map").onAppear { if LandmarkBench.requested { LandmarkBench.fail("no map file in Documents") } }
@@ -136,7 +147,8 @@ extension MapScreen {
 
     private var overlay: MapView.RouteOverlay {
         .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
-              next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress,
+              signs: model.mapSigns, country: model.country, next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress,
+              followUser: model.freeDrive && !model.navigating,
               lanes: model.laneStageOverlay, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
               onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
               onLocation: { SimDrive.real($0, into: model) })  // LB-092: dropped while a simulated drive runs
@@ -146,6 +158,7 @@ extension MapScreen {
 /// Map credits, required by ODbL (OpenStreetMap) and the Protomaps basemap license. Shown on the map and in About.
 enum Credits {
     static let osm = URL(string: "https://www.openstreetmap.org/copyright")!
+    static let overture = URL(string: "https://docs.overturemaps.org/attribution/")!
     static let html = "<a href=\"https://www.openstreetmap.org/copyright\">© OpenStreetMap contributors</a>, <a href=\"https://protomaps.com\">Protomaps</a>"
 
     static func link(terrain: Bool) -> some View {
@@ -157,6 +170,19 @@ enum Credits {
             .padding(.horizontal, 6).padding(.vertical, 3)
             .background(.ultraThinMaterial, in: .rect(cornerRadius: 4))
             .padding(.trailing, 12)
+    }
+}
+
+/// LB-084: the licence texts the Overture Maps Places data in search requires (CDLA-Permissive-2.0, Foursquare NOTICE, Apache-2.0).
+struct DataLicensesView: View {
+    var body: some View {
+        List(DataLicenses.texts, id: \.title) { t in
+            NavigationLink(t.title) {
+                ScrollView { Text(t.text).font(.footnote.monospaced()).textSelection(.enabled).padding() }
+                    .navigationTitle(t.title).navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        .navigationTitle("Place data licences")
     }
 }
 
@@ -175,6 +201,10 @@ struct AboutView: View {
                     Link("© OpenStreetMap contributors", destination: Credits.osm)
                     Text("Map data is available under the Open Database License (ODbL).")
                         .font(.footnote).foregroundStyle(.secondary)
+                    Link("Places: Overture Maps Foundation", destination: Credits.overture)  // LB-084: search places not in OSM
+                    Text(DataLicenses.overtureCredit + ". Places from OpenStreetMap are used where both have one.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    NavigationLink("Place data licences") { DataLicensesView() }
                     Link("Protomaps basemap", destination: URL(string: "https://protomaps.com")!)
                     Text(Look.terrainCredit + " (AWS Terrain Tiles, Terrain look only).")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -206,6 +236,8 @@ struct AboutView: View {
                     ClearDrivingHistoryButton()
                 }
                 RoadWarningSettingsSection(country: RouteModel.shared.country)  // LB-041
+                FreeDriveSettingsSection()  // LB-046
+                LiveTrafficSection()  // LB-199: TomTom key (Keychain) and the live traffic toggle
                 SimDriveSection()  // LB-092
                 Section("Lane testing") {
                     NavigationLink("Motion recording") { MotionRecordingView() }  // LB-070

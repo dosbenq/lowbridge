@@ -52,6 +52,12 @@ the engine's own re-route, on a grid fixture (also with turn bans) and on the Du
 learned cost model when the request uses it, speed limits otherwise, and `avoid_*` penalties count (a detour over a road the driver
 asked to avoid costs the penalty), so with avoid options `detour_min` can be larger than the clock time.
 
+With `request.options.intersection_costs: true` (LB-094) "time" also includes the turn costs, signal and stop delays and urban slowdown of
+the route model ([costs.md](costs.md)): the route's own turns are part of its time and the detour pays the turns where it leaves the
+route, at its own junctions and where it rejoins. Before LB-094 the detour search ignored turn costs, so a stop read 6 to 30 s where
+the re-route was 30 to 64 s. Now it is within 10% of the re-route (the tests compare on Durham). Pass the request the route was made
+with, or the detour is timed without them.
+
 **Real minutes (v1.1).** `detour_real_min` is the added clock time of the same detour path: the path that won the search (leave node A,
 stop, rejoin node B) timed edge by edge with the travel times (learned or speed-limit, as the request says) and without any avoid penalty,
 minus the real time of the route between the same nodes (never below 0). It is never above `detour_min` and equals it when no avoid
@@ -83,6 +89,7 @@ and left over any edge there (the same as `route` seeds its own ends).
    `F(P)` is the cheapest way from the start through any route node to P, `B(P)` the cheapest way from P through any route
    node to the end; `detour(P) = F(P) + B(P) - route time`. Seeds are edges, so turn bans hold where the path leaves or joins the
    route. P is snapped to its nearest road (500 m at most) and may be reached over, and left over, either direction of that road.
+   With intersection costs the searches run on edge states (an arrival over an edge) and pay every turn, as the route search does.
    Each search stops expanding a branch after `maxDetourMin` of time spent off the route, and ends when every point it can reach has
    its final cost. That limit is a prune: a place reachable only by a long way round (for example along a parallel road) can come back
    with a larger detour than the true one or not at all. A point on the route has detour 0.

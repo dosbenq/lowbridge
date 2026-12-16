@@ -1,0 +1,789 @@
+{
+ "note": "LB-084 (#241). Written by scripts/lb084/make_overture_queries.py from the merged NC index (search 1.3): places only Overture has, by name, from 2 km away. Pass: the place in the first 5 results of SearchQuery(text, focus, limit: 6).",
+ "foci": {
+  "q1": {
+   "lat": 36.33151,
+   "lon": -78.43007
+  },
+  "q2": {
+   "lat": 35.2854,
+   "lon": -81.03004
+  },
+  "q3": {
+   "lat": 33.90936,
+   "lon": -78.28346
+  },
+  "q4": {
+   "lat": 35.27817,
+   "lon": -77.59249
+  },
+  "q5": {
+   "lat": 34.223,
+   "lon": -77.88706
+  },
+  "q6": {
+   "lat": 35.29735,
+   "lon": -81.52027
+  },
+  "q7": {
+   "lat": 35.11968,
+   "lon": -80.82141
+  },
+  "q8": {
+   "lat": 36.30043,
+   "lon": -79.8086
+  },
+  "q9": {
+   "lat": 34.8169,
+   "lon": -78.95856
+  },
+  "q10": {
+   "lat": 35.04549,
+   "lon": -80.81409
+  },
+  "q11": {
+   "lat": 35.53624,
+   "lon": -80.63496
+  },
+  "q12": {
+   "lat": 35.1127,
+   "lon": -77.08048
+  },
+  "q13": {
+   "lat": 34.64083,
+   "lon": -79.00725
+  },
+  "q14": {
+   "lat": 35.3646,
+   "lon": -78.55477
+  },
+  "q15": {
+   "lat": 36.36588,
+   "lon": -81.50653
+  },
+  "q16": {
+   "lat": 36.35943,
+   "lon": -78.40874
+  },
+  "q17": {
+   "lat": 35.26498,
+   "lon": -81.01066
+  },
+  "q18": {
+   "lat": 35.17819,
+   "lon": -80.76317
+  },
+  "q19": {
+   "lat": 35.70254,
+   "lon": -81.23993
+  },
+  "q20": {
+   "lat": 35.96505,
+   "lon": -77.82705
+  },
+  "q21": {
+   "lat": 35.93111,
+   "lon": -81.51268
+  },
+  "q22": {
+   "lat": 35.7039,
+   "lon": -80.41837
+  },
+  "q23": {
+   "lat": 34.21706,
+   "lon": -77.94005
+  },
+  "q24": {
+   "lat": 35.81942,
+   "lon": -78.65243
+  },
+  "q25": {
+   "lat": 35.07601,
+   "lon": -80.90071
+  },
+  "q26": {
+   "lat": 35.31268,
+   "lon": -80.92057
+  },
+  "q27": {
+   "lat": 36.08205,
+   "lon": -80.27235
+  },
+  "q28": {
+   "lat": 35.82249,
+   "lon": -78.78249
+  },
+  "q29": {
+   "lat": 35.02334,
+   "lon": -78.51855
+  },
+  "q30": {
+   "lat": 36.1402,
+   "lon": -78.77747
+  },
+  "q31": {
+   "lat": 35.49972,
+   "lon": -78.73602
+  },
+  "q32": {
+   "lat": 35.49233,
+   "lon": -81.41166
+  },
+  "q33": {
+   "lat": 36.16566,
+   "lon": -75.73587
+  },
+  "q34": {
+   "lat": 35.89725,
+   "lon": -80.59672
+  },
+  "q35": {
+   "lat": 35.66353,
+   "lon": -82.59328
+  },
+  "q36": {
+   "lat": 34.9714,
+   "lon": -78.79547
+  },
+  "q37": {
+   "lat": 35.18929,
+   "lon": -79.49487
+  },
+  "q38": {
+   "lat": 36.20085,
+   "lon": -79.7953
+  },
+  "q39": {
+   "lat": 35.23712,
+   "lon": -75.60345
+  },
+  "q40": {
+   "lat": 35.38248,
+   "lon": -82.58593
+  },
+  "q41": {
+   "lat": 36.49783,
+   "lon": -79.78475
+  },
+  "q42": {
+   "lat": 36.07332,
+   "lon": -78.3104
+  },
+  "q43": {
+   "lat": 35.73361,
+   "lon": -79.63929
+  },
+  "q44": {
+   "lat": 34.20531,
+   "lon": -77.96246
+  },
+  "q45": {
+   "lat": 35.82114,
+   "lon": -78.60693
+  },
+  "q46": {
+   "lat": 34.98465,
+   "lon": -80.20521
+  },
+  "q47": {
+   "lat": 34.70577,
+   "lon": -77.14318
+  },
+  "q48": {
+   "lat": 35.76183,
+   "lon": -78.73636
+  },
+  "q49": {
+   "lat": 35.93448,
+   "lon": -82.30182
+  },
+  "q50": {
+   "lat": 35.31282,
+   "lon": -78.60429
+  },
+  "q51": {
+   "lat": 33.91262,
+   "lon": -78.53905
+  },
+  "q52": {
+   "lat": 35.75408,
+   "lon": -81.31732
+  },
+  "q53": {
+   "lat": 36.43803,
+   "lon": -77.12299
+  },
+  "q54": {
+   "lat": 35.86278,
+   "lon": -79.00429
+  },
+  "q55": {
+   "lat": 34.96759,
+   "lon": -80.36948
+  },
+  "q56": {
+   "lat": 35.8022,
+   "lon": -79.78758
+  },
+  "q57": {
+   "lat": 34.65284,
+   "lon": -77.04763
+  },
+  "q58": {
+   "lat": 34.20815,
+   "lon": -77.82138
+  },
+  "q59": {
+   "lat": 35.1531,
+   "lon": -83.38622
+  },
+  "q60": {
+   "lat": 35.38808,
+   "lon": -81.83216
+  }
+ },
+ "top": 5,
+ "limit": 6,
+ "queries": [
+  {
+   "text": "Smash Hit Subs",
+   "focus": "q1",
+   "osm": [
+    "o475508447220474912"
+   ],
+   "expect": "Smash Hit Subs, Henderson 27536 (amenity=fast_food, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "J.R. Cash's Grill & Bar",
+   "focus": "q2",
+   "osm": [
+    "o64594577586799810"
+   ],
+   "expect": "J.R. Cash's Grill & Bar, Belmont 28012 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Cappuccino by The Sea",
+   "focus": "q3",
+   "osm": [
+    "o803115709663347885"
+   ],
+   "expect": "Cappuccino by The Sea, Holden Beach 28462 (amenity=cafe, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Tundratown",
+   "focus": "q4",
+   "osm": [
+    "o8816921786922103"
+   ],
+   "expect": "Tundratown, Kinston (amenity=ice_cream, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Charleys Cheesesteaks",
+   "focus": "q5",
+   "osm": [
+    "o852977539739432071"
+   ],
+   "expect": "Charleys Cheesesteaks, Wilmington 28403 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Bistro 214",
+   "focus": "q6",
+   "osm": [
+    "o1066515110512374889"
+   ],
+   "expect": "Bistro 214, Shelby 28150 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "ZENSHI Handcrafted Sushi",
+   "focus": "q7",
+   "osm": [
+    "o530119302500287627"
+   ],
+   "expect": "ZENSHI Handcrafted Sushi, Charlotte 28226 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Isley Produce",
+   "focus": "q8",
+   "osm": [
+    "o331873424793556221"
+   ],
+   "expect": "Isley Produce, Bethany (shop=supermarket, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Tienda Hispana La Cocina",
+   "focus": "q9",
+   "osm": [
+    "o756890428715504737"
+   ],
+   "expect": "Tienda Hispana La Cocina, St. Pauls 28384 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Coco Mexican Restaurant - CLT",
+   "focus": "q10",
+   "osm": [
+    "o817396748712223830"
+   ],
+   "expect": "Coco Mexican Restaurant - CLT, Charlotte 28277 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "West A Street Grill",
+   "focus": "q11",
+   "osm": [
+    "o896933928716407817"
+   ],
+   "expect": "West A Street Grill, Kannapolis 28081 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Chinese Express",
+   "focus": "q12",
+   "osm": [
+    "o608568916091683920"
+   ],
+   "expect": "Chinese Express, New Bern 28560 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Save More",
+   "focus": "q13",
+   "osm": [
+    "o985569259038205054"
+   ],
+   "expect": "Save More, Lumberton 28358 (shop=convenience, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Shellys Nutricion Club",
+   "focus": "q14",
+   "osm": [
+    "o252354246103618614"
+   ],
+   "expect": "Shellys Nutricion Club, Benson 27504 (amenity=cafe, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Hunt Brothers Pizza",
+   "focus": "q15",
+   "osm": [
+    "o888681864367142022"
+   ],
+   "expect": "Hunt Brothers Pizza, West Jefferson 28694 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Kerr Lake Quality Inn",
+   "focus": "q16",
+   "osm": [
+    "o1150635356271854808"
+   ],
+   "expect": "Kerr Lake Quality Inn, Henderson 27536 (tourism=hotel, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "La Vaca Mexican Grill",
+   "focus": "q17",
+   "osm": [
+    "o438283035932738586"
+   ],
+   "expect": "La Vaca Mexican Grill, Belmont 28012 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Evasion CLT",
+   "focus": "q18",
+   "osm": [
+    "o859286296243434615"
+   ],
+   "expect": "Evasion CLT, Charlotte 28205 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Amoco",
+   "focus": "q19",
+   "osm": [
+    "o768735875171959877"
+   ],
+   "expect": "Amoco, Conover 28613 (amenity=fuel, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "First Carolina Bank",
+   "focus": "q20",
+   "osm": [
+    "o659589602692981878"
+   ],
+   "expect": "First Carolina Bank, Rocky Mount 27804 (amenity=bank, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Rally's",
+   "focus": "q21",
+   "osm": [
+    "o549321737050555514"
+   ],
+   "expect": "Rally's, Lenoir 28645 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Han-Dee Hugo 221",
+   "focus": "q22",
+   "osm": [
+    "o976718513381242109"
+   ],
+   "expect": "Han-Dee Hugo 221, Oakland Park (amenity=fuel, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Black Sea Grill",
+   "focus": "q23",
+   "osm": [
+    "o370775458048410793"
+   ],
+   "expect": "Black Sea Grill, Wilmington 28401 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "First Bank",
+   "focus": "q24",
+   "osm": [
+    "o212558241680618570"
+   ],
+   "expect": "First Bank, Raleigh 27609 (amenity=bank, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Biggby Coffee",
+   "focus": "q25",
+   "osm": [
+    "o1065118930893354024"
+   ],
+   "expect": "Biggby Coffee, Pineville 28134 (amenity=cafe, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Oakdale Mini Mart",
+   "focus": "q26",
+   "osm": [
+    "o777203200195396862"
+   ],
+   "expect": "Oakdale Mini Mart, Charlotte 28216 (shop=convenience, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Showmars",
+   "focus": "q27",
+   "osm": [
+    "o75722114043733024"
+   ],
+   "expect": "Showmars, Winston-Salem 27103 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Circle K",
+   "focus": "q28",
+   "osm": [
+    "o839160160758617322"
+   ],
+   "expect": "Circle K, Cary 27513 (shop=convenience, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Salem Pizza",
+   "focus": "q29",
+   "osm": [
+    "o76094691129492710"
+   ],
+   "expect": "Salem Pizza, Salemburg 28385 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "GUACAMOLE TACOS",
+   "focus": "q30",
+   "osm": [
+    "o250977327842739223"
+   ],
+   "expect": "GUACAMOLE TACOS, Butner 27509 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Uncle Ev's Back Porch",
+   "focus": "q31",
+   "osm": [
+    "o80291871878853847"
+   ],
+   "expect": "Uncle Ev's Back Porch, Angier 27501 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Tas Drug Wl",
+   "focus": "q32",
+   "osm": [
+    "o819075894323057906"
+   ],
+   "expect": "Tas Drug Wl, 28092 (amenity=pharmacy, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Candy & Corks",
+   "focus": "q33",
+   "osm": [
+    "o863892333048431647"
+   ],
+   "expect": "Candy & Corks, Duck 27949 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Four Brothers Food Stores",
+   "focus": "q34",
+   "osm": [
+    "o1106611930559878313"
+   ],
+   "expect": "Four Brothers Food Stores, Mocksville 27028 (shop=convenience, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Tortillas La Regia",
+   "focus": "q35",
+   "osm": [
+    "o488328777455609072"
+   ],
+   "expect": "Tortillas La Regia, Woodfin 28804 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Hunt Brothers Pizza",
+   "focus": "q36",
+   "osm": [
+    "o874708723335390401"
+   ],
+   "expect": "Hunt Brothers Pizza, Heritage Heights (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Nina's Classic Cuisine",
+   "focus": "q37",
+   "osm": [
+    "o180120953618666601"
+   ],
+   "expect": "Nina's Classic Cuisine, Pinehurst 28374 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "KOOLIES",
+   "focus": "q38",
+   "osm": [
+    "o20516046105199645"
+   ],
+   "expect": "KOOLIES, Greensboro 27455 (amenity=ice_cream, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Frisco Shopping Center",
+   "focus": "q39",
+   "osm": [
+    "o406194242582172806"
+   ],
+   "expect": "Frisco Shopping Center, Frisco 27936 (shop=convenience, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Big Mike's BBQ",
+   "focus": "q40",
+   "osm": [
+    "o342047131182076973"
+   ],
+   "expect": "Big Mike's BBQ, Mills River 28759 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Caddy Shack",
+   "focus": "q41",
+   "osm": [
+    "o696424094037025986"
+   ],
+   "expect": "Caddy Shack, Eden 27288 (amenity=bar, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Mayflower Seafood Restaurant Louisburg",
+   "focus": "q42",
+   "osm": [
+    "o230329506487895295"
+   ],
+   "expect": "Mayflower Seafood Restaurant Louisburg, Louisburg 27549 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "HIGHWAY 64 MARKETPLACE",
+   "focus": "q43",
+   "osm": [
+    "o489680992076833996"
+   ],
+   "expect": "HIGHWAY 64 MARKETPLACE, Ramseur 27316 (amenity=fuel, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Halal Express",
+   "focus": "q44",
+   "osm": [
+    "o1131678425181447294"
+   ],
+   "expect": "Halal Express, Wilmington 28401 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "New China Express",
+   "focus": "q45",
+   "osm": [
+    "o188280121749984275"
+   ],
+   "expect": "New China Express, Raleigh 27604 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Hunt Brothers Pizza",
+   "focus": "q46",
+   "osm": [
+    "o455719085458797819"
+   ],
+   "expect": "Hunt Brothers Pizza, Polkton 28135 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Olea Mediterranean Kitchen",
+   "focus": "q47",
+   "osm": [
+    "o203310249101165706"
+   ],
+   "expect": "Olea Mediterranean Kitchen, Swansboro 28584 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Jumbo Wings Grill",
+   "focus": "q48",
+   "osm": [
+    "o170920511945786512"
+   ],
+   "expect": "Jumbo Wings Grill, Raleigh 27606 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Pacifico Seafood and Grill",
+   "focus": "q49",
+   "osm": [
+    "o887216026369913957"
+   ],
+   "expect": "Pacifico Seafood and Grill, Burnsville 28714 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Mobil",
+   "focus": "q50",
+   "osm": [
+    "o124316723934303353"
+   ],
+   "expect": "Mobil, Dunn 28334 (amenity=fuel, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Shell",
+   "focus": "q51",
+   "osm": [
+    "o764878055471940860"
+   ],
+   "expect": "Shell, Sunset Beach 28468 (amenity=fuel, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Fourk",
+   "focus": "q52",
+   "osm": [
+    "o897564727469659145"
+   ],
+   "expect": "Fourk, Hickory 28601 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Java Way Coffee Co",
+   "focus": "q53",
+   "osm": [
+    "o51887192484562105"
+   ],
+   "expect": "Java Way Coffee Co, Murfreesboro 27855 (amenity=cafe, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "EB Wines",
+   "focus": "q54",
+   "osm": [
+    "o246000669924467845"
+   ],
+   "expect": "EB Wines, Chapel Hill 27517 (amenity=bar, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Marshville Pharmacy and Surgical Supply",
+   "focus": "q55",
+   "osm": [
+    "o1138166399401260206"
+   ],
+   "expect": "Marshville Pharmacy and Surgical Supply, Marshville 28103 (amenity=pharmacy, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Ring Of Fire Grill",
+   "focus": "q56",
+   "osm": [
+    "o789364964284761223"
+   ],
+   "expect": "Ring Of Fire Grill, Randleman 27317 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Coastal Mart",
+   "focus": "q57",
+   "osm": [
+    "o43909833703265479"
+   ],
+   "expect": "Coastal Mart, Emerald Isle 28594 (shop=convenience, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Dairy Queen",
+   "focus": "q58",
+   "osm": [
+    "o1142809700494906383"
+   ],
+   "expect": "Dairy Queen, Wilmington 28403 (amenity=ice_cream, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Las Barricas | Restaurante Mexicano",
+   "focus": "q59",
+   "osm": [
+    "o976828669943337991"
+   ],
+   "expect": "Las Barricas | Restaurante Mexicano, Franklin 28734 (amenity=restaurant, 2.0 km)",
+   "category": false
+  },
+  {
+   "text": "Hunt Brothers Pizza",
+   "focus": "q60",
+   "osm": [
+    "o1015673200996959384"
+   ],
+   "expect": "Hunt Brothers Pizza, Bostic 28018 (amenity=restaurant, 2.0 km)",
+   "category": false
+  }
+ ]
+}

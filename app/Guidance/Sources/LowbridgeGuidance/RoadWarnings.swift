@@ -8,12 +8,14 @@ public struct RoadWarning: Equatable, Identifiable {
     public enum Kind: String, CaseIterable {
         case stop, giveWay, signals, railCrossing, calming, hazard, speedCamera, schoolZone
         case height, width, length, weight, axleLoad
+        case curve  // free drive (LB-046): a bend the car takes faster than its advisory speed; `value` is that speed (m/s), `detail` the side
         public var isLimit: Bool { [.height, .width, .length, .weight, .axleLoad].contains(self) }
         /// Drawn as markers on the road in the lane stage's 3D scene (concept doc), not in the chip slot.
         public var isLaneMarker: Bool { [.railCrossing, .stop, .giveWay, .signals].contains(self) }
     }
     /// How the route meets a vehicle limit: it fits with room to spare, it fits with little room, or the route had to go around it.
-    public enum Emphasis: Equatable { case normal, tight, avoided }
+    /// `exceeded` (free drive, where no route avoids anything): the vehicle does not clear the limit ahead. A `curve` is `tight` when sharp.
+    public enum Emphasis: Equatable { case normal, tight, avoided, exceeded }
 
     public var kind: Kind
     public var at_m: Double          // along the route, from its start (a limit: where it starts)
@@ -24,9 +26,10 @@ public struct RoadWarning: Equatable, Identifiable {
     public var vehicleValue: Double? // the profile's matching dimension
     public var emphasis = Emphasis.normal
     public var road = ""             // avoided limits: the road the route went around
+    public var key: String?          // free drive: where it is on the ground, when `location` is not known (a curve, a limit)
     public var id: String { "\(kind.rawValue)@\(Int(at_m.rounded()))" }
     /// Where on the ground: survives a reroute, so a warning is spoken once per place.
-    public var placeKey: String { "\(kind.rawValue)@\(Int((location.latitude * 1e4).rounded())),\(Int((location.longitude * 1e4).rounded()))" }
+    public var placeKey: String { key ?? "\(kind.rawValue)@\(Int((location.latitude * 1e4).rounded())),\(Int((location.longitude * 1e4).rounded()))" }
 
     public init(kind: Kind, at_m: Double, location: GeoPoint) { self.kind = kind; self.at_m = at_m; self.location = location }
 }
@@ -158,6 +161,7 @@ public enum RoadWarnings {
     /// (a truck needs time to choose another way), 400 m to 2400 m.
     public static func lookahead_m(speed_mps v: Double, kind: RoadWarning.Kind, emphasis: RoadWarning.Emphasis = .normal) -> Double {
         let base = min(max(max(v, 0) * 25, 150), 1200)
+        if kind == .curve { return min(base, 400) }
         return kind.isLimit || emphasis != .normal ? min(max(base * 2, 400), 2400) : base
     }
 

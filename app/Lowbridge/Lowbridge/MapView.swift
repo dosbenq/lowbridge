@@ -13,11 +13,14 @@ struct MapView: UIViewRepresentable {
     struct RouteOverlay {
         var line: [CLLocationCoordinate2D] = [], start: CLLocationCoordinate2D?, end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = []
         var alts: [(index: Int, line: [CLLocationCoordinate2D])] = []  // alternative routes, drawn muted; tap one to choose it
+        var signs: [RoadWarning] = []  // LB-099: road signs and lights ahead on the route (empty in the lane stage)
+        var country = "US"
         var next: Int?  // geometry index of the upcoming maneuver
         var moments: [(coord: CLLocationCoordinate2D, n: Int)] = []  // numbered lane moment pins (LB-072)
         var version = 0
         var camera: CameraCommand?
         var follow: GuidanceProgress?  // navigating: the camera follows this snapped position, heading up
+        var followUser = false  // free drive (LB-046): the map follows the car's location and heading until the driver pans
         var lanes: LaneStageOverlay?  // LB-068: the lane moment the car is in (LaneStageLayers.swift)
         var recenterTick = 0  // LB-097: bumped by the Recenter button; the camera eases back to follow mode
         var onFreeMode: (Bool) -> Void = { _ in }  // LB-097: the driver moved the map (true) or the camera follows again (false)
@@ -60,6 +63,9 @@ struct MapView: UIViewRepresentable {
         context.coordinator.shown = (look, dark)
         context.coordinator.route = route
         if StreamBench.enabled { StreamBench.shared.attach(map) }  // WW-0
+        if TileCache.enabled {  // WW-18: the remote file changed under the cached ranges, which were dropped: read it afresh
+            NotificationCenter.default.addObserver(forName: TileCache.invalidated, object: nil, queue: .main) { [weak map] _ in map?.reloadStyle(nil) }
+        }
         context.coordinator.night = look == .night || dark
         return map
     }
@@ -76,7 +82,12 @@ struct MapView: UIViewRepresentable {
         c.lanes.update(map, route.lanes)
         if route.recenterTick != old.recenterTick { c.recenter(map) }
         if let p = route.follow { if p != old.follow { c.follow(map, p) } } else if old.follow != nil { c.unfollow(map) }
+        if route.signs.map(\.id) != old.signs.map(\.id), let style = map.style { RoadSignLayer.update(style, signs: route.signs) }
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
+        if route.followUser != old.followUser, route.follow == nil {
+            if route.followUser, let here = map.userLocation?.location?.coordinate { map.setCenter(here, zoomLevel: 15.5, animated: false) }
+            map.userTrackingMode = route.followUser ? .followWithCourse : .none
+        }
         if c.key != "\(look)\(dark)" {  // swap style only when the look or color scheme actually changes
             c.restyle(map, look, dark)
             if look == .depth && map.camera.pitch < 30 {  // Depth is meant to be seen tilted
@@ -119,6 +130,8 @@ struct MapView: UIViewRepresentable {
             reportView(map)
             drawRoute(style)
             lanes.reapply(style)  // LB-068
+            RoadSignLayer.install(style, dark: night, us: RoadWarningSettings.usStyle(route.country), imperial: RoadWarningSettings.imperial(route.country))
+            RoadSignLayer.update(style, signs: route.signs)
             landmarks = nil  // the old style took its layer with it
             if Landmarks.enabled && bench == nil { _ = setLandmarks(style, on: true) }
         }

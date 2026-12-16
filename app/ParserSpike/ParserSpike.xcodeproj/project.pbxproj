@@ -76,6 +76,9 @@
 				C0610000000000000000A301 /* ParserSpike */,
 			);
 			name = ParserSpike;
+			packageProductDependencies = (
+				C0610000000000000000B002 /* LowbridgeVoice */,
+			);
 			productName = ParserSpike;
 			productReference = C0610000000000000000A202 /* ParserSpike.app */;
 			productType = "com.apple.product-type.application";
@@ -102,6 +105,9 @@
 			productRefGroup = C0610000000000000000A502 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
+			packageReferences = (
+				C0610000000000000000B001 /* XCLocalSwiftPackageReference "../VoiceParser" */,
+			);
 			targets = (
 				C0610000000000000000A601 /* ParserSpike */,
 			);
@@ -223,6 +229,19 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+/* Begin XCLocalSwiftPackageReference section */
+		C0610000000000000000B001 /* XCLocalSwiftPackageReference "../VoiceParser" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../VoiceParser;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C0610000000000000000B002 /* LowbridgeVoice */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LowbridgeVoice;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = C0610000000000000000A901 /* Project object */;
 }

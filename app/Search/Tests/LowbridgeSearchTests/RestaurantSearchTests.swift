@@ -159,16 +159,40 @@ final class RestaurantSearchTests: XCTestCase {
 
     // MARK: full NC index (local; skipped when absent)
 
+    /// LOWBRIDGE_SEARCH_INDEX, else data/lb084 (search 1.3, OSM + Overture, LB-084), else data/m8 (search 1.2).
     func realIndex() throws -> SearchIndex {
-        let env = ProcessInfo.processInfo.environment["LOWBRIDGE_SEARCH_INDEX"]
-        let path = env ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("data/m8/north-carolina.search.sqlite").path
+        let data = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("data")
+        let path = ProcessInfo.processInfo.environment["LOWBRIDGE_SEARCH_INDEX"]
+            ?? ["lb084", "m8"].map { data.appendingPathComponent("\($0)/north-carolina.search.sqlite").path }
+                .first { FileManager.default.fileExists(atPath: $0) } ?? ""
         try XCTSkipUnless(FileManager.default.fileExists(atPath: path), "no NC index at \(path)")
         return try SearchIndex(path: path)
     }
 
     func testRestaurantQueriesOnRealIndex() throws { try check(try realIndex()) }
+
+    /// LB-084: places only Overture has (overture_queries.json, scripts/lb084/make_overture_queries.py), by name from 2 km away:
+    /// >= 90% in the top 5. Needs a search 1.3 index with Overture places.
+    func testOvertureQueriesOnRealIndex() throws {
+        let idx = try realIndex()
+        try XCTSkipUnless(idx.hasSource, "index has no Overture places")
+        let url = Bundle.module.url(forResource: "overture_queries", withExtension: "json")!
+        let suite = try JSONDecoder().decode(Suite.self, from: Data(contentsOf: url))
+        var failed: [String] = []
+        for q in suite.queries {
+            let rs = try idx.search(SearchQuery(text: q.text, focus: suite.foci[q.focus]!, limit: suite.limit)).results
+            if !rs.prefix(suite.top).contains(where: { q.osm.contains($0.osm) }) {
+                failed.append("\(q.text): expected \(q.expect), got \(rs.prefix(suite.top).map { "\($0.name) \($0.osm)" })")
+            } else {
+                XCTAssertEqual(rs.first { q.osm.contains($0.osm) }?.attribution?.hasPrefix("Place data: Overture"), true, q.text)
+            }
+        }
+        let n = suite.queries.count
+        print("overture queries: \(n - failed.count)/\(n) in the top \(suite.top)\n" + failed.joined(separator: "\n"))
+        XCTAssertGreaterThanOrEqual(n, 50)
+        XCTAssertGreaterThanOrEqual(Double(n - failed.count) / Double(n), 0.9, failed.joined(separator: "\n"))
+    }
 
     func testCategoryWordsNeverEmptyOnRealIndex() throws {
         try checkFoodWordsNeverEmpty(try realIndex(), categories: StopCategories.all + StopCategories.food)

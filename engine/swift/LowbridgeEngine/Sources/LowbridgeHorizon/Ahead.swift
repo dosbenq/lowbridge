@@ -23,17 +23,20 @@ public struct SpeedLimitAhead: Equatable {
 public struct FeatureAhead: Equatable {  // horizon `road_feature`: stop, give_way, traffic_signals, level_crossing, traffic_calming, hazard, speed_camera
     public var type: String, applies_to: String, detail: String
     public var distance_m: Double
+    public var location: HorizonCoordinate  // where it is: with `type`, what a reader says once per place (LB-046)
 }
 public struct RestrictionAhead: Equatable {  // horizon `restriction`: maxheight, maxwidth, maxlength, maxweight, ...
     public var type: String, unit: String
     public var value: Double, distance_m: Double, length_m: Double  // distance 0: the car is in it
     public var blocks_vehicle: Bool?  // nil: vehicle (or its dimension) not known
+    public var key: String            // the limit's place on the ground (way and type), the same on every fix (LB-046)
 }
 public struct CurveAhead: Equatable {
     public var direction: String, radius_m: Double, advisory_mps: Double
     public var distance_m: Double, length_m: Double
     /// The advisory speed is below the limit in force at the curve (the reader's comparison, horizon.md "curve").
     public var belowLimit: Bool
+    public var key: String            // the curve's place on the ground (way and offset along it), the same on every fix (LB-046)
 }
 public struct ManeuverAhead: Equatable {  // the next junction whose continuation turns
     public var distance_m: Double
@@ -84,13 +87,15 @@ public struct AheadFeed {
                                            next: next.map { .init(value: $0.value, distance_m: $0.at_m - at) })
         }
         s.features = (pr.road_feature?.spots ?? []).filter { $0.at_m >= at && $0.at_m - at <= c.features_m }
-            .map { FeatureAhead(type: $0.type, applies_to: $0.applies_to, detail: $0.detail, distance_m: $0.at_m - at) }
+            .map { FeatureAhead(type: $0.type, applies_to: $0.applies_to, detail: $0.detail, distance_m: $0.at_m - at, location: $0.location) }
         if let r = pr.restriction?.spots.first(where: { $0.span_end >= at && $0.at_m - at <= c.restriction_m && $0.blocks_vehicle != false }) {
-            s.restriction = RestrictionAhead(type: r.type, unit: r.unit, value: r.value, distance_m: max(r.at_m - at, 0), length_m: r.length_m, blocks_vehicle: r.blocks_vehicle)
+            s.restriction = RestrictionAhead(type: r.type, unit: r.unit, value: r.value, distance_m: max(r.at_m - at, 0), length_m: r.length_m, blocks_vehicle: r.blocks_vehicle,
+                                       key: "\(r.type)@way\(r.osm_way_id)")
         }
         if let k = pr.curve?.spots.first(where: { $0.span_end > at && $0.at_m - at <= c.curve_m }) {
             s.curve = CurveAhead(direction: k.direction, radius_m: k.radius_m, advisory_mps: k.advisory_mps, distance_m: max(k.at_m - at, 0), length_m: k.length_m,
-                                 belowLimit: limit(max(k.at_m, at))?.limit_mps.map { k.advisory_mps < $0 } ?? true)
+                                 belowLimit: limit(max(k.at_m, at))?.limit_mps.map { k.advisory_mps < $0 } ?? true,
+                                 key: p.edges.last { $0.start_m <= k.at_m }.map { "curve@way\($0.osm_way_id)+\(Int((k.at_m - $0.start_m) / 10))" } ?? "curve@\(Int(k.at_m))")
         }
         if let j = p.junctions.first(where: { j in j.offset_m > at && j.offset_m - at <= c.maneuver_m && j.branches.first { $0.continuation }.map { abs($0.turn_angle_deg) >= c.minTurn_deg } == true }),
            let b = j.branches.first(where: { $0.continuation }) {

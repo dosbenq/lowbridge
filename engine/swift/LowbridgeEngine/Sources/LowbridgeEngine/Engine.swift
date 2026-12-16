@@ -187,6 +187,7 @@ public final class Engine {
         catch { resp = RouteResponse(status: "error", error: RouteError(code: "internal", message: "\(error)"), meta: Meta(graph: info, compute_ms: 0)) }
         resp.meta.cost_model = ctx.model
         resp.meta.intersection_costs = ctx.intersections ? true : nil
+        if ctx.traffic != nil { annotateTraffic(&resp, ctx) }  // LB-199: route.traffic, meta.traffic (Traffic.swift)
         resp.meta.compute_ms = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6
         return resp
     }
@@ -233,6 +234,7 @@ public final class Engine {
         o.hgv = req.vehicle?.hgv ?? false
         let avoid = Avoid(tolls: opt?.avoid_tolls ?? false, highways: opt?.avoid_highways ?? false, ferries: opt?.avoid_ferries ?? false)
         if avoid.any { o.searchCosts = avoidCosts(avoid, base: o.costs) }  // Avoid.swift
+        if let t = req.traffic { applyTraffic(t, req, &o, ctx) }  // LB-199: live speeds and closures on top (Traffic.swift)
         let vf = VehicleFilter(graph, req.vehicle, at: departure)
         let vehBlocks = vf.blocks(req.vehicle == nil ? condEdges : limitEdges)
         o.blocked = Set(vehBlocks.keys); o.inactiveRestrictions = vf.inactiveRestrictions()
@@ -325,7 +327,8 @@ public final class Engine {
             var found = r
             if o.searchCosts != nil { found.costMs -= r.edges.reduce(0) { $0 + ex($1) } }  // avoid penalties are not travel time
             if let e = r.edges.first, let p = pen[e] { found.costMs -= p }  // a U-turn start was chosen: report the real time
-            var route = build(found, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: o.costs, turns: o.turns, vf: vf)
+            var route = build(found, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: ctx.traffic?.typical ?? o.costs,  // LB-199: maneuvers at typical speeds
+                               turns: o.turns, vf: vf)
             if addTripConstant, let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
             if opt?.lane_corridors == true { route.lane_corridors = laneCorridors(graph, route) }  // LaneCorridor.swift (LB-066)
             route.warnings += warn + dest + vf.windowWarnings(r.edges, departure: departure, durationS: route.duration_s) + (fallback.map { [$0] } ?? []) + avoidWarnings(avoid, r.edges)

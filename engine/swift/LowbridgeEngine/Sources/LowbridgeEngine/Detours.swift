@@ -6,7 +6,9 @@
 //   forward:  seeds = each route node i at its time on the route t(i); F(P) = min_i t(i) + d(i -> P)
 //   backward: seeds = each route node j at the time left after it, T - t(j); B(P) = min_j d(P -> j) + T - t(j)
 //   detour(P) = F(P) + B(P) - T
-// Seeds are route edges (not nodes) so turn bans hold where the detour leaves and rejoins. Each search carries the time
+// Seeds are route edges (not nodes) so turn bans hold where the detour leaves and rejoins. With `options.intersection_costs` (LB-094)
+// the passes are edge-based like SearchTurns.swift: state n + e is "arrived over e" (forward) or "about to leave over e" (backward),
+// every turn pays `turnMs` (the route's own turns are in t(i) and T), and a point's cost over an edge includes the turn into it. Each search carries the time
 // spent off the route in its heap entry and does not expand past `maxDetourS` of it: a prune (a stop reachable only
 // along a long parallel road can be overestimated), not a bound on the answer. A search ends when every point it can
 // reach has its final cost.
@@ -65,6 +67,18 @@ extension Router {
     /// (seed) at the root of that path.
     func detourPass(forward: Bool, seeds: [(state: Int, edge: Int, cost: Int64, real: Int64)], targets: [Int: [(ci: Int, frac: Double)]], candidates: Int,
                     budgetMs: Int64, real realWt: [UInt32], _ o: SearchOptions, tmark: UnsafeMutablePointer<Bool>) throws -> [DetourHit] {
+        guard let T = o.turns else {
+            return try detourPass(forward: forward, seeds: seeds, targets: targets, candidates: candidates, budgetMs: budgetMs, real: realWt, o, tmark: tmark, turn: nil)
+        }
+        ensureCapacity(n + g.edgeCount)
+        return try g.src.withUnsafeBufferPointer { sr in try g.tgt.withUnsafeBufferPointer { tg in
+            try detourPass(forward: forward, seeds: seeds, targets: targets, candidates: candidates, budgetMs: budgetMs, real: realWt, o, tmark: tmark,
+                           turn: T.fn(src: sr.baseAddress!, tgt: tg.baseAddress!))
+        } }
+    }
+
+    private func detourPass(forward: Bool, seeds: [(state: Int, edge: Int, cost: Int64, real: Int64)], targets: [Int: [(ci: Int, frac: Double)]], candidates: Int,
+                            budgetMs: Int64, real realWt: [UInt32], _ o: SearchOptions, tmark: UnsafeMutablePointer<Bool>, turn: TurnFn?) throws -> [DetourHit] {
         let n = n, hgv = o.hgv, useR = o.turnRestrictions && !g.restrPairs.isEmpty
         let useSkip = !o.blocked.isEmpty, cancel = o.cancel
         let sc = o.searchCosts ?? o.costs, wts = sc?.wt ?? g.wt, rws = sc?.revW ?? g.revW
@@ -72,9 +86,14 @@ extension Router {
         for r in o.inactiveRestrictions { inactive[r] = true }
         for k in targets.keys { tmark[k] = true }
         let lab = forward ? df : db, pS = forward ? pfS : pbS, pE = forward ? pfE : pbE
+        // Edge states (turn costs): state n + e stands for edge e, and the edge buffers stay at the node-based size (#198), so they
+        // hold nothing for it and the edge is read from the state.
+        let edgeSt = turn != nil
+        @inline(__always) func eOf(_ s: Int) -> UInt32 { edgeSt && s >= n ? UInt32(s - n) : pE[s] }
+        @inline(__always) func setE(_ s: Int, _ e: UInt32) { if !(edgeSt && s >= n) { pE[s] = e } }
         var heap = DHeap(), touched: [UInt32] = [], hits = [DetourHit](repeating: DetourHit(), count: candidates)
         defer {
-            for s in touched { let i = Int(s); lab[i] = INF; pS[i] = NONE; pE[i] = NONE }
+            for s in touched { let i = Int(s); lab[i] = INF; pS[i] = NONE; setE(i, NONE) }
             for e in o.blocked { skip[Int(e)] = false }
             for r in o.inactiveRestrictions { inactive[r] = false }
             for k in targets.keys { tmark[k] = false }
@@ -83,17 +102,17 @@ extension Router {
         for (x, e, c, rc) in seeds where c < lab[x] && !(useSkip && e != Int(NONE) && skip[e]) {
             if lab[x] == INF { touched.append(UInt32(x)) }
             seedReal[x] = rc
-            lab[x] = c; pE[x] = UInt32(e); pS[x] = NONE
+            lab[x] = c; setE(x, UInt32(e)); pS[x] = NONE
             heap.push(DEntry(key: c, state: UInt32(x), off: 0))
         }
         var unreached = Set(targets.values.flatMap { $0.map(\.ci) }).count, maxHit = INF, settled = 0
-        func record(_ k: Int, _ d: Int64, _ w: UInt32, _ x: Int) {
+        func record(_ k: Int, _ d: Int64, _ tc: Int64, _ w: UInt32, _ x: Int) {
             for (ci, frac) in targets[k]! {
-                let c = d + Int64((Double(w) * frac).rounded())
+                let c = d + tc + Int64((Double(w) * frac).rounded())
                 if c < hits[ci].cost {
                     if hits[ci].cost == INF { unreached -= 1 }
                     hits[ci].cost = c; hits[ci].state = x; hits[ci].edge = k
-                    hits[ci].real = Int64((Double(realWt[k]) * frac).rounded())  // the last edge's real time; the path's is added below
+                    hits[ci].real = tc + Int64((Double(realWt[k]) * frac).rounded())  // the last edge's real time; the path's is added below
                 }
             }
         }
@@ -106,22 +125,24 @@ extension Router {
                 if unreached == 0 { maxHit = hits.map(\.cost).max() ?? INF }
             }
             if unreached == 0 && d >= maxHit { break }
-            let slot = x >= n, a = Int(pE[x])
+            let slot = x >= n, a = Int(eOf(x))
             if forward {
                 let v = slot ? Int(g.tgt[a]) : x
                 for k in Int(g.fwdFirst[v])..<Int(g.fwdFirst[v + 1]) {
                     if useSkip && skip[k] { continue }
-                    if slot && banned(a, k, x, nil, hgv) { continue }
+                    if slot && (turn == nil || useR && g.restricted[v]) && banned(a, k, x, nil, hgv) { continue }
+                    let tc = slot ? turn?(a, k) ?? 0 : 0
+                    if tc < 0 { continue }
                     let w = wts[k]
-                    if tmark[k] { record(k, d, w, x) }
-                    let off = Int64(top.off) + Int64(w)
+                    if tmark[k] { record(k, d, tc, w, x) }
+                    let off = Int64(top.off) + tc + Int64(w)
                     if off > budgetMs { continue }
                     let t = Int(g.tgt[k]), r = useR && g.restricted[t]
-                    let y = r ? n + Int(g.inSlot[k]) : t
-                    let nd = d + Int64(w)
+                    let y = turn != nil ? n + k : r ? n + Int(g.inSlot[k]) : t
+                    let nd = d + tc + Int64(w)
                     if nd < lab[y] {
                         if lab[y] == INF { touched.append(UInt32(y)) }
-                        lab[y] = nd; pS[y] = UInt32(x); pE[y] = UInt32(k)
+                        lab[y] = nd; pS[y] = UInt32(x); setE(y, UInt32(k))
                         heap.push(DEntry(key: nd, state: UInt32(y), off: UInt32(off)))
                     }
                 }
@@ -130,17 +151,19 @@ extension Router {
                 for j in Int(g.revFirst[u])..<Int(g.revFirst[u + 1]) {
                     let p = Int(g.revEdge[j])
                     if useSkip && skip[p] { continue }
-                    if slot && banned(p, a, nil, x, hgv) { continue }
+                    if slot && (turn == nil || useR && g.restricted[u]) && banned(p, a, nil, x, hgv) { continue }
+                    let tc = slot ? turn?(p, a) ?? 0 : 0
+                    if tc < 0 { continue }
                     let w = rws[j]
-                    if tmark[p] { record(p, d, w, x) }
-                    let off = Int64(top.off) + Int64(w)
+                    if tmark[p] { record(p, d, tc, w, x) }
+                    let off = Int64(top.off) + tc + Int64(w)
                     if off > budgetMs { continue }
                     let z = Int(g.revSrc[j]), r = useR && g.restricted[z]
-                    let y = r ? n + Int(g.outSlot[p]) : z
-                    let nd = d + Int64(w)
+                    let y = turn != nil ? n + p : r ? n + Int(g.outSlot[p]) : z
+                    let nd = d + tc + Int64(w)
                     if nd < lab[y] {
                         if lab[y] == INF { touched.append(UInt32(y)) }
-                        lab[y] = nd; pS[y] = UInt32(x); pE[y] = UInt32(p)
+                        lab[y] = nd; pS[y] = UInt32(x); setE(y, UInt32(p))
                         heap.push(DEntry(key: nd, state: UInt32(y), off: UInt32(off)))
                     }
                 }
@@ -150,10 +173,12 @@ extension Router {
         for i in hits.indices where hits[i].cost != INF {
             var s = hits[i].state, root = -1
             while s >= 0 && s != Int(NONE) {
-                root = Int(pE[s])
+                root = Int(eOf(s))
                 if pS[s] == NONE { hits[i].real += seedReal[s] ?? 0; break }
-                hits[i].real += Int64(realWt[Int(pE[s])])  // real time of each edge on the path, not its penalised cost
-                s = Int(pS[s])
+                hits[i].real += Int64(realWt[Int(eOf(s))])  // real time of each edge on the path, not its penalised cost
+                let ps = Int(pS[s])
+                if let turn, ps >= n { hits[i].real += max(0, forward ? turn(Int(eOf(ps)), Int(eOf(s))) : turn(Int(eOf(s)), Int(eOf(ps)))) }
+                s = ps
             }
             hits[i].root = root
         }
@@ -186,6 +211,7 @@ extension Engine {
         let wts = (o.searchCosts ?? o.costs)?.wt ?? g.wt
         let realWts = o.costs?.wt ?? g.wt  // clock time: the search cost without avoid penalties
         let router = self.router, m = E.count
+        func turnAt(_ k: Int) -> Int64 { k > 0 ? max(0, o.turns?.turnMs(E[k - 1], E[k]) ?? 0) : 0 }  // the turn into route edge k
         func ms(_ e: Int, _ f: Double) -> Int64 { Int64((Double(wts[e]) * f).rounded()) }
         func msReal(_ e: Int, _ f: Double) -> Int64 { Int64((Double(realWts[e]) * f).rounded()) }
 
@@ -197,8 +223,8 @@ extension Engine {
         var t = [Int64](repeating: 0, count: m + 1), a = [Double](repeating: 0, count: m + 1), tr = t
         if m == 1 { t[1] = ms(E[0], max(fEnd - f0, 0)); tr[1] = msReal(E[0], max(fEnd - f0, 0)); a[1] = len[0] * max(fEnd - f0, 0) } else {
             t[1] = ms(E[0], 1 - f0); tr[1] = msReal(E[0], 1 - f0); a[1] = len[0] * (1 - f0)
-            for k in 1..<(m - 1) { t[k + 1] = t[k] + Int64(wts[E[k]]); tr[k + 1] = tr[k] + Int64(realWts[E[k]]); a[k + 1] = a[k] + len[k] }
-            t[m] = t[m - 1] + ms(E[m - 1], fEnd); tr[m] = tr[m - 1] + msReal(E[m - 1], fEnd); a[m] = a[m - 1] + len[m - 1] * fEnd
+            for k in 1..<(m - 1) { t[k + 1] = t[k] + turnAt(k) + Int64(wts[E[k]]); tr[k + 1] = tr[k] + turnAt(k) + Int64(realWts[E[k]]); a[k + 1] = a[k] + len[k] }
+            t[m] = t[m - 1] + turnAt(m - 1) + ms(E[m - 1], fEnd); tr[m] = tr[m - 1] + turnAt(m - 1) + msReal(E[m - 1], fEnd); a[m] = a[m - 1] + len[m - 1] * fEnd
         }
         var ps = 0, pe = m
         if let r = alongRangeM {
@@ -255,20 +281,23 @@ extension Engine {
 
         let useR = o.turnRestrictions && !g.restrPairs.isEmpty
         var fSeeds: [(state: Int, edge: Int, cost: Int64, real: Int64)] = [], bSeeds = fSeeds
+        let edgeBased = o.turns != nil, nn = router.n  // edge-based states are n + e (SearchTurns.swift)
+        func fSt(_ e: Int) -> Int { edgeBased ? nn + e : router.fState(e, useR) }
+        func bSt(_ e: Int) -> Int { edgeBased ? nn + e : router.bState(e, useR) }
         for p in stride(from: max(ps, 1), through: min(pe, m - 1), by: 1) {
-            fSeeds.append((router.fState(E[p - 1], useR), E[p - 1], t[p] - t[ps], tr[p] - tr[ps]))
-            bSeeds.append((router.bState(E[p], useR), E[p], t[pe] - t[p], tr[pe] - tr[p]))
+            fSeeds.append((fSt(E[p - 1]), E[p - 1], t[p] - t[ps], tr[p] - tr[ps]))
+            bSeeds.append((bSt(E[p]), E[p], t[pe] - t[p] - turnAt(p), tr[pe] - tr[p] - turnAt(p)))  // the turn into E[p] is paid by the search
         }
         // The route's own start and end are points too (the driver can leave from where they are, or the trip can end at the stop's road):
         // as in `compute`, leave over the rest of the first edge's twin, and from the edge's end nodes when the point is on a junction.
         let startNodes = [len[0] * f0 < 1 ? g.source(E[0]) : nil, len[0] * (1 - f0) < 1 ? g.target(E[0]) : nil].compactMap { $0 }
         let endNodes = [len[m - 1] * fEnd < 1 ? g.source(E[m - 1]) : nil, len[m - 1] * (1 - fEnd) < 1 ? g.target(E[m - 1]) : nil].compactMap { $0 }
         if ps == 0 {
-            if let tw = g.twin(E[0]) { fSeeds.append((router.fState(tw, useR), tw, ms(tw, f0), msReal(tw, f0))) }
+            if let tw = g.twin(E[0]) { fSeeds.append((fSt(tw), tw, ms(tw, f0), msReal(tw, f0))) }
             for v in startNodes { fSeeds.append((v, Int(NONE), 0, 0)) }
         }
         if pe == m {
-            if let tw = g.twin(E[m - 1]) { bSeeds.append((router.bState(tw, useR), tw, ms(tw, 1 - fEnd), msReal(tw, 1 - fEnd))) }
+            if let tw = g.twin(E[m - 1]) { bSeeds.append((bSt(tw), tw, ms(tw, 1 - fEnd), msReal(tw, 1 - fEnd))) }
             for v in endNodes { bSeeds.append((v, Int(NONE), 0, 0)) }
         }
         let budget = Int64(maxDetourS * 1000)
