@@ -56,7 +56,7 @@ struct MapScreen: View {
         if !mapData.open {
             ProgressView("Updating map data").controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if TileStream.enabled || FileManager.default.fileExists(atPath: tiles.path) {
-            MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text) } : nil, route: overlay,
+            MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text, model.laneStage.map { $0.showLanes ? "lanestage" : "lanestage-nolanes" } ?? "", String(format: "t=%.1f", CACurrentMediaTime())) } : nil, route: overlay,
                     landmarkStage: landmarkStage)
                 .ignoresSafeArea()
                 .overlay(alignment: .top) {
@@ -124,16 +124,18 @@ extension MapScreen {
             .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
     }
 
-    /// LB-074: landmarks hide in the lane stage, using the app's shared rule (LB-067 lane moments, within 0.5 mi).
+    /// LB-074: landmarks hide in the lane stage: while LB-068 draws the lanes, and in the whole stage window of the app's shared
+    /// rule (LB-067 lane moments, within 0.5 mi), which also covers a stage with the lane estimate under 80% (no lanes drawn).
     private var landmarkStage: Landmarks.Stage {
         guard model.navigating, let r = model.route, let p = model.progress, !r.maneuvers.isEmpty else { return .overview }
+        if model.laneStage?.showLanes == true { return .lane }
         return RoadWarnings.inLaneStage(route: r, step: min(p.step, r.maneuvers.count - 1), toStep_m: p.toStep_m) ? .lane : .cruise
     }
 
     private var overlay: MapView.RouteOverlay {
         .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
               next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress,
-              recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
+              lanes: model.laneStageOverlay, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
               onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
               onLocation: { SimDrive.real($0, into: model) })  // LB-092: dropped while a simulated drive runs
     }

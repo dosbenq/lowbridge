@@ -18,6 +18,7 @@ struct MapView: UIViewRepresentable {
         var version = 0
         var camera: CameraCommand?
         var follow: GuidanceProgress?  // navigating: the camera follows this snapped position, heading up
+        var lanes: LaneStageOverlay?  // LB-068: the lane moment the car is in (LaneStageLayers.swift)
         var recenterTick = 0  // LB-097: bumped by the Recenter button; the camera eases back to follow mode
         var onFreeMode: (Bool) -> Void = { _ in }  // LB-097: the driver moved the map (true) or the camera follows again (false)
         var onLongPress: (CLLocationCoordinate2D) -> Void = { _ in }
@@ -55,6 +56,7 @@ struct MapView: UIViewRepresentable {
         map.addGestureRecognizer(UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.longPress)))
         map.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
         context.coordinator.key = "\(look)\(dark)"
+        context.coordinator.lanes.dark = look == .night || dark
         context.coordinator.shown = (look, dark)
         context.coordinator.route = route
         if StreamBench.enabled { StreamBench.shared.attach(map) }  // WW-0
@@ -71,6 +73,7 @@ struct MapView: UIViewRepresentable {
         let old = c.route
         c.route = route
         if old.version != route.version, let style = map.style { c.drawRoute(style) }
+        c.lanes.update(map, route.lanes)
         if route.recenterTick != old.recenterTick { c.recenter(map) }
         if let p = route.follow { if p != old.follow { c.follow(map, p) } } else if old.follow != nil { c.unfollow(map) }
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
@@ -98,6 +101,7 @@ struct MapView: UIViewRepresentable {
         private(set) var camera = CameraFollow()
         private var lastProgress: GuidanceProgress?, lastSnapped: CLLocationCoordinate2D?, touching = false
         var landmarks: LandmarkLayer?, bench: LandmarkBench?, night = false
+        let lanes = LaneStageDriver()
 
         @objc func longPress(_ g: UILongPressGestureRecognizer) {
             guard g.state == .began, let map = g.view as? MLNMapView else { return }
@@ -113,6 +117,7 @@ struct MapView: UIViewRepresentable {
 
         func mapView(_ map: MLNMapView, didFinishLoading style: MLNStyle) {  // a look switch reloads the source
             drawRoute(style)
+            lanes.reapply(style)  // LB-068
             landmarks = nil  // the old style took its layer with it
             if Landmarks.enabled && bench == nil { _ = setLandmarks(style, on: true) }
         }
@@ -138,6 +143,7 @@ struct MapView: UIViewRepresentable {
         func restyle(_ map: MLNMapView, _ look: Look, _ dark: Bool) {
             key = "\(look)\(dark)"
             shown = (look, dark)
+            lanes.dark = look == .night || dark  // LB-068: lane colors, the same rule as Look.url(dark:)
             map.styleURL = look.url(dark: dark)
         }
 
@@ -181,7 +187,8 @@ struct MapView: UIViewRepresentable {
             guard camera.follows else { puck?.isHidden = true; return }  // free mode: the map stays where the driver put it
             puck?.isHidden = false
             puck?.center = CGPoint(x: map.bounds.midX, y: map.bounds.height * 0.35 + map.bounds.height * 0.65 / 2)
-            let cam = MLNMapCamera(lookingAtCenter: p.snapped, acrossDistance: 700, pitch: 55, heading: p.bearing)
+            let (across, pitch) = lanes.camera(dt: dt * 1.05)  // LB-068: toward the low lane camera in the lane stage (only while following, LB-097)
+            let cam = MLNMapCamera(lookingAtCenter: p.snapped, acrossDistance: across, pitch: pitch, heading: p.bearing)
             if let ease {  // Recenter: ease back to the follow camera
                 map.setCamera(cam, withDuration: ease, animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut))
             } else {
