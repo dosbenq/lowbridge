@@ -96,11 +96,32 @@ final class PhraseRulesTests: XCTestCase {
         XCTAssertEqual(q(run("go to Apex in the morning", p("Apex"), [])), "Apex/place")
     }
 
+    func testKnownChainsAreBrands() {
+        for b in ["Food Lion", "Lowe's Foods", "Harris Teeter", "Costco in Durham", "the Home Depot", "CVS", "Panera", "Bojangles", "Lowe's in Cary"] {
+            XCTAssertTrue(KnownBrands.isBrand(b), b)
+        }
+        for b in ["Knightdale", "Duke Gardens", "Jordan Lake", "Carter-Finley Stadium", "office", "home"] { XCTAssertFalse(KnownBrands.isBrand(b), b) }
+        XCTAssertEqual(q(run("a Food Lion on the way to Knightdale", p("Knightdale"), [s("Food Lion", .place)])), "Knightdale/place, Food Lion/brand")
+        XCTAssertEqual(q(run("the Costco in Durham please", p("Costco in Durham"), [])), "Costco in Durham/brand")
+    }
+
     func testDestinationCorrection() {
+        XCTAssertEqual(q(run("take me to Cary, no wait, Apex", p("Apex"), [s("Cary", .place)])), "Apex/place")
         XCTAssertEqual(q(run("take me to Cary, no wait, Apex", p("Cary"), [])), "Apex/place")
         XCTAssertEqual(q(run("take me to Cary, no wait, Apex", p("Cary"), [s("Apex", .place)])), "Apex/place")
         // a time correction leaves the destination alone
         XCTAssertEqual(q(run("get me to Duke Gardens by 3, I mean 3:30", p("Duke Gardens"), [])), "Duke Gardens/place")
         XCTAssertEqual(q(run("get me to the airport by 5, actually make that 5:45 in the evening", p("airport"), [])), "airport/place")
+    }
+
+    func testMoreDevPhrasings() {
+        XCTAssertEqual(q(run("need to stop at a BP on my way to Fuquay", p("BP", .brand), [])), "Fuquay/place, BP/brand")
+        XCTAssertEqual(q(run("grab some groceries then head home", p("groceries", .category, "grocery"), [])), "home/place, grocery/category")
+        XCTAssertEqual(q(run("take me to downtown Raleigh, skip the beltline", p("downtown Raleigh"), [s("beltline", .place)])), "downtown Raleigh/place")
+        XCTAssertEqual(q(run("Panera, then over to Duke Chapel", p("Panera", .brand), [])), "Duke Chapel/place, Panera/brand")
+        XCTAssertEqual(q(run("RDU terminal 2 please, avoid tolls", p("RDU"), [])), "RDU terminal 2/place")
+        XCTAssertEqual(q(run("I need to grab something to eat on the way to Chapel Hill", p("something to eat", .category, "restaurant"), [])),
+                       "Chapel Hill/place, restaurant/category")
+        XCTAssertEqual(q(run("take me to the Target, sorry, the Walmart in Garner", p("Target", .brand), [])), "Walmart in Garner/brand")
     }
 }

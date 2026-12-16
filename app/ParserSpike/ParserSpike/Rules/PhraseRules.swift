@@ -165,7 +165,18 @@ public enum PhraseRules {
         // a correction: the last cue followed by a place phrase replaces a destination said before it
         var corrected = false
         for c in correctionCues {
-            guard let i = W.find(c), i > 0, let at = destAt, at < i else { continue }
+            guard let i = W.find(c), i > 0 else { continue }
+            // the model already took the corrected place: the place said just before the cue is not a stop
+            if let at = destAt, at >= i {
+                stops.removeAll { s in
+                    let n = StopRules.norm(s.place.words).filter { !["a", "an", "the", "my"].contains($0) }
+                    guard let sp = W.find(n) else { return false }
+                    return sp < i && sp + n.count >= i - 2
+                }
+                corrected = true
+                break
+            }
+            guard let at = destAt, at < i else { continue }
             var t = W.tok[i + c.count - 1] + 1
             while t < W.tokens.count, ["go", "to", "take", "me", "head", "drive", "make", "it", "that"].contains(StopRules.norm(W.tokens[t]).joined()) { t += 1 }
             guard let (y, _) = phrase(W, fromToken: t), position(W, y).map({ $0 > i }) ?? false else { continue }

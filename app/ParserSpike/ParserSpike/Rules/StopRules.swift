@@ -106,7 +106,7 @@ public enum StopRules {
             if capitalized(p.words, in: utterance) || q.isEmpty { return ["query": q.isEmpty ? p.words : q, "kind": "brand"] }
             return ["query": p.category, "kind": "category"]
         case .brand: return ["query": q, "kind": "brand"]
-        case .place: return ["query": q, "kind": "place"]
+        case .place: return ["query": q, "kind": KnownBrands.isBrand(q) ? "brand" : "place"]   // LB-088: a known chain is a brand
         }
     }
 
