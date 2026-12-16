@@ -153,9 +153,17 @@ final class RouteModel {
     /// LB-068: the lane moment the car is in (nil outside one), and whether its lanes are drawn.
     private(set) var laneStage: LaneStageState?
     @ObservationIgnored private var lanePlanner: LaneStagePlanner?
-    /// The lane estimate (LB-069) for the 80% rule; nil = unknown, so no lanes are drawn. Nothing in the app feeds the
-    /// estimator yet (LB-070 detector, lane-count feed), so only the debug launch argument `-laneConfidence 0.9` sets it.
+    /// Debug override of the lane confidence (`-laneConfidence 0.9`, for screenshots). nil in normal use: the stage then takes
+    /// the confidence of the lane estimate below.
     @ObservationIgnored var laneConfidence: Double? = UserDefaults.standard.string(forKey: "laneConfidence").flatMap(Double.init)
+    /// LB-091: the lane estimate (LB-069) for the car's position on the route: which lane (nil under 80%: unknown) and how sure.
+    /// nil outside a lane stretch (no lane data here). Published when the lane or the confidence (to 1%) changes.
+    private(set) var laneEstimate: LaneEstimate?
+    @ObservationIgnored private var laneFeed: LaneFeed?
+    @ObservationIgnored let laneMotion = LaneMotion()
+    @ObservationIgnored private var laneCost = (n: 0, sum: 0.0, max: 0.0)
+    /// `-laneFeed NO`: the estimator is off (for measuring what it costs).
+    @ObservationIgnored private let laneFeedOn = UserDefaults.standard.object(forKey: "laneFeed") == nil || UserDefaults.standard.bool(forKey: "laneFeed")
     @ObservationIgnored private var offRoute = OffRouteDetector()  // two fixes over 40 m off the line
     /// LB-199: the live-traffic overlay of the current trip and when its speeds were observed (seconds since 1970); reroutes reuse it
     /// with its age updated. nil: typical speeds (no key, live traffic off, no network, or nothing matched).
@@ -206,7 +214,7 @@ final class RouteModel {
     /// runs on the engine's queue after any route request still waiting there.
     func closeEngine() async {
         reset()
-        tracker = nil; matcher = nil; ahead = nil
+        tracker = nil; matcher = nil; ahead = nil; laneMotion.stop(); laneFeed = nil; laneEstimate = nil
         DrivingHistoryStore.shared.endTrip()  // the recorder follows edge ids of the graph being closed
         engineState = .loading; routeWaiting = false
         await service.close()
@@ -271,8 +279,8 @@ final class RouteModel {
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
         arrival = estimate(p)
-        let stage = lanePlanner?.state(remaining_m: p.remaining_m, confidence: laneConfidence)
-        if stage != laneStage { laneStage = stage }
+        feedLanes(loc, p)
+        refreshLaneStage()
         onProgress?(p)
         announceRoadWarning(speed_mps: loc.speed)  // LB-041: spoken road warnings, never over a turn prompt
         if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
@@ -286,6 +294,73 @@ final class RouteModel {
         if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
         if m.offRouteOffset_m <= offRoute.threshold_m { speak(p) }  // no new prompt on a fix that may be the first off-route one
         if confirmed && !rerouting { Task { await reroute(from: loc, road: m.road, since: t0) } }
+    }
+
+    // MARK: lane estimate (LB-091)
+
+    /// Every fix: the lane estimator takes the fix's lateral offset, the anchors and lane-count changes the route gives, and the
+    /// lane changes the motion source reports; motion is started and stopped where the route wants it.
+    private func feedLanes(_ loc: CLLocation, _ p: GuidanceProgress) {
+        guard laneFeedOn, laneFeed != nil else { return }
+        let t0 = CACurrentMediaTime()
+        laneFeed?.fix(raw: GeoPoint(loc.coordinate), accuracy_m: loc.horizontalAccuracy, t: loc.timestamp.timeIntervalSinceReferenceDate, progress: p)
+        publishLane()
+        laneMotion.setSpeed(loc.speed)
+        syncLaneMotion()
+        let ms = (CACurrentMediaTime() - t0) * 1000
+        laneCost.n += 1; laneCost.sum += ms; laneCost.max = max(laneCost.max, ms)
+        if laneCost.n == 30 {  // every 30 fixes: the main-thread cost of the whole lane feed, `LANE_FEED_COST`
+            NSLog("LANE_FEED_COST 30 fixes avg %.3f ms max %.3f ms (estimator %.3f ms avg)", laneCost.sum / 30, laneCost.max,
+                  (laneFeed.map { $0.cost.seconds / Double(max($0.cost.fixes, 1)) } ?? 0) * 1000)
+            laneCost = (0, 0, 0)
+        }
+    }
+
+    /// A lane change from the phone's motion (real, `LaneMotion`, or the simulator's synthetic one, `SimDrive`).
+    func laneChanged(_ e: LaneChangeDetector.Event) {
+        guard navigating, laneFeedOn else { return }
+        laneFeed?.laneChange(e)
+        publishLane()
+        refreshLaneStage()
+    }
+
+    private func publishLane() {
+        let e = laneFeed?.estimate
+        if e?.lane != laneEstimate?.lane || Int(((e?.confidence ?? -1) * 100).rounded()) != Int(((laneEstimate?.confidence ?? -1) * 100).rounded()) {
+            laneEstimate = e
+            if SimDrive.shared.active, let e, let p = progress {  // `LANE_ESTIMATE`: the simulated drive's lane estimate over the route, for the stats in results/m8/LB-091.md
+                NSLog("LANE_ESTIMATE to_end %.0f m lane %@ confidence %.2f", p.remaining_m, e.lane.map(String.init) ?? "unknown", e.confidence)
+            }
+        }
+    }
+
+    /// The stage under the 80% rule: the debug override if given, else the estimate's confidence (nil: unknown, no lanes).
+    private func refreshLaneStage() {
+        guard let p = progress else { return }
+        let stage = lanePlanner?.state(remaining_m: p.remaining_m, confidence: laneConfidence ?? laneEstimate?.confidence)
+        if stage != laneStage { laneStage = stage }
+    }
+
+    /// Motion only while guiding through a lane stretch, and never with a simulated drive (its source is synthetic) or the record
+    /// mode on (it samples the sensors itself and reports its lane changes here).
+    func syncLaneMotion() {
+        let want = navigating && laneFeedOn && !SimDrive.shared.active && !MotionRecorder.shared.recording
+            && progress.map { laneFeed?.wantsMotion(remaining_m: $0.remaining_m) ?? false } == true
+        if want {
+            if laneMotion.onChange == nil { laneMotion.onChange = { [weak self] e in self?.laneChanged(e) } }
+            laneMotion.start()
+        } else { laneMotion.stop() }
+    }
+
+    /// Whether the simulated drive should make motion now (the same rule, for `SimDrive`).
+    var laneWantsMotion: Bool { navigating && laneFeedOn && progress.map { laneFeed?.wantsMotion(remaining_m: $0.remaining_m) ?? false } == true }
+    /// Whether lane changes can be seen on this drive: a real gyroscope, or the simulated drive's synthetic one. Without it the
+    /// feed stays unsure (it does not claim a lane from the GPS offset alone).
+    func setLaneMotionSeen(_ on: Bool) { rebuildLaneFeed(hasMotion: on) }
+
+    private func rebuildLaneFeed(hasMotion: Bool) {
+        laneFeed = route.map { LaneFeed(route: $0, hasMotion: hasMotion) }
+        laneEstimate = nil
     }
 
     private func publishBadge(_ loc: CLLocation, graph g: Graph) {
@@ -394,11 +469,13 @@ final class RouteModel {
         start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); overlayVersion += 1
         freeTrigger.update(speed_mps: nil, now: Date.now.timeIntervalSinceReferenceDate, routeActive: true); endFreeDrive(routeStarted: true)  // LB-046
         tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
+        laneFeed?.reset(); laneEstimate = nil
     }
 
     func stopNavigation() {
         DrivingHistoryStore.shared.endTrip()
         navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); overlayVersion += 1
+        laneMotion.stop(); laneFeed?.reset(); laneEstimate = nil
         if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
     }
 
@@ -441,6 +518,7 @@ final class RouteModel {
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
         routeID += 1; overlayVersion += 1
         lanePlanner = LaneStagePlanner(route: r); laneStage = nil
+        rebuildLaneFeed(hasMotion: SimDrive.shared.active ? SimDrive.shared.laneMotion : laneMotion.available)  // LB-091: a new route is a new estimate
         if navigating { tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher) }
     }
 

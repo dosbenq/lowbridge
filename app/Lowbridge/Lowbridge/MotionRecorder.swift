@@ -159,7 +159,7 @@ final class MotionRecorder: NSObject, CLLocationManagerDelegate {
             let (n, f, b) = (counts.samples, counts.fixes, writer.bytes)
             Task { @MainActor in self.samples = n; self.fixes = f; self.bytes = b }
         }
-        if let event { Task { @MainActor in self.detected.append(event) } }
+        if let event { Task { @MainActor in self.detected.append(event); RouteModel.shared.laneChanged(event) } }  // LB-091: the lane feed uses these while recording
     }
 
     private nonisolated func record(_ l: CLLocation) {
