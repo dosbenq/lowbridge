@@ -1,6 +1,7 @@
 # On-device search (addresses and places)
 
-**Status: v1.2** (LB-079 changes only the query side: typed names, food words and ranking, below; the index format and every
+**Status: v1.3** (LB-084 adds places from Overture Maps Places: the `place.source` column, the `overture_place` table and
+`results[].source` / `attribution`, all additive, below. LB-079 changes only the query side: typed names, food words and ranking, below; the index format and every
 v1.0-v1.2 file are unchanged. I-168 adds the `tourism` column and the atm, parking and hotel categories; v1.1 is LB-062, stop categories and brands, both additive; a v1.0 index and v1.0 client calls keep working). Contract between the search index builder (Python, `scripts/`), the Swift
 module `LowbridgeSearch` and the app. Search runs fully offline on the phone against one
 SQLite FTS5 file per region, as prototyped in LB-006 (`scripts/stage0/lb-006/build_fts.py`).
@@ -12,7 +13,8 @@ SQLite 3 with FTS5 (ships with iOS). The app opens it read-only.
 ```sql
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
 -- required keys: format='lowbridge-search', version='1', region, osm_timestamp, built_at
--- v1.1 adds version_minor='1', v1.2 version_minor='2' (absent in v1.0 files); `version` stays '1'
+-- v1.1 adds version_minor='1', v1.2 version_minor='2', v1.3 version_minor='3' (absent in v1.0 files); `version` stays '1'
+-- v1.3 adds overture_release (e.g. '2026-11-18.0'), overture_places (count), overture_license
 
 CREATE TABLE place(
   id      INTEGER PRIMARY KEY,
@@ -61,6 +63,38 @@ with a `brand` is named after it.
 
 The builder stores names as tagged (OSM spells out `Street`, `Road`). Abbreviations are handled
 on the query side (see below), so the index stays small.
+
+### v1.3: places from Overture Maps Places (LB-084)
+
+A v1.3 file is a v1.2 index plus Overture places that OSM lacks, written by `scripts/lb084/merge_overture.py` (the plan and
+numbers: `results/rq/LB-084.md`). Every v1.2 reader reads it: Overture places are ordinary POI rows.
+
+```sql
+ALTER TABLE place ADD COLUMN source TEXT NOT NULL DEFAULT 'osm';   -- 'osm' or 'overture'
+-- Overture rows: kind 3, osm_type 'o', osm_id = the first 15 hex digits of the GERS id (stable across rebuilds and
+-- Overture releases), detail / rank / poi_tag as for OSM POIs (category mapped to OSM tags), context from the nearest
+-- OSM addresses (as the builder fills it), else the Overture locality
+CREATE TABLE overture_place(id INTEGER PRIMARY KEY,   -- = place.id
+  gers_id TEXT NOT NULL,       -- Overture GERS id
+  datasets TEXT NOT NULL,      -- providers, ';'-separated: "meta;Foursquare;Overture"
+  licenses TEXT NOT NULL,      -- "CDLA-Permissive-2.0;Apache-2.0"
+  name TEXT NOT NULL);         -- the Overture name, when place.name took the OSM chain name ("Chipotle Mexican Grill")
+```
+
+- **OSM wins.** An Overture place is added only when no OSM POI within 150 m has the same `brand:wikidata` or a similar name,
+  no unnamed OSM stop of the same kind ("ATM", "Gas station") is within 75 m, and no OSM POI within 2 km has the very same
+  name unless 3+ OSM POIs share it (a local place placed differently by the two sources). Overture records are deduplicated
+  against each other the same way first.
+- Kept: stop and food categories (not restroom, parking, EV charging or hospital: OSM only), `confidence >= 0.8`,
+  `operating_status` open, a provider besides Overture and BrightQuery, a provider update within 2 years of the release,
+  no company-registration or person names.
+- Chain branches take the name and brand most OSM branches of the chain use (by brand wikidata, or by the chain's name
+  words in the same kind of place), so "Chipotle Mexican Grill" is "Chipotle" and branches from both sources rank by distance.
+- **Licences.** Overture Places data is CDLA-Permissive-2.0; records from Foursquare are Apache-2.0 with Foursquare's
+  NOTICE; records from AllThePlaces are CC0-1.0. The texts ship in the app (`DataLicenses` in `LowbridgeSearch`, About >
+  Place data licences), with the credit "Places: © Overture Maps Foundation" in About and on each Overture place.
+  Ship a v1.3 index only to an app that shows them (this PR's app or later).
+- Readers detect `source` with `pragma_table_info('place')` (`SearchIndex.hasSource`); without it every place is `osm`.
 
 ## Query
 
@@ -166,6 +200,8 @@ Text queries still look at the best 200 text matches in the box. `search` is unc
 | `results[].score` | number | 0..1, for debugging and tests |
 | `results[].osm` | string | e.g. `"w123456"` |
 | `results[].category` | string or null | v1.1. Category id when the result came from a category query, else `null` |
+| `results[].source` | string | v1.3. `osm`, or `overture` for a place from Overture Maps Places; `osm` for older indexes |
+| `results[].attribution` | string or null | v1.3. Credit to show with an Overture place, e.g. `"Place data: Overture Maps Foundation, Foursquare"` (Foursquare / AllThePlaces named when they are among its providers); `null` for OSM places |
 | `results[].poi` | object or null | v1.1. `{amenity, shop, cuisine, brand, brand_wikidata, tourism}` (each string or `null`) for POIs of an index with `poi_tag`, else `null` |
 | `meta.compute_ms` | number | |
 | `meta.index` | object | `region`, `osm_timestamp` from the `meta` table |

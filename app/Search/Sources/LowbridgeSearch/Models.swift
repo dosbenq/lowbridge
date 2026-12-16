@@ -49,16 +49,21 @@ public struct SearchResult: Codable {
     public var osm: String            // "w123456"
     public var category: String? = nil  // id of the stop category this result was matched through (v1.1)
     public var poi: PoiTags? = nil      // POI tags; nil for non-POIs and for indexes without poi_tag (v1.1)
+    /// v1.3 (LB-084): "osm", or "overture" for a place from Overture Maps Places (`place.source`); "osm" in older indexes.
+    public var source: String = "osm"
+    /// v1.3: credit line to show with a place from Overture ("Place data: Overture Maps Foundation, Foursquare"), else nil.
+    public var attribution: String? = nil
     /// Static importance 0-100 from the index (places by population and type, POIs by type). Not part of the JSON contract.
     public var rank: Int = 0
 
-    enum CodingKeys: String, CodingKey { case id, kind, name, context, location, distanceM = "distance_m", score, osm, category, poi }
+    enum CodingKeys: String, CodingKey { case id, kind, name, context, location, distanceM = "distance_m", score, osm, category, poi, source, attribution }
     public func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id); try c.encode(kind, forKey: .kind); try c.encode(name, forKey: .name)
         try c.encode(context, forKey: .context); try c.encode(location, forKey: .location)
         try c.encode(distanceM, forKey: .distanceM); try c.encode(score, forKey: .score); try c.encode(osm, forKey: .osm)
         try c.encode(category, forKey: .category); try c.encode(poi, forKey: .poi)
+        try c.encode(source, forKey: .source); try c.encode(attribution, forKey: .attribution)
     }
 }
 

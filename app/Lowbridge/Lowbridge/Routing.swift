@@ -95,7 +95,10 @@ final class RouteModel {
     private(set) var here: CLLocationCoordinate2D?  // current (simulated) location: the default start
     var start: CLLocationCoordinate2D?            // placed by long-press
     var destination: CLLocationCoordinate2D?
-    var destinationName: String?
+    /// The destination's name; any change also clears `destinationCredit`.
+    var destinationName: String? { didSet { if destinationName != oldValue { destinationCredit = nil } } }
+    /// LB-084: credit line of a destination from Overture Maps Places ("Place data: Overture Maps Foundation, Foursquare").
+    var destinationCredit: String?
     private var stopsReached = 0                  // stops dropped by reroutes: the spoken and shown numbers stay the trip's own (LB-105)
     var stops: [Stop] = []                        // in driving order
     var searching = false                         // the search field has focus: the route panel folds away so results show
@@ -342,9 +345,9 @@ final class RouteModel {
         if destination != nil { Task { await compute() } }
     }
 
-    func setDestination(_ c: CLLocationCoordinate2D, name: String?) {
+    func setDestination(_ c: CLLocationCoordinate2D, name: String?, credit: String? = nil) {
         if addingStop && destination != nil { return addStop(c, name: name) }
-        destination = c; destinationName = name; nextPressIsStart = true; overlayVersion += 1
+        destination = c; destinationName = name; destinationCredit = credit; nextPressIsStart = true; overlayVersion += 1
         Task { await compute() }
     }
 

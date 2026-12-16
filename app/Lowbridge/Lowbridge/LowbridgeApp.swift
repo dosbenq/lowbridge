@@ -1,5 +1,6 @@
 import LowbridgeEngine
 import LowbridgeGuidance
+import LowbridgeSearch
 import SwiftUI
 
 /// Reconnects the region downloads' background URLSession and finishes what completed while the app was not running (#132).
@@ -131,6 +132,7 @@ extension MapScreen {
 /// Map credits, required by ODbL (OpenStreetMap) and the Protomaps basemap license. Shown on the map and in About.
 enum Credits {
     static let osm = URL(string: "https://www.openstreetmap.org/copyright")!
+    static let overture = URL(string: "https://docs.overturemaps.org/attribution/")!
     static let html = "<a href=\"https://www.openstreetmap.org/copyright\">© OpenStreetMap contributors</a>, <a href=\"https://protomaps.com\">Protomaps</a>"
 
     static func link(terrain: Bool) -> some View {
@@ -142,6 +144,19 @@ enum Credits {
             .padding(.horizontal, 6).padding(.vertical, 3)
             .background(.ultraThinMaterial, in: .rect(cornerRadius: 4))
             .padding(.trailing, 12)
+    }
+}
+
+/// LB-084: the licence texts the Overture Maps Places data in search requires (CDLA-Permissive-2.0, Foursquare NOTICE, Apache-2.0).
+struct DataLicensesView: View {
+    var body: some View {
+        List(DataLicenses.texts, id: \.title) { t in
+            NavigationLink(t.title) {
+                ScrollView { Text(t.text).font(.footnote.monospaced()).textSelection(.enabled).padding() }
+                    .navigationTitle(t.title).navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        .navigationTitle("Place data licences")
     }
 }
 
@@ -159,6 +174,10 @@ struct AboutView: View {
                     Link("© OpenStreetMap contributors", destination: Credits.osm)
                     Text("Map data is available under the Open Database License (ODbL).")
                         .font(.footnote).foregroundStyle(.secondary)
+                    Link("Places: Overture Maps Foundation", destination: Credits.overture)  // LB-084: search places not in OSM
+                    Text(DataLicenses.overtureCredit + ". Places from OpenStreetMap are used where both have one.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    NavigationLink("Place data licences") { DataLicensesView() }
                     Link("Protomaps basemap", destination: URL(string: "https://protomaps.com")!)
                     Text(Look.terrainCredit + " (AWS Terrain Tiles, Terrain look only).")
                         .font(.footnote).foregroundStyle(.secondary)
