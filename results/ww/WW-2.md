@@ -87,4 +87,4 @@ bring the second launch back to about 0.25 s.
   to pick a file per tile area; not built, and not needed for the US.
 - The old debug switch "Stream map tiles from URL" and `-streamtiles YES` still work and win over the new path, so the
   WW-0 benches stay reproducible.
-- The new tile requests are not redirected, rate-limited by r2.dev: heavy use before the custom domain may hit that.
+- r2.dev is rate-limited by Cloudflare: heavy use before the custom domain exists may hit that limit.
