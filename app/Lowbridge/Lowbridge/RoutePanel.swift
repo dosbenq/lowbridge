@@ -9,6 +9,7 @@ struct RoutePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if model.navigating { guidance } else { VehicleChip(model: model) }
+            if model.navigating, model.route?.traffic != nil { TrafficCredit(delay_s: nil) }
             if let r = model.route, !model.navigating {
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -22,6 +23,7 @@ struct RoutePanel: View {
                 }
                 if let n = model.destinationName { Text("To \(n)").font(.subheadline).lineLimit(1) }
                 if let c = model.destinationCredit { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084
+                if let t = r.traffic { TrafficCredit(delay_s: t.delay_s) }  // LB-199: TomTom attribution whenever live traffic was used
                 if model.routes.count > 1 && !model.searching { RouteChoices(model: model) }
                 if !model.searching { stopList(r) }  // folded while searching: results and saved places stay above the keyboard
                 ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in

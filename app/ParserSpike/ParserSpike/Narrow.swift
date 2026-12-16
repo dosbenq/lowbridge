@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModels
+import LowbridgeVoice
 
 // LB-080: the narrow scope (issue 115, 2026-12-15). Speech gives the destination and up to 4 stops; times only when
 // said explicitly, by rules (Rules/TimeRules.swift); avoid, vehicle, day, order, origin and range come from the app's
@@ -88,6 +89,11 @@ extension SpikeRunner {
     /// call, then a stops call that is told the destination. "narrow" / "narrowplain": one call without the location question,
     /// with / without the destination hint; `where` by rule.
     func parseNarrow(_ c: SpikeCase, strategy: String) async throws -> (rules: [String: Any], raw: [String: Any]) {
+        // LB-065: "narrowlex", the strategy of the LB-088 gate run, is the app's parser (app/VoiceParser); the spike runs the same code.
+        if strategy == "narrowlex" {
+            let t = try await NarrowParser.parse(c.text, model: FoundationTripModel())
+            return (t.request, t.raw)
+        }
         let opts = GenerationOptions(samplingMode: .greedy)
         // LB-088 ("narrowlex"): avoid phrases are removed first, so they reach neither the model nor the stop rules
         let phrases = strategy == "narrowlex"

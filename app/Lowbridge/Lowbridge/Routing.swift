@@ -47,7 +47,7 @@ final class RouteService: @unchecked Sendable {
 
     /// Returns the response and the wall time in ms (queueing and conversion included). Nil response: cancelled or no engine.
     func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil, options: RouteOptions? = nil, heading: Double? = nil, via: [Coordinate] = [],
-               alternatives: Int = 0, cancel: Cancel? = nil) async -> (RouteResponse?, Double) {
+               alternatives: Int = 0, traffic: TrafficOverlay? = nil, cancel: Cancel? = nil) async -> (RouteResponse?, Double) {
         await run { [self] in
             if cancel?.isCancelled == true { return (nil, 0) }
             let t0 = CACurrentMediaTime()
@@ -56,6 +56,7 @@ final class RouteService: @unchecked Sendable {
             req.vehicle = vehicle
             req.start_heading_deg = heading
             req.waypoints = via.isEmpty ? nil : via
+            req.traffic = traffic  // LB-199: live speeds for this request only
             var o = options  // the avoid options, with the learned cost model on top when it is enabled
             if let l = learned { if o == nil { o = l } else { o!.cost_model = l.cost_model } }
             req.options = o
@@ -145,6 +146,9 @@ final class RouteModel {
     /// estimator yet (LB-070 detector, lane-count feed), so only the debug launch argument `-laneConfidence 0.9` sets it.
     @ObservationIgnored var laneConfidence: Double? = UserDefaults.standard.string(forKey: "laneConfidence").flatMap(Double.init)
     @ObservationIgnored private var offRoute = OffRouteDetector()  // two fixes over 40 m off the line
+    /// LB-199: the live-traffic overlay of the current trip and when its speeds were observed (seconds since 1970); reroutes reuse it
+    /// with its age updated. nil: typical speeds (no key, live traffic off, no network, or nothing matched).
+    @ObservationIgnored private var traffic: (overlay: TrafficOverlay, observed: Double)?
 
     var origin: CLLocationCoordinate2D? { start ?? here }
     var engine: Engine? { service.engine }
@@ -315,7 +319,7 @@ final class RouteModel {
         let (resp, _) = await service.route(road.map { .init(latitude: $0.lat, longitude: $0.lon) } ?? loc.coordinate, d,
                                             vehicle: vehicle.request, options: avoid.request,
                                             heading: road?.bearing_deg ?? (loc.course >= 0 && loc.speed > 1 ? loc.course : nil),  // LB-034: no U-turn after a missed turn
-                                            via: remainingStops(passed: passed))  // original stop numbers (#121)
+                                            via: remainingStops(passed: passed), traffic: currentTraffic)  // original stop numbers (#121)
         guard navigating, let resp, let r = resp.route else { return }
         seq += 1  // a route still being computed for the old origin must not replace this one
         StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)
@@ -336,6 +340,7 @@ final class RouteModel {
 
     private func setRoute(_ r: Route) {
         route = r
+        estimator.traffic = TrafficDelay(route: r, requestedAt: Date().timeIntervalSince1970)?.hook()  // LB-053 hook: the live delay still ahead
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
         routeID += 1; overlayVersion += 1
         lanePlanner = LaneStagePlanner(route: r); laneStage = nil
@@ -345,6 +350,16 @@ final class RouteModel {
     func addStop(_ c: CLLocationCoordinate2D, name: String?) {
         stops.append(Stop(coord: c, name: name ?? "Dropped pin")); stopsChanged()
         if let name { PlacesStore.shared.addRecent(Place(name: name, coord: c)) }  // #123: a named stop is a recent too
+    }
+
+    /// LB-065 (Go on the voice plan card): the planned stops in the plan's order and the destination become the trip, routed once
+    /// from the current position. `startNow` also starts guidance when the route is ready.
+    func setTrip(destination d: CLLocationCoordinate2D, name: String, stops planned: [Stop], startNow: Bool) async {
+        if navigating { stopNavigation() }
+        start = nil; stops = planned; stopsReached = 0; addingStop = false
+        destination = d; destinationName = name; nextPressIsStart = true; overlayVersion += 1
+        await compute()
+        if startNow, route != nil, error == nil, !navigating { startNavigation() }
     }
 
     func moveStops(from: IndexSet, to: Int) { stops.move(fromOffsets: from, toOffset: to); stopsChanged() }
@@ -382,7 +397,7 @@ final class RouteModel {
     }
 
     private func clearRoute() {
-        seq += 1; altsCancel?.cancel(); overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false
+        seq += 1; altsCancel?.cancel(); overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false; traffic = nil
         if navigating { stopNavigation() }
     }
 
@@ -408,7 +423,7 @@ final class RouteModel {
         // #145: the best route first, without alternatives; they follow in the background.
         // #161: while navigating, stops already reached are not routed again and the rest keep their original numbers.
         let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request,
-                                                 via: remainingStops(passed: passed))
+                                                 via: remainingStops(passed: passed), traffic: navigating ? currentTraffic : nil)
         guard mine == seq, let resp else { return }  // a newer request replaced this one
         busy = false
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
@@ -419,7 +434,13 @@ final class RouteModel {
             setRoute(r)
             if let n = destinationName { PlacesStore.shared.addRecent(Place(name: n, coord: d)) }  // LB-054: recents
             if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
-            if !navigating && stops.isEmpty { Task { await addAlternatives(mine, o, d) } }  // LB-050: none with stops
+            if !navigating {
+                traffic = nil
+                Task {
+                    await applyLiveTraffic(mine, r, o, d)  // LB-199: then the same request again with live speeds, when there is a key
+                    if stops.isEmpty { await addAlternatives(mine, o, d) }  // LB-050: none with stops
+                }
+            }
         } else {
             route = nil; line = []; routes = []
             error = Self.message(resp.error)
@@ -432,12 +453,35 @@ final class RouteModel {
     private func addAlternatives(_ mine: Int, _ o: CLLocationCoordinate2D, _ d: CLLocationCoordinate2D) async {
         let cancel = RouteService.Cancel()
         altsCancel = cancel
-        let (resp, ms) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, alternatives: 3, cancel: cancel)
+        let (resp, ms) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, alternatives: 3, traffic: currentTraffic, cancel: cancel)
         guard mine == seq, !cancel.isCancelled, !navigating, let alts = resp?.routes, alts.count > 1, selected == 0, routes.count == 1 else { return }
         routes += alts.dropFirst()  // alts[0] is the route already shown
         timing = (timing ?? "") + String(format: " · alternatives +%.0f ms", ms)
         print("ROUTE_ALTS", String(format: "%.0f ms, %d alternatives", ms, alts.count - 1))
         overlayVersion += 1  // the map draws the grey lines
+    }
+
+    /// The overlay to send now: the trip's, with its age brought up to date (the engine drops it past 30 min).
+    private var currentTraffic: TrafficOverlay? {
+        guard var t = traffic?.overlay, let at = traffic?.observed else { return nil }
+        t.age_s = max(0, (Date().timeIntervalSince1970 - at).rounded())
+        return t
+    }
+
+    /// LB-199: fetches flow tiles for the first 40 min of the route just shown (typical speeds), matches them on the device and
+    /// asks for the route again with them. Without a key, with live traffic off or no network, nothing changes. The route
+    /// shown is replaced only if the request is still current.
+    private func applyLiveTraffic(_ mine: Int, _ typical: Route, _ o: CLLocationCoordinate2D, _ d: CLLocationCoordinate2D) async {
+        guard let key = TrafficFeed.activeKey, let engine = service.engine else { return }
+        let t0 = CACurrentMediaTime()
+        guard let got = await TrafficFeed.shared.overlay(for: typical, engine: engine, key: key), mine == seq, !navigating else { return }
+        traffic = (got.overlay, Date().timeIntervalSince1970 - got.overlay.age_s)
+        let (resp, _) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, via: remainingStops(passed: 0), traffic: currentTraffic)
+        guard mine == seq, !navigating, let r = resp?.route else { return }
+        routes = [r]; selected = 0
+        setRoute(r)
+        timing = (timing ?? "") + String(format: " · traffic +%.0f ms (%d tiles)", (CACurrentMediaTime() - t0) * 1000, got.tiles)
+        overlayVersion += 1
     }
 
     static func message(_ e: RouteError?) -> String {
