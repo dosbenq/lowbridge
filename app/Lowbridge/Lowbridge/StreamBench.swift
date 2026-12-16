@@ -214,21 +214,23 @@ final class StreamBench {
         let gaps = zip(frames.dropFirst(), frames).map { ($0 - $1) * 1000 }
         let tickGaps = zip(ticks.dropFirst(), ticks).map { ($0 - $1) * 1000 }
         let all = NetMeter.shared.requests
+        let worst: Double = max(gaps.max() ?? 0, tickGaps.max() ?? 0)
+        let drawn: Double = idle.map { $0 - moveEnd } ?? -1
         let r: [String: Any] = [
             "end_zoom": map?.zoomLevel ?? 0,
             "move_s": moveEnd - phaseStart,
             "frames": frames.count,
             "frame_ms_median": Self.pct(gaps, 0.5), "frame_ms_p95": Self.pct(gaps, 0.95), "frame_ms_max": gaps.max() ?? 0,
             "main_thread_gap_ms_max": tickGaps.max() ?? 0,
-            "worst_stall_ms": max(gaps.max() ?? 0, tickGaps.max() ?? 0),
+            "worst_stall_ms": worst,
             "stalls_over_250ms": (gaps + tickGaps).filter { $0 > 250 }.count,
             "no_detail_any_ms_longest": Probe.longest(probes, \.noDetail, 1, now),
             "no_detail_all_ms_longest": Probe.longest(probes, \.noDetail, 9, now),
             "blank_any_ms_longest": Probe.longest(probes, \.blank, 1, now),
-            "drawn_after_gesture_s": idle.map { $0 - moveEnd } ?? -1,
+            "drawn_after_gesture_s": drawn,
         ].merging(Self.net(all[min(netMark, all.count)...]), uniquingKeysWith: { a, _ in a })
         results[step.name] = r
-        print("WW0 \(step.name): worst \(Int(r["worst_stall_ms"] as! Double)) ms, drawn +\(String(format: "%.2f", r["drawn_after_gesture_s"] as! Double)) s, "
+        print("WW0 \(step.name): worst \(Int(worst)) ms, drawn +\(String(format: "%.2f", drawn)) s, "
               + "requests \(r["requests"]!), bytes \(r["bytes"]!)")
         phase = .idle
         self.step = nil
@@ -269,6 +271,7 @@ final class StreamBench {
             "cancelled": r.filter(\.cancelled).count,
             "status": Dictionary(grouping: r, by: { String($0.status) }).mapValues(\.count),
             "request_ms_median": pct(ms, 0.5), "request_ms_p95": pct(ms, 0.95), "request_ms_max": ms.max() ?? 0,
+            "slowest_ms": Array(ms.sorted(by: >).prefix(5)).map { ($0 * 10).rounded() / 10 },
         ]
     }
 
