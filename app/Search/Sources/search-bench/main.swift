@@ -22,6 +22,35 @@ struct Suite: Decodable {
 }
 let a = CommandLine.arguments
 guard a.count >= 3 else { print("usage: search-bench INDEX QUERIES.json [repeats]"); exit(2) }
+// search-bench INDEX --eval CASES.jsonl OUT.jsonl [limit]: one search per line of CASES ({"id", "q", "focus": [lat, lon] or null}), with the
+// app's limit of 6 unless given; writes {"id", "ms", "results"} per case. Scored by scripts/searchq/score_eval.py.
+if a[2] == "--eval" {
+    guard a.count >= 5 else { print("usage: search-bench INDEX --eval CASES.jsonl OUT.jsonl [limit]"); exit(2) }
+    let limit = a.count > 5 ? Int(a[5]) ?? 6 : 6
+    let index = try SearchIndex(path: a[1])
+    _ = try index.search(SearchQuery(text: "warm up query", limit: 1))
+    var out = Data()
+    for line in try String(contentsOfFile: a[3], encoding: .utf8).split(separator: "\n") {
+        let c = try JSONSerialization.jsonObject(with: Data(line.utf8)) as! [String: Any]
+        let f = (c["focus"] as? [Double]).map { Coordinate(lat: $0[0], lon: $0[1]) }
+        let q = SearchQuery(text: c["q"] as! String, focus: f, limit: limit)
+        let s = DispatchTime.now().uptimeNanoseconds
+        var rec: [String: Any] = ["id": c["id"]!]
+        do {
+            let r = try index.search(q).results
+            rec["ms"] = Double(DispatchTime.now().uptimeNanoseconds - s) / 1e6
+            rec["results"] = r.map { x -> [String: Any] in
+                var d: [String: Any] = ["name": x.name, "context": x.context, "kind": x.kind.rawValue, "lat": x.location.lat, "lon": x.location.lon, "osm": x.osm]
+                if let p = x.poi { d["poi"] = [p.amenity ?? "", p.shop ?? "", p.cuisine ?? "", p.brand ?? "", p.tourism ?? ""] }
+                if let c = x.category { d["category"] = c }
+                return d
+            }
+        } catch { rec["ms"] = 0.0; rec["results"] = [Any](); rec["error"] = "\(error)" }
+        out += try JSONSerialization.data(withJSONObject: rec, options: [.sortedKeys]) + Data("\n".utf8)
+    }
+    try out.write(to: URL(fileURLWithPath: a[4]))
+    exit(0)
+}
 let repeats = a.count > 3 ? Int(a[3]) ?? 50 : 50
 let suite = try JSONDecoder().decode(Suite.self, from: Data(contentsOf: URL(fileURLWithPath: a[2])))
 let t0 = DispatchTime.now().uptimeNanoseconds
