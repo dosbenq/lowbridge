@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         RegionManager.shared.reconnect()
         StreamBench.setUp()  // WW-0: network meter when tiles stream or the bench runs
+        Task { @MainActor in SimDrive.shared.launch() }  // LB-092: only with -simDrive 1
         return true
     }
 
@@ -41,6 +42,8 @@ struct MapScreen: View {
     // value of the same key, so the pick is saved under "look".)
     @State private var look = Look(rawValue: UserDefaults.standard.string(forKey: "style")
                                    ?? UserDefaults.standard.string(forKey: "look") ?? "") ?? .classic
+    @State private var freeCamera = false  // LB-097: the driver moved the map; the Recenter button shows
+    @State private var recenterTick = 0
     @State private var mapData = MapData.shared  // closed while a region is replaced or deleted (#133)
     private var tiles: URL { MapStyle.tilesURL }
 
@@ -87,11 +90,18 @@ struct MapScreen: View {
                 .overlay(alignment: .bottom) {
                     VStack(alignment: .trailing, spacing: 6) {
                         Credits.link(terrain: look.usesTerrain)
-                        SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading)  // LB-040: bottom-left, just above the ETA/End bar, in every mode
+                        HStack(alignment: .bottom) {
+                            SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12)  // LB-040: bottom-left, just above the ETA/End bar, in every mode
+                            Spacer(minLength: 8)
+                            if model.navigating && freeCamera {  // LB-097: bottom-right, in the same row, clear of the card and the warning chip
+                                RecenterButton { recenterTick += 1; freeCamera = false }.padding(.trailing, 12)
+                            }
+                        }
                         RoutePanel(model: model).padding(.horizontal, 8)
                     }
                 }
-                                .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
+                                .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
+                .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
         } else {
             ContentUnavailableView {
@@ -114,17 +124,20 @@ extension MapScreen {
             .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
     }
 
-    /// LB-074: landmarks hide in the lane stage, which is LB-068's: lanes drawn for an exit or fork (estimate at least 80%).
+    /// LB-074: landmarks hide in the lane stage: while LB-068 draws the lanes, and in the whole stage window of the app's shared
+    /// rule (LB-067 lane moments, within 0.5 mi), which also covers a stage with the lane estimate under 80% (no lanes drawn).
     private var landmarkStage: Landmarks.Stage {
-        guard model.navigating, model.progress != nil else { return .overview }
-        return model.laneStage?.showLanes == true ? .lane : .cruise
+        guard model.navigating, let r = model.route, let p = model.progress, !r.maneuvers.isEmpty else { return .overview }
+        if model.laneStage?.showLanes == true { return .lane }
+        return RoadWarnings.inLaneStage(route: r, step: min(p.step, r.maneuvers.count - 1), toStep_m: p.toStep_m) ? .lane : .cruise
     }
 
     private var overlay: MapView.RouteOverlay {
         .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
-              next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress, lanes: model.laneStageOverlay,
+              next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress,
+              lanes: model.laneStageOverlay, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
               onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
-              onLocation: { model.fix($0) })
+              onLocation: { SimDrive.real($0, into: model) })  // LB-092: dropped while a simulated drive runs
     }
 }
 
@@ -191,6 +204,7 @@ struct AboutView: View {
                     ClearDrivingHistoryButton()
                 }
                 RoadWarningSettingsSection(country: RouteModel.shared.country)  // LB-041
+                SimDriveSection()  // LB-092
                 Section("Lane testing") {
                     NavigationLink("Motion recording") { MotionRecordingView() }  // LB-070
                 }

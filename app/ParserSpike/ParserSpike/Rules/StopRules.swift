@@ -35,7 +35,8 @@ public enum StopRules {
         ("ev_charging", ["charger", "charging station", "ev charger", "ev charging", "ev charging station", "supercharger"]),
         ("coffee", ["coffee", "coffee shop", "cafe", "coffee place"]),
         ("pharmacy", ["pharmacy", "drugstore", "drug store"]),
-        ("restaurant", ["restaurant", "somewhere to eat", "something to eat", "place to eat", "lunch", "dinner", "breakfast", "food"]),
+        ("restaurant", ["restaurant", "somewhere to eat", "something to eat", "place to eat", "lunch", "dinner", "breakfast", "food",
+                        "eat", "eat somewhere", "a bite", "bite to eat", "grab a bite", "get a bite", "grab a bite to eat", "something to grab"]),
         ("fast_food", ["fast food", "drive through", "drive thru", "burger", "burgers", "fast food place"]),
         ("pizza", ["pizza", "pizza place", "pizzeria"]),
         ("bakery", ["bakery", "donut", "donuts", "doughnut", "doughnuts", "donut shop", "donut place"]),
@@ -105,7 +106,7 @@ public enum StopRules {
             if capitalized(p.words, in: utterance) || q.isEmpty { return ["query": q.isEmpty ? p.words : q, "kind": "brand"] }
             return ["query": p.category, "kind": "category"]
         case .brand: return ["query": q, "kind": "brand"]
-        case .place: return ["query": q, "kind": "place"]
+        case .place: return ["query": q, "kind": KnownBrands.isBrand(q) ? "brand" : "place"]   // LB-088: a known chain is a brand
         }
     }
 

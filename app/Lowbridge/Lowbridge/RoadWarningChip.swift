@@ -57,7 +57,7 @@ extension RouteModel {
     }
 
     /// The rail crossings, stop lines and signals between the car and the maneuver in the lane stage: LB-068 paints them
-    /// on the road in the lane scene (`LaneStageLayers`); the chip stays out of the lane stage.
+    /// on the road in the lane scene (`LaneStageLayers`); the chip stays out of the lane stage, except a tight vehicle limit (LB-087).
     var laneStageMarkers: [RoadWarning] { roadWarnings?.laneMarkers ?? [] }
 
     /// Once per fix (after the progress is published): a spoken alert for the chip's warning, if one is due and no turn
@@ -73,12 +73,13 @@ extension RouteModel {
 
 // MARK: chip
 
-/// The slot under the maneuver card: the next warning, its sign and the distance to it. Empty in the lane stage.
+/// The slot under the maneuver card: the next warning, its sign and the distance to it. In the lane stage the lane cue keeps
+/// the slot and the card's lane strip stays in view; only a tight vehicle limit comes through, as a one-line banner (LB-087).
 struct RoadWarningSlot: View {
     var model: RouteModel
     var body: some View {
         if let s = model.roadWarnings, let w = s.chip {
-            RoadWarningChip(warning: w, distance_m: s.distance_m, country: model.country)
+            RoadWarningChip(warning: w, distance_m: s.distance_m, country: model.country, compact: s.compact)
                 .transition(.opacity)
         }
     }
@@ -88,11 +89,35 @@ struct RoadWarningChip: View {
     var warning: RoadWarning
     var distance_m: Double
     var country: String
+    /// Lane stage: one line, so the lane scene below keeps its room.
+    var compact = false
 
     private var imperial: Bool { RoadWarningSettings.imperial(country) }
     private var accent: Theme.Token? { warning.emphasis == .tight ? Theme.stop : warning.emphasis == .avoided ? Theme.act : nil }
 
     var body: some View {
+        if compact { banner } else { chip }
+    }
+
+    /// "Clearance 12′0″ · 2 in to spare" and the distance, on one line.
+    private var banner: some View {
+        HStack(spacing: 10) {
+            WarningSign(warning: warning, us: RoadWarningSettings.usStyle(country), imperial: imperial).frame(width: 32, height: 32)
+            (Text(RoadWarningText.title(warning, imperial: imperial)).font(Theme.Text.cue)
+             + Text(RoadWarningText.spare(warning, imperial: imperial).map { " · \($0) to spare" } ?? "").font(Theme.Text.secondary).foregroundColor(Theme.stop.color))
+                .lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            Text(distance_m < 15 ? "Now" : RoutePanel.distance(distance_m)).font(Theme.Text.cue.monospacedDigit())
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: .rect(cornerRadius: Theme.Size.cardRadius))
+        .overlay { RoundedRectangle(cornerRadius: Theme.Size.cardRadius).strokeBorder(Theme.stop.color, lineWidth: 2) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(RoadWarningText.title(warning, imperial: imperial)) in \(RoutePanel.distance(distance_m)). \(RoadWarningText.note(warning, imperial: imperial) ?? "")")
+    }
+
+    private var chip: some View {
         HStack(spacing: 12) {
             WarningSign(warning: warning, us: RoadWarningSettings.usStyle(country), imperial: imperial).frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 2) {
@@ -136,16 +161,19 @@ enum RoadWarningText {
     /// Second line: how the vehicle fits a limit, or which road the route went around.
     static func note(_ w: RoadWarning, imperial: Bool) -> String? {
         if w.emphasis == .avoided { return "Route avoids \(w.road): \(w.detail)" }
-        guard w.kind.isLimit, let lim = w.value, let mine = w.vehicleValue else { return nil }
+        guard w.kind.isLimit, w.value != nil, let mine = w.vehicleValue else { return nil }
         let fmt = { (x: Double) in RoadWarningFormat.sign(w.kind, x, metric: !imperial) }
-        if w.emphasis == .tight {
-            let room = lim - mine
-            let spare = w.kind == .height || w.kind == .width
-                ? (imperial ? "\(Int((lim / 0.0254).rounded()) - Int((mine / 0.0254).rounded())) in" : "\(Int((room * 100).rounded(.down))) cm")  // inches as the two values are shown
-                : fmt(room)
-            return "Tight: your vehicle \(fmt(mine)), \(spare) to spare"
-        }
+        if let spare = spare(w, imperial: imperial) { return "Tight: your vehicle \(fmt(mine)), \(spare) to spare" }
         return "Your vehicle \(fmt(mine))"
+    }
+
+    /// How much room a tight limit leaves ("2 in", "6 cm", "0.4 T"); nil when the limit is not tight.
+    static func spare(_ w: RoadWarning, imperial: Bool) -> String? {
+        guard w.kind.isLimit, w.emphasis == .tight, let lim = w.value, let mine = w.vehicleValue else { return nil }
+        let room = lim - mine
+        return w.kind == .height || w.kind == .width
+            ? (imperial ? "\(Int((lim / 0.0254).rounded()) - Int((mine / 0.0254).rounded())) in" : "\(Int((room * 100).rounded(.down))) cm")  // inches as the two values are shown
+            : RoadWarningFormat.sign(w.kind, room, metric: !imperial)
     }
 }
 

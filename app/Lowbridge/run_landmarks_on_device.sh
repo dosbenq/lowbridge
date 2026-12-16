@@ -62,7 +62,7 @@ APP="$OUT/build/Build/Products/Release-iphoneos/Lowbridge.app"
 # 3. install over the existing app and launch the measuring mode (off pass, then on pass, then the lane stage)
 xcrun devicectl device install app --device "$DEV" "$APP"
 xcrun devicectl device process launch --device "$DEV" --terminate-existing "$BUNDLE" \
-  -landmarkBench YES -style "$STYLE" -voiceMuted YES
+  -- -landmarkBench YES -style "$STYLE" -voiceMuted YES
 
 # 4. wait for lb074-bench.json with "finished": true (poll every 15 s)
 JSON="$OUT/lb074-bench.json"
@@ -85,20 +85,35 @@ if "error" in r:
     sys.exit(f"bench error: {r['error']}")
 if not r.get("finished"):
     print("WARNING: run did not finish; partial results")
-print(f"{r['model']} {r['system']} max {r['maxFPS']} fps, low power {r['lowPower']}, thermal {r['thermalStart']} -> {r['thermalNow']}")
-print(f"{'phase':22} {'median':>6} {'p5':>5} {'map':>5} {'at target':>9} {'peak MB':>8} {'drawn':>5}")
+# The map renders at most 60 fps (MapView's preferredFramesPerSecond), also on a 120 Hz screen, so windows are judged
+# against that cap, not the display's maximum. Recomputed from the samples so older JSON files are judged the same way.
+target = r.get("targetFPS") or min(r["maxFPS"], 60)
+def at_target(p):
+    s = p["samples"]
+    return sum(x["displayFps"] >= 0.95 * target for x in s) / len(s) if s else 0
+def worst(p):
+    return min(p["samples"], key=lambda x: x["displayFps"]) if p["samples"] else {}
+print(f"{r['model']} {r['system']} max {r['maxFPS']} fps (map target {target}), low power {r['lowPower']}, "
+      f"thermal {r['thermalStart']} -> {r['thermalNow']}")
+print(f"{'phase':22} {'median':>6} {'p5':>5} {'map':>5} {'at target':>9} {'peak MB':>8} {'drawn':>5}  worst window")
 for p in r["phases"]:
-    print(f"{p['name']:22} {p['medianFps']:6.1f} {p['p5Fps']:5.1f} {p['medianMapFps']:5.1f} {p['windowsAtTarget']:9.0%} "
-          f"{p['peakFootprintMB']:8.1f} {p['maxModelsDrawn']:5d}")
+    w = worst(p)
+    print(f"{p['name']:22} {p['medianFps']:6.1f} {p['p5Fps']:5.1f} {p['medianMapFps']:5.1f} {at_target(p):9.0%} "
+          f"{p['peakFootprintMB']:8.1f} {p['maxModelsDrawn']:5d}  {w.get('displayFps')} fps at t={w.get('t')} s, "
+          f"longest frame {w.get('worstMs')} ms")
+phase = {p["name"]: p for p in r["phases"]}
 ok = True
 for c in r.get("comparison", []):
-    on = next(p for p in r["phases"] if p["name"] == c["path"] + "_on")
-    good = c["medianFpsDelta"] >= -2 and on["windowsAtTarget"] >= 0.95 and c["peakFootprintDeltaMB"] < 30
+    on, off = phase[c["path"] + "_on"], phase[c["path"] + "_off"]
+    good = c["medianFpsDelta"] >= -2 and at_target(on) >= min(0.95, at_target(off)) and c["peakFootprintDeltaMB"] < 30
     ok &= good
-    print(f"{c['path']:16} median {c['medianFpsDelta']:+.1f} fps, p5 {c['p5FpsDelta']:+.1f}, memory {c['peakFootprintDeltaMB']:+.1f} MB "
-          f"-> {'pass' if good else 'FAIL'}")
+    print(f"{c['path']:16} median {c['medianFpsDelta']:+.1f} fps, p5 {c['p5FpsDelta']:+.1f}, at target "
+          f"{at_target(off):.0%} -> {at_target(on):.0%}, memory {c['peakFootprintDeltaMB']:+.1f} MB -> {'pass' if good else 'FAIL'}")
 lane = r.get("laneStageModelsDrawn", -1)
 ok &= lane == 0
 print(f"lane stage models drawn: {lane} -> {'pass' if lane == 0 else 'FAIL'}")
+hot = r["thermalNow"] in ("serious", "critical")
+ok &= not hot
+print(f"thermal at end: {r['thermalNow']} -> {'FAIL' if hot else 'pass'}")
 print("GO" if ok else "NO-GO (see results/m8/LB-074.md)")
 PY

@@ -109,7 +109,20 @@ final class LandmarkLayer: MLNCustomStyleLayer {
     /// Models drawn in the last frame and in total (the bench checks that the lane stage draws none).
     private(set) var drawnLastFrame = 0, framesDrawn = 0
 
-    private let models = Landmarks.load()
+    /// Parsed off the main thread when the layer is created (reading and parsing the GLB files on the main thread
+    /// was part of the first-second hitch); empty, so nothing draws, until it arrives.
+    private var models: [Landmarks.Model] = []
+
+    override init(identifier: String) {
+        super.init(identifier: identifier)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let loaded = Landmarks.load()
+            DispatchQueue.main.async {
+                self?.models = loaded
+                self?.setNeedsDisplay()
+            }
+        }
+    }
     private var device: MTLDevice?, pipeline: MTLRenderPipelineState?, depth: MTLDepthStencilState?
     private var resetPipeline: MTLRenderPipelineState?, resetDepth: MTLDepthStencilState?
     private var formats: (MTLPixelFormat, MTLPixelFormat, MTLPixelFormat, Int)?
@@ -127,8 +140,8 @@ final class LandmarkLayer: MLNCustomStyleLayer {
         let dev = enc.device
         let fmt = (color.pixelFormat, pass.depthAttachment.texture?.pixelFormat ?? .invalid,
                    pass.stencilAttachment.texture?.pixelFormat ?? .invalid, color.sampleCount)
-        if pipeline == nil || device !== dev || formats.map({ $0 != fmt }) ?? true { setUp(dev, fmt) }
-        guard let pipeline else { return }
+        if device !== dev || formats.map({ $0 != fmt }) ?? true { setUp(dev, fmt) }
+        guard let pipeline, buffers.count == models.count else { return }  // still building: draw nothing this frame
 
         let P = Self.matrix(ctx.projectionMatrix)
         let worldSize = 512 * pow(2, ctx.zoomLevel)
@@ -164,10 +177,32 @@ final class LandmarkLayer: MLNCustomStyleLayer {
         framesDrawn += 1
     }
 
+    /// Builds the library, pipelines, depth states and model buffers on a background queue (compiling the shader source and
+    /// specialising the pipelines was a 191 ms stall on the iPhone's first draw),
+    /// then hands them to the main thread. Until they arrive `draw` returns without drawing (LB-090).
     private func setUp(_ dev: MTLDevice, _ fmt: (MTLPixelFormat, MTLPixelFormat, MTLPixelFormat, Int)) {
         device = dev; formats = fmt
+        pipeline = nil; resetPipeline = nil; depth = nil; resetDepth = nil; buffers = []
+        let models = models, triangles = triangleCount, kb = modelBytes / 1024
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let built = Self.build(dev, fmt, models)
+            DispatchQueue.main.async {
+                guard let self, self.device === dev, self.formats.map({ $0 == fmt }) ?? false else { return }
+                guard let built else { return }  // failed: formats stay set, so draw does not retry every frame
+                (self.pipeline, self.resetPipeline, self.depth, self.resetDepth, self.buffers) = built
+                print("LANDMARKS ready \(models.count) models, \(triangles) triangles, \(kb) KB, depth \(fmt.1 != .invalid)")
+                self.setNeedsDisplay()
+            }
+        }
+    }
+
+    private typealias Built = (MTLRenderPipelineState, MTLRenderPipelineState?, MTLDepthStencilState?, MTLDepthStencilState?,
+                               [(v: MTLBuffer, i: MTLBuffer, count: Int)])
+
+    private static func build(_ dev: MTLDevice, _ fmt: (MTLPixelFormat, MTLPixelFormat, MTLPixelFormat, Int),
+                              _ models: [Landmarks.Model]) -> Built? {
         do {
-            let lib = try dev.makeLibrary(source: Self.shader, options: nil)
+            let lib = try dev.makeLibrary(source: shader, options: nil)
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = lib.makeFunction(name: "lb_landmark_v")
             d.fragmentFunction = lib.makeFunction(name: "lb_landmark_f")
@@ -182,7 +217,8 @@ final class LandmarkLayer: MLNCustomStyleLayer {
             for a in 0..<3 { vd.attributes[a].bufferIndex = 0 }
             vd.layouts[0].stride = MemoryLayout<Landmarks.Vertex>.stride
             d.vertexDescriptor = vd
-            pipeline = try dev.makeRenderPipelineState(descriptor: d)
+            let pipeline = try dev.makeRenderPipelineState(descriptor: d)
+            var depth: MTLDepthStencilState?, resetDepth: MTLDepthStencilState?, resetPipeline: MTLRenderPipelineState?
             if fmt.1 != .invalid {
                 let ds = MTLDepthStencilDescriptor()
                 ds.depthCompareFunction = .lessEqual
@@ -200,14 +236,15 @@ final class LandmarkLayer: MLNCustomStyleLayer {
                 r.rasterSampleCount = fmt.3
                 resetPipeline = try dev.makeRenderPipelineState(descriptor: r)
             }
-            buffers = models.map { m in
-                (dev.makeBuffer(bytes: m.vertices, length: m.vertices.count * MemoryLayout<Landmarks.Vertex>.stride)!,
-                 dev.makeBuffer(bytes: m.indices, length: m.indices.count * 4)!, m.indices.count)
+            let buffers = try models.map { m -> (v: MTLBuffer, i: MTLBuffer, count: Int) in
+                guard let v = dev.makeBuffer(bytes: m.vertices, length: m.vertices.count * MemoryLayout<Landmarks.Vertex>.stride),
+                      let i = dev.makeBuffer(bytes: m.indices, length: m.indices.count * 4) else { throw GLB.Failure(what: "buffer") }
+                return (v, i, m.indices.count)
             }
-            print("LANDMARKS ready \(models.count) models, \(triangleCount) triangles, \(modelBytes / 1024) KB, depth \(fmt.1 != .invalid)")
+            return (pipeline, resetPipeline, depth, resetDepth, buffers)
         } catch {
             print("LANDMARKS setup failed: \(error)")
-            pipeline = nil
+            return nil
         }
     }
 
@@ -219,7 +256,6 @@ final class LandmarkLayer: MLNCustomStyleLayer {
         simd_double4x4(columns: ([m.m00, m.m01, m.m02, m.m03], [m.m10, m.m11, m.m12, m.m13],
                                  [m.m20, m.m21, m.m22, m.m23], [m.m30, m.m31, m.m32, m.m33]))
     }
-
     private static let shader = """
     #include <metal_stdlib>
     using namespace metal;

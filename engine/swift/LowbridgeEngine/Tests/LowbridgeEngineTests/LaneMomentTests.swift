@@ -123,4 +123,57 @@ final class LaneMomentTests: XCTestCase {
         let o = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(r)) as? [String: Any])
         XCTAssertEqual((o["lane_moments"] as? [[String: Any]])?.first?["phrase"] as? String, "right lane from 0.5 mi")
     }
+
+    /// LB-089: exit 4A where turn:lanes start 40 m before the junction; `upstream` is the `lanes` tag of the 1.5 km before it (nil: untagged).
+    func shortTaggedExit(_ name: String, upstream: UInt8?) throws -> Route {
+        var f = Fixture(); f.signs = true
+        f.nodes = [(35.90, -78.90), (35.90, -78.8855), (35.90, -78.885), (35.90, -78.87), (35.899, -78.875), (35.897, -78.872)]
+        f.lanes = [1024, 1024, 1024, 33]
+        f.attrs.append(attrRecord(turnLanes: (0, 4)))
+        f.attrs.append(attrRecord(lanes: upstream))
+        var up = FxEdge(u: 0, v: 1, w: 30_000, lenDm: 15_000, flags: 1 << 10, roadClass: 0, ref: "I 40"); up.way = 9; up.attr = 2
+        var hw = FxEdge(u: 1, v: 2, w: 30_000, lenDm: 400, flags: 1 << 10, roadClass: 0, ref: "I 40"); hw.way = 10; hw.attr = 1
+        var go = FxEdge(u: 2, v: 3, w: 30_000, lenDm: 9_000, flags: 1 << 10, roadClass: 0, ref: "I 40"); go.way = 11
+        var ramp = FxEdge(u: 2, v: 4, w: 20_000, lenDm: 5_000, flags: EdgeFlag.link | 1 << 10, roadClass: 0, dest: "Cary", destRef: "US 1", exitRef: "4A"); ramp.way = 12
+        var end = FxEdge(u: 4, v: 5, w: 20_000, lenDm: 3_000, flags: 1 << 10, roadClass: 3, name: "Main Street"); end.way = 13
+        f.edges = [up, hw, go, ramp, end]
+        let p = tmpPath(name); try f.write(p)
+        return try XCTUnwrap(try Engine(graphPath: p).route(RouteRequest(origin: Coordinate(lat: 35.90, lon: -78.8995),
+                                                                       destination: Coordinate(lat: 35.8972, lon: -78.8722))).route)
+    }
+
+    func testTaggedLanesCarriedBackSameCount() throws {
+        let r = try shortTaggedExit(#function, upstream: 4)
+        XCTAssertEqual(r.maneuvers[1].lane_guidance?.starts_at_m, 40, "turn:lanes begin 40 m before")
+        let m = try XCTUnwrap(r.lane_moments?.first)
+        XCTAssertEqual(m.start_before_m, 810); XCTAssertEqual(m.lanes_from_m, 810); XCTAssertEqual(m.phrase, "right lane from 0.5 mi")
+    }
+
+    func testCountChangeMapsBySide() throws {
+        let r = try shortTaggedExit(#function, upstream: 3)  // a lane is added near the exit: exit-side lane stays exit-side
+        let m = try XCTUnwrap(r.lane_moments?.first)
+        XCTAssertEqual(m.lanes_from_m, 810); XCTAssertEqual(m.side, "right"); XCTAssertEqual(m.target_lanes, [3])
+    }
+
+    func testSingleLaneUpstreamStopsTheCarry() throws {
+        let r = try shortTaggedExit(#function, upstream: 1)
+        let m = try XCTUnwrap(r.lane_moments?.first)
+        XCTAssertEqual(m.start_before_m, 810, "the phrase is said from the usual distance"); XCTAssertEqual(m.lanes_from_m, 40)
+    }
+
+    func testNoLaneCountUpstreamGivesPhraseOnly() throws {
+        let r = try shortTaggedExit(#function, upstream: nil)
+        let m = try XCTUnwrap(r.lane_moments?.first)
+        XCTAssertEqual(m.phrase, "right lane from 0.5 mi"); XCTAssertEqual(m.lanes_from_m, 40, "no lane count there: no lanes drawn")
+    }
+
+    func testReachAndLanesFromOnPlainMoments() {
+        let mans = [man("depart", nil, before: 0, dist: 3000, lanes: nil),
+                    man("off_ramp", "slight_right", before: 3000, dist: 900, exit: "4A", lanes: exit4A, start: 40),
+                    man("arrive", nil, before: 900, dist: 0, lanes: nil)]
+        XCTAssertEqual(laneMoments(mans)[0].lanes_from_m, 40)
+        XCTAssertEqual(laneMoments(mans, reach: [1: 2000])[0].lanes_from_m, 810)
+        XCTAssertEqual(laneMoments(mans, reach: [1: 300])[0].lanes_from_m, 300)
+        XCTAssertEqual(laneMoments(mans)[0].start_before_m, 810)
+    }
 }

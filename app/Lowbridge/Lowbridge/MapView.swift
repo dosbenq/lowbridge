@@ -1,3 +1,4 @@
+import LowbridgeGuidance
 import MapLibre
 import SwiftUI
 
@@ -18,6 +19,8 @@ struct MapView: UIViewRepresentable {
         var camera: CameraCommand?
         var follow: GuidanceProgress?  // navigating: the camera follows this snapped position, heading up
         var lanes: LaneStageOverlay?  // LB-068: the lane moment the car is in (LaneStageLayers.swift)
+        var recenterTick = 0  // LB-097: bumped by the Recenter button; the camera eases back to follow mode
+        var onFreeMode: (Bool) -> Void = { _ in }  // LB-097: the driver moved the map (true) or the camera follows again (false)
         var onLongPress: (CLLocationCoordinate2D) -> Void = { _ in }
         var onChoose: (Int) -> Void = { _ in }
         var onLocation: (CLLocation) -> Void = { _ in }
@@ -47,6 +50,9 @@ struct MapView: UIViewRepresentable {
         map.minimumZoomLevel = 5
         map.maximumZoomLevel = 19
         map.showsUserLocation = true  // the current (simulated) location is the default start
+        let spy = TouchSpy(target: nil, action: nil)  // LB-097: a finger on the map holds off the auto-recenter
+        spy.onTouch = { [weak c = context.coordinator] down in c?.touch(down: down) }
+        map.addGestureRecognizer(spy)
         map.addGestureRecognizer(UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.longPress)))
         map.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
         context.coordinator.key = "\(look)\(dark)"
@@ -68,6 +74,7 @@ struct MapView: UIViewRepresentable {
         c.route = route
         if old.version != route.version, let style = map.style { c.drawRoute(style) }
         c.lanes.update(map, route.lanes)
+        if route.recenterTick != old.recenterTick { c.recenter(map) }
         if let p = route.follow { if p != old.follow { c.follow(map, p) } } else if old.follow != nil { c.unfollow(map) }
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
         if c.key != "\(look)\(dark)" {  // swap style only when the look or color scheme actually changes
@@ -89,6 +96,10 @@ struct MapView: UIViewRepresentable {
         private var phase = "", benchStarted = false
         private var pinch: PinchBench?, reload: ReloadBench?
         private var puck: UIView?, lastFix = 0.0
+        /// LB-097: follow or free camera. The lane stage camera (LB-068) is part of `follow(_:_:)`, so it stops with it;
+        /// anything else that moves the camera on a fix must also ask `camera.follows`.
+        private(set) var camera = CameraFollow()
+        private var lastProgress: GuidanceProgress?, lastSnapped: CLLocationCoordinate2D?, touching = false
         var landmarks: LandmarkLayer?, bench: LandmarkBench?, night = false
         let lanes = LaneStageDriver()
 
@@ -148,10 +159,21 @@ struct MapView: UIViewRepresentable {
         /// Guidance camera: heading up, tilted, the snapped position in the lower third under a fixed puck (MapLibre's
         /// own dot still marks the raw fix, which shows a deviation). Each fix
         /// animates linearly over the time since the last one, so the map moves continuously between fixes.
-        func follow(_ map: MLNMapView, _ p: GuidanceProgress) {
+        func follow(_ map: MLNMapView, _ p: GuidanceProgress, ease: Double? = nil) {
             let now = CACurrentMediaTime()
             let dt = puck == nil ? 0.8 : min(max(now - lastFix, 0.3), 2)
             lastFix = now
+            lastProgress = p
+            var speed = 0.0  // from the snapped movement since the last fix
+            if let a = lastSnapped, ease == nil {
+                speed = CLLocation(latitude: a.latitude, longitude: a.longitude)
+                    .distance(from: CLLocation(latitude: p.snapped.latitude, longitude: p.snapped.longitude)) / dt
+            }
+            lastSnapped = p.snapped
+            if ease == nil {
+                if touching { camera.touched(at: now) }
+                if camera.tick(now: now, speed_mps: speed) { setFree(false) }  // 15 s without a touch, moving
+            }
             if puck == nil {
                 let v = PuckView(frame: CGRect(x: 0, y: 0, width: 22, height: 22))
                 v.backgroundColor = Theme.puck.ui
@@ -162,13 +184,54 @@ struct MapView: UIViewRepresentable {
                 map.userTrackingMode = .none
                 map.setContentInset(UIEdgeInsets(top: map.bounds.height * 0.35, left: 0, bottom: 0, right: 0), animated: false, completionHandler: nil)
             }
+            guard camera.follows else { puck?.isHidden = true; return }  // free mode: the map stays where the driver put it
+            puck?.isHidden = false
             puck?.center = CGPoint(x: map.bounds.midX, y: map.bounds.height * 0.35 + map.bounds.height * 0.65 / 2)
-            let (across, pitch) = lanes.camera(dt: dt * 1.05)  // LB-068: toward the low lane camera in the lane stage
+            let (across, pitch) = lanes.camera(dt: dt * 1.05)  // LB-068: toward the low lane camera in the lane stage (only while following, LB-097)
             let cam = MLNMapCamera(lookingAtCenter: p.snapped, acrossDistance: across, pitch: pitch, heading: p.bearing)
-            map.setCamera(cam, withDuration: dt * 1.05, animationTimingFunction: CAMediaTimingFunction(name: .linear))
+            if let ease {  // Recenter: ease back to the follow camera
+                map.setCamera(cam, withDuration: ease, animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut))
+            } else {
+                map.setCamera(cam, withDuration: dt * 1.05, animationTimingFunction: CAMediaTimingFunction(name: .linear))
+            }
+        }
+
+        /// LB-097: the Recenter button.
+        func recenter(_ map: MLNMapView) {
+            guard camera.recenter() else { return }
+            setFree(false)
+            if let p = lastProgress { follow(map, p, ease: 0.9) }
+        }
+
+        private func setFree(_ free: Bool) {  // from a SwiftUI update: the state change goes to the next turn
+            let cb = route.onFreeMode
+            DispatchQueue.main.async { cb(free) }
+        }
+
+        func touch(down: Bool) {
+            touching = down
+            if !down, puck != nil { camera.touched(at: CACurrentMediaTime()) }
+        }
+
+        private static let userMoves: MLNCameraChangeReason = [.gesturePan, .gesturePinch, .gestureRotate, .gestureZoomIn, .gestureZoomOut,
+                                                               .gestureOneFingerZoom, .gestureTilt]
+
+        /// LB-097: only the driver's own gestures; the camera moves the app makes (follow, fit, fly) carry `.programmatic`.
+        func mapView(_ map: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+            guard puck != nil, !reason.isDisjoint(with: Self.userMoves) else { return }
+            if camera.follows { setFree(true) }
+            camera.gestureBegan(at: CACurrentMediaTime())
+            puck?.isHidden = true
+        }
+
+        func mapView(_ map: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+            guard puck != nil, !reason.isDisjoint(with: Self.userMoves) else { return }
+            camera.gestureEnded(at: CACurrentMediaTime())
         }
 
         func unfollow(_ map: MLNMapView) {
+            if !camera.follows { setFree(false) }
+            camera.reset(); lastProgress = nil; lastSnapped = nil
             puck?.removeFromSuperview(); puck = nil
             map.setContentInset(.zero, animated: false, completionHandler: nil)
             let cam = map.camera; cam.pitch = 0; cam.heading = 0
@@ -290,4 +353,33 @@ final class PuckView: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
     func updateRing() { layer.borderColor = Theme.puckRing.ui.resolvedColor(with: traitCollection).cgColor }
+}
+
+/// Reports fingers on the map without taking part in any gesture (LB-097).
+final class TouchSpy: UIGestureRecognizer {
+    var onTouch: (Bool) -> Void = { _ in }
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false; delaysTouchesBegan = false; delaysTouchesEnded = false
+    }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { onTouch(true) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { onTouch(false) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { onTouch(false) }
+}
+
+/// Returns the map to the follow camera after the driver looked around (LB-097). 44 pt tall at least, Theme tokens.
+struct RecenterButton: View {
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Label("Recenter", systemImage: "location.fill")
+                .font(Theme.Text.cue)
+                .foregroundStyle(Theme.go.color)
+                .padding(.horizontal, 14)
+                .frame(minHeight: Theme.Size.minTap)
+                .background(.regularMaterial, in: .capsule)
+        }
+        .accessibilityIdentifier("recenter-button")
+        .accessibilityHint("Returns the map to your position and heading")
+    }
 }
