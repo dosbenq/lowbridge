@@ -140,7 +140,7 @@ final class TrafficTests: XCTestCase {
         let r0 = try XCTUnwrap(e.route(request()).route)
         let ids = r0.edge_ids!
         let mid = ids[ids.count / 2]
-        let closed = [mid] + (g.twin(mid).map { [$0] } ?? [])
+        let closed: [Int] = [mid] + (g.twin(mid).map { [$0] } ?? [])
         let o = TrafficOverlay(edges: [], closed: closed, age_s: 0)
         for veh in [nil, Vehicle(height_m: 3, weight_kg: 7000, hgv: true)] {
             var q = request(); q.traffic = o; q.vehicle = veh
@@ -151,7 +151,7 @@ final class TrafficTests: XCTestCase {
         }
         // Starting on a closed road still works: the route uses it and says so; the penalty is not in duration_s.
         let first = ids[0]
-        var q = request(); q.traffic = TrafficOverlay(edges: [], closed: [first] + (g.twin(first).map { [$0] } ?? []), age_s: 0)
+        var q = request(); q.traffic = TrafficOverlay(edges: [], closed: [first] + (g.twin(first).map { [$0] } ?? [Int]()), age_s: 0)
         let r = try XCTUnwrap(e.route(q).route)
         XCTAssertLessThan(r.duration_s, 3600)
         if r.edge_ids!.contains(first) { XCTAssertTrue(r.warnings.contains { $0.code == "traffic_closure" }) }

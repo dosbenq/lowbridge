@@ -3,6 +3,8 @@ import LowbridgeEngine
 import XCTest
 @testable import LowbridgeGuidance
 
+struct Offline: Error {}
+
 /// Counts calls; answers with fixed bytes and Cache-Control, or fails.
 final class StubTransport: @unchecked Sendable {
     let lock = NSLock()
@@ -12,7 +14,7 @@ final class StubTransport: @unchecked Sendable {
         { [self] _, key in
             try lock.withLock {
                 calls += 1; keys.insert(key)
-                if fail { throw URLError(.notConnectedToInternet) }
+                if fail { throw Offline() }
                 return (Data([0x1A, 0x00]), cacheControl)  // an empty layer: decodes to no pieces
             }
         }
