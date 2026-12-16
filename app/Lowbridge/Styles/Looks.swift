@@ -118,6 +118,13 @@ enum Look: String, CaseIterable, Identifiable {
                        "circle-color": ["match", ["get", "role"], "start", Theme.startDot.hex(dark: dark), "stop", Theme.stopDot.hex(dark: dark), Theme.routeEndDot.hex(dark: dark)],
                        "circle-stroke-color": ["match", ["get", "role"], "start", Theme.startDotRing.hex(dark: dark), Theme.startDot.hex(dark: dark)],
                        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 8, 2, 16, 4]]],
+            // LB-072: numbered amber pins at the route's lane moments (overview only), numbers as in the route sheet
+            ["id": "route_moments", "type": "circle", "source": "route", "filter": role("moment"),
+             "paint": ["circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 8, 16, 13], "circle-color": Theme.act.hex(dark: dark),
+                       "circle-stroke-color": Theme.puckRing.hex(dark: dark), "circle-stroke-width": 2]],
+            ["id": "route_moment_numbers", "type": "symbol", "source": "route", "filter": role("moment"),
+             "layout": ["text-field": ["to-string", ["get", "n"]], "text-font": ["NotoSansMedium"], "text-size": 13, "text-allow-overlap": true, "text-ignore-placement": true],
+             "paint": ["text-color": Theme.pinText.hex(dark: dark)]],
         ]
         s["layers"] = layers
         s["sources"] = sources
