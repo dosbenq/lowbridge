@@ -554,6 +554,7 @@ final class RouteModel {
         seq += 1  // a route still being computed for the old origin must not replace this one
         StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)
         setRoute(r)
+        if cellEngine != nil { CellDirections.shared.prefetch(along: line) }
         estimator.reset()  // new route: its own estimate, no smoothing from the old one
         progress = tracker?.update(GPSFix(loc))?.progress
         if let p = progress { arrival = estimate(p); speak(p) }
