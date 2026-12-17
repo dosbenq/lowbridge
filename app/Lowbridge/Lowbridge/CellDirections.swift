@@ -14,6 +14,9 @@ final class CellDirections: @unchecked Sendable {
     /// The rule gated on the US cells against whole-graph references. Highway cells of long trips come from the whole box between the two
     /// ends: the corridor option (`hwcor`) lost faster routes when measured and is off.
     static let config = "auto,end4,pop30"
+    /// Longest trip planned from cells, as the crow flies through the stops. A route's memory grows with its length (measurements in
+    /// PR 315); past this it can be more than iOS gives the app. Trips the installed region graph answers never come here.
+    static let maxTripKm = 400.0
 
     enum Outcome {
         /// A route, and the engine over the graph its `edge_ids` belong to.
@@ -40,6 +43,7 @@ final class CellDirections: @unchecked Sendable {
         store.maxCached = 48
         store.scratchDirectory = FileManager.default.temporaryDirectory
         let r = CellRouter(store: store, config: CorridorConfig(parsing: Self.config))
+        r.maxTripKm = Self.maxTripKm
         if let u = Bundle.main.url(forResource: "cell-components", withExtension: "json", subdirectory: "MapAssets"),
            let t = try? CellConnectivity(json: Data(contentsOf: u)) { r.connectivity = t }
         router = r
@@ -113,6 +117,7 @@ final class CellDirections: @unchecked Sendable {
 
     static func message(code: String, _ message: String) -> String {
         switch code {
+        case "trip_too_long": return "Trips this long aren't supported yet."
         case "no_road_connection": return "No road connects these two places, so there is no driving route between them."
         case "no_road_nearby": return "No road within 500 m of the start or destination."
         case "no_route": return "No route found between these points."

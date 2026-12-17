@@ -243,6 +243,40 @@ final class CellTests: XCTestCase {
         same(first, again.response, "same request on the loaded roads")
     }
 
+    func testATripOverTheLengthLimitIsRefusedBeforeAnyCellIsFetched() throws {
+        final class Recording: CellFetcher {
+            let inner = FileCellFetcher(root: CellTests.root)
+            var asked: [String] = []
+            func fetch(_ path: String) throws -> Data { asked.append(path); return try inner.fetch(path) }
+        }
+        let f = Recording()
+        let r = CellRouter(store: try CellStore(fetcher: f), config: CorridorConfig(parsing: "mid,end2,pop"))
+        r.maxTripKm = 400
+        let durham = Coordinate(lat: 35.9940, lon: -78.8986), newYork = Coordinate(lat: 40.7128, lon: -74.0060)
+        func refused(_ work: () throws -> Void, _ what: String) {
+            XCTAssertThrowsError(try work(), what) { XCTAssertEqual(($0 as? RouteError)?.code, "trip_too_long", what) }
+        }
+        refused({ _ = try r.route(RouteRequest(origin: durham, destination: newYork)) }, "one long leg")
+        var viaNewYork = RouteRequest(origin: durham, destination: durham)
+        viaNewYork.waypoints = [newYork]
+        refused({ _ = try r.route(viaNewYork) }, "ends close together, a stop far away")
+        XCTAssertEqual(f.asked, ["cells.json"])
+
+        // A trip under the limit routes; a reroute that is over it is refused and leaves the loaded roads usable.
+        let req = Self.trips[0]
+        let first = try r.route(req).response
+        let fetched = f.asked.count
+        var far = req
+        far.destination = newYork
+        refused({ _ = try r.reroute(far) }, "reroute on the loaded roads")
+        refused({ _ = try r.route(far) }, "reroute that would fetch")
+        XCTAssertEqual(f.asked.count, fetched)
+        same(first, try XCTUnwrap(try r.reroute(req)).response, "the loaded roads are still there")
+
+        r.maxTripKm = nil
+        XCTAssertNoThrow(try r.checkLength(RouteRequest(origin: durham, destination: newYork)), "no limit unless one is set")
+    }
+
     func testStopsAreSeededLikeTheEnds() throws {
         let (a, b) = (Self.trips[0], Self.trips[1])
         var req = a
