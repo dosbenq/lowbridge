@@ -220,13 +220,20 @@ public final class CellRouter {
         for it in 0..<config.maxIterations {
             stats.iterations = it + 1
             if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
+            last = nil  // release the last round's graph and engine before this round's cells are decoded and joined
             try store.prefetch(local.sorted().map { ("local", $0) } + hw.sorted().map { (hwLevel, $0) }, cancel: cancel)
             var files: [CellFile] = []
             for t in local.sorted() { if let c = try store.cell("local", t.x, t.y) { files.append(c) } }
             for t in hw.sorted() { if let c = try store.cell(hwLevel, t.x, t.y) { files.append(c) } }
-            last = nil  // release the last iteration's graph and engine before the next join builds a new one
             if files.isEmpty { throw RouteError(code: "no_cells", message: "no cells for this trip") }
-            let (g, js) = try CellJoin.join(files)
+            #if canImport(Darwin)
+            if store.scratchDirectory != nil { malloc_zone_pressure_relief(nil, 0) }  // the decoder's buffers
+            #endif
+            let (g, js) = try CellJoin.join(files, scratch: store.scratchDirectory)
+            files.removeAll { $0.level != "local" }  // only the local cells are read again below (border tables)
+            #if canImport(Darwin)
+            if store.scratchDirectory != nil { malloc_zone_pressure_relief(nil, 0) }  // hand the join's working memory back before the search
+            #endif
             stats.joinSeconds += js.seconds
             stats.nodes = js.nodes; stats.edges = js.edges; stats.unknownRestrictions = js.unknownRestrictions
             stats.unresolvedRestrictions = js.unresolvedRestrictions; stats.droppedBorder = js.droppedBorder

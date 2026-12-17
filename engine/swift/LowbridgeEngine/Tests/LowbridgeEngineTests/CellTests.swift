@@ -251,6 +251,22 @@ final class CellTests: XCTestCase {
         same(Self.whole.route(req), try r.route(req).response, "one stop")
     }
 
+    #if canImport(Darwin)
+    func testMappedCellsAndAMappedJoinRouteLikeTheOnesInMemory() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cells-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let s = try store()
+        s.scratchDirectory = dir
+        let (g, _) = try CellJoin.join(try cells(s), scratch: dir)
+        let engine = Engine(graph: g)
+        for (i, req) in Self.trips.enumerated() { same(Self.whole.route(req), engine.route(req), "trip \(i)") }
+        let r = CellRouter(store: s, config: CorridorConfig(parsing: "mid,end2,pop"))
+        same(Self.whole.route(Self.trips[0]), try r.route(Self.trips[0]).response, "corridor loop")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), [], "nothing is left in the scratch folder")
+    }
+    #endif
+
     func testConfigSpelling() {
         XCTAssertEqual(CorridorConfig(parsing: "auto,end4,pop").description, "auto,end 4.0km,route search pops")
         XCTAssertEqual(CorridorConfig(parsing: "auto,end4,pop30").description, "auto,end 4.0km,route search pops within 30.0km")
