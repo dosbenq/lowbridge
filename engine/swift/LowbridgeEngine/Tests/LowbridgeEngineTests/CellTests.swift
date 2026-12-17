@@ -300,9 +300,9 @@ final class CellConnectivityTests: XCTestCase {
         let r = CellRouter(store: try CellStore(fetcher: f))
         r.connectivity = t
         XCTAssertThrowsError(try r.route(RouteRequest(origin: honolulu, destination: hilo))) { XCTAssertEqual(($0 as? RouteError)?.code, "no_road_connection") }
+        XCTAssertEqual(f.asked, ["cells.json"])
     }
 }
-        XCTAssertEqual(f.asked, ["cells.json"])
 
 /// Cells made in memory, a few nodes each, for rules the Durham fixture does not contain: other time zones, two bans on one turn.
 final class CellJoinRuleTests: XCTestCase {
