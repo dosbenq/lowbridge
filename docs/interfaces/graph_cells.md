@@ -179,6 +179,9 @@ edges within a distance of the route found (`pop30` in the Swift router; `result
 **Hosted form.** For range requests a cell tree is packed as one PMTiles file per level, `cells/<version>/<level>.pmtiles`, with `cells/<version>/cells.json` next to them; a tile's
 bytes are the stored `.cell.xz` of the same z/x/y (`scripts/ww/pack_cells.py`). A version's files never change.
 
+**Large sets.** The United States set is built one zoom-6 tile at a time (`scripts/ww/us_cells.py`, `results/ww/WW-20.md`); the files are the same format. Its `cells.json`
+carries only the fields readers use (no shape fields, since no shape files are built), and each cell's `meta.timezones` is the zone of that cell's roads, so cells of one set can differ in it.
+
 The result is exact within what is loaded. It differs from the whole-graph route only when that route needs a road that was not loaded
 (`results/ww/WW-6.md` counts each reason).
 

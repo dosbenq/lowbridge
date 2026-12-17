@@ -4,7 +4,8 @@
 
 The points are the trip's ends and, for a road that bends away from the straight line, places along it. Takes the `local` cells within
 --km of the line through the points and the `mid` and `hw` cells over the box around them, by range requests into the level's PMTiles
-file (as the app reads them), and checks every cell against the sha256 in the published cells.json.
+file (as the app reads them), and checks every cell against the sha256 in the published cells.json. A route can ask for a cell beyond
+these (a border edge of a ferry, for one); `lowbridge-cells route` then stops with its name, and `--cell local/10/266/375` adds it.
 """
 import argparse
 import hashlib
@@ -61,6 +62,7 @@ def wanted(points, km, index):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("base"); p.add_argument("out"); p.add_argument("points", nargs="+"); p.add_argument("--km", type=float, default=40)
+    p.add_argument("--cell", action="append", default=[], help="a cell key to fetch as well")
     a = p.parse_args()
     base, out = a.base.rstrip("/"), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -69,6 +71,7 @@ def main():
         index_file.write_bytes(get(f"{base}/cells.json"))
     index = json.loads(index_file.read_text())
     rows = wanted([tuple(float(v) for v in s.split(",")) for s in a.points], a.km, index)
+    rows += [c for c in index["cells"] if c["key"] in set(a.cell) and c not in rows]
     readers = {}
     for level in {r["level"] for r in rows}:
         url = f"{base}/{level}.pmtiles"
