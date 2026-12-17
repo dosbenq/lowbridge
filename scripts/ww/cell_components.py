@@ -40,13 +40,13 @@ for n, r in enumerate(rows):
 allk = np.concatenate(keys); del keys
 uniq = np.unique(allk)
 node = np.searchsorted(uniq, allk).astype(np.int32); del allk
-def ix(parts):
+def ix(parts, uniq):
     out = []
     while parts:
         p = parts.pop(0)
         out.append(np.searchsorted(uniq, p).astype(np.int32))
     return np.concatenate(out)
-s = ix(src); t = ix(tgt)
+s = ix(src, uniq); t = ix(tgt, uniq)
 N = len(uniq); del uniq
 print("nodes", N, "edges", len(s), flush=True)
 g = coo_matrix((np.ones(len(s), np.int8), (s, t)), shape=(N, N)); del s, t
