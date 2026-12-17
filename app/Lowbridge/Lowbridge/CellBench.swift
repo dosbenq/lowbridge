@@ -10,6 +10,9 @@ import os
 /// Where the cells come from: by default the folder Documents/cells-bench, so fetch is a disk read. With `-cellSource net` they come
 /// through `CellSource`, the streamed map's reader and cache on the R2 bucket, in three passes: cold (cache emptied, everything over the
 /// network), disk (files cached, nothing decoded) and warm (cells decoded). xz is decoded by the region downloads' `StreamDecoder`.
+///
+/// Trips 3 and 4 are metro trips for the US set (`-cellversion us-20261215-v1`), where peak memory is largest. `-cellLowmem YES` maps decoded
+/// cells and the joined graph from temporary files, as Directions does.
 enum CellBench {
     static var requested: Bool { UserDefaults.standard.bool(forKey: "cellBench") }
     static var root: URL { URL.documentsDirectory.appending(path: "cells-bench") }
@@ -19,6 +22,8 @@ enum CellBench {
         ("cross-town (Duke Hospital to Southpoint)", Coordinate(lat: 36.0073, lon: -78.9370), Coordinate(lat: 35.9060, lon: -78.9460)),
         ("Durham to Charlotte", Coordinate(lat: 35.9940, lon: -78.8986), Coordinate(lat: 35.2271, lon: -80.8431)),
         ("Durham to Asheville", Coordinate(lat: 35.9940, lon: -78.8986), Coordinate(lat: 35.5951, lon: -82.5515)),
+        ("Dallas to Fort Worth", Coordinate(lat: 32.7767, lon: -96.7970), Coordinate(lat: 32.7555, lon: -97.3308)),
+        ("New York: JFK to Newark", Coordinate(lat: 40.6413, lon: -73.7781), Coordinate(lat: 40.7357, lon: -74.1724)),
     ]
 
     /// The region downloads' streaming decoder, used as the store's xz decoder.
@@ -44,7 +49,7 @@ enum CellBench {
     }
 
     static func runIfRequested() {
-        if UserDefaults.standard.bool(forKey: "cellBenchCleanup") { try? FileManager.default.removeItem(at: root); try? FileManager.default.removeItem(at: output); CellSource.makeCache().clear(); return }
+        if UserDefaults.standard.bool(forKey: "cellBenchCleanup") { try? FileManager.default.removeItem(at: root); try? FileManager.default.removeItem(at: output); try? FileManager.default.removeItem(at: URL.cachesDirectory.appending(path: "cellbenchcache")); return }
         guard requested else { return }
         Thread.detachNewThread { run() }
     }
@@ -56,23 +61,26 @@ enum CellBench {
                                      "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled, "thermalStart": "\(ProcessInfo.processInfo.thermalState.rawValue)", "finished": false]
         var results: [[String: Any]] = []
         do {
+            Thread.sleep(forTimeInterval: d.double(forKey: "cellSettle"))  // `-cellSettle 20`: let the map finish loading, so the baseline is the app at rest
             report["baseline_footprint_mb"] = footprintMB()  // the app before any cell is read
             let net = d.string(forKey: "cellSource") == "net"
-            let cache = CellSource.makeCache()
+            let cache = TileDiskCache(directory: URL.cachesDirectory.appending(path: "cellbenchcache", directoryHint: .isDirectory), limitBytes: 300 << 20)  // its own: a cold pass empties it
             var source: CellSource?
             func open() throws -> CellRouter {
+                let store: CellStore
                 if net {
                     let s = CellSource(cache: cache)
                     source = s
-                    return CellRouter(store: try CellStore(fetcher: s, decode: decode), config: cfg)
-                }
-                return CellRouter(store: try CellStore(fetcher: FileCellFetcher(root: root), decode: decode), config: cfg)
+                    store = try CellStore(fetcher: s, decode: decode)
+                } else { store = try CellStore(fetcher: FileCellFetcher(root: root), decode: decode) }
+                if d.bool(forKey: "cellLowmem") { store.scratchDirectory = FileManager.default.temporaryDirectory }
+                return CellRouter(store: store, config: cfg)
             }
             if net { report["source"] = "\(CellSource.baseURL.host() ?? "?") cells/\(CellSource.version)" }
             // peak footprint: a sampler thread reads it every 20 ms while a trip runs
             let peak = OSAllocatedUnfairLock(initialState: 0.0), running = OSAllocatedUnfairLock(initialState: true)
             Thread.detachNewThread { while running.withLock({ $0 }) { let f = footprintMB(); peak.withLock { $0 = max($0, f) }; Thread.sleep(forTimeInterval: 0.02) } }
-            // `-cellTrip n` runs only trip n (0 cross-town, 1 Charlotte, 2 Asheville): a fresh launch per trip, so the peak is that trip's alone
+            // `-cellTrip n` runs only trip n (0 cross-town, 1 Charlotte, 2 Asheville, 3 Dallas, 4 New York): a fresh launch per trip, so the peak is that trip's alone
             let only = d.string(forKey: "cellTrip").flatMap { Int($0) }
             for (i, t) in trips.enumerated() where only == nil || only == i {
                 var router: CellRouter?
