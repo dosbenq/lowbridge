@@ -30,6 +30,38 @@ COND_KEYS = {"access": 0, "motor_vehicle": 0, "motorcar": 0, "hgv": 1, "hgv_arti
 ACCESS_COND_KEYS = (0, 1, 2)
 
 
+def classify(t):
+    """Way tags (dict) -> (ferry, link, base class, direction) of a way the graph keeps, or None. Direction: 1 as drawn, -1 against, 0 both."""
+    ferry = t.get("route") == "ferry"
+    hw = t.get("highway", "") if not ferry else "ferry"
+    link = hw.endswith("_link")
+    base = hw[:-5] if link else hw
+    if ferry:  # car ferries only: an explicit motor-vehicle yes, no access ban
+        if next((t[k] for k in ("motorcar", "motor_vehicle", "vehicle") if k in t), None) not in ("yes", "designated", "permissive") \
+                or t.get("access") in NO_ACCESS:
+            return None
+    elif base not in CLASS or t.get("area") == "yes" or (base == "service" and t.get("service") in SKIP_SERVICE):
+        return None
+    if not ferry and next((t[k] for k in ("motorcar", "motor_vehicle", "vehicle", "access") if k in t), None) in NO_ACCESS:
+        return None
+    ow = t.get("oneway")
+    if ow in ("yes", "true", "1"):
+        d = 1
+    elif ow in ("-1", "reverse"):
+        d = -1
+    elif ow == "no" or ferry:
+        d = 0
+    else:
+        d = 1 if (base == "motorway" or t.get("junction") in ("roundabout", "circular")) else 0
+    return ferry, link, base, d
+
+
+def blocks_cars(t):
+    """A node's tags: is it a barrier that motor vehicles cannot pass?"""
+    return t.get("barrier") in BLOCKING and t.get("motor_vehicle") not in ("yes", "permissive", "designated") \
+        and t.get("access") not in ("yes", "permissive", "designated")
+
+
 class Pool:
     """String pool (offset 0 = empty string) plus deduplicated tables built during parsing."""
 
@@ -83,8 +115,7 @@ class Raw:
         t = n.tags
         hw, flags = t.get("highway"), 0
         flags |= {"traffic_signals": 1, "stop": 2, "give_way": 4, "mini_roundabout": 8}.get(hw, 0)
-        if t.get("barrier") in BLOCKING and t.get("motor_vehicle") not in ("yes", "permissive", "designated") \
-                and t.get("access") not in ("yes", "permissive", "designated"):
+        if blocks_cars(t):
             flags |= 16
             self.blocked.add(n.id)
         if flags:
@@ -120,19 +151,10 @@ class Raw:
     # ---- ways -----------------------------------------------------------------------------
     def way(self, w):
         t = {x.k: x.v for x in w.tags}
-        ferry = t.get("route") == "ferry"
-        hw = t.get("highway", "") if not ferry else "ferry"
-        link = hw.endswith("_link")
-        base = hw[:-5] if link else hw
-        if ferry:  # car ferries only: an explicit motor-vehicle yes, no access ban
-            if next((t[k] for k in ("motorcar", "motor_vehicle", "vehicle") if k in t), None) not in ("yes", "designated", "permissive") \
-                    or t.get("access") in NO_ACCESS:
-                return
-        elif base not in CLASS or t.get("area") == "yes" or (base == "service" and t.get("service") in SKIP_SERVICE):
+        kind = classify(t)
+        if kind is None:
             return
-        if not ferry and next((t[k] for k in ("motorcar", "motor_vehicle", "vehicle", "access")
-                                                 if k in t), None) in NO_ACCESS:
-            return
+        ferry, link, base, d = kind
         refs, xs, ys = [], [], []
         for nd in w.nodes:
             loc = nd.location
@@ -141,17 +163,6 @@ class Raw:
             refs.append(nd.ref); xs.append(loc.x); ys.append(loc.y)
         if len(refs) < 2:
             return
-        ow = t.get("oneway")
-        if ow in ("yes", "true", "1"):
-            d = 1
-        elif ow in ("-1", "reverse"):
-            d = -1
-        elif ow == "no":
-            d = 0
-        elif ferry:
-            d = 0
-        else:
-            d = 1 if (base == "motorway" or t.get("junction") in ("roundabout", "circular")) else 0
         wflags = (F_LINK if link else 0) | (F_ROUNDABOUT if t.get("junction") in ("roundabout", "circular") else 0)
         wflags |= F_TOLL if t.get("toll") == "yes" else 0
         wflags |= F_FERRY if ferry else 0

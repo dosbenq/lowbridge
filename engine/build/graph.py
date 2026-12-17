@@ -26,7 +26,9 @@ def morton_order(x, y):
     return np.argsort(_spread(qx) | (_spread(qy) << np.uint64(1)), kind="stable")
 
 
-def assemble(raw, elevation=None, fetch=False):
+def assemble(raw, elevation=None, fetch=False, keep=None):
+    """`keep`: None keeps the largest strongly connected component of `raw`. A caller that builds one piece of a larger graph (WW-20)
+    passes `(ids, comp)` instead: the sorted OSM ids of the nodes that survive in the whole graph and the component of each."""
     refs = np.frombuffer(raw.refs, np.int64)
     xs, ys = np.frombuffer(raw.xs, np.int32), np.frombuffer(raw.ys, np.int32)
     nref, nway = len(refs), len(raw.ways)
@@ -85,14 +87,31 @@ def assemble(raw, elevation=None, fetch=False):
     k = e_src != e_tgt
     e_src, e_tgt, e_p, e_b = e_src[k], e_tgt[k], e_p[k], e_b[k]
 
-    # largest strongly connected component
-    A = csr_matrix((np.ones(len(e_src), np.int8), (e_src, e_tgt)), shape=(N0, N0))
-    ncomp, lab = connected_components(A, directed=True, connection="strong")
-    big = np.argmax(np.bincount(lab))
-    k = (lab[e_src] == big) & (lab[e_tgt] == big)
+    if keep is None:  # largest strongly connected component
+        A = csr_matrix((np.ones(len(e_src), np.int8), (e_src, e_tgt)), shape=(N0, N0))
+        ncomp, lab = connected_components(A, directed=True, connection="strong")
+        big = np.argmax(np.bincount(lab))
+        in_graph = lab == big
+    else:  # the decision was taken on the whole graph
+        ncomp = 0
+        lab = np.full(N0, -1, np.int64)
+        ids, comp = keep
+        if len(ids):
+            j = np.minimum(np.searchsorted(ids, uniq), len(ids) - 1)
+            hit = ids[j] == uniq
+            lab[:n_osm][hit] = comp[j[hit]]
+        if raw.blocked:
+            lab[:n_osm][np.isin(uniq, np.fromiter(raw.blocked, np.int64, len(raw.blocked)))] = -1
+        # a barrier copy is a dead end of one piece: it survives iff that piece is two-way and its other end survives
+        both = wdir[pw] == 0
+        for this, other in ((ua, ub), (ub, ua)):
+            c = (this >= n_osm) & both & (other < n_osm)
+            lab[this[c]] = lab[other[c]]
+        in_graph = lab >= 0
+    k = (lab[e_src] == lab[e_tgt]) & in_graph[e_src]
     n_before, m_before = len(np.unique(np.concatenate([e_src, e_tgt]))), len(e_src)
     e_src, e_tgt, e_p, e_b = e_src[k], e_tgt[k], e_p[k], e_b[k]
-    old = np.flatnonzero(lab == big)
+    old = np.flatnonzero(in_graph)
     nx, ny = xs[node_pos[old]], ys[node_pos[old]]
     old = old[morton_order(nx.astype(float), ny.astype(float))]
     newid = np.full(N0, -1, np.int64); newid[old] = np.arange(len(old))
