@@ -137,6 +137,7 @@ CREATE VIRTUAL TABLE addr_fts USING fts5(name, context, locality, content='addr_
 | `kinds` | list of string | no | subset of `address`, `street`, `place`, `poi`; default all |
 | `limit` | int | no | default 10, max 50 |
 | `category` | string | no | v1.1. A stop category id (below). When set, `text` is ignored for matching. |
+| `readings` | bool | no | v1.4. Default true. `false` turns off the readings of the words as a town name, a category in a town and a loose typo ("Around the name", below); the voice trip planner sets it. |
 
 Query handling:
 1. Lowercase, strip diacritics and punctuation, split on whitespace. Apostrophes (straight or curly) do not split a word.

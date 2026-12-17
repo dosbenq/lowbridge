@@ -25,7 +25,8 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lb084"))
 import merge_overture as mo  # noqa: E402
 
-LICENCES = {"LicenseRef-Public-Domain-US", "CC0-1.0", "PDDL-1.0", "CC-BY-4.0", "CC-BY-3.0"}
+# Address results carry no credit line in the app, so no source that requires attribution on display (CC-BY) until they do.
+LICENCES = {"LicenseRef-Public-Domain-US", "CC0-1.0", "PDDL-1.0"}
 RANK = 15                  # below OSM POIs (15 to 35) and the v1.3 stop and food places
 MIN_CONFIDENCE = 0.8
 KEEP_CAPS = {"US", "NC", "SR", "SC", "VA", "TN", "GA", "I", "II", "III", "IV", "NE", "NW", "SE", "SW", "FM", "CR", "RR"}

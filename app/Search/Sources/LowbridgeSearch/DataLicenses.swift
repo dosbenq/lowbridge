@@ -23,6 +23,8 @@ public enum DataLicenses {
         OpenStreetMap already has; maps categories to OpenStreetMap-style tags; and gives chain branches the name \
         OpenStreetMap uses for the brand. Foursquare data was transformed to the Overture schema by Overture Maps \
         Foundation. Copyright 2024 Foursquare Labs, Inc. All rights reserved.
+        Street addresses (search 1.4): National Address Database (NAD) from the U.S. Department of Transportation and the \
+        individual states that contribute to the database, through Overture Maps Foundation.
         """
 
     public static let texts: [(title: String, text: String)] = [

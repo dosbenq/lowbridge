@@ -23,7 +23,9 @@ With this change it finds **91%**, the same on the held-out split (29% before, 9
 - A miss is **not in the index** (no row qualifies), **matcher** (a row qualifies but is not in the first 50 results) or
   **ranking** (in the first 50, not in the first 5).
 - 30% of the targets are held out (split by target, so all variants of one address or place are on the same side). Failures were
-  read and fixes were chosen on the other 70% only.
+  read and fixes were chosen on the other 70% only. The held-out split was scored again after latency fixes and the removal of
+  brand-only matches; nothing was chosen from its failures. One held-out class is lower after than before (restaurants by name,
+  85% to 84%: one query).
 - **Before** is main's ranker on the shipped index (`data/lb084`, search 1.3). **After** is this branch on the search 1.4 index.
 
 Classes marked `*` sample from a source that search 1.4 now contains (the address points or Overture Places), so their "after"
@@ -101,13 +103,14 @@ Percent of queries with the right answer first (r@1) and in the top 5 (r@5).
 | **All** | 47 | 24 | 0 | 5 | 4 | 0 | 15 | 110 |
 
 Latency is CPU time per query of a release build on the development Mac (the machine was heavily loaded by other jobs; wall times
-are not meaningful). On the same 635 held-out queries run back to back, main on the old index took 13 ms p50 / 95 ms p95 and this
+are not meaningful). On the same 635 held-out queries run back to back (index build before the last change, which removed
+brand-only matches for the added places), main on the old index took 13 ms p50 / 95 ms p95 and this
 branch on the new index 22 ms p50 / 129 ms p95. Nothing was measured on an iPhone.
 
 ### How much needs the new index
 
 The query-side changes work on the index phones already have; the data changes need the new file. On a third of the held-out
-split (635 queries):
+split (635 queries, run on the build before the last latency fix and index rebuild; neither changed recall on the full set):
 
 | | recall@5 |
 |---|--:|
@@ -135,6 +138,8 @@ Data side (`scripts/searchq/add_overture.py`, search 1.4, `docs/interfaces/searc
   source points become 321,120 rows with 5.2 million house numbers for **+67 MB**; as ordinary rows they would have been several
   hundred MB. In NC the only source is the National Address Database, US public domain. The builder reads only allow-listed
   licences and prints what it skips, because other states have other sources.
+  Licence: the records say `LicenseRef-Public-Domain-US`; Overture's attribution page (checked 2026-12-16) lists the NAD under the
+  "National Address Database Access and Usage License" and states no attribution requirement. The source is credited in About.
 - **Places of every other category** from Overture Places (same freshness and provider rules as LB-084, confidence 0.8), found
   by name only: no stop category, no brand-only match, rank below OSM. CDLA-Permissive-2.0 / Apache-2.0 / CC0 as before; the
   change note in About is updated.
@@ -151,17 +156,29 @@ The voice trip planner opts out of the town and typo readings (`SearchQuery.read
 | On disk | 212.0 MB | 317.5 MB | +105.5 MB |
 | Compressed (xz -2) | 50.8 MB | 96.6 MB | +45.8 MB |
 
-For US-wide shards, budget roughly +11 bytes per source address point on disk and +180 bytes per added place.
+(Compressed size measured on the build before the last index rebuild, which is 0.4 MB smaller raw.)
+
+For US-wide shards, budget roughly +11 bytes per source address point on disk and +180 bytes per added place. Two things the shard
+work has to do first: `scripts/ww/search_shards.py` copies a fixed list of tables and would drop `addr_street` / `addr_fts`, and
+`scripts/ww/clip_index.py` does not clip them. State stripping (`, NC`) is on only when `meta.region` is a state slug such as
+`north-carolina`.
 
 ## Existing tests and suites
 
 `swift test` in `app/Search`, `app/TripPlanner` and `app/AlongRoute`: all recall assertions pass (restaurants 115/116 on their
 usual index, Overture-only 60/60), and the Search and stop suites also pass with `LOWBRIDGE_SEARCH_INDEX` / `LOWBRIDGE_STOP_INDEX`
 pointed at a 1.4 file. The two wall-clock latency assertions on the real index (`< 50 ms`, `< 100 ms`, debug build) fail on this
-machine under load, and fail the same way on unmodified main. New tests: `SmartSearchTests.swift`, `tests/test_searchq_overture.py`.
+machine under load, and fail the same way on unmodified main; in CPU time the same Durham and stop queries take 20 ms p50 on main
+with the 1.3 index and 20 ms p50 on this branch with the 1.4 index (p95 59 and 61 ms). New tests: `SmartSearchTests.swift`, `tests/test_searchq_overture.py`.
+
+Nothing here ran on an iPhone, and the `SearchBar.swift` changes compile but were not exercised in a simulator (simulator access
+was not granted in this session).
 
 ## Still weak
 
+- 4 to 6% of address queries whose row is in the index still miss the top 50 on the 70% split, 12% with a typo.
+- 2% of NAD points have a street with no type word (`512 GORDON`). If OSM does not have the address either, typing `512 gordon st`
+  does not find it: the typed `st` has nothing to match. The `*` home-address classes sample only streets with a type word.
 - Names people use that are not the name: `rdu` does not put the airport first. The planner has an alias table; search does not.
 - A single common word (`duke`) has no notion of how famous a place is. `rank` is by category only.
 - Typos that are themselves words (`Bare Boes`), and two typos in one short name.
