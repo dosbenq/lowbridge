@@ -537,12 +537,11 @@ final class RouteModel {
                 error = CellDirections.offlineRerouteMessage
                 rerouteRetryAt = CACurrentMediaTime() + 10  // not on every fix
                 return
+            case .refused(let code, let message):
+                error = CellDirections.message(code: code, message)
+                rerouteRetryAt = CACurrentMediaTime() + 10
+                return
             case .answer(let answer, let e):
-                guard answer.route != nil, e != nil else {
-                    error = CellDirections.message(answer.error, rerouting: true)
-                    rerouteRetryAt = CACurrentMediaTime() + 10
-                    return
-                }
                 resp = answer; joined = e
             }
         }
@@ -703,15 +702,14 @@ final class RouteModel {
                     error = CellDirections.offlineMessage
                     return
                 }  // inside the region's box with no connection: the region graph's own message below
-            case .answer(let answer, let e):
-                if answer.route != nil || regional == nil {
-                    guard answer.route != nil, let e else {
-                        busy = false; route = nil; line = []; routes = []; overlayVersion += 1
-                        error = CellDirections.message(answer.error)
-                        return
-                    }
-                    regional = answer; joined = e
+            case .refused(let code, let message):
+                if regional == nil {
+                    busy = false; route = nil; line = []; routes = []; overlayVersion += 1
+                    error = CellDirections.message(code: code, message)
+                    return
                 }
+            case .answer(let answer, let e):
+                regional = answer; joined = e
             }
         }
         guard let resp = regional else { return }

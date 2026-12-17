@@ -11,12 +11,15 @@ import os
 final class CellDirections: @unchecked Sendable {
     static let shared = CellDirections()
     static var enabled: Bool { !UserDefaults.standard.bool(forKey: "nocells") }
-    /// Gated on the US cells against whole-graph references (`pop30`), with highway cells of very long trips chosen along a corridor.
-    static let config = "auto,end4,pop30,hwcor120"
+    /// The rule gated on the US cells against whole-graph references. Highway cells of long trips come from the whole box between the two
+    /// ends: the corridor option (`hwcor`) lost faster routes when measured and is off.
+    static let config = "auto,end4,pop30"
 
     enum Outcome {
-        /// The engine's answer. With a route, `engine` is the engine over the graph its `edge_ids` belong to.
-        case answer(RouteResponse, Engine?)
+        /// A route, and the engine over the graph its `edge_ids` belong to.
+        case answer(RouteResponse, Engine)
+        /// There is no route to give, and why.
+        case refused(code: String, message: String)
         /// Cells were needed and could not be fetched.
         case offline
         case cancelled
@@ -56,18 +59,19 @@ final class CellDirections: @unchecked Sendable {
                 NSLog("CELL_ROUTE %@ %@ %.1f s, %d local + %d %@ cells, %d rounds, %.1f MB read%@", reroute ? "reroute" : "route", resp.route != nil ? "ok" : resp.error?.code ?? "error",
                       CFAbsoluteTimeGetCurrent() - t0, st.localCells, st.hwCells, st.hwLevel, st.iterations, Double(st.fetchedBytes) / 1e6, st.iterations == 0 ? " (loaded roads)" : "")
                 if resp.error?.code == "cancelled" { return .cancelled }
-                return .answer(resp, resp.route != nil ? r.lastEngine : nil)
+                guard resp.route != nil, let e = r.lastEngine else { return .refused(code: resp.error?.code ?? "error", message: resp.error?.message ?? "") }
+                return .answer(resp, e)
             } catch let e as RouteError {
                 NSLog("CELL_ROUTE refused %@ %.1f s", e.code, CFAbsoluteTimeGetCurrent() - t0)
                 if e.code == "cancelled" { return .cancelled }
-                return .answer(RouteResponse(status: "error", error: e, meta: Meta(graph: GraphInfo(region: "cells", osm_timestamp: "", built_at: ""), compute_ms: 0)), nil)
+                return .refused(code: e.code, message: e.message)
             } catch is CancellationError {
                 return .cancelled
             } catch {
                 NSLog("CELL_ROUTE failed %@", "\(error)")
                 if cancel?.isCancelled == true { return .cancelled }
                 if error is CellError {
-                    return .answer(RouteResponse(status: "error", error: RouteError(code: "cells_unreadable", message: "\(error)"), meta: Meta(graph: GraphInfo(region: "cells", osm_timestamp: "", built_at: ""), compute_ms: 0)), nil)
+                    return .refused(code: "cells_unreadable", message: "\(error)")
                 }
                 return .offline  // what is left is the fetcher's: no connection, a timeout, a server error
             }
@@ -107,14 +111,14 @@ final class CellDirections: @unchecked Sendable {
         queue.async { [self] in router = nil }
     }
 
-    static func message(_ e: RouteError?, rerouting: Bool = false) -> String {
-        switch e?.code {
+    static func message(code: String, _ message: String) -> String {
+        switch code {
         case "no_road_connection": return "No road connects these two places, so there is no driving route between them."
         case "no_road_nearby": return "No road within 500 m of the start or destination."
         case "no_route": return "No route found between these points."
-        case "no_legal_route": return "No route found that is legal for this vehicle: \(e?.message ?? "")"
+        case "no_legal_route": return "No route found that is legal for this vehicle: \(message)"
         case "no_cells": return "There are no roads in the map data here."
-        default: return "Couldn't work out a route for this trip. (\(e?.code ?? "unknown"))"
+        default: return "Couldn't work out a route for this trip. (\(code))"
         }
     }
     static let offlineMessage = "Can't get the roads for this trip. Check your internet connection and try again."

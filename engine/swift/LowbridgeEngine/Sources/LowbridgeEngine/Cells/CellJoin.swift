@@ -14,6 +14,8 @@ public struct JoinStats {
     /// Border edges of loaded local cells that lead to a local cell which is not loaded: the node they leave from (a node of the
     /// joined graph) and that cell's tile. This is what a search can "pop" and ask for.
     public var frontier: [(node: UInt32, tile: CellTile)] = []
+    /// The same for the highway-level cells that were joined: border edges that lead to a highway-level cell which is not loaded.
+    public var hwFrontier: [(node: UInt32, tile: CellTile)] = []
 }
 
 private struct Arrays {
@@ -94,19 +96,18 @@ public enum CellJoin {
         // the same edge as the local cell's (same key): left out. Parallel roads between the same two nodes are different edges and stay.
         var eSrc: [UInt32] = [], eTgt: [UInt32] = [], eCell: [Int32] = [], eLoc: [Int32] = []
         var edgeGlobalTmp: [[Int32]] = []  // per cell: local edge -> position in the unsorted list, -1 if left out
-        var loadedLocal = Set<CellTile>()
-        for c in ordered where c.level == "local" { loadedLocal.insert(CellTile(c.x, c.y)) }
+        var loadedLocal = Set<CellTile>(), loadedHw = Set<CellTile>()
+        for c in ordered { if c.level == "local" { loadedLocal.insert(CellTile(c.x, c.y)) } else { loadedHw.insert(CellTile(c.x, c.y)) } }
         for (ci, a) in A.enumerated() {
             let isLocal = ordered[ci].level == "local"
-            if isLocal {
-                let bCell = try ordered[ci].array("b_cell", as: UInt32.self)
-                guard bCell.count == a.bEdge.count else { throw CellError.corrupt("border table") }
-                var node = 0
-                for (k, e) in a.bEdge.enumerated() {
-                    while Int(a.first[node + 1]) <= Int(e) { node += 1 }
-                    let t = CellTile(Int(bCell[k] >> 16), Int(bCell[k] & 0xFFFF))
-                    if !loadedLocal.contains(t) { st.frontier.append((nodeGlobal[ci][node], t)) }
-                }
+            let bCell = try ordered[ci].array("b_cell", as: UInt32.self)
+            guard bCell.count == a.bEdge.count else { throw CellError.corrupt("border table") }
+            var bNode = 0
+            for (k, e) in a.bEdge.enumerated() {
+                while Int(a.first[bNode + 1]) <= Int(e) { bNode += 1 }
+                let t = CellTile(Int(bCell[k] >> 16), Int(bCell[k] & 0xFFFF)), id = nodeGlobal[ci][bNode]
+                if isLocal { if !loadedLocal.contains(t) { st.frontier.append((id, t)) } }
+                else if !loadedHw.contains(t) && Int(id) >= nLocal { st.hwFrontier.append((id, t)) }
             }
             var map = [Int32](repeating: -1, count: a.tgt.count)
             var k = 0, nodeI = 0
