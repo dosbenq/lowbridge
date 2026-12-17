@@ -714,7 +714,7 @@ final class RouteModel {
                     return
                 }  // inside the region's box with no connection: the region graph's own message below
             case .refused(let code, let message):
-                if regional == nil {
+                if regional == nil || code == "trip_too_long" {
                     busy = false; route = nil; line = []; routes = []; overlayVersion += 1
                     error = CellDirections.message(code: code, message)
                     return

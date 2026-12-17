@@ -92,6 +92,21 @@ public final class CellRouter {
     public var config: CorridorConfig
     /// When set, a trip between parts of the set with no road between them ends with `no_road_connection` before any cell is fetched.
     public var connectivity: CellConnectivity?
+    /// When set, a trip longer than this many km (straight lines from the origin through the stops to the destination) ends with
+    /// `trip_too_long` before any cell is fetched: the memory a route needs grows with its length, and a phone has a limit.
+    public var maxTripKm: Double?
+
+    func checkLength(_ req: RouteRequest) throws {
+        guard let max = maxTripKm else { return }
+        let points = [req.origin] + (req.waypoints ?? []) + [req.destination]
+        var km = 0.0
+        for (a, b) in zip(points, points.dropFirst()) {
+            let (p, q) = (a.lat * .pi / 180, b.lat * .pi / 180), dl = (b.lon - a.lon) * .pi / 180
+            let h = sin((q - p) / 2) * sin((q - p) / 2) + cos(p) * cos(q) * sin(dl / 2) * sin(dl / 2)
+            km += 12742 * asin(min(1, h.squareRoot()))
+        }
+        if km > max { throw RouteError(code: "trip_too_long", message: "the trip is \(Int(km)) km as the crow flies; the limit is \(Int(max)) km") }
+    }
     public private(set) var lastGraph: Graph?
     public private(set) var lastEngine: Engine?
 
@@ -191,6 +206,7 @@ public final class CellRouter {
     /// no connection. nil when there is no such graph, when it has no route for `req`, or when the cells around the points of `req` (the end
     /// radius `route` would load) or under the answer are not all loaded in full (roads and turn bans there are unknown): call `route` then.
     public func reroute(_ req: RouteRequest, cancel: CancelToken? = nil) throws -> (response: RouteResponse, stats: CellRouteStats)? {
+        try checkLength(req)
         guard let engine = lastEngine, !routedLocal.isEmpty, let zl = store.index.levels["local"]?.zoom else { return nil }
         let t0 = DispatchTime.now().uptimeNanoseconds
         let points = ([req.origin] + (req.waypoints ?? []) + [req.destination]).map { (lat: $0.lat, lon: $0.lon) }
@@ -209,16 +225,18 @@ public final class CellRouter {
     /// `cancel` stops the loop between fetches and stops the engine's search; a cancelled request throws `RouteError` `cancelled`.
     public func route(_ req: RouteRequest, cancel: CancelToken? = nil) throws -> (response: RouteResponse, stats: CellRouteStats) {
         let t0 = DispatchTime.now().uptimeNanoseconds
-        lastGraph = nil; lastEngine = nil; routedLocal = []  // the previous trip's graph and engine are not needed any more
-        store.resetCounters()
-        var stats = CellRouteStats()
-        guard let zl = store.index.levels["local"]?.zoom else { throw CellError.corrupt("no local level in cells.json") }
+        // Refusals that need no cells come first: a request that is turned away leaves the loaded roads as they were.
         if let c = connectivity {
             let points = [req.origin] + (req.waypoints ?? []) + [req.destination]
             for (a, b) in zip(points, points.dropFirst()) where !c.mayConnect(a, b, store.index) {
                 throw RouteError(code: "no_road_connection", message: "no road connects these points")
             }
         }
+        try checkLength(req)
+        lastGraph = nil; lastEngine = nil; routedLocal = []  // the previous trip's graph and engine are not needed any more
+        store.resetCounters()
+        var stats = CellRouteStats()
+        guard let zl = store.index.levels["local"]?.zoom else { throw CellError.corrupt("no local level in cells.json") }
         let km = hypot((req.origin.lat - req.destination.lat) * 110.574, (req.origin.lon - req.destination.lon) * 111.32 * cos(req.origin.lat * .pi / 180))
         let hwLevel = config.hw == "auto" ? (km < config.hwSwitchKm ? "mid" : "hw") : config.hw
         stats.hwLevel = hwLevel
