@@ -8,6 +8,9 @@ import Foundation
 import LowbridgeEngine
 
 let a = CommandLine.arguments
+#if !canImport(Darwin)
+@inline(__always) func autoreleasepool<T>(_ body: () throws -> T) rethrows -> T { try body() }  // Linux has no autorelease pools
+#endif
 func opt(_ k: String) -> String? { a.firstIndex(of: k).flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } }
 guard a.count >= 4 else { print("usage: lowbridge-cells route|gate ..."); exit(2) }
 let config = CorridorConfig(parsing: opt("--config") ?? "auto,end4,buf3")
