@@ -75,6 +75,9 @@ public final class CellStore {
     var order: [String] = []
     /// Cells kept decoded; the oldest go first. Nil: keep all (a Mac run); the app sets a limit.
     public var maxCached: Int?
+    /// When set, a decoded cell is written here and memory-mapped: its bytes are then file pages the system can drop and read again, not
+    /// memory counted against the app. A phone wants this; the folder's files are removed as soon as they are mapped.
+    public var scratchDirectory: URL?
     // Counters for the gate and for timing: compressed bytes fetched (each file once while it stays cached), decoded bytes, and time spent.
     public private(set) var fetchedBytes = 0, fetchedFiles = 0, decodedBytes = 0
     public private(set) var fetchSeconds = 0.0, decodeSeconds = 0.0
@@ -110,13 +113,21 @@ public final class CellStore {
         let stored = try fetcher.fetch(row.key + ".cell.xz")
         let t1 = DispatchTime.now().uptimeNanoseconds
         let raw = try decode(stored)
-        let c = try CellFile(raw)
+        let c = try CellFile(scratchDirectory.map { try Self.mapped(raw, in: $0) } ?? raw)
         let t2 = DispatchTime.now().uptimeNanoseconds
         fetchedBytes += stored.count; fetchedFiles += 1; decodedBytes += raw.count
         fetchSeconds += Double(t1 - t0) / 1e9; decodeSeconds += Double(t2 - t1) / 1e9
         cache[row.key] = c; order.append(row.key)
         if let m = maxCached, order.count > m { let old = order.removeFirst(); cache[old] = nil }
         return c
+    }
+
+    /// `bytes` as a memory-mapped file that has no name any more: the mapping keeps it alive, and nothing is left behind after a crash.
+    static func mapped(_ bytes: Data, in dir: URL) throws -> Data {
+        let u = dir.appendingPathComponent("cell-\(UUID().uuidString)")
+        try bytes.write(to: u)
+        defer { try? FileManager.default.removeItem(at: u) }
+        return try Data(contentsOf: u, options: .alwaysMapped)
     }
 
     /// Streams `data` through the system xz decoder when it is an xz file; anything else is returned as it is (an uncompressed cell).
