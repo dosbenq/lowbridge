@@ -56,13 +56,15 @@ public enum CellJoin {
 
     /// Join the cells into a graph. Local cells are read first; a cell of another level adds the nodes and edges that no loaded local cell
     /// has. `metaFrom` (default: the first cell) gives the country and time zones.
-    public static func join(_ cells: [CellFile]) throws -> (graph: Graph, stats: JoinStats) {
+    /// `scratch`: a folder to write the joined graph to, so that it is memory-mapped like a downloaded region's graph instead of held in
+    /// memory (the file is unlinked at once). nil: the graph is built in memory.
+    public static func join(_ cells: [CellFile], scratch: URL? = nil) throws -> (graph: Graph, stats: JoinStats) {
         let t0 = DispatchTime.now().uptimeNanoseconds
         var st = JoinStats()
         let ordered = cells.filter { $0.level == "local" }.sorted { ($0.x, $0.y) < ($1.x, $1.y) } + cells.filter { $0.level != "local" }
         guard let first = ordered.first else { throw CellError.corrupt("no cells to join") }
         st.cells = ordered.count
-        let A = try ordered.map { try Arrays($0) }
+        var A = try ordered.map { try Arrays($0) }
         var loaded = Set<String>()
         for c in ordered { loaded.insert("\(c.level)/\(c.x)/\(c.y)") }
 
@@ -200,6 +202,7 @@ public enum CellJoin {
         }
 
         // 4. Output sections.
+        runOf.reserveCapacity(A.count)
         var wayIds = [UInt64](repeating: 0, count: m), kord = [UInt8](repeating: 0, count: m)
         var edgeRec = [UInt8](repeating: 0, count: 32 * m)
         edgeRec.withUnsafeMutableBytes { rec in
@@ -215,6 +218,14 @@ public enum CellJoin {
                 wayIds[f] = a.way[j]; kord[f] = a.kord[j]
             }
         }
+        // the edge columns and shape points of the cells are in the output now
+        runs = [:]; runOf = []
+        for i in A.indices {
+            A[i].w = []; A[i].len = []; A[i].eflags = []; A[i].rc = []; A[i].sp = []; A[i].way = []; A[i].kord = []
+            A[i].gf = []; A[i].gc = []; A[i].attr = []; A[i].label = []; A[i].geom = []; A[i].tgt = []
+            A[i].strings = []; A[i].attrs = []; A[i].lanes = []; A[i].labels = []; A[i].signs = []
+        }
+        attrMap = []; labelMap = []; eCell = []; eLoc = []
         // reverse CSR
         var revFirst = [UInt32](repeating: 0, count: n + 1)
         for u in 0..<m { revFirst[Int(eTgt[Int(final[u])]) + 1] += 1 }
@@ -226,7 +237,8 @@ public enum CellJoin {
             revRec[2 * k] = eSrc[Int(final[f])]; revRec[2 * k + 1] = UInt32(f)
         }
         // features: every row of a cell whose edge is kept, sorted by (edge, frac)
-        var feats: [(edge: UInt32, bytes: [UInt8], frac: UInt16)] = []
+        // rows are kept flat and sorted through an index: one small array per row costs more than the rows
+        var featRows: [UInt8] = []
         for (ci, a) in A.enumerated() {
             let sb = strBase[ci]
             for r in 0..<(a.feat.count / 12) {
@@ -238,10 +250,19 @@ public enum CellJoin {
                 let detail = a.feat.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o + 4, as: UInt32.self) }
                 withUnsafeBytes(of: ge) { for i in 0..<4 { row[i] = $0[i] } }
                 withUnsafeBytes(of: detail == 0 ? 0 : sb + detail - 2) { for i in 0..<4 { row[4 + i] = $0[i] } }
-                feats.append((ge, row, UInt16(row[8]) | UInt16(row[9]) << 8))
+                featRows += row
             }
         }
-        feats.sort { ($0.edge, $0.frac) < ($1.edge, $1.frac) }
+        var feats = [UInt8](repeating: 0, count: featRows.count)
+        featRows.withUnsafeBytes { src in
+            func key(_ i: Int) -> (UInt32, UInt16) { (src.loadUnaligned(fromByteOffset: 12 * i, as: UInt32.self), src.loadUnaligned(fromByteOffset: 12 * i + 8, as: UInt16.self)) }
+            var order = Array(0..<(src.count / 12))
+            order.sort { key($0) < key($1) }
+            feats.withUnsafeMutableBytes { dst in
+                for (k, i) in order.enumerated() where src.count > 0 { memcpy(dst.baseAddress! + 12 * k, src.baseAddress! + 12 * i, 12) }
+            }
+        }
+        featRows = []
 
         // 5. Turn restrictions: by edge key, in the cell of their first edge. Local cells win over highway-level duplicates.
         var trRows: [(first: UInt32, edges: [UInt32], applies: UInt32, exc: UInt32, cond: UInt32)] = []
@@ -292,35 +313,64 @@ public enum CellJoin {
         let metaBytes = [UInt8](try JSONSerialization.data(withJSONObject: meta, options: [.sortedKeys]))
         var latlonBytes = [UInt8](repeating: 0, count: 8 * n)
         nLL.withUnsafeBytes { src in latlonBytes.withUnsafeMutableBytes { $0.copyMemory(from: src) } }
-        var secs: [(id: UInt32, rec: UInt32, bytes: UnsafeRawBufferPointer, len: Int)] = []
-        func raw<T>(_ a: [T]) -> UnsafeRawBufferPointer {
-            let p = UnsafeMutableRawBufferPointer.allocate(byteCount: max(a.count * MemoryLayout<T>.stride, 1), alignment: 16)
-            a.withUnsafeBytes { if $0.count > 0 { p.copyMemory(from: $0) } }
-            return UnsafeRawBufferPointer(p)
+        // Sections are written from the arrays they are in, without a second copy of each.
+        var secs: [(id: UInt32, rec: UInt32, len: Int, read: ((UnsafeRawBufferPointer) throws -> Void) throws -> Void)] = []
+        func add<T>(_ id: UInt32, _ rec: Int, _ a: [T]) {
+            secs.append((id, UInt32(rec), a.count * MemoryLayout<T>.stride, { body in try a.withUnsafeBytes(body) }))
         }
-        func add<T>(_ id: UInt32, _ rec: Int, _ a: [T]) { secs.append((id, UInt32(rec), raw(a), a.count * MemoryLayout<T>.stride)) }
+        // nothing below looks anything up by node key or reads the cells
+        nodeMap = [:]; A = []; edgeGlobalTmp = []; seen = []; eSrc = []; eTgt = []; final = []; newPos = []; fill = []; rfill = []; kord = []
         add(1, 8, latlonBytes); add(2, 2, nFlags); add(3, 4, firstOut); add(4, 32, edgeRec); add(5, 4, revFirst); add(6, 8, revRec)
         add(7, 32, attrs); add(8, 16, labels); add(9, 2, lanes); add(10, 8, geom); add(11, 24, conds); add(12, 84, weeks)
         add(13, 12, trRec); add(14, 4, trEdges); add(15, 0, strings); add(16, 8, wayIds); add(17, 8, nOsm.map { $0 & 0x00FF_FFFF_FFFF_FFFF });  // the OSM id, without the repeat count
          add(18, 0, metaBytes)
-        add(19, 8, signs); add(20, 12, feats.flatMap { $0.bytes })
-        defer { for s in secs { UnsafeMutableRawPointer(mutating: s.bytes.baseAddress!).deallocate() } }
+        add(19, 8, signs); add(20, 12, feats)
+        nLL = []; latlonBytes = []; nFlags = []; firstOut = []; edgeRec = []; revFirst = []; revRec = []; attrs = []; labels = []; lanes = []
+        geom = []; conds = []; weeks = []; trRec = []; trEdges = []; strings = []; wayIds = []; nOsm = []; signs = []; feats = []
         var off = 32 + 32 * secs.count
         var offs: [Int] = []
         for s in secs { off = (off + 15) & ~15; offs.append(off); off += s.len }
         let total = (off + 15) & ~15
-        let buf = UnsafeMutableRawPointer.allocate(byteCount: total, alignment: 16)
-        memset(buf, 0, total)
-        let o = Out(p: buf)
-        o.put(UInt32(0x5247_424C), 0); o.put(UInt16(1), 4); o.put(UInt16(4), 6); o.put(UInt32(secs.count), 8)
-        o.put(UInt32(n), 12); o.put(UInt32(m), 16); o.put(UInt32(0), 20); o.put(UInt64(total), 24)
-        for (i, s) in secs.enumerated() {
-            let e = 32 + 32 * i
-            o.put(s.id, e); o.put(s.rec, e + 4); o.put(UInt64(offs[i]), e + 8); o.put(UInt64(s.len), e + 16)
-            if s.len > 0 { memcpy(buf + offs[i], s.bytes.baseAddress!, s.len) }
+        var head = [UInt8](repeating: 0, count: 32 + 32 * secs.count)
+        head.withUnsafeMutableBytes { h in
+            let o = Out(p: h.baseAddress!)
+            o.put(UInt32(0x5247_424C), 0); o.put(UInt16(1), 4); o.put(UInt16(4), 6); o.put(UInt32(secs.count), 8)
+            o.put(UInt32(n), 12); o.put(UInt32(m), 16); o.put(UInt32(0), 20); o.put(UInt64(total), 24)
+            for (i, s) in secs.enumerated() {
+                let e = 32 + 32 * i
+                o.put(s.id, e); o.put(s.rec, e + 4); o.put(UInt64(offs[i]), e + 8); o.put(UInt64(s.len), e + 16)
+            }
         }
         st.graphBytes = total
-        let g = try Graph(base: UnsafeRawPointer(buf), length: total, verifyCRC: false, release: { buf.deallocate() })
+        let g: Graph
+        if let dir = scratch {
+            let u = dir.appendingPathComponent("join-\(UUID().uuidString).graph")
+            guard FileManager.default.createFile(atPath: u.path, contents: nil) else { throw CellError.io("cannot write \(u.lastPathComponent)") }
+            defer { try? FileManager.default.removeItem(at: u) }  // the mapping keeps the bytes
+            let out = try FileHandle(forWritingTo: u)
+            do {
+                defer { try? out.close() }
+                try out.write(contentsOf: head)
+                for i in secs.indices where secs[i].len > 0 {
+                    try out.seek(toOffset: UInt64(offs[i]))
+                    try secs[i].read { b in
+                        try out.write(contentsOf: Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: b.baseAddress!), count: b.count, deallocator: .none))
+                    }
+                    secs[i].read = { _ in }  // the array is on disk: let it go
+                }
+                try out.truncate(atOffset: UInt64(total))
+            }
+            g = try Graph(path: u.path)
+        } else {
+            let buf = UnsafeMutableRawPointer.allocate(byteCount: total, alignment: 16)
+            memset(buf, 0, total)
+            head.withUnsafeBytes { buf.copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+            for i in secs.indices where secs[i].len > 0 {
+                try secs[i].read { b in (buf + offs[i]).copyMemory(from: b.baseAddress!, byteCount: b.count) }
+                secs[i].read = { _ in }
+            }
+            g = try Graph(base: UnsafeRawPointer(buf), length: total, verifyCRC: false, release: { buf.deallocate() })
+        }
         st.seconds = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e9
         return (g, st)
     }
