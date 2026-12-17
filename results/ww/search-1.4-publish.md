@@ -24,9 +24,9 @@ xcrun devicectl device copy to --device <id> --domain-type appDataContainer --do
     --source north-carolina.search.sqlite --destination Documents/regions/north-carolina/north-carolina.search.sqlite
 ```
 
-(Keep a copy of the old file first, and relaunch the app.) To offer it through About > Regions, a manifest has to list the **complete**
-region (tiles, graph, search, terrain): an install replaces the whole region folder, so an entry with only `search` would remove the
-graph and the map.
+(This command has not been run as written here. Keep a copy of the old file first, and relaunch the app.) To offer it through About > Regions, a manifest has to list the **complete**
+region (tiles, graph, search, terrain): reading `RegionPaths.install`, an install replaces the whole region folder, so an entry with only
+`search` would remove the graph and the map. That was not tried.
 
 ## Older app
 
@@ -44,12 +44,13 @@ over. Wall time per query; the 150 ms typing debounce and drawing the list are n
 
 | Index | p50 | p95 | p99 | Under 50 ms | p95 by pass | No results |
 |---|--:|--:|--:|--:|---|--:|
-| 1.2 (the file that was installed on the phone, 204 MB) | 10.4 ms | 46.0 ms | 81 ms | 95.8% | 46.8 / 46.9 / 44.3 | 231 of 600 |
+| 1.2 (the file installed on the phone; version from the local file of the same size, 204 MB) | 10.4 ms | 46.0 ms | 81 ms | 95.8% | 46.8 / 46.9 / 44.3 | 231 of 600 |
 | 1.3 (212 MB) | 9.9 ms | 41.4 ms | 80 ms | 96.3% | 44.0 / 41.2 / 39.8 | 191 of 600 |
 | **1.4 (318 MB)** | **5.1 ms** | **32.0 ms** | 58 ms | 98.2% | 32.3 / 31.8 / 32.0 | 26 of 600 |
 
-All three meet the 50 ms target at p95 with main's ranker, and 1.4 is the fastest. Part of that is that it finds something for far more
-of the queries, so fewer fall through to the typo and fallback readings. These are warm-process numbers: the first pass is not cold from
+All three meet the 50 ms target at p95 with main's ranker, and 1.4 is the fastest. This is not like for like: the older files return nothing
+for about a third of the queries. That 1.4 then spends less time in the typo and fallback readings is a likely reason, not something profiled.
+The ranker from before #308 was not timed on the phone. These are warm-process numbers: the first pass is not cold from
 flash, since the side files had just been copied to the phone.
 
 To run it again: put `cases.jsonl` (lines of `{"q": ..., "focus": [lat, lon]}`) and any extra `*.sqlite` indexes in the app's
