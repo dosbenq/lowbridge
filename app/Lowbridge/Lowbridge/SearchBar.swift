@@ -143,3 +143,63 @@ struct SearchBar: View {
         }
     }
 }
+
+/// Search latency on the device (`-searchBench YES`, results/ww/search-1.4-publish.md): runs the queries of
+/// Documents/searchbench/cases.jsonl (lines with `q` and `focus`) through `SearchIndex` as the search bar calls it (limit 6),
+/// once per index and pass: the installed index, then every `*.sqlite` in Documents/searchbench/. Times go to
+/// Documents/bench/search-latency.json. The installed files are only read. `-searchBenchCleanup YES` removes Documents/searchbench.
+enum SearchBench {
+    static func runIfRequested() {
+        let d = UserDefaults.standard, dir = URL.documentsDirectory.appending(path: "searchbench")
+        if d.bool(forKey: "searchBenchCleanup") { try? FileManager.default.removeItem(at: dir); return }
+        guard d.bool(forKey: "searchBench") else { return }
+        UIApplication.shared.isIdleTimerDisabled = true
+        let t = Thread { run(dir) }
+        t.qualityOfService = .userInitiated
+        t.start()
+    }
+
+    static func run(_ dir: URL) {
+        let out = URL.documentsDirectory.appending(path: "bench/search-latency.json")
+        try? FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var report: [String: Any] = ["finished": false, "model": CellBench.machine(), "system": ProcessInfo.processInfo.operatingSystemVersionString,
+                                     "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled, "thermalStart": ProcessInfo.processInfo.thermalState.rawValue]
+        func write() {
+            if let j = try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]) { try? j.write(to: out, options: .atomic) }
+        }
+        write()
+        Thread.sleep(forTimeInterval: 25)  // let the map and the route engine finish loading
+        do {
+            let cases = try String(contentsOf: dir.appending(path: "cases.jsonl"), encoding: .utf8).split(separator: "\n").map {
+                line -> SearchQuery in
+                let c = try JSONSerialization.jsonObject(with: Data(line.utf8)) as! [String: Any]
+                let f = (c["focus"] as? [Double]).map { LowbridgeSearch.Coordinate(lat: $0[0], lon: $0[1]) }
+                return SearchQuery(text: c["q"] as! String, focus: f, limit: 6)
+            }
+            let side = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".sqlite") }.sorted()
+            let indexes = [("installed", DataFiles.url(.search))] + side.map { ($0, dir.appending(path: $0)) }
+            var runs: [[String: Any]] = []
+            for pass in 1...max(1, UserDefaults.standard.integer(forKey: "searchBenchPasses")) {
+                for (name, url) in indexes {
+                    let index = try SearchIndex(path: url.path)
+                    _ = try index.search(SearchQuery(text: "warm up query", limit: 1))
+                    var wall: [Double] = [], cpu: [Double] = [], empty = 0, errors = 0
+                    for q in cases {
+                        autoreleasepool {
+                            let w = DispatchTime.now().uptimeNanoseconds, c = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+                            do { if try index.search(q).results.isEmpty { empty += 1 } } catch { errors += 1 }
+                            cpu.append(Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - c) / 1e6)
+                            wall.append(Double(DispatchTime.now().uptimeNanoseconds - w) / 1e6)
+                        }
+                    }
+                    runs.append(["index": name, "pass": pass, "wall_ms": wall, "cpu_ms": cpu, "empty": empty, "errors": errors,
+                                 "thermal": ProcessInfo.processInfo.thermalState.rawValue])
+                    report["runs"] = runs
+                    write()
+                }
+            }
+        } catch { report["error"] = "\(error)" }
+        report["finished"] = true
+        write()
+    }
+}
