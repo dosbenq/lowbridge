@@ -55,7 +55,8 @@ public enum CellJoin {
     static let fnvOffset: UInt64 = 0xcbf2_9ce4_8422_2325, fnvPrime: UInt64 = 0x100_0000_01b3
 
     /// Join the cells into a graph. Local cells are read first; a cell of another level adds the nodes and edges that no loaded local cell
-    /// has. `metaFrom` (default: the first cell) gives the country and time zones.
+    /// has. The first cell gives the country; `meta.timezones` is the union of the cells' zones, and every conditional keeps the zone of
+    /// the cell it came from (cells of one set can differ in it, and a time-limited rule is read in the local time of its zone).
     /// `scratch`: a folder to write the joined graph to, so that it is memory-mapped like a downloaded region's graph instead of held in
     /// memory (the file is unlinked at once). nil: the graph is built in memory.
     public static func join(_ cells: [CellFile], scratch: URL? = nil) throws -> (graph: Graph, stats: JoinStats) {
@@ -145,7 +146,15 @@ public enum CellJoin {
         var strBase = [UInt32](), laneBase = [UInt32](), condBase = [UInt32](), weekBase = [UInt32](), attrMap = [[UInt32]](), labelMap = [[UInt32]]()
         var attrs = [UInt32](repeating: 0, count: 8), labels = [UInt32](repeating: 0, count: 4), signs = [UInt32](repeating: 0, count: 2)
         var lanes: [UInt16] = [], conds: [UInt8] = [], weeks: [UInt8] = []
-        for a in A {
+        var zones: [String] = []
+        for (ai, a) in A.enumerated() {
+            // this cell's zone indices -> indices into the joined list; a cell without the field is read as before (index 0)
+            var zoneMap: [UInt8] = []
+            for z in ordered[ai].meta["timezones"] as? [String] ?? [] {
+                if let i = zones.firstIndex(of: z) { zoneMap.append(UInt8(i)); continue }
+                guard zones.count < 255 else { throw CellError.corrupt("more than 255 time zones") }
+                zoneMap.append(UInt8(zones.count)); zones.append(z)
+            }
             let sb = UInt32(strings.count)
             strBase.append(sb)
             strings.append(contentsOf: a.strings.dropFirst(2))
@@ -156,6 +165,10 @@ public enum CellJoin {
             var cc = a.conds
             for r in 0..<(cc.count / 24) {
                 let o = 24 * r
+                if !zoneMap.isEmpty {
+                    guard Int(cc[o + 3]) < zoneMap.count else { throw CellError.corrupt("conditional time zone") }
+                    cc[o + 3] = zoneMap[Int(cc[o + 3])]
+                }
                 let wm = cc.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o + 12, as: UInt32.self) }
                 let raw = cc.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o + 16, as: UInt32.self) }
                 withUnsafeBytes(of: wm == NONE ? NONE : wm + wb) { for i in 0..<4 { cc[o + 12 + i] = $0[i] } }
@@ -266,7 +279,19 @@ public enum CellJoin {
 
         // 5. Turn restrictions: by edge key, in the cell of their first edge. Local cells win over highway-level duplicates.
         var trRows: [(first: UInt32, edges: [UInt32], applies: UInt32, exc: UInt32, cond: UInt32)] = []
-        var seen = Set<[UInt64]>()
+        // Restrictions already added. Two restrictions on the same edges are one only if they also agree on who they apply to, who is
+        // exempt and when: a truck-only or time-limited ban must not hide another ban on the same turn.
+        struct Seen: Hashable { var edges: [UInt64], applies: UInt32, except: UInt32, cond: [UInt8] }
+        var seen = Set<Seen>()
+        func condKey(_ row: UInt32) -> [UInt8] {
+            guard row != NONE else { return [] }
+            let o = 24 * Int(row)
+            var k = Array(conds[o..<(o + 12)])  // key, vehicle condition, parse, zone, value, threshold
+            k[3] = 0  // not the zone: the copy in a highway-level cell carries its tile's zone, and the local cell's copy (read first) wins
+            let wm = conds.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o + 12, as: UInt32.self) }
+            if wm != NONE { k += weeks[(84 * Int(wm))..<(84 * Int(wm) + 84)] }
+            return k
+        }
         /// The edge with this key, and whether both its end nodes are loaded (an edge to a node that is not loaded was dropped as a border edge).
         func edgeId(_ way: UInt64, _ src: UInt64, _ tgt: UInt64, _ ord: UInt64) -> (id: UInt32?, nodesLoaded: Bool) {
             guard let s = nodeMap[src], let t = nodeMap[tgt] else { return (nil, false) }
@@ -279,7 +304,9 @@ public enum CellJoin {
                 let cnt = Int(a.trMeta[4 * r])
                 defer { pos += cnt }
                 let key = Array(a.trKeys[(4 * pos)..<(4 * (pos + cnt))])
-                if seen.contains(key) { continue }
+                let condRow = a.trMeta[4 * r + 3] == NONE ? NONE : a.trMeta[4 * r + 3] + condBase[ci]
+                let id = Seen(edges: key, applies: a.trMeta[4 * r + 1], except: a.trMeta[4 * r + 2], cond: condKey(condRow))
+                if seen.contains(id) { continue }
                 var ids: [UInt32] = [], unknown = false
                 for k in 0..<cnt {
                     let t = a.trCell[pos + k], lvl = ordered[ci].level
@@ -289,9 +316,8 @@ public enum CellJoin {
                 }
                 if unknown { st.unknownRestrictions += 1; continue }
                 if ids.count != cnt { st.unresolvedRestrictions += 1; continue }
-                seen.insert(key)
-                let cond = a.trMeta[4 * r + 3]
-                trRows.append((ids[0], ids, a.trMeta[4 * r + 1], a.trMeta[4 * r + 2], cond == NONE ? NONE : cond + condBase[ci]))
+                seen.insert(id)
+                trRows.append((ids[0], ids, a.trMeta[4 * r + 1], a.trMeta[4 * r + 2], condRow))
             }
         }
         trRows.sort { $0.first < $1.first }
@@ -309,7 +335,7 @@ public enum CellJoin {
         // 6. Metadata and the file.
         var meta: [String: Any] = ["region": "cells", "built_at": first.meta["graph_built_at"] ?? "", "osm_timestamp": "", "cells": ordered.count]
         if let c = first.meta["country"] { meta["country"] = c }
-        if let z = first.meta["timezones"] { meta["timezones"] = z }
+        if !zones.isEmpty { meta["timezones"] = zones }
         let metaBytes = [UInt8](try JSONSerialization.data(withJSONObject: meta, options: [.sortedKeys]))
         var latlonBytes = [UInt8](repeating: 0, count: 8 * n)
         nLL.withUnsafeBytes { src in latlonBytes.withUnsafeMutableBytes { $0.copyMemory(from: src) } }

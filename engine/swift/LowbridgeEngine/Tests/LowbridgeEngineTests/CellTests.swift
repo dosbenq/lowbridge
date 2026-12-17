@@ -244,3 +244,105 @@ final class CellTests: XCTestCase {
         XCTAssertEqual(CorridorConfig(parsing: "auto,end4,pop30").description, "auto,end 4.0km,route search pops within 30.0km")
     }
 }
+
+/// Cells made in memory, a few nodes each, for rules the Durham fixture does not contain: other time zones, two bans on one turn.
+final class CellJoinRuleTests: XCTestCase {
+    /// A conditional "no motor vehicles" row that holds from `from` to `to` o'clock, every day, in the cell's zone 0.
+    struct Rule { let key: UInt8 = 0; var from: Int, to: Int
+        var mask: [UInt8] {
+            var m = [UInt8](repeating: 0, count: 84)
+            for d in 0..<7 { for q in (from * 4)..<(to * 4) { let b = d * 96 + q; m[b / 8] |= 1 << UInt8(b % 8) } }
+            return m
+        }
+    }
+    struct Ban { var edges: [(way: UInt64, src: UInt64, tgt: UInt64)], applies: UInt32 = 0, except: UInt32 = 0, rule: Int? = nil }
+
+    /// One cell: nodes with OSM ids, edges inside it (source, target, way; `rule` indexes `rules`), and turn bans.
+    func cell(x: Int, zone: String, nodes: [UInt64], edges: [(src: Int, tgt: Int, way: UInt64, rule: Int?)], rules: [Rule] = [], bans: [Ban] = []) throws -> CellFile {
+        func bytes<T>(_ a: [T]) -> Data { a.withUnsafeBytes { Data($0) } }
+        var arrays: [(String, String, [Int], Data)] = []
+        func add<T>(_ name: String, _ dt: String, _ a: [T], shape: [Int]? = nil) { arrays.append((name, dt, shape ?? [a.count], bytes(a))) }
+        let es = edges.sorted { $0.src < $1.src }, m = es.count
+        var first = [UInt32](repeating: 0, count: nodes.count + 1)
+        for e in es { first[e.src + 1] += 1 }
+        for i in 0..<nodes.count { first[i + 1] += first[i] }
+        var attrs = [UInt32](repeating: 0, count: 8), attr: [UInt32] = [], flags: [UInt16] = []
+        for e in es {
+            guard let r = e.rule else { attr.append(0); flags.append(0); continue }
+            attr.append(UInt32(attrs.count / 8)); flags.append(512)
+            attrs += [0, 0, 0, 0, NONE, UInt32(r), 1, 0]
+        }
+        var conds = Data(), weeks: [UInt8] = []
+        for (i, r) in rules.enumerated() {
+            conds.append(contentsOf: [r.key, 0, 0, 0]); conds.append(bytes([UInt32(0), UInt32(0), UInt32(i), UInt32(0), UInt32(0)]))
+            weeks += r.mask
+        }
+        add("n_osm", "<u8", nodes); add("n_latlon", "<i4", nodes.flatMap { [Int32(350_000_000), Int32(truncatingIfNeeded: -800_000_000 + Int($0) * 10_000)] })
+        add("n_flags", "<u2", [UInt16](repeating: 0, count: nodes.count)); add("first_out", "<u4", first)
+        add("e_tgt", "<u4", es.map { UInt32($0.tgt) }); add("e_w", "<u4", [UInt32](repeating: 10_000, count: m)); add("e_len", "<u4", [UInt32](repeating: 1_000, count: m))
+        add("e_flags", "<u2", flags); add("e_rc", "|u1", [UInt8](repeating: 3, count: m)); add("e_sp", "|u1", [UInt8](repeating: 50, count: m))
+        add("e_way", "<u8", es.map(\.way)); add("e_kord", "|u1", [UInt8](repeating: 0, count: m))
+        add("e_gf", "<u4", [UInt32](repeating: NONE, count: m)); add("e_gc", "<u2", [UInt16](repeating: 0, count: m))
+        add("e_attr", "<u4", attr); add("e_label", "<u4", [UInt32](repeating: 0, count: m))
+        add("b_edge", "<u4", [UInt32]()); add("b_osm", "<u8", [UInt64]()); add("b_cell", "<u4", [UInt32]())
+        add("geom", "<i4", [Int32]()); add("attrs", "<u4", attrs); add("lanes", "<u2", [UInt16]())
+        arrays.append(("conds", "|u1", [conds.count], conds)); add("weeks", "|u1", weeks)
+        add("labels", "<u4", [UInt32](repeating: 0, count: 4)); add("signs", "<u4", [UInt32](repeating: 0, count: 2))
+        add("strings", "|u1", [UInt8](repeating: 0, count: 2)); add("feat", "|u1", [UInt8]())
+        add("tr_meta", "<u4", bans.flatMap { [UInt32($0.edges.count), $0.applies, $0.except, $0.rule.map(UInt32.init) ?? NONE] })
+        var trKeys: [UInt64] = []
+        for b in bans { for e in b.edges { trKeys += [e.way, e.src, e.tgt, 0] } }
+        add("tr_keys", "<u8", trKeys)
+        add("tr_cell", "<u4", bans.flatMap { $0.edges.map { _ in UInt32(x) << 16 } })
+        var rows: [[Any]] = [], body = Data()
+        for (name, dt, shape, d) in arrays {
+            rows.append([name, dt, shape, body.count, "raw", d.count]); body.append(d)
+            body.append(Data(count: (16 - body.count % 16) % 16))
+        }
+        let meta: [String: Any] = ["level": "local", "zoom": 10, "x": x, "y": 0, "nodes": nodes.count, "edges": m, "country": "US", "timezones": [zone]]
+        let head = try JSONSerialization.data(withJSONObject: ["meta": meta, "arrays": rows])
+        var out = Data("LBCL".utf8)
+        out.append(contentsOf: [1, 0, 0, 0]); out.append(bytes([UInt32(head.count)])); out.append(head); out.append(body)
+        return try CellFile(out)
+    }
+
+    func closedWays(_ g: Graph, at iso: String) -> Set<UInt64> {
+        let f = VehicleFilter(g, nil, at: ISO8601DateFormatter().date(from: iso)!)
+        return Set(f.blocks((0..<UInt32(g.edgeCount)).filter { g.flags(Int($0)) & 512 != 0 }).keys.map { g.wayId(Int($0)) })
+    }
+
+    /// The same rule, "closed 07:00 to 09:00", on a road in New York time and on a road in Chicago time.
+    func testATimeLimitedRuleIsReadInItsOwnCellsZone() throws {
+        let rush = Rule(from: 7, to: 9)
+        let east = try cell(x: 1, zone: "America/New_York", nodes: [1, 2], edges: [(0, 1, 100, 0)], rules: [rush])
+        let west = try cell(x: 2, zone: "America/Chicago", nodes: [3, 4], edges: [(0, 1, 200, 0)], rules: [rush])
+        for cells in [[east, west], [west, east]] {
+            let g = try CellJoin.join(cells).graph
+            XCTAssertEqual(Set(g.metadata["timezones"] as! [String]), ["America/New_York", "America/Chicago"])
+            XCTAssertEqual(closedWays(g, at: "2026-12-16T12:30:00Z"), [100], "07:30 in New York, 06:30 in Chicago")
+            XCTAssertEqual(closedWays(g, at: "2026-12-16T14:30:00Z"), [200], "09:30 in New York, 08:30 in Chicago")
+            XCTAssertEqual(closedWays(g, at: "2026-12-16T17:00:00Z"), [], "midday in both")
+        }
+    }
+
+    func testCellsOfOneZoneShareOneEntry() throws {
+        let a = try cell(x: 1, zone: "America/Denver", nodes: [1, 2], edges: [(0, 1, 100, 0)], rules: [Rule(from: 7, to: 9)])
+        let b = try cell(x: 2, zone: "America/Denver", nodes: [3, 4], edges: [(0, 1, 200, 0)], rules: [Rule(from: 7, to: 9)])
+        XCTAssertEqual(try CellJoin.join([a, b]).graph.metadata["timezones"] as? [String], ["America/Denver"])
+    }
+
+    /// Two restriction relations on one turn: a time-limited one for everyone and a permanent one for trucks. Both must survive the join.
+    func testTwoBansOnTheSameTurnAreBothKept() throws {
+        let turn = [(way: UInt64(100), src: UInt64(1), tgt: UInt64(2)), (way: UInt64(101), src: UInt64(2), tgt: UInt64(3))]
+        let c = try cell(x: 1, zone: "America/New_York", nodes: [1, 2, 3], edges: [(0, 1, 100, nil), (1, 2, 101, nil)], rules: [Rule(from: 7, to: 9)],
+                         bans: [Ban(edges: turn, rule: 0), Ban(edges: turn, applies: 1), Ban(edges: turn, applies: 1)])
+        let (g, st) = try CellJoin.join([c])
+        XCTAssertEqual(st.restrictions, 2, "the exact repeat is dropped, the truck ban is not")
+        XCTAssertEqual(g.restrictionStats.hgvOnly, 1)
+        XCTAssertEqual(g.restrictionStats.conditional, 1)
+        // at midday the time-limited ban does not apply; the truck ban still has to be there for a truck
+        var truck = Vehicle(); truck.hgv = true
+        let off = VehicleFilter(g, truck, at: ISO8601DateFormatter().date(from: "2026-12-16T17:00:00Z")!).inactiveRestrictions()
+        XCTAssertEqual(off.count, 1)
+    }
+}
