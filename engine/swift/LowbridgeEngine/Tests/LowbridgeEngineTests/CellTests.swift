@@ -223,6 +223,31 @@ final class CellTests: XCTestCase {
         XCTAssertEqual(s.fetchedFiles, 0)
     }
 
+    func testHighwayCellsAlongACorridorRouteLikeTheBox() throws {
+        let s = try store()
+        let box = CellRouter(store: s, config: CorridorConfig(parsing: "hw,end2,pop"))
+        var narrow = CorridorConfig(parsing: "hw,end2,pop,hwcor1")
+        narrow.hwBoxSmall = 0  // the fixture's boxes are small
+        let cor = CellRouter(store: s, config: narrow)
+        for (i, req) in Self.trips.prefix(12).enumerated() {
+            let a = try box.route(req), b = try cor.route(req)
+            same(a.response, b.response, "trip \(i)")
+            XCTAssertLessThanOrEqual(b.stats.hwCells, a.stats.hwCells, "trip \(i)")
+        }
+        XCTAssertEqual(CorridorConfig(parsing: "auto,end4,pop30,hwcor40").description, "auto,end 4.0km,route search pops within 30.0km,hw within 40.0km")
+    }
+
+    func testARouteThatStillNeedsCellsAfterTheLastRoundIsNotReturned() throws {
+        var cfg = CorridorConfig(parsing: "mid,end1,pop")
+        cfg.maxIterations = 1
+        let r = CellRouter(store: try store(), config: cfg)
+        var refused = 0
+        for req in Self.trips {
+            do { let a = try r.route(req); XCTAssertEqual(a.stats.iterations, 1) } catch let e as RouteError { XCTAssertEqual(e.code, "not_converged"); refused += 1 }
+        }
+        XCTAssertGreaterThan(refused, 0)
+    }
+
     func testConfigSpelling() {
         XCTAssertEqual(CorridorConfig(parsing: "auto,end4,pop").description, "auto,end 4.0km,route search pops")
         XCTAssertEqual(CorridorConfig(parsing: "auto,end4,pop30").description, "auto,end 4.0km,route search pops within 30.0km")

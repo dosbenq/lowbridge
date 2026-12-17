@@ -1,5 +1,6 @@
 // lowbridge-cells: route from fetched graph cells, and the WW-7 gate (cells against the whole graph on the 500 route-quality trips).
 //   lowbridge-cells route <cells dir> <request.json|-> [--config auto,end4,buf3] [--list-cells file]
+//   lowbridge-cells compare <cells dir> <trips.json> <out.csv> --config a --against b
 //   lowbridge-cells gate <whole.graph> <cells dir> <trips500.json> <out dir> [--config auto,end4,buf3] [--limit n] [--slice i/n] [--warm]
 // The gate routes every trip twice with the engine's real costs (turn and intersection costs, restrictions, the 50 truck trips with
 // vehicle limits, a fixed departure time): on the whole graph and through the cells, then compares the edge sequences and times.
@@ -124,6 +125,38 @@ case "gate":
                                   "peak_rss_mb": peakRSSMB(), "warm": warm]
     try json(summary).write(toFile: out + "/summary.json", atomically: true, encoding: .utf8)
     print(json(summary))
+case "compare":
+    // lowbridge-cells compare <cells dir> <trips.json> <out.csv> --config a --against b: each trip routed from cells twice, with two
+    // corridor rules, for trips no whole graph in memory can answer (the reference is the other rule's route).
+    guard a.count >= 5 else { print("usage: lowbridge-cells compare <cells dir> <trips.json> <out.csv> --config a --against b"); exit(2) }
+    let other = CorridorConfig(parsing: opt("--against") ?? "auto,end4,pop30")
+    let tj = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[3])!) as! [String: Any]
+    let truck = try JSONDecoder().decode(Vehicle.self, from: JSONSerialization.data(withJSONObject: tj["truck_profile"]!))
+    var csv = "id,mode,class,km,against_km,s,against_s,hw_cells,against_hw_cells,fetched_mb,against_fetched_mb,iterations,against_iterations\n"
+    for t in tj["trips"] as! [[String: Any]] {
+        let o = t["origin"] as! [String: Double], d = t["destination"] as! [String: Double]
+        var req = RouteRequest(origin: Coordinate(lat: o["lat"]!, lon: o["lon"]!), destination: Coordinate(lat: d["lat"]!, lon: d["lon"]!))
+        req.departure_time = DEPART; req.options = RouteOptions(cost_model: "base")
+        let mode = t["mode"] as? String ?? "car"
+        if mode == "truck" { req.vehicle = truck }
+        func run(_ c: CorridorConfig) -> (keys: [Key], km: Double, s: Double, st: CellRouteStats, err: String) {
+            autoreleasepool {
+                do {
+                    let r = CellRouter(store: try CellStore(root: URL(fileURLWithPath: a[2])), config: c)
+                    let (resp, st) = try r.route(req)
+                    guard let route = resp.route else { return ([], -1, -1, st, resp.error?.code ?? "error") }
+                    return (keys(r.lastGraph!, route.edge_ids ?? []), route.distance_m / 1000, route.duration_s, st, "")
+                } catch { return ([], -1, -1, CellRouteStats(), "\(error)") }
+            }
+        }
+        let x = run(config), y = run(other)
+        let cls = x.err != "" || y.err != "" ? (x.err == y.err ? "same error (\(x.err))" : "error: \(x.err) | \(y.err)")
+            : x.keys == y.keys ? (abs(x.s - y.s) < 1e-3 ? "same" : "same edges, different time") : abs(x.s - y.s) < 1e-3 ? "tie" : x.s < y.s ? "faster" : "slower"
+        let line = "\(t["id"] as? String ?? "?"),\(mode),\(cls),\(x.km),\(y.km),\(x.s),\(y.s),\(x.st.hwCells),\(y.st.hwCells),\(Double(x.st.fetchedBytes) / 1e6),\(Double(y.st.fetchedBytes) / 1e6),\(x.st.iterations),\(y.st.iterations)"
+        print(line); fflush(stdout)
+        csv += line + "\n"
+        try csv.write(toFile: a[4], atomically: true, encoding: .utf8)
+    }
 default:
     print("unknown command \(a[1])"); exit(2)
 }

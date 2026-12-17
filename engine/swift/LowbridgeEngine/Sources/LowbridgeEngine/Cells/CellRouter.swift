@@ -27,6 +27,13 @@ public struct CorridorConfig {
     /// Highway level: "hw", "mid", or "auto" (mid for a straight line under `hwSwitchKm`).
     public var hw = "auto", hwSwitchKm = 100.0, margin = 0.25
     public var maxIterations = 40
+    /// How the `hw` cells of a very long trip are chosen. nil: every cell in the box around the two ends. A distance: when the box has more
+    /// than `hwBoxSmall` cells, only the box's cells within that many km of the straight line at first, then the box's cells within that
+    /// distance of the route found and those behind highway border edges the search reached that close to it, until nothing is added.
+    /// This is a heuristic: a narrow corridor misses faster ways round (results in the PR that added it). The whole box is loaded at once when the corridor has no route, or the route has a ferry or is over
+    /// `hwBoxDetour` times the straight line.
+    public var hwCorridorKm: Double?
+    public var hwBoxDetour = 1.3, hwBoxSmall = 8
     public init() {}
 
     /// `auto,end4,buf3` / `hw,1,1` (rings) / `mid,ring2`: the same spelling as scripts/ww/cells_v1.py.
@@ -40,13 +47,14 @@ public struct CorridorConfig {
             else if r.hasPrefix("end"), let v = Double(r.dropFirst(3)) { end = .km(v) }
             else if r.hasPrefix("ring"), let v = Int(r.dropFirst(4)) { route = .ring(v) }
             else if r.hasPrefix("bord"), let v = Double(r.dropFirst(4)) { route = .border(v) }
+            else if r.hasPrefix("hwcor"), let v = Double(r.dropFirst(5)) { hwCorridorKm = v }
             else if r == "pop" { route = .pop(.infinity) }
             else if r.hasPrefix("pop"), let v = Double(r.dropFirst(3)) { route = .pop(v) }
         }
     }
     public var description: String {
         func d(_ r: Reach) -> String { switch r { case .ring(let n): return "ring\(n)"; case .km(let k): return "\(k)km"; case .border(let k): return "border \(k)km"; case .pop(let k): return k.isFinite ? "search pops within \(k)km" : "search pops" } }
-        return "\(hw),end \(d(end)),route \(d(route))"
+        return "\(hw),end \(d(end)),route \(d(route))" + (hwCorridorKm.map { ",hw within \($0)km" } ?? "")
     }
 }
 
@@ -185,7 +193,14 @@ public final class CellRouter {
         let km = hypot((req.origin.lat - req.destination.lat) * 110.574, (req.origin.lon - req.destination.lon) * 111.32 * cos(req.origin.lat * .pi / 180))
         let hwLevel = config.hw == "auto" ? (km < config.hwSwitchKm ? "mid" : "hw") : config.hw
         stats.hwLevel = hwLevel
-        let hw = hwTiles(hwLevel, req.origin, req.destination)
+        let box = hwTiles(hwLevel, req.origin, req.destination)
+        let corridorKm = hwLevel == "hw" && box.count > config.hwBoxSmall ? config.hwCorridorKm : nil
+        var hw = box, boxed = corridorKm == nil
+        if let ck = corridorKm, let z = store.index.levels[hwLevel]?.zoom {
+            let line = Self.densify([[req.origin.lon, req.origin.lat], [req.destination.lon, req.destination.lat]], step: 10)
+            hw = tilesNear(line, zoom: z, level: hwLevel, .km(ck)).intersection(box)
+        }
+        var converged = false
         var local = tilesNear([(req.origin.lat, req.origin.lon), (req.destination.lat, req.destination.lon)], zoom: zl, level: "local", config.end)
         var last: (RouteResponse, Graph, Engine)?
         var widened = 0
@@ -205,20 +220,47 @@ public final class CellRouter {
             let r0 = DispatchTime.now().uptimeNanoseconds
             let engine = Engine(graph: g)
             var resp: RouteResponse, reached: [Bool] = []
-            if case .pop = config.route { (resp, reached) = engine.route(req, cancel: cancel, watching: js.frontier.map(\.node)) }
+            var watchHw = boxed ? [] : js.hwFrontier
+            if !boxed, case .pop = config.route, let z = store.index.levels[hwLevel]?.zoom, zl >= z {
+                // a road out of a loaded local cell can lead into a highway cell that is not loaded either
+                for f in js.frontier { let t = CellTile(f.tile.x >> (zl - z), f.tile.y >> (zl - z)); if !hw.contains(t) { watchHw.append((f.node, t)) } }
+            }
+            if case .pop = config.route { (resp, reached) = engine.route(req, cancel: cancel, watching: js.frontier.map(\.node) + watchHw.map(\.node)) }
+            else if !watchHw.isEmpty {
+                let r = engine.route(req, cancel: cancel, watching: watchHw.map(\.node))
+                resp = r.0; reached = [Bool](repeating: false, count: js.frontier.count) + r.1
+            }
             else { resp = engine.route(req, cancel: cancel) }
             stats.routeSeconds += Double(DispatchTime.now().uptimeNanoseconds - r0) / 1e9
             last = (resp, g, engine)
             guard resp.status == "ok", let route = resp.route else {
+                if !boxed && resp.error?.code != "cancelled" { boxed = true; hw.formUnion(box); continue }  // first: the highway cells of the whole box
                 // no route inside what is loaded: widen by one ring, a few times, then give up with the engine's answer
                 var grown = local
                 for t in local { for dx in -1...1 { for dy in -1...1 where exists("local", CellTile(t.x + dx, t.y + dy)) { grown.insert(CellTile(t.x + dx, t.y + dy)) } } }
                 widened += 1
-                if grown == local || widened > 3 { break }
+                if grown == local || widened > 3 { converged = true; break }  // the engine's answer stands
                 local = grown
                 continue
             }
             let pts = Self.densify(route.geometry.coordinates)
+            var needHw = Set<CellTile>()
+            if corridorKm != nil, !boxed, let z = store.index.levels[hwLevel]?.zoom {
+                let straight = hypot((req.origin.lat - req.destination.lat) * 110.574, (req.origin.lon - req.destination.lon) * 111.32 * cos((req.origin.lat + req.destination.lat) / 2 * .pi / 180))
+                let ferry = (route.edge_ids ?? []).contains { g.flags($0) & EdgeFlag.ferry != 0 }
+                if ferry || route.distance_m / 1000 > config.hwBoxDetour * straight {
+                    boxed = true; needHw = box
+                } else {
+                    let ck = corridorKm!
+                    needHw = tilesNear(Self.densify(route.geometry.coordinates, step: 10), zoom: z, level: hwLevel, .km(ck))
+                    let near = Near(pts, km: ck), off = reached.count - watchHw.count
+                    for (i, f) in watchHw.enumerated() where reached[off + i] && !needHw.contains(f.tile) {
+                        let c = g.coord(node: Int(f.node))
+                        if near.contains(c.lat, c.lon) { needHw.insert(f.tile) }
+                    }
+                    needHw.formIntersection(box)
+                }
+            }
             var need = tilesNear(pts, zoom: zl, level: "local", config.route)
             if case .border(let km) = config.route {
                 need = try borderNeighbours(pts, km: km, cells: files.filter { $0.level == "local" }, zoom: zl)
@@ -234,10 +276,12 @@ public final class CellRouter {
                 }
                 need = need.filter { exists("local", $0) }
             }
-            if need.isSubset(of: local) { break }
-            local.formUnion(need)
+            if need.isSubset(of: local) && needHw.isSubset(of: hw) { converged = true; break }
+            local.formUnion(need); hw.formUnion(needHw)
         }
         guard let (resp, g, engine) = last else { throw CellError.corrupt("no route attempt") }
+        // A route that still leaves what is loaded has roads and turn bans that were never read in full: it is not an answer.
+        if !converged && resp.status == "ok" { throw RouteError(code: "not_converged", message: "the route kept needing more cells after \(config.maxIterations) rounds") }
         lastGraph = g; lastEngine = engine
         stats.localCells = local.count; stats.hwCells = hw.count
         stats.fetchedBytes = store.fetchedBytes; stats.fetchedFiles = store.fetchedFiles; stats.decodedBytes = store.decodedBytes
