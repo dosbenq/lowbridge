@@ -53,6 +53,7 @@ case "gate":
     let truck = try JSONDecoder().decode(Vehicle.self, from: JSONSerialization.data(withJSONObject: tj["truck_profile"]!))
     if let l = opt("--limit").flatMap({ Int($0) }) { trips = Array(trips.prefix(l)) }
     if let s = opt("--slice") { let p = s.split(separator: "/").map { Int($0)! }; trips = trips.enumerated().filter { $0.offset % p[1] == p[0] }.map { $0.element } }
+    // --reroute: each trip is routed, then rerouted from beside it on the loaded roads, and the reroute is what is compared.
     let warm = a.contains("--warm")
     if a.contains("--lowmem") { store.scratchDirectory = FileManager.default.temporaryDirectory }
     let out = a[5]
@@ -68,10 +69,21 @@ case "gate":
         req.departure_time = DEPART; req.options = RouteOptions(cost_model: "base")
         let mode = t["mode"] as? String ?? "car"
         if mode == "truck" { req.vehicle = truck }
-        let w = whole.route(req)
         if !warm { store.clearCache() }
         var cls = "", note = "", st = CellRouteStats(), cr: RouteResponse? = nil
-        do { let r = try router.route(req); cr = r.response; st = r.stats } catch { cls = "error"; note = "\(error)" }
+        do {
+            let r = try router.route(req); cr = r.response; st = r.stats
+            if a.contains("--reroute"), let c = r.response.route?.geometry.coordinates, c.count > 2 {
+                // then a driver who left that route: from 300 m beside the point a third of the way along, on the roads already loaded
+                let p = c[c.count / 3]
+                req.origin = Coordinate(lat: p[1] + 0.0027, lon: p[0])
+                if let rr = try router.reroute(req) { cr = rr.response; st = rr.stats } else {
+                    counts["reroute needs cells", default: 0] += 1
+                    let full = try router.route(req); cr = full.response; st = full.stats
+                }
+            }
+        } catch { cls = "error"; note = "\(error)" }
+        let w = whole.route(req)
         var wd = -1.0, cd = -1.0, wk = -1.0, ck = -1.0
         if let wr = w.route { wd = wr.duration_s; wk = wr.distance_m / 1000 }
         if let cro = cr?.route { cd = cro.duration_s; ck = cro.distance_m / 1000 }

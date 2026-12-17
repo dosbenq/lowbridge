@@ -92,6 +92,21 @@ public final class CellRouter {
     public var config: CorridorConfig
     /// When set, a trip between parts of the set with no road between them ends with `no_road_connection` before any cell is fetched.
     public var connectivity: CellConnectivity?
+    /// When set, a trip longer than this many km (straight lines from the origin through the stops to the destination) ends with
+    /// `trip_too_long` before any cell is fetched: the memory a route needs grows with its length, and a phone has a limit.
+    public var maxTripKm: Double?
+
+    func checkLength(_ req: RouteRequest) throws {
+        guard let max = maxTripKm else { return }
+        let points = [req.origin] + (req.waypoints ?? []) + [req.destination]
+        var km = 0.0
+        for (a, b) in zip(points, points.dropFirst()) {
+            let (p, q) = (a.lat * .pi / 180, b.lat * .pi / 180), dl = (b.lon - a.lon) * .pi / 180
+            let h = sin((q - p) / 2) * sin((q - p) / 2) + cos(p) * cos(q) * sin(dl / 2) * sin(dl / 2)
+            km += 12742 * asin(min(1, h.squareRoot()))
+        }
+        if km > max { throw RouteError(code: "trip_too_long", message: "the trip is \(Int(km)) km as the crow flies; the limit is \(Int(max)) km") }
+    }
     public private(set) var lastGraph: Graph?
     public private(set) var lastEngine: Engine?
 
@@ -137,6 +152,9 @@ public final class CellRouter {
     }
 
     /// Where each loaded cell's border edges start and which cell they lead to, kept so the loop does not decode them again.
+    /// The local cells joined into `lastGraph`, when the last request ended with a route inside them.
+    var routedLocal: Set<CellTile> = []
+
     var borderCache: [String: [(lat: Double, lon: Double, tile: CellTile)]] = [:]
 
     /// The cells named by border edges that start within `km` of the route points.
@@ -184,32 +202,54 @@ public final class CellRouter {
         return out
     }
 
+    /// Routes `req` on the graph of the last route, without fetching or joining anything: what a driver who left the route needs, also with
+    /// no connection. nil when there is no such graph, when it has no route for `req`, or when the cells around the points of `req` (the end
+    /// radius `route` would load) or under the answer are not all loaded in full (roads and turn bans there are unknown): call `route` then.
+    public func reroute(_ req: RouteRequest, cancel: CancelToken? = nil) throws -> (response: RouteResponse, stats: CellRouteStats)? {
+        try checkLength(req)
+        guard let engine = lastEngine, !routedLocal.isEmpty, let zl = store.index.levels["local"]?.zoom else { return nil }
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        let points = ([req.origin] + (req.waypoints ?? []) + [req.destination]).map { (lat: $0.lat, lon: $0.lon) }
+        guard tilesNear(points, zoom: zl, level: "local", config.end).isSubset(of: routedLocal) else { return nil }
+        let resp = engine.route(req, cancel: cancel)
+        if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
+        guard let route = resp.route else { return nil }
+        for p in Self.densify(route.geometry.coordinates, step: 0.25) where !routedLocal.contains(cellTile(lat: p.lat, lon: p.lon, zoom: zl)) { return nil }
+        var stats = CellRouteStats()
+        stats.localCells = routedLocal.count
+        stats.totalSeconds = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e9
+        return (resp, stats)
+    }
+
     /// Routes `req`. The response is the engine's answer on the joined graph; `lastGraph` is that graph (for mapping `edge_ids` to keys).
     /// `cancel` stops the loop between fetches and stops the engine's search; a cancelled request throws `RouteError` `cancelled`.
     public func route(_ req: RouteRequest, cancel: CancelToken? = nil) throws -> (response: RouteResponse, stats: CellRouteStats) {
         let t0 = DispatchTime.now().uptimeNanoseconds
-        lastGraph = nil; lastEngine = nil  // the previous trip's graph and engine are not needed any more
-        store.resetCounters()
-        var stats = CellRouteStats()
-        guard let zl = store.index.levels["local"]?.zoom else { throw CellError.corrupt("no local level in cells.json") }
+        // Refusals that need no cells come first: a request that is turned away leaves the loaded roads as they were.
         if let c = connectivity {
             let points = [req.origin] + (req.waypoints ?? []) + [req.destination]
             for (a, b) in zip(points, points.dropFirst()) where !c.mayConnect(a, b, store.index) {
                 throw RouteError(code: "no_road_connection", message: "no road connects these points")
             }
         }
+        try checkLength(req)
+        lastGraph = nil; lastEngine = nil; routedLocal = []  // the previous trip's graph and engine are not needed any more
+        store.resetCounters()
+        var stats = CellRouteStats()
+        guard let zl = store.index.levels["local"]?.zoom else { throw CellError.corrupt("no local level in cells.json") }
         let km = hypot((req.origin.lat - req.destination.lat) * 110.574, (req.origin.lon - req.destination.lon) * 111.32 * cos(req.origin.lat * .pi / 180))
         let hwLevel = config.hw == "auto" ? (km < config.hwSwitchKm ? "mid" : "hw") : config.hw
         stats.hwLevel = hwLevel
-        let box = hwTiles(hwLevel, req.origin, req.destination)
-        let corridorKm = hwLevel == "hw" && box.count > config.hwBoxSmall ? config.hwCorridorKm : nil
+        let stops = [req.origin] + (req.waypoints ?? []) + [req.destination]  // a trip with stops loads the box of every leg
+        let box = zip(stops, stops.dropFirst()).reduce(into: Set<CellTile>()) { $0.formUnion(hwTiles(hwLevel, $1.0, $1.1)) }
+        let corridorKm = hwLevel == "hw" && stops.count == 2 && box.count > config.hwBoxSmall ? config.hwCorridorKm : nil
         var hw = box, boxed = corridorKm == nil
         if let ck = corridorKm, let z = store.index.levels[hwLevel]?.zoom {
             let line = Self.densify([[req.origin.lon, req.origin.lat], [req.destination.lon, req.destination.lat]], step: 10)
             hw = tilesNear(line, zoom: z, level: hwLevel, .km(ck)).intersection(box)
         }
         var converged = false
-        var local = tilesNear([(req.origin.lat, req.origin.lon), (req.destination.lat, req.destination.lon)], zoom: zl, level: "local", config.end)
+        var local = tilesNear(stops.map { ($0.lat, $0.lon) }, zoom: zl, level: "local", config.end)
         var last: (RouteResponse, Graph, Engine)?
         var widened = 0
         for it in 0..<config.maxIterations {
@@ -298,6 +338,7 @@ public final class CellRouter {
         // A route that still leaves what is loaded has roads and turn bans that were never read in full: it is not an answer.
         if !converged && resp.status == "ok" { throw RouteError(code: "not_converged", message: "the route kept needing more cells after \(config.maxIterations) rounds") }
         lastGraph = g; lastEngine = engine
+        if resp.status == "ok" { routedLocal = local }
         stats.localCells = local.count; stats.hwCells = hw.count
         stats.fetchedBytes = store.fetchedBytes; stats.fetchedFiles = store.fetchedFiles; stats.decodedBytes = store.decodedBytes
         stats.fetchSeconds = store.fetchSeconds; stats.decodeSeconds = store.decodeSeconds

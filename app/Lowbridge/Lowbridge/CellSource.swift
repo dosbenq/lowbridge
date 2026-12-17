@@ -10,8 +10,8 @@ import os
 /// thread or a Swift concurrency task. One round's cells are fetched at the same time, `parallel` at once.
 /// `-cellbase <url>` points it at another host, `-cellversion <v>` at another published set.
 final class CellSource: CellFetcher, @unchecked Sendable {
-    /// The published set this build reads: `<bucket>/cells/<version>/`. North Carolina, cell format v1, from the graph of 2026-12-15.
-    static let defaultVersion = "nc-20261215-v1"
+    /// The published set this build reads: `<bucket>/cells/<version>/`. The 50 states and DC, cell format v1, from OSM data of 2026-12-15.
+    static let defaultVersion = "us-20261215-v1"
     static var version: String { UserDefaults.standard.string(forKey: "cellversion") ?? defaultVersion }
     static var baseURL: URL { UserDefaults.standard.string(forKey: "cellbase").flatMap { URL(string: $0) } ?? TileSource.baseURL }
     /// Its own folder: the map's cache drops everything that is not the basemap's version when the basemap changes.
@@ -26,7 +26,18 @@ final class CellSource: CellFetcher, @unchecked Sendable {
 
     init(cache: TileDiskCache) {
         let v = Self.version, root = Self.baseURL.appending(path: "cells/\(v)")
-        archive = CellArchive(version: v, cache: cache) { HTTPByteSource(url: root.appending(path: $0), version: "cells/\(v)") }
+        archive = CellArchive(version: v, cache: cache) { CuttableSource(inner: HTTPByteSource(url: root.appending(path: $0), version: "cells/\(v)")) }
+    }
+
+    /// `-cellNetCutFile <path>`: while a file exists at that path, every network read fails as if the phone had no connection (what is
+    /// cached still reads). For testing on the simulator, which has no airplane mode.
+    private struct CuttableSource: ByteSource {
+        static let flag = UserDefaults.standard.string(forKey: "cellNetCutFile")
+        let inner: ByteSource
+        func read(offset: UInt64, length: Int) async throws -> Data {
+            if let f = Self.flag, FileManager.default.fileExists(atPath: f) { throw URLError(.notConnectedToInternet) }
+            return try await inner.read(offset: offset, length: length)
+        }
     }
 
     func fetch(_ path: String) throws -> Data {
