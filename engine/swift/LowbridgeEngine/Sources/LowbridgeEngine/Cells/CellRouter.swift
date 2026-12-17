@@ -82,6 +82,8 @@ struct Near {
 public final class CellRouter {
     public let store: CellStore
     public var config: CorridorConfig
+    /// When set, a trip between parts of the set with no road between them ends with `no_road_connection` before any cell is fetched.
+    public var connectivity: CellConnectivity?
     public private(set) var lastGraph: Graph?
     public private(set) var lastEngine: Engine?
 
@@ -182,6 +184,12 @@ public final class CellRouter {
         store.resetCounters()
         var stats = CellRouteStats()
         guard let zl = store.index.levels["local"]?.zoom else { throw CellError.corrupt("no local level in cells.json") }
+        if let c = connectivity {
+            let points = [req.origin] + (req.waypoints ?? []) + [req.destination]
+            for (a, b) in zip(points, points.dropFirst()) where !c.mayConnect(a, b, store.index) {
+                throw RouteError(code: "no_road_connection", message: "no road connects these points")
+            }
+        }
         let km = hypot((req.origin.lat - req.destination.lat) * 110.574, (req.origin.lon - req.destination.lon) * 111.32 * cos(req.origin.lat * .pi / 180))
         let hwLevel = config.hw == "auto" ? (km < config.hwSwitchKm ? "mid" : "hw") : config.hw
         stats.hwLevel = hwLevel
