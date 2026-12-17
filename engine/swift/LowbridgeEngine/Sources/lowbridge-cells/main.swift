@@ -32,6 +32,7 @@ case "route":
     let store = try CellStore(root: URL(fileURLWithPath: a[2]))
     let data = a[3] != "-" ? FileManager.default.contents(atPath: a[3])! : FileHandle.standardInput.readDataToEndOfFile()
     let req = try JSONDecoder().decode(RouteRequest.self, from: data)
+    if a.contains("--lowmem") { store.scratchDirectory = FileManager.default.temporaryDirectory }
     let r = CellRouter(store: store, config: config)
     let (resp, st) = try r.route(req)
     let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys]
@@ -49,6 +50,7 @@ case "gate":
     if let l = opt("--limit").flatMap({ Int($0) }) { trips = Array(trips.prefix(l)) }
     if let s = opt("--slice") { let p = s.split(separator: "/").map { Int($0)! }; trips = trips.enumerated().filter { $0.offset % p[1] == p[0] }.map { $0.element } }
     let warm = a.contains("--warm")
+    if a.contains("--lowmem") { store.scratchDirectory = FileManager.default.temporaryDirectory }
     let out = a[5]
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     let router = CellRouter(store: store, config: config)
