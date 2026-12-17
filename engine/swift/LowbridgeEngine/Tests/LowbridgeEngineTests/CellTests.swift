@@ -223,6 +223,34 @@ final class CellTests: XCTestCase {
         XCTAssertEqual(s.fetchedFiles, 0)
     }
 
+    func testARerouteUsesTheLoadedRoadsAndFetchesNothing() throws {
+        final class Counting: CellFetcher {
+            let inner = FileCellFetcher(root: CellTests.root)
+            var online = true
+            func fetch(_ path: String) throws -> Data {
+                guard online else { throw CellError.io("offline") }
+                return try inner.fetch(path)
+            }
+        }
+        let f = Counting()
+        let r = CellRouter(store: try CellStore(fetcher: f), config: CorridorConfig(parsing: "mid,end2,pop"))
+        let req = Self.trips[0]
+        XCTAssertNil(try r.reroute(req), "nothing is loaded yet")
+        let first = try r.route(req).response
+        f.online = false
+        r.store.clearCache()
+        let again = try XCTUnwrap(try r.reroute(req))
+        same(first, again.response, "same request on the loaded roads")
+    }
+
+    func testStopsAreSeededLikeTheEnds() throws {
+        let (a, b) = (Self.trips[0], Self.trips[1])
+        var req = a
+        req.waypoints = [b.origin]
+        let r = CellRouter(store: try store(), config: CorridorConfig(parsing: "mid,end2,pop"))
+        same(Self.whole.route(req), try r.route(req).response, "one stop")
+    }
+
     func testConfigSpelling() {
         XCTAssertEqual(CorridorConfig(parsing: "auto,end4,pop").description, "auto,end 4.0km,route search pops")
         XCTAssertEqual(CorridorConfig(parsing: "auto,end4,pop30").description, "auto,end 4.0km,route search pops within 30.0km")

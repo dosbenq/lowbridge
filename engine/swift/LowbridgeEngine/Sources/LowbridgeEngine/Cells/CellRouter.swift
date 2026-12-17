@@ -129,6 +129,9 @@ public final class CellRouter {
     }
 
     /// Where each loaded cell's border edges start and which cell they lead to, kept so the loop does not decode them again.
+    /// The local cells joined into `lastGraph`, when the last request ended with a route inside them.
+    var routedLocal: Set<CellTile> = []
+
     var borderCache: [String: [(lat: Double, lon: Double, tile: CellTile)]] = [:]
 
     /// The cells named by border edges that start within `km` of the route points.
@@ -176,11 +179,27 @@ public final class CellRouter {
         return out
     }
 
+    /// Routes `req` on the graph of the last route, without fetching or joining anything: what a driver who left the route needs, also with
+    /// no connection. nil when there is no such graph, when it has no route for `req`, or when the answer leaves the cells that were loaded
+    /// in full (roads and turn bans beyond them are unknown): call `route` then.
+    public func reroute(_ req: RouteRequest, cancel: CancelToken? = nil) throws -> (response: RouteResponse, stats: CellRouteStats)? {
+        guard let engine = lastEngine, !routedLocal.isEmpty, let zl = store.index.levels["local"]?.zoom else { return nil }
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        let resp = engine.route(req, cancel: cancel)
+        if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
+        guard let route = resp.route else { return nil }
+        for p in Self.densify(route.geometry.coordinates, step: 0.25) where !routedLocal.contains(cellTile(lat: p.lat, lon: p.lon, zoom: zl)) { return nil }
+        var stats = CellRouteStats()
+        stats.localCells = routedLocal.count
+        stats.totalSeconds = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e9
+        return (resp, stats)
+    }
+
     /// Routes `req`. The response is the engine's answer on the joined graph; `lastGraph` is that graph (for mapping `edge_ids` to keys).
     /// `cancel` stops the loop between fetches and stops the engine's search; a cancelled request throws `RouteError` `cancelled`.
     public func route(_ req: RouteRequest, cancel: CancelToken? = nil) throws -> (response: RouteResponse, stats: CellRouteStats) {
         let t0 = DispatchTime.now().uptimeNanoseconds
-        lastGraph = nil; lastEngine = nil  // the previous trip's graph and engine are not needed any more
+        lastGraph = nil; lastEngine = nil; routedLocal = []  // the previous trip's graph and engine are not needed any more
         store.resetCounters()
         var stats = CellRouteStats()
         guard let zl = store.index.levels["local"]?.zoom else { throw CellError.corrupt("no local level in cells.json") }
@@ -193,8 +212,9 @@ public final class CellRouter {
         let km = hypot((req.origin.lat - req.destination.lat) * 110.574, (req.origin.lon - req.destination.lon) * 111.32 * cos(req.origin.lat * .pi / 180))
         let hwLevel = config.hw == "auto" ? (km < config.hwSwitchKm ? "mid" : "hw") : config.hw
         stats.hwLevel = hwLevel
-        let hw = hwTiles(hwLevel, req.origin, req.destination)
-        var local = tilesNear([(req.origin.lat, req.origin.lon), (req.destination.lat, req.destination.lon)], zoom: zl, level: "local", config.end)
+        let stops = [req.origin] + (req.waypoints ?? []) + [req.destination]
+        let hw = zip(stops, stops.dropFirst()).reduce(into: Set<CellTile>()) { $0.formUnion(hwTiles(hwLevel, $1.0, $1.1)) }
+        var local = tilesNear(([req.origin] + (req.waypoints ?? []) + [req.destination]).map { ($0.lat, $0.lon) }, zoom: zl, level: "local", config.end)
         var last: (RouteResponse, Graph, Engine)?
         var widened = 0
         for it in 0..<config.maxIterations {
@@ -247,6 +267,7 @@ public final class CellRouter {
         }
         guard let (resp, g, engine) = last else { throw CellError.corrupt("no route attempt") }
         lastGraph = g; lastEngine = engine
+        if resp.status == "ok" { routedLocal = local }
         stats.localCells = local.count; stats.hwCells = hw.count
         stats.fetchedBytes = store.fetchedBytes; stats.fetchedFiles = store.fetchedFiles; stats.decodedBytes = store.decodedBytes
         stats.fetchSeconds = store.fetchSeconds; stats.decodeSeconds = store.decodeSeconds

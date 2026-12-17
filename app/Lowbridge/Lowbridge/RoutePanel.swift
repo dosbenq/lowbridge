@@ -38,7 +38,7 @@ struct RoutePanel: View {
                     }
                 }
             }
-            if model.busy { HStack { ProgressView(); Text("Routing…") } }
+            if model.busy { HStack { ProgressView(); Text(model.busyNote ?? "Routing…") } }
             if let e = model.error { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.stop.color).font(Theme.Text.secondary) }
             if model.isPreparing { PreparingMap(model: model) }
             else if model.route == nil && !model.busy && model.error == nil { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
@@ -112,6 +112,7 @@ struct RoutePanel: View {
         if WorldCoverage.shared.viewOutside { return OutsideCoverage.hint }  // WW-19
         switch model.engineState {
         case .loading, .preparing: return "Preparing map…"
+        case .missing where CellDirections.enabled: return "Search for a place, or long-press the map to set a start and a destination."
         case .missing: return "No road graph: copy north-carolina.graph into Documents (app/scripts/sim_data.sh)."
         case .failed(let m): return "Road graph failed to load: \(m)"
         case .ready(let t):

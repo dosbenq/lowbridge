@@ -46,6 +46,25 @@ final class RouteService: @unchecked Sendable {
     /// Set to cancel a request: one still waiting in the queue is skipped, one running stops within a few ms (#155; the engine polls it).
     typealias Cancel = CancelToken
 
+    /// The region graph can be asked about these points: it is open and they are all inside its bounding box.
+    func covers(_ points: [CLLocationCoordinate2D]) async -> Bool {
+        await run { [self] in
+            guard let e = engine else { return false }
+            guard let b = (e.graph.metadata["bbox"] as? [NSNumber])?.map(\.doubleValue), b.count == 4 else { return true }
+            return points.allSatisfy { $0.longitude >= b[0] && $0.latitude >= b[1] && $0.longitude <= b[2] && $0.latitude <= b[3] }
+        }
+    }
+
+    /// The request both the region graph and the graph cells are asked with.
+    func request(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle?, options: RouteOptions?, heading: Double?, via: [Coordinate]) -> RouteRequest {
+        var req = RouteRequest(origin: Coordinate(lat: a.latitude, lon: a.longitude), destination: Coordinate(lat: b.latitude, lon: b.longitude))
+        req.vehicle = vehicle
+        req.start_heading_deg = heading
+        req.waypoints = via.isEmpty ? nil : via
+        req.options = options ?? RouteOptions(); req.options?.lane_corridors = true
+        return req
+    }
+
     /// Returns the response and the wall time in ms (queueing and conversion included). Nil response: cancelled or no engine.
     func route(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle? = nil, options: RouteOptions? = nil, heading: Double? = nil, via: [Coordinate] = [],
                alternatives: Int = 0, traffic: TrafficOverlay? = nil, cancel: Cancel? = nil) async -> (RouteResponse?, Double) {
@@ -127,6 +146,12 @@ final class RouteModel {
     private var seq = 0
     @ObservationIgnored private var altsCancel: RouteService.Cancel?  // the background alternatives request (#145)
     private let service = RouteService()
+    /// The engine over the joined graph cells the current route was planned on; nil while the route (if any) is the region graph's.
+    /// Edge ids belong to one graph: the matcher, guidance and along-route search all follow this.
+    @ObservationIgnored private var cellEngine: Engine?
+    private(set) var busyNote: String?
+    @ObservationIgnored private var cellCancel: RouteService.Cancel?
+    @ObservationIgnored private var rerouteRetryAt = 0.0
     // Live guidance (LB-027): `progress` changes on every fix while navigating.
     private(set) var navigating = false
     private(set) var progress: GuidanceProgress?
@@ -170,7 +195,7 @@ final class RouteModel {
     @ObservationIgnored private var traffic: (overlay: TrafficOverlay, observed: Double)?
 
     var origin: CLLocationCoordinate2D? { start ?? here }
-    var engine: Engine? { service.engine }
+    var engine: Engine? { cellEngine ?? service.engine }
 
     /// The route, the request it was made with and the part still ahead, for stops along the route (LB-063). nil without a route.
     var alongRoute: (route: Route, request: RouteRequest, from_m: Double)? {
@@ -197,7 +222,7 @@ final class RouteModel {
         case .success(let (loadMs, indexMs)):
             engineState = .ready(String(format: "graph %.0f ms · snap index %.0f ms", loadMs, indexMs))
             NSLog("ENGINE_PREPARE graph %.0f ms, prepare %.0f ms, total %.0f ms", loadMs, indexMs, (CACurrentMediaTime() - t0) * 1000)
-            matcher = await service.matcher()
+            if cellEngine == nil { matcher = await service.matcher() }
             matcher?.vehicle = vehicle.request  // #162: truck-only turn bans apply while matching
             if routeWaiting { routeWaiting = false; Task { await compute() } }  // asked for while preparing (#182)
             return true
@@ -214,7 +239,7 @@ final class RouteModel {
     /// runs on the engine's queue after any route request still waiting there.
     func closeEngine() async {
         reset()
-        tracker = nil; matcher = nil; ahead = nil; laneMotion.stop(); laneFeed = nil; laneEstimate = nil
+        tracker = nil; matcher = nil; ahead = nil; cellEngine = nil; CellDirections.shared.release(); laneMotion.stop(); laneFeed = nil; laneEstimate = nil
         DrivingHistoryStore.shared.endTrip()  // the recorder follows edge ids of the graph being closed
         engineState = .loading; routeWaiting = false
         await service.close()
@@ -224,7 +249,7 @@ final class RouteModel {
     func reopenEngine() async { _ = await openEngine() }
 
     func load() async {
-        guard await openEngine() else { return }
+        if !(await openEngine()), !CellDirections.enabled { return }  // without a region graph, directions come from graph cells
         // Debug launch arguments: `-route lat,lon,lat,lon` (repeatable screenshots),
         // `-fly <s>` / `-routeloop <s>` (fps test: camera fly-over, without / with routes running).
         let args = UserDefaults.standard
@@ -274,7 +299,7 @@ final class RouteModel {
         setHere(loc.coordinate)
         guard navigating else { freeDriveFix(loc); return }
         guard let m = tracker?.update(GPSFix(loc)) else { return }
-        DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: matcher?.graph)  // LB-048: the turn actually taken
+        if cellEngine == nil { DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: matcher?.graph) }  // the history is keyed to the region graph  // LB-048: the turn actually taken
         let p = m.progress
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
@@ -293,7 +318,7 @@ final class RouteModel {
                                         accuracy_m: loc.horizontalAccuracy)  // LB-049: on another road, or far off the line; LB-081: only while moving
         if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
         if m.offRouteOffset_m <= offRoute.threshold_m { speak(p) }  // no new prompt on a fix that may be the first off-route one
-        if confirmed && !rerouting { Task { await reroute(from: loc, road: m.road, since: t0) } }
+        if confirmed && !rerouting && CACurrentMediaTime() >= rerouteRetryAt { Task { await reroute(from: loc, road: m.road, since: t0) } }
     }
 
     // MARK: lane estimate (LB-091)
@@ -470,6 +495,7 @@ final class RouteModel {
         freeTrigger.update(speed_mps: nil, now: Date.now.timeIntervalSinceReferenceDate, routeActive: true); endFreeDrive(routeStarted: true)  // LB-046
         tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
         laneFeed?.reset(); laneEstimate = nil
+        if cellEngine != nil { CellDirections.shared.prefetch(along: line) }
     }
 
     func stopNavigation() {
@@ -490,11 +516,42 @@ final class RouteModel {
 
         // Stops already reached are dropped; the reroute goes through the rest (LB-051).
         let passed = StopNumbering.passed(route: route, step: progress?.step ?? 0)
-        let (resp, _) = await service.route(road.map { .init(latitude: $0.lat, longitude: $0.lon) } ?? loc.coordinate, d,
-                                            vehicle: vehicle.request, options: avoid.request,
-                                            heading: road?.bearing_deg ?? (loc.course >= 0 && loc.speed > 1 ? loc.course : nil),  // LB-034: no U-turn after a missed turn
-                                            via: remainingStops(passed: passed), traffic: currentTraffic)  // original stop numbers (#121)
+        let from: CLLocationCoordinate2D = road.map { .init(latitude: $0.lat, longitude: $0.lon) } ?? loc.coordinate
+        let heading = road?.bearing_deg ?? (loc.course >= 0 && loc.speed > 1 ? loc.course : nil)  // LB-034: no U-turn after a missed turn
+        let via = remainingStops(passed: passed)  // original stop numbers (#121)
+        var resp: RouteResponse?, joined: Engine?
+        if cellEngine == nil {
+            (resp, _) = await service.route(from, d, vehicle: vehicle.request, options: avoid.request, heading: heading, via: via, traffic: currentTraffic)
+            // off the region's roads (over the state line): the graph cells answer
+            if CellDirections.enabled, let code = resp?.error?.code, Self.beyondRegion.contains(code) { resp = nil } else if resp == nil { return }
+        }
+        if resp == nil {
+            let cancel = RouteService.Cancel()
+            cellCancel?.cancel(); cellCancel = cancel
+            let mine = seq
+            let out = await CellDirections.shared.route(service.request(from, d, vehicle: vehicle.request, options: avoid.request, heading: heading, via: via), reroute: cellEngine != nil, cancel: cancel)
+            guard navigating, mine == seq else { return }
+            switch out {
+            case .cancelled: return
+            case .offline:
+                error = CellDirections.offlineRerouteMessage
+                rerouteRetryAt = CACurrentMediaTime() + 10  // not on every fix
+                return
+            case .answer(let answer, let e):
+                guard answer.route != nil, e != nil else {
+                    error = CellDirections.message(answer.error, rerouting: true)
+                    rerouteRetryAt = CACurrentMediaTime() + 10
+                    return
+                }
+                resp = answer; joined = e
+            }
+        }
         guard navigating, let resp, let r = resp.route else { return }
+        if let joined, joined !== cellEngine {
+            await adopt(joined)
+            guard navigating else { return }
+        }
+        error = nil; rerouteRetryAt = 0
         seq += 1  // a route still being computed for the old origin must not replace this one
         StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)
         setRoute(r)
@@ -504,6 +561,18 @@ final class RouteModel {
         offRoute.reset(anchor: GeoPoint(loc.coordinate))  // LB-081: drift from here is judged by movement
         timing = String(format: "reroute %.0f ms (engine %.0f ms)", (CACurrentMediaTime() - t0) * 1000, resp.meta.compute_ms)
         print("REROUTE", timing!, "from", loc.coordinate.latitude, loc.coordinate.longitude)
+    }
+
+    /// Error codes that say the region graph does not have the roads for a request, rather than that no route exists.
+    private static let beyondRegion: Set<String> = ["out_of_region", "no_road_nearby", "no_route"]
+
+    /// Switches guidance to the graph the next route's edge ids belong to: `nil` for the region graph, else a join of graph cells.
+    private func adopt(_ joined: Engine?) async {
+        cellEngine = joined
+        ahead = nil
+        if let e = joined { matcher = await Task.detached(priority: .userInitiated) { e.makeMatcher() }.value }
+        else { matcher = await service.matcher() }
+        matcher?.vehicle = vehicle.request
     }
 
     /// The stops still to drive after `passed` more were reached, each with its trip number (#121, #161): every request made while navigating uses this.
@@ -572,7 +641,7 @@ final class RouteModel {
     }
 
     private func clearRoute() {
-        seq += 1; altsCancel?.cancel(); overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false; traffic = nil
+        seq += 1; altsCancel?.cancel(); cellCancel?.cancel(); busyNote = nil; overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false; traffic = nil
         if navigating { stopNavigation() }
     }
 
@@ -587,9 +656,14 @@ final class RouteModel {
             error = OutsideCoverage.route
             return
         }
-        guard case .ready = engineState else {  // the engine is still preparing (or a region reloads): route as soon as it is ready (#182)
-            if isPreparing { routeWaiting = true; error = nil }
-            return
+        let points = [o, d] + stops.map(\.coord)
+        let regionReady: Bool
+        if case .ready = engineState { regionReady = await service.covers(points) } else {
+            // the engine is still preparing (or a region reloads): route as soon as it is ready (#182). With no region graph at all, the
+            // graph cells answer.
+            if isPreparing { routeWaiting = true; error = nil; return }
+            guard CellDirections.enabled else { return }
+            regionReady = false
         }
         if !vehicle.missing.isEmpty {
             seq += 1; route = nil; line = []; routes = []; overlayVersion += 1
@@ -600,12 +674,51 @@ final class RouteModel {
         let mine = seq
         let passed = navigating ? StopNumbering.passed(route: route, step: progress?.step ?? 0) : 0  // before the await: the route and step it reads are the ones the request was made for
         altsCancel?.cancel(); altsCancel = nil  // #145: alternatives for the old request are no longer wanted
+        cellCancel?.cancel(); cellCancel = nil; busyNote = nil
         busy = true; error = nil
         // #145: the best route first, without alternatives; they follow in the background.
         // #161: while navigating, stops already reached are not routed again and the rest keep their original numbers.
-        let (resp, wallMs) = await service.route(o, d, vehicle: vehicle.request, options: avoid.request,
-                                                 via: remainingStops(passed: passed), traffic: navigating ? currentTraffic : nil)
-        guard mine == seq, let resp else { return }  // a newer request replaced this one
+        let via = remainingStops(passed: passed)
+        var regional: RouteResponse?, wallMs = 0.0
+        if regionReady || (!CellDirections.enabled) {
+            let r = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, via: via, traffic: navigating && cellEngine == nil ? currentTraffic : nil)
+            guard mine == seq, let got = r.0 else { return }  // a newer request replaced this one
+            (regional, wallMs) = (got, r.1)
+        }
+        var joined: Engine?
+        // The region graph's answer stands, "no legal route for this vehicle" included. Graph cells are asked when it has no roads for the trip.
+        if CellDirections.enabled, regional == nil || regional?.error.map({ Self.beyondRegion.contains($0.code) }) == true {
+            let cancel = RouteService.Cancel()
+            cellCancel = cancel
+            busyNote = "Getting the roads for this trip…"
+            let t0 = CACurrentMediaTime()
+            let out = await CellDirections.shared.route(service.request(o, d, vehicle: vehicle.request, options: avoid.request, heading: nil, via: via), cancel: cancel)
+            guard mine == seq else { return }
+            busyNote = nil; wallMs = (CACurrentMediaTime() - t0) * 1000
+            switch out {
+            case .cancelled: busy = false; return
+            case .offline:
+                if regional == nil {
+                    busy = false; route = nil; line = []; routes = []; overlayVersion += 1
+                    error = CellDirections.offlineMessage
+                    return
+                }  // inside the region's box with no connection: the region graph's own message below
+            case .answer(let answer, let e):
+                if answer.route != nil || regional == nil {
+                    guard answer.route != nil, let e else {
+                        busy = false; route = nil; line = []; routes = []; overlayVersion += 1
+                        error = CellDirections.message(answer.error)
+                        return
+                    }
+                    regional = answer; joined = e
+                }
+            }
+        }
+        guard let resp = regional else { return }
+        if resp.route != nil, joined !== cellEngine {
+            await adopt(joined)
+            guard mine == seq else { return }
+        }
         busy = false
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
         print("ROUTE_FIRST", timing!)
@@ -615,8 +728,8 @@ final class RouteModel {
             setRoute(r)
             if let n = destinationName { PlacesStore.shared.addRecent(Place(name: n, coord: d)) }  // LB-054: recents
             if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
-            if !navigating {
-                traffic = nil
+            if !navigating { traffic = nil }
+            if !navigating && cellEngine == nil {  // live traffic and alternatives are matched against the region graph
                 Task {
                     await applyLiveTraffic(mine, r, o, d)  // LB-199: then the same request again with live speeds, when there is a key
                     if stops.isEmpty { await addAlternatives(mine, o, d) }  // LB-050: none with stops
@@ -667,7 +780,7 @@ final class RouteModel {
 
     static func message(_ e: RouteError?) -> String {
         switch e?.code {
-        case "out_of_region": return "Outside the loaded region: this map and road graph cover North Carolina only."
+        case "out_of_region": return "Outside the roads on this iPhone. Connect to the internet to plan this trip."
         case "no_road_nearby": return "No road within 500 m of the start or destination."
         case "no_route": return "No route found between these points."
         default: return "Routing failed: \(e?.message ?? "unknown error")"

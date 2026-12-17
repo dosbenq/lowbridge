@@ -1,0 +1,122 @@
+import CoreLocation
+import Foundation
+import LowbridgeEngine
+import LowbridgeRegions
+import os
+
+/// Directions from the published graph cells of the US (docs/interfaces/graph_cells.md), for trips the installed region graph does not
+/// cover. Cells are fetched as a trip needs them and kept in the cell cache, so a second request over the same roads needs no network.
+///
+/// One serial queue of its own: a trip that waits for a download never holds up a request on the region graph. `-nocells YES` turns it off.
+final class CellDirections: @unchecked Sendable {
+    static let shared = CellDirections()
+    static var enabled: Bool { !UserDefaults.standard.bool(forKey: "nocells") }
+    /// Gated on the US cells against whole-graph references (`pop30`), with highway cells of very long trips chosen along a corridor.
+    static let config = "auto,end4,pop30,hwcor120"
+
+    enum Outcome {
+        /// The engine's answer. With a route, `engine` is the engine over the graph its `edge_ids` belong to.
+        case answer(RouteResponse, Engine?)
+        /// Cells were needed and could not be fetched.
+        case offline
+        case cancelled
+    }
+
+    private let queue = DispatchQueue(label: "app.lowbridge.cellroute", qos: .userInitiated)
+    private var router: CellRouter?  // queue only
+    private let cache = CellSource.makeCache()
+    private let prefetcher = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
+
+    private func run<T>(_ work: @escaping () -> T) async -> T {
+        await withCheckedContinuation { c in queue.async { c.resume(returning: work()) } }
+    }
+
+    private func open() throws -> CellRouter {
+        if let r = router { return r }
+        let store = try CellStore(fetcher: CellSource(cache: cache))
+        store.maxCached = 48
+        store.scratchDirectory = FileManager.default.temporaryDirectory
+        let r = CellRouter(store: store, config: CorridorConfig(parsing: Self.config))
+        if let u = Bundle.main.url(forResource: "cell-components", withExtension: "json", subdirectory: "MapAssets"),
+           let t = try? CellConnectivity(json: Data(contentsOf: u)) { r.connectivity = t }
+        router = r
+        return r
+    }
+
+    /// `reroute`: the car left a route planned here. The roads already loaded for that route are tried first, so most reroutes need
+    /// neither the network nor a new join.
+    func route(_ req: RouteRequest, reroute: Bool = false, cancel: CancelToken?) async -> Outcome {
+        prefetcher.withLock { $0?.cancel(); $0 = nil }  // the request gets the connection to itself
+        return await run { [self] in
+            if cancel?.isCancelled == true { return .cancelled }
+            let t0 = CFAbsoluteTimeGetCurrent()
+            do {
+                let r = try open()
+                let (resp, st) = try (reroute ? r.reroute(req, cancel: cancel) : nil) ?? r.route(req, cancel: cancel)
+                NSLog("CELL_ROUTE %@ %@ %.1f s, %d local + %d %@ cells, %d rounds, %.1f MB read%@", reroute ? "reroute" : "route", resp.route != nil ? "ok" : resp.error?.code ?? "error",
+                      CFAbsoluteTimeGetCurrent() - t0, st.localCells, st.hwCells, st.hwLevel, st.iterations, Double(st.fetchedBytes) / 1e6, st.iterations == 0 ? " (loaded roads)" : "")
+                if resp.error?.code == "cancelled" { return .cancelled }
+                return .answer(resp, resp.route != nil ? r.lastEngine : nil)
+            } catch let e as RouteError {
+                NSLog("CELL_ROUTE refused %@ %.1f s", e.code, CFAbsoluteTimeGetCurrent() - t0)
+                if e.code == "cancelled" { return .cancelled }
+                return .answer(RouteResponse(status: "error", error: e, meta: Meta(graph: GraphInfo(region: "cells", osm_timestamp: "", built_at: ""), compute_ms: 0)), nil)
+            } catch is CancellationError {
+                return .cancelled
+            } catch {
+                NSLog("CELL_ROUTE failed %@", "\(error)")
+                if cancel?.isCancelled == true { return .cancelled }
+                if error is CellError {
+                    return .answer(RouteResponse(status: "error", error: RouteError(code: "cells_unreadable", message: "\(error)"), meta: Meta(graph: GraphInfo(region: "cells", osm_timestamp: "", built_at: ""), compute_ms: 0)), nil)
+                }
+                return .offline  // what is left is the fetcher's: no connection, a timeout, a server error
+            }
+        }
+    }
+
+    /// Fetches the local cells along a route into the cache, in driving order, while the driver is on their way: a reroute further on
+    /// then does not wait for the network. One cell at a time; stops at the first failure or when another request starts.
+    func prefetch(along line: [CLLocationCoordinate2D]) {
+        guard !line.isEmpty else { return }
+        let cache = cache
+        let task = Task.detached(priority: .utility) {
+            let archive = CellSource(cache: cache).archive
+            guard let json = try? await archive.index(), let index = try? CellIndex(json: json), let zoom = index.levels["local"]?.zoom else { return }
+            var seen = Set<CellTile>(), order: [CellTile] = []
+            for c in line {
+                let dlat = 3 / 110.574, dlon = 3 / (111.32 * cos(c.latitude * .pi / 180))
+                for (y, x) in [(0.0, 0.0), (-dlat, -dlon), (-dlat, dlon), (dlat, -dlon), (dlat, dlon)] {
+                    let t = cellTile(lat: c.latitude + y, lon: c.longitude + x, zoom: zoom)
+                    if seen.insert(t).inserted, index.exists("local", t.x, t.y) { order.append(t) }
+                }
+            }
+            var done = 0
+            for t in order {
+                if Task.isCancelled { break }
+                guard let row = index.row("local", t.x, t.y), (try? await archive.file(row.key + ".cell.xz")) != nil else { break }
+                done += 1
+            }
+            NSLog("CELL_PREFETCH %d of %d cells along the route are on the phone", done, order.count)
+        }
+        prefetcher.withLock { $0?.cancel(); $0 = task }
+    }
+
+    /// Lets go of the joined roads (the trip was cleared).
+    func release() {
+        prefetcher.withLock { $0?.cancel(); $0 = nil }
+        queue.async { [self] in router = nil }
+    }
+
+    static func message(_ e: RouteError?, rerouting: Bool = false) -> String {
+        switch e?.code {
+        case "no_road_connection": return "No road connects these two places, so there is no driving route between them."
+        case "no_road_nearby": return "No road within 500 m of the start or destination."
+        case "no_route": return "No route found between these points."
+        case "no_legal_route": return "No route found that is legal for this vehicle: \(e?.message ?? "")"
+        case "no_cells": return "There are no roads in the map data here."
+        default: return "Couldn't work out a route for this trip. (\(e?.code ?? "unknown"))"
+        }
+    }
+    static let offlineMessage = "Can't get the roads for this trip. Check your internet connection and try again."
+    static let offlineRerouteMessage = "You're off the route, and there's no connection to get roads for a new one. Head back to the route if you can."
+}
