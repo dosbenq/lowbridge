@@ -16,6 +16,8 @@ final class WorldCoverage {
     /// Where the map looks, kept by the map view. Not observed: a pinch moves it every frame, and only the flip of
     /// `viewOutside` should redraw SwiftUI.
     @ObservationIgnored private var viewCenter: CLLocationCoordinate2D?
+    /// Centre of the map as last drawn: what search calls "near" before there is a location fix.
+    var mapCenter: CLLocationCoordinate2D? { viewCenter }
     @ObservationIgnored private var viewZoom = 0.0
     /// Zoomed in past the world skeleton (z6) on somewhere outside the coverage: the map has no more detail than the skeleton,
     /// and routing and search have no data. Drives the banner, the search note and the route panel hint. Set only when it flips.

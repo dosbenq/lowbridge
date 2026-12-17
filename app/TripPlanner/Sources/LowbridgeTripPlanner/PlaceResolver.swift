@@ -230,12 +230,15 @@ public final class PlaceResolver {
     /// `candidates` without aliases.
     func search(_ query: String, focus: LowbridgeSearch.Coordinate?, variants: Bool = true) throws -> (best: [PlaceCandidate], fuzzy: Bool) {
         func run(_ text: String) throws -> [LowbridgeSearch.SearchResult] {
-            var r = try index.search(SearchQuery(text: text, focus: focus, limit: Self.perQueryLimit)).results
+            var first = SearchQuery(text: text, focus: focus, limit: Self.perQueryLimit)
+            first.readings = false  // "Costco in Durham" stays a fuzzy match: the planner does its own readings
+            var r = try index.search(first).results
             if let f = focus {
                 // Every named place near the focus too: a common word ("southpoint", 500 matches, mostly addresses) can push the one meant out of the top 50.
                 let d = Self.nearBoxDeg, cosLat = max(cos(f.lat * .pi / 180), 0.2)
                 var q = SearchQuery(text: text, focus: f, kinds: [.poi, .place], limit: 300)
                 q.bbox = [f.lon - d / cosLat, f.lat - d, f.lon + d / cosLat, f.lat + d]
+                q.readings = false
                 let have = Set(r.map(\.id))
                 r += try index.places(matching: q).results.filter { !have.contains($0.id) }
             }

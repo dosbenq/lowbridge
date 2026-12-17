@@ -19,6 +19,9 @@ public struct SearchQuery: Codable {
     /// Stop category id (`StopCategories.all`, search.md v1.1). When set, `text` is ignored and the nearest places of
     /// that category are returned. When nil, a `text` that is exactly a category phrase ("gas station") is resolved.
     public var category: String?
+    /// False: no readings of the words as a town name, a category in a town or a loose typo (search.md, "Around the name"). For callers
+    /// that judge themselves whether a result is what was said, such as the voice trip planner. nil means true.
+    public var readings: Bool? = nil
     public init(text: String, focus: Coordinate? = nil, bbox: [Double]? = nil, kinds: [Kind]? = nil, limit: Int? = nil,
                 category: String? = nil) {
         self.text = text; self.focus = focus; self.bbox = bbox; self.kinds = kinds; self.limit = limit; self.category = category

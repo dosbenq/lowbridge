@@ -1,6 +1,7 @@
 # On-device search (addresses and places)
 
-**Status: v1.3** (LB-084 adds places from Overture Maps Places: the `place.source` column, the `overture_place` table and
+**Status: v1.4** (address points and places of every category, additive, below; query handling for house numbers, states, units, towns
+and typos needs no new index. LB-084 adds places from Overture Maps Places: the `place.source` column, the `overture_place` table and
 `results[].source` / `attribution`, all additive, below. LB-079 changes only the query side: typed names, food words and ranking, below; the index format and every
 v1.0-v1.2 file are unchanged. I-168 adds the `tourism` column and the atm, parking and hotel categories; v1.1 is LB-062, stop categories and brands, both additive; a v1.0 index and v1.0 client calls keep working). Contract between the search index builder (Python, `scripts/`), the Swift
 module `LowbridgeSearch` and the app. Search runs fully offline on the phone against one
@@ -96,6 +97,36 @@ CREATE TABLE overture_place(id INTEGER PRIMARY KEY,   -- = place.id
   Ship a v1.3 index only to an app that shows them (this PR's app or later).
 - Readers detect `source` with `pragma_table_info('place')` (`SearchIndex.hasSource`); without it every place is `osm`.
 
+### v1.4: address points and places of every category
+
+A v1.4 file is a v1.3 index plus two things, written by `scripts/searchq/add_overture.py` (numbers: `results/ww/search-quality.md`).
+A v1.3 reader opens it: it sees the new places and ignores the address tables.
+
+```sql
+-- one row per (street, ZIP, postal city); house numbers and their positions are packed, so only street names are in full-text search
+CREATE TABLE addr_street(
+  id      INTEGER PRIMARY KEY,
+  name    TEXT NOT NULL,     -- "Morehead Avenue"
+  context TEXT NOT NULL,     -- "Durham 27701"
+  locality TEXT NOT NULL,    -- the municipality, when it is not the postal city; else ""
+  lat_e5  INTEGER NOT NULL,  -- south-most latitude of the row's points, 1e-5 degree
+  lon_e5  INTEGER NOT NULL,  -- west-most longitude
+  points  BLOB NOT NULL);    -- per house number, ascending, three unsigned LEB128 varints:
+                             --   number minus the previous number (first: the number), lat_e5 offset, lon_e5 offset
+CREATE VIRTUAL TABLE addr_fts USING fts5(name, context, locality, content='addr_street', content_rowid='id',
+  tokenize='unicode61 remove_diacritics 2', prefix='2 3');
+-- meta: version_minor='4', address_points, address_streets, address_sources
+```
+
+- **Source.** Overture Maps addresses theme for the state (the National Address Database in North Carolina, US public domain). The
+  builder reads only datasets whose licence is on its allow list and prints what it skipped, for states with other sources.
+- **Places.** Overture places outside the stop and food categories, `source = 'overture'`, `detail = 'overture=<basic category>'`,
+  `rank` 15, no `poi_tag` row (they are found by name, never by a stop category). `overture_place` has a row for them only when
+  Foursquare or AllThePlaces is a provider, which is when the credit line names one.
+- Readers detect the address tables by name (`SearchIndex.hasAddressPoints`).
+- A result from the address points has `osm` `"a<addr_street.id>/<number>"` (kind `address`), or `"a<addr_street.id>"` (kind `street`)
+  when the number is in no source: then `name` is the street and `location` is its closest known house number.
+
 ## Query
 
 | Field | Type | Req. | Notes |
@@ -106,6 +137,7 @@ CREATE TABLE overture_place(id INTEGER PRIMARY KEY,   -- = place.id
 | `kinds` | list of string | no | subset of `address`, `street`, `place`, `poi`; default all |
 | `limit` | int | no | default 10, max 50 |
 | `category` | string | no | v1.1. A stop category id (below). When set, `text` is ignored for matching. |
+| `readings` | bool | no | v1.4. Default true. `false` turns off the readings of the words as a town name, a category in a town and a loose typo ("Around the name", below); the voice trip planner sets it. |
 
 Query handling:
 1. Lowercase, strip diacritics and punctuation, split on whitespace. Apostrophes (straight or curly) do not split a word.
@@ -137,6 +169,21 @@ them without ("wendys"), joined ("cookout", "chickfila"), split ("mc donalds") o
   "Greensboro" brings no post offices); they count as full text matches.
 - Places with the same name (ignoring case and apostrophes) get the same text score, the best of theirs, so distance alone
   orders the branches of a chain.
+
+### Around the name: numbers, states, units, towns (search quality)
+
+On the query side, for every index version (`SmartSearch.swift`):
+
+- A trailing unit after a house number ("Ste 105", "#4", "Apt B"), a trailing country, and the region's own state after a comma
+  (", NC", ", North Carolina") are removed. Without a comma the state is removed only when the words as typed match nothing.
+- A query that starts with a house number also searches `addr_fts` with the other words (with one-typo corrections from the street
+  names, without trailing words, and without a direction word the list does not have) and looks the number up in the matching streets.
+  Doors with the number come first, nearest first. With no such door, or only doors over 60 km away, the street comes first.
+- A query that is exactly the name of a city, town, village, suburb or hamlet puts that place first.
+- When no name is what was typed, a settlement name at the end is read as "where": "sweet talk cafe apex" searches "sweet talk cafe"
+  around Apex, whatever town the place's own `context` names. A stop category before it is a category search around the town:
+  "coffee in raleigh", "pharmacy cary". `distance_m` stays measured from `focus`.
+- When nothing at all matched, words are retried one edit away without requiring the same first two letters ("hmalet").
 
 ### Stop categories and brands (v1.1)
 

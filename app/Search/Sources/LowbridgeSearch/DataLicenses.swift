@@ -18,11 +18,13 @@ public enum DataLicenses {
 
     /// What we changed, as the Foursquare NOTICE and Apache-2.0 section 4(b) ask.
     public static let changes = """
-        Changes: Lowbridge keeps Overture Maps Places records (release recorded in the index) that are in stop and food \
-        categories, open, with confidence 0.8 or more and a recent provider update; removes duplicates and places \
+        Changes: Lowbridge keeps Overture Maps Places records (release recorded in the index) that are open, with \
+        confidence 0.8 or more and a recent provider update; removes duplicates and places \
         OpenStreetMap already has; maps categories to OpenStreetMap-style tags; and gives chain branches the name \
         OpenStreetMap uses for the brand. Foursquare data was transformed to the Overture schema by Overture Maps \
         Foundation. Copyright 2024 Foursquare Labs, Inc. All rights reserved.
+        Street addresses (search 1.4): National Address Database (NAD) from the U.S. Department of Transportation and the \
+        individual states that contribute to the database, through Overture Maps Foundation.
         """
 
     public static let texts: [(title: String, text: String)] = [
