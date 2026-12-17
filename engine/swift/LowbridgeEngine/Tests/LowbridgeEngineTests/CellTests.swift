@@ -223,6 +223,47 @@ final class CellTests: XCTestCase {
         XCTAssertEqual(s.fetchedFiles, 0)
     }
 
+    func testHighwayCellsAlongACorridorRouteLikeTheBox() throws {
+        let s = try store()
+        let box = CellRouter(store: s, config: CorridorConfig(parsing: "hw,end2,pop"))
+        var narrow = CorridorConfig(parsing: "hw,end2,pop,hwcor1")
+        narrow.hwBoxSmall = 0  // the fixture's boxes are small
+        let cor = CellRouter(store: s, config: narrow)
+        for (i, req) in Self.trips.prefix(12).enumerated() {
+            let a = try box.route(req), b = try cor.route(req)
+            same(a.response, b.response, "trip \(i)")
+            XCTAssertLessThanOrEqual(b.stats.hwCells, a.stats.hwCells, "trip \(i)")
+        }
+        XCTAssertEqual(CorridorConfig(parsing: "auto,end4,pop30,hwcor40").description, "auto,end 4.0km,route search pops within 30.0km,hw within 40.0km")
+    }
+
+    func testARouteThatStillNeedsCellsAfterTheLastRoundIsNotReturned() throws {
+        var cfg = CorridorConfig(parsing: "mid,end1,pop")
+        cfg.maxIterations = 1
+        let r = CellRouter(store: try store(), config: cfg)
+        var refused = 0
+        for req in Self.trips {
+            do { let a = try r.route(req); XCTAssertEqual(a.stats.iterations, 1) } catch let e as RouteError { XCTAssertEqual(e.code, "not_converged"); refused += 1 }
+        }
+        XCTAssertGreaterThan(refused, 0)
+    }
+
+    #if canImport(Darwin)
+    func testMappedCellsAndAMappedJoinRouteLikeTheOnesInMemory() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cells-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let s = try store()
+        s.scratchDirectory = dir
+        let (g, _) = try CellJoin.join(try cells(s), scratch: dir)
+        let engine = Engine(graph: g)
+        for (i, req) in Self.trips.enumerated() { same(Self.whole.route(req), engine.route(req), "trip \(i)") }
+        let r = CellRouter(store: s, config: CorridorConfig(parsing: "mid,end2,pop"))
+        same(Self.whole.route(Self.trips[0]), try r.route(Self.trips[0]).response, "corridor loop")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), [], "nothing is left in the scratch folder")
+    }
+    #endif
+
     func testARerouteUsesTheLoadedRoadsAndFetchesNothing() throws {
         final class Counting: CellFetcher {
             let inner = FileCellFetcher(root: CellTests.root)
@@ -251,50 +292,68 @@ final class CellTests: XCTestCase {
         same(Self.whole.route(req), try r.route(req).response, "one stop")
     }
 
-    #if canImport(Darwin)
-    func testMappedCellsAndAMappedJoinRouteLikeTheOnesInMemory() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cells-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let s = try store()
-        s.scratchDirectory = dir
-        let (g, _) = try CellJoin.join(try cells(s), scratch: dir)
-        let engine = Engine(graph: g)
-        for (i, req) in Self.trips.enumerated() { same(Self.whole.route(req), engine.route(req), "trip \(i)") }
-        let r = CellRouter(store: s, config: CorridorConfig(parsing: "mid,end2,pop"))
-        same(Self.whole.route(Self.trips[0]), try r.route(Self.trips[0]).response, "corridor loop")
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), [], "nothing is left in the scratch folder")
-    }
-    #endif
-
-    func testHighwayCellsAlongACorridorRouteLikeTheBox() throws {
-        let s = try store()
-        let box = CellRouter(store: s, config: CorridorConfig(parsing: "hw,end2,pop"))
-        var narrow = CorridorConfig(parsing: "hw,end2,pop,hwcor1")
-        narrow.hwBoxSmall = 0  // the fixture's boxes are small
-        let cor = CellRouter(store: s, config: narrow)
-        for (i, req) in Self.trips.prefix(12).enumerated() {
-            let a = try box.route(req), b = try cor.route(req)
-            same(a.response, b.response, "trip \(i)")
-            XCTAssertLessThanOrEqual(b.stats.hwCells, a.stats.hwCells, "trip \(i)")
-        }
-        XCTAssertEqual(CorridorConfig(parsing: "auto,end4,pop30,hwcor40").description, "auto,end 4.0km,route search pops within 30.0km,hw within 40.0km")
-    }
-
-    func testARouteThatStillNeedsCellsAfterTheLastRoundIsNotReturned() throws {
-        var cfg = CorridorConfig(parsing: "mid,end1,pop")
-        cfg.maxIterations = 1
-        let r = CellRouter(store: try store(), config: cfg)
-        var refused = 0
-        for req in Self.trips {
-            do { let a = try r.route(req); XCTAssertEqual(a.stats.iterations, 1) } catch let e as RouteError { XCTAssertEqual(e.code, "not_converged"); refused += 1 }
-        }
-        XCTAssertGreaterThan(refused, 0)
-    }
-
     func testConfigSpelling() {
         XCTAssertEqual(CorridorConfig(parsing: "auto,end4,pop").description, "auto,end 4.0km,route search pops")
         XCTAssertEqual(CorridorConfig(parsing: "auto,end4,pop30").description, "auto,end 4.0km,route search pops within 30.0km")
+    }
+}
+
+/// The committed table of the US set (app/Lowbridge/Lowbridge/MapAssets/cell-components.json) against places whose answer is known.
+final class CellConnectivityTests: XCTestCase {
+    static let table = try! CellConnectivity(json: Data(contentsOf: CellTests.dir.appending(path: "../../../../../app/Lowbridge/Lowbridge/MapAssets/cell-components.json").standardized))
+    static func p(_ lat: Double, _ lon: Double) -> Coordinate { Coordinate(lat: lat, lon: lon) }
+    let honolulu = p(21.3069, -157.8583), kailua = p(21.4022, -157.7394), hilo = p(19.7241, -155.0868), kona = p(19.6400, -155.9969)
+    let kahului = p(20.8893, -156.4729), lihue = p(21.9811, -159.3711), anchorage = p(61.2181, -149.9003), fairbanks = p(64.8378, -147.7164)
+    let seattle = p(47.6062, -122.3321), miami = p(25.7617, -80.1918), nome = p(64.5011, -165.4064)
+
+    /// An index that says every tile the test asks about has a local cell, with the US set's counts.
+    func index(_ points: [Coordinate], nodes: Int? = nil) throws -> CellIndex {
+        let t = Self.table
+        let cells: [[String: Any]] = points.map { c in
+            let k = cellTile(lat: c.lat, lon: c.lon, zoom: t.zoom)
+            return ["key": "local/10/\(k.x)/\(k.y)", "level": "local", "zoom": 10, "x": k.x, "y": k.y]
+        }
+        return try CellIndex(json: JSONSerialization.data(withJSONObject: ["format_major": 1, "graph": ["nodes": nodes ?? t.nodes, "edges": t.edges],
+                                                                           "levels": ["local": ["zoom": 10]], "cells": cells]))
+    }
+
+    func testNoRoadBetweenIslandsOrToAlaska() throws {
+        for (a, b) in [(honolulu, hilo), (kahului, hilo), (honolulu, lihue), (seattle, anchorage), (miami, honolulu), (anchorage, nome), (kona, kahului)] {
+            XCTAssertFalse(Self.table.mayConnect(a, b, try index([a, b])))
+            XCTAssertFalse(Self.table.mayConnect(b, a, try index([a, b])))
+        }
+    }
+
+    func testRoadsWithinOneNetwork() throws {
+        for (a, b) in [(honolulu, kailua), (hilo, kona), (anchorage, fairbanks), (seattle, miami)] { XCTAssertTrue(Self.table.mayConnect(a, b, try index([a, b]))) }
+    }
+
+    func testAnotherSetOrAPointWithNoCellIsNeverRefused() throws {
+        XCTAssertTrue(Self.table.mayConnect(honolulu, hilo, try index([honolulu, hilo], nodes: 1)))
+        XCTAssertTrue(Self.table.mayConnect(honolulu, hilo, try index([honolulu])))
+    }
+
+    func testTheRouterRefusesBeforeItFetchesACell() throws {
+        final class OnlyIndex: CellFetcher {
+            let json: Data
+            var asked: [String] = []
+            init(_ json: Data) { self.json = json }
+            func fetch(_ path: String) throws -> Data {
+                asked.append(path)
+                guard path == "cells.json" else { throw CellError.io(path) }
+                return json
+            }
+        }
+        let t = Self.table
+        let cells: [[String: Any]] = [honolulu, hilo].map { c in
+            let k = cellTile(lat: c.lat, lon: c.lon, zoom: 10)
+            return ["key": "local/10/\(k.x)/\(k.y)", "level": "local", "zoom": 10, "x": k.x, "y": k.y]
+        }
+        let f = OnlyIndex(try JSONSerialization.data(withJSONObject: ["format_major": 1, "graph": ["nodes": t.nodes, "edges": t.edges], "levels": ["local": ["zoom": 10]], "cells": cells]))
+        let r = CellRouter(store: try CellStore(fetcher: f))
+        r.connectivity = t
+        XCTAssertThrowsError(try r.route(RouteRequest(origin: honolulu, destination: hilo))) { XCTAssertEqual(($0 as? RouteError)?.code, "no_road_connection") }
+        XCTAssertEqual(f.asked, ["cells.json"])
     }
 }
 
@@ -397,63 +456,5 @@ final class CellJoinRuleTests: XCTestCase {
         var truck = Vehicle(); truck.hgv = true
         let off = VehicleFilter(g, truck, at: ISO8601DateFormatter().date(from: "2026-12-16T17:00:00Z")!).inactiveRestrictions()
         XCTAssertEqual(off.count, 1)
-    }
-}
-/// The committed table of the US set (app/Lowbridge/Lowbridge/MapAssets/cell-components.json) against places whose answer is known.
-final class CellConnectivityTests: XCTestCase {
-    static let table = try! CellConnectivity(json: Data(contentsOf: CellTests.dir.appending(path: "../../../../../app/Lowbridge/Lowbridge/MapAssets/cell-components.json").standardized))
-    static func p(_ lat: Double, _ lon: Double) -> Coordinate { Coordinate(lat: lat, lon: lon) }
-    let honolulu = p(21.3069, -157.8583), kailua = p(21.4022, -157.7394), hilo = p(19.7241, -155.0868), kona = p(19.6400, -155.9969)
-    let kahului = p(20.8893, -156.4729), lihue = p(21.9811, -159.3711), anchorage = p(61.2181, -149.9003), fairbanks = p(64.8378, -147.7164)
-    let seattle = p(47.6062, -122.3321), miami = p(25.7617, -80.1918), nome = p(64.5011, -165.4064)
-
-    /// An index that says every tile the test asks about has a local cell, with the US set's counts.
-    func index(_ points: [Coordinate], nodes: Int? = nil) throws -> CellIndex {
-        let t = Self.table
-        let cells: [[String: Any]] = points.map { c in
-            let k = cellTile(lat: c.lat, lon: c.lon, zoom: t.zoom)
-            return ["key": "local/10/\(k.x)/\(k.y)", "level": "local", "zoom": 10, "x": k.x, "y": k.y]
-        }
-        return try CellIndex(json: JSONSerialization.data(withJSONObject: ["format_major": 1, "graph": ["nodes": nodes ?? t.nodes, "edges": t.edges],
-                                                                           "levels": ["local": ["zoom": 10]], "cells": cells]))
-    }
-
-    func testNoRoadBetweenIslandsOrToAlaska() throws {
-        for (a, b) in [(honolulu, hilo), (kahului, hilo), (honolulu, lihue), (seattle, anchorage), (miami, honolulu), (anchorage, nome), (kona, kahului)] {
-            XCTAssertFalse(Self.table.mayConnect(a, b, try index([a, b])))
-            XCTAssertFalse(Self.table.mayConnect(b, a, try index([a, b])))
-        }
-    }
-
-    func testRoadsWithinOneNetwork() throws {
-        for (a, b) in [(honolulu, kailua), (hilo, kona), (anchorage, fairbanks), (seattle, miami)] { XCTAssertTrue(Self.table.mayConnect(a, b, try index([a, b]))) }
-    }
-
-    func testAnotherSetOrAPointWithNoCellIsNeverRefused() throws {
-        XCTAssertTrue(Self.table.mayConnect(honolulu, hilo, try index([honolulu, hilo], nodes: 1)))
-        XCTAssertTrue(Self.table.mayConnect(honolulu, hilo, try index([honolulu])))
-    }
-
-    func testTheRouterRefusesBeforeItFetchesACell() throws {
-        final class OnlyIndex: CellFetcher {
-            let json: Data
-            var asked: [String] = []
-            init(_ json: Data) { self.json = json }
-            func fetch(_ path: String) throws -> Data {
-                asked.append(path)
-                guard path == "cells.json" else { throw CellError.io(path) }
-                return json
-            }
-        }
-        let t = Self.table
-        let cells: [[String: Any]] = [honolulu, hilo].map { c in
-            let k = cellTile(lat: c.lat, lon: c.lon, zoom: 10)
-            return ["key": "local/10/\(k.x)/\(k.y)", "level": "local", "zoom": 10, "x": k.x, "y": k.y]
-        }
-        let f = OnlyIndex(try JSONSerialization.data(withJSONObject: ["format_major": 1, "graph": ["nodes": t.nodes, "edges": t.edges], "levels": ["local": ["zoom": 10]], "cells": cells]))
-        let r = CellRouter(store: try CellStore(fetcher: f))
-        r.connectivity = t
-        XCTAssertThrowsError(try r.route(RouteRequest(origin: honolulu, destination: hilo))) { XCTAssertEqual(($0 as? RouteError)?.code, "no_road_connection") }
-        XCTAssertEqual(f.asked, ["cells.json"])
     }
 }
