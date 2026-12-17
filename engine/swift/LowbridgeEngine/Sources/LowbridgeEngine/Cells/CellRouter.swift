@@ -188,11 +188,13 @@ public final class CellRouter {
     }
 
     /// Routes `req` on the graph of the last route, without fetching or joining anything: what a driver who left the route needs, also with
-    /// no connection. nil when there is no such graph, when it has no route for `req`, or when the answer leaves the cells that were loaded
-    /// in full (roads and turn bans beyond them are unknown): call `route` then.
+    /// no connection. nil when there is no such graph, when it has no route for `req`, or when the cells around the points of `req` (the end
+    /// radius `route` would load) or under the answer are not all loaded in full (roads and turn bans there are unknown): call `route` then.
     public func reroute(_ req: RouteRequest, cancel: CancelToken? = nil) throws -> (response: RouteResponse, stats: CellRouteStats)? {
         guard let engine = lastEngine, !routedLocal.isEmpty, let zl = store.index.levels["local"]?.zoom else { return nil }
         let t0 = DispatchTime.now().uptimeNanoseconds
+        let points = ([req.origin] + (req.waypoints ?? []) + [req.destination]).map { (lat: $0.lat, lon: $0.lon) }
+        guard tilesNear(points, zoom: zl, level: "local", config.end).isSubset(of: routedLocal) else { return nil }
         let resp = engine.route(req, cancel: cancel)
         if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
         guard let route = resp.route else { return nil }

@@ -643,6 +643,16 @@ final class RouteModel {
     private func clearRoute() {
         seq += 1; altsCancel?.cancel(); cellCancel?.cancel(); busyNote = nil; overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false; traffic = nil
         if navigating { stopNavigation() }
+        if cellEngine != nil {  // back to the region graph for free drive, search and the voice planner; the joined roads are let go
+            cellEngine = nil; matcher = nil; ahead = nil; CellDirections.shared.release()
+            let mine = seq
+            Task {
+                let m = await service.matcher()
+                guard mine == seq, cellEngine == nil else { return }  // a newer route has set its own
+                matcher = m; matcher?.vehicle = vehicle.request
+                NSLog("CELL_CLEARED matcher on %@", m == nil ? "nothing" : "the region graph")
+            }
+        }
     }
 
     func compute() async {
