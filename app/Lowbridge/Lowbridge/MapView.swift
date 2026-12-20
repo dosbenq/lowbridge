@@ -27,6 +27,7 @@ struct MapView: UIViewRepresentable {
         var onLongPress: (CLLocationCoordinate2D) -> Void = { _ in }
         var onChoose: (Int) -> Void = { _ in }
         var onLocation: (CLLocation) -> Void = { _ in }
+        var pen = PenOverlay()  // PL-1: freehand sketch capture (SketchPen.swift)
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -62,6 +63,7 @@ struct MapView: UIViewRepresentable {
         context.coordinator.lanes.dark = look == .night || dark
         context.coordinator.shown = (look, dark)
         context.coordinator.route = route
+        context.coordinator.penLayer.setEnabled(route.pen.enabled, map, onStroke: route.pen.onStroke)
         if StreamBench.enabled { StreamBench.shared.attach(map) }  // WW-0
         // WW-2: a new map version, or the cache was cleared: build the style again so MapLibre asks for the tiles afresh.
         NotificationCenter.default.addObserver(forName: TileSource.changed, object: nil, queue: .main) { [weak map, weak c = context.coordinator] _ in
@@ -87,6 +89,8 @@ struct MapView: UIViewRepresentable {
         c.lanes.update(map, route.lanes)
         if route.recenterTick != old.recenterTick { c.recenter(map) }
         if let p = route.follow { if p != old.follow { c.follow(map, p) } } else if old.follow != nil { c.unfollow(map) }
+        c.penLayer.setEnabled(route.pen.enabled, map, onStroke: route.pen.onStroke)
+        if old.pen.version != route.pen.version, let style = map.style { c.penLayer.draw(style, route.pen) }
         if route.signs.map(\.id) != old.signs.map(\.id), let style = map.style { RoadSignLayer.update(style, signs: route.signs) }
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
         if route.followUser != old.followUser, route.follow == nil {
@@ -119,14 +123,20 @@ struct MapView: UIViewRepresentable {
         var landmarks: LandmarkLayer?, bench: LandmarkBench?, night = false
         let lanes = LaneStageDriver()
 
+        lazy var penLayer = PenMapLayer(target: self, action: #selector(pen))
+        @objc func pen(_ g: PenGesture) {
+            guard let map = g.view as? MLNMapView else { return }
+            penLayer.handle(g, map)
+        }
+
         @objc func longPress(_ g: UILongPressGestureRecognizer) {
-            guard g.state == .began, let map = g.view as? MLNMapView else { return }
+            guard g.state == .began, !route.pen.enabled, let map = g.view as? MLNMapView else { return }
             route.onLongPress(map.convert(g.location(in: map), toCoordinateFrom: map))
         }
 
         /// A tap on an alternative route line chooses it.
         @objc func tap(_ g: UITapGestureRecognizer) {
-            guard let map = g.view as? MLNMapView else { return }
+            guard let map = g.view as? MLNMapView, !route.pen.enabled else { return }
             let p = g.location(in: map), box = CGRect(x: p.x - 16, y: p.y - 16, width: 32, height: 32)
             if let i = map.visibleFeatures(in: box, styleLayerIdentifiers: ["route_alt"]).first?.attribute(forKey: "index") as? Int { route.onChoose(i) }
         }
@@ -135,6 +145,8 @@ struct MapView: UIViewRepresentable {
             reportView(map)
             drawRoute(style)
             lanes.reapply(style)  // LB-068
+            PenMapLayer.install(style)  // PL-1
+            penLayer.draw(style, route.pen)
             RoadSignLayer.install(style, dark: night, us: RoadWarningSettings.usStyle(route.country), imperial: RoadWarningSettings.imperial(route.country))
             RoadSignLayer.update(style, signs: route.signs)
             landmarks = nil  // the old style took its layer with it
