@@ -9,7 +9,7 @@ final class AlongRouteTests: XCTestCase {
     static let graph = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../../../tests/regression/durham.graph").standardized.path
     typealias C = LowbridgeEngine.Coordinate
 
-    struct Poi { var id: Int, name: String, lat: Double, lon: Double, amenity = "", brand = "" }
+    struct Poi { var id: Int, name: String, lat: Double, lon: Double, amenity = "", brand = "", tourism = "" }
 
     /// A route of a few km across Durham, and an index with POIs placed on graph nodes within 1.5 km of it (plus one far away).
     func setUp(file: StaticString = #filePath) throws -> (Engine, SearchIndex, Route, RouteRequest, [Poi]) {
@@ -58,7 +58,7 @@ final class AlongRouteTests: XCTestCase {
             """
         for p in pois {
             sql += "INSERT INTO place VALUES(\(p.id),3,'\(p.name)','Durham 27701','',\(Int(p.lat * 1e7)),\(Int(p.lon * 1e7)),30,'n',\(p.id));"
-            sql += "INSERT INTO poi_tag VALUES(\(p.id),'\(p.amenity)','','','\(p.brand)','','');"
+            sql += "INSERT INTO poi_tag VALUES(\(p.id),'\(p.amenity)','','','\(p.brand)','','\(p.tourism)');"
         }
         sql += "INSERT INTO place_fts(rowid,name,context) SELECT id,name,context FROM place;"
         XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK, String(cString: sqlite3_errmsg(db)))

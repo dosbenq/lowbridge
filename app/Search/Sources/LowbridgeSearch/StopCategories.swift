@@ -110,6 +110,17 @@ public enum StopCategories {
         f("smoothie", "Smoothies", ["smoothie", "juice", "juice bar"], cuisine: ["juice", "smoothie"], name: ["smoothie", "smoothies", "juice"]),
     ]
 
+    /// Search-only travel categories (PL-6): rest areas and attractions for corridor stops. Not in `all` (the trip planner's closed
+    /// voice list, trip_request.md), but `resolve` and `category(id:)` know them, like `food`. They match OSM `tourism` / `amenity`
+    /// tags and Overture places mapped to them; parks (`leisure`) are not in the index tags, so there is no park category.
+    public static let travel: [StopCategory] = [
+        StopCategory(id: "rest_area", label: "Rest area", phrases: ["rest area", "rest stop", "picnic area", "picnic"], amenities: ["toilets"],
+                     shops: [], cuisines: [], tourisms: ["picnic_site"]),
+        StopCategory(id: "attraction", label: "Attraction", phrases: ["attraction", "tourist attraction", "sightseeing", "museum", "viewpoint", "scenic view", "zoo", "theme park"],
+                     amenities: [], shops: [], cuisines: [],
+                     tourisms: ["attraction", "museum", "viewpoint", "zoo", "theme_park", "aquarium", "gallery"]),
+    ]
+
     /// A food category; the name words default to its id-like phrase words (a single-word phrase is a name word).
     private static func f(_ id: String, _ label: String, _ phrases: [String], cuisine: [String], name: [String]? = nil) -> StopCategory {
         var cat = StopCategory(id: id, label: label, phrases: phrases, amenities: [], shops: [], cuisines: cuisine, tourisms: [])
@@ -129,11 +140,11 @@ public enum StopCategories {
 
     private static let byPhrase: [String: StopCategory] = {
         var m: [String: StopCategory] = [:]
-        for cat in all + food { for p in cat.phrases { m[normalise(p).joined(separator: " ")] = cat } }
+        for cat in all + food + travel { for p in cat.phrases { m[normalise(p).joined(separator: " ")] = cat } }
         return m
     }()
 
-    public static func category(id: String) -> StopCategory? { all.first { $0.id == id } ?? food.first { $0.id == id } }
+    public static func category(id: String) -> StopCategory? { all.first { $0.id == id } ?? food.first { $0.id == id } ?? travel.first { $0.id == id } }
 
     /// The category the whole text names, or nil. "gas station", "nearest coffee", "stop for coffee near me" resolve;
     /// "durham station" and "starbucks" do not. A plural ("burgers", "restaurants", "sandwiches") and a generic word after a

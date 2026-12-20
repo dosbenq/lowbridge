@@ -43,3 +43,17 @@ final class ResultLinesTests: XCTestCase {
         XCTAssertEqual(Set(l).count, rows.count)
     }
 }
+
+/// PL-6: the search-only travel categories resolve, are not in the closed trip-planner list, and match their OSM tags.
+final class TravelCategoryTests: XCTestCase {
+    func testResolveAndMatch() {
+        XCTAssertEqual(StopCategories.resolve("rest stop")?.id, "rest_area")
+        XCTAssertEqual(StopCategories.resolve("tourist attraction")?.id, "attraction")
+        XCTAssertEqual(StopCategories.category(id: "attraction")?.label, "Attraction")
+        XCTAssertFalse(StopCategories.all.contains { $0.id == "attraction" || $0.id == "rest_area" })
+        XCTAssertTrue(StopCategories.category(id: "attraction")!.matches(amenity: "", shop: "", cuisine: "", tourism: "museum"))
+        XCTAssertTrue(StopCategories.category(id: "rest_area")!.matches(amenity: "", shop: "", cuisine: "", tourism: "picnic_site"))
+        XCTAssertFalse(StopCategories.category(id: "attraction")!.matches(amenity: "cafe", shop: "", cuisine: "", tourism: "hotel"))
+        XCTAssertEqual(StopCategories.resolve("restroom")?.id, "restroom")
+    }
+}

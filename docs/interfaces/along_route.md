@@ -32,6 +32,9 @@ For a leg of a trip (#114): route the leg (`origin -> next stop`), call `stopsAl
 `RouteRequest` (vehicle, avoid, departure time of the leg). A route with waypoints has the edge ids of all its legs, so
 `alongRangeM` can select one leg by its distances (`legs[i].distance_m`).
 
+`stopsAlongRoute` takes a last parameter `order: StopOrder = .detour`; `.alongRoute` lists the same best `n` in driving order. That is
+how corridor stops are built, see [corridor_stops.md](corridor_stops.md) (PL-6); the default ranking below is unchanged.
+
 Order: `detour_min` (the search cost) ascending, then where the detour leaves the route (earlier first), then id. The list is deterministic.
 
 ### Typed phrases
