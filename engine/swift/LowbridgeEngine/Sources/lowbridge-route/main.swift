@@ -9,6 +9,8 @@
 //   lowbridge-route batch <graph> <requests.jsonl> <responses.jsonl>: one route.md request per line in, one response per line out, same order
 //     (LB-192: scripts/rq/compare.py; one process and one snap index for all the trips)
 //   lowbridge-route serve <graph>: like batch, but reads requests from stdin until it closes and answers each at once (LB-194 compare page)
+//   lowbridge-route snap <graph> <outdir> <sketch.json>... [--spacing m] [--corridor m] [--pass m] [--lag m] [--dev m] [--uturn m] [--no-relax]
+//     PL-2: snap each hand-drawn sketch (lowbridge.sketch.v1) to roads; writes <outdir>/<name>.route.json and prints one JSON line per sketch
 //   lowbridge-route info <graph> [--crc]
 //   lowbridge-route compare <graph> <pairs.csv> <out.csv> --speeds <speed_factors.json> [--depart ISO8601]
 // Any command takes --speeds <file> to enable cost_model "learned" (see docs/interfaces/speeds.md), and --intersection-costs <file>
@@ -130,6 +132,44 @@ case "serve":  // LB-194: stay up; one route.md request per stdin line, one resp
     while let l = readLine() {
         var o = engine.route(json: Data(l.utf8)); o.append(10)
         FileHandle.standardOutput.write(o)
+    }
+case "snap":
+    let t1 = now(); engine.prepare()
+    let prepMs = Double(now() - t1) / 1e6
+    var p = SketchSnapParams()
+    var files: [String] = []
+    var k = 4
+    while k < a.count {
+        func num() -> Double { k += 1; return Double(a[k])! }
+        switch a[k] {
+        case "--spacing": p.anchorSpacing_m = num()
+        case "--corridor": p.corridor_m = num()
+        case "--pass": p.pass_m = num()
+        case "--lag": p.lag_m = num()
+        case "--dev": p.dev_m = num()
+        case "--uturn": p.uTurn_m = num()
+        case "--no-relax": p.relax = [1]
+        default: files.append(a[k])
+        }
+        k += 1
+    }
+    try! FileManager.default.createDirectory(atPath: a[3], withIntermediateDirectories: true)
+    for f in files {
+        let doc = try! JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: f)!) as! [String: Any]
+        let name = doc["name"] as? String ?? URL(fileURLWithPath: f).deletingPathExtension().lastPathComponent
+        let pts = (doc["points"] as! [[NSNumber]]).map { $0.map { $0.doubleValue } }
+        let q0 = now()
+        let r = engine.snapSketch(pts, params: p)
+        let ms = Double(now() - q0) / 1e6
+        let meta0: [String: Any] = ["snap_ms": (ms * 10).rounded() / 10, "load_ms": (loadMs * 10).rounded() / 10, "prepare_ms": (prepMs * 10).rounded() / 10,
+            "anchors": r.anchors, "relax_level": r.relaxLevel, "states": r.states, "route_length_m": r.routeLength_m.rounded(),
+            "floor_max_m": r.floorMax_m.rounded(), "floor_p95_m": r.floorP95_m.rounded(), "floor_mean_m": r.floorMean_m.rounded()]
+        var meta = meta0
+        meta["levels"] = r.levels.map { ["level": $0.level, "expanded": $0.expanded, "start_states": $0.startStates, "max_stage": $0.maxStage, "found": $0.found, "ms": ($0.ms).rounded(), "stuck_lat": $0.stuckLat, "stuck_lon": $0.stuckLon, "stuck_road_m": $0.stuckRoad_m.rounded(), "skipped": $0.skipped, "walk_ms": ($0.walkMs).rounded(), "reach_edges": $0.reachEdges, "stuck_edge_len_m": $0.stuckEdgeLen_m.rounded(), "stuck_edge_dmax_m": $0.stuckEdgeDMax_m.rounded()] as [String: Any] }
+        let outDoc: [String: Any] = ["schema": "lowbridge.snapped-route.v1", "name": name, "points": r.points.map { [(($0[0] * 1e6).rounded() / 1e6), (($0[1] * 1e6).rounded() / 1e6)] }, "meta": meta]
+        try! JSONSerialization.data(withJSONObject: outDoc, options: [.sortedKeys]).write(to: URL(fileURLWithPath: a[3] + "/" + name + ".route.json"))
+        var line = meta; line["name"] = name
+        print(String(data: try! JSONSerialization.data(withJSONObject: line, options: [.sortedKeys]), encoding: .utf8)!)
     }
 case "preempt":
     engine.prepare()
