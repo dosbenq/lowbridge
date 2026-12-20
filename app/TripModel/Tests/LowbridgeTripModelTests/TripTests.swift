@@ -2,12 +2,14 @@ import XCTest
 @testable import LowbridgeTripModel
 
 final class TripTests: XCTestCase {
-    func stop(_ id: String, _ kind: StopKind, lat: Double = 35.78, lon: Double = -78.64, nights: Int? = nil) -> Stop {
+    static func stop(_ id: String, _ kind: StopKind, lat: Double = 35.78, lon: Double = -78.64, nights: Int? = nil) -> Stop {
         Stop(id: id, name: id, lat: lat, lon: lon, kind: kind, stayNights: nights)
     }
+    func stop(_ id: String, _ kind: StopKind, lat: Double = 35.78, lon: Double = -78.64, nights: Int? = nil) -> Stop { Self.stop(id, kind, lat: lat, lon: lon, nights: nights) }
 
-    func sampleTrip(id: String = "trip-1", updated: TimeInterval = 1_800_000_000) -> Trip {
-        let leg = Leg(from: stop("a", .start), to: stop("b", .overnight, lat: 36.1, lon: -78.9, nights: 2),
+    func sampleTrip(id: String = "trip-1", updated: TimeInterval = 1_800_000_000) -> Trip { Self.sample(id: id, updated: updated) }
+    static func sample(id: String = "trip-1", updated: TimeInterval = 1_800_000_000) -> Trip {
+        let leg = Leg(from: Self.stop("a", .start), to: Self.stop("b", .overnight, lat: 36.1, lon: -78.9, nights: 2),
                       polyline: [TripPoint(lat: 35.78, lon: -78.64), TripPoint(lat: 35.9, lon: -78.7), TripPoint(lat: 36.1, lon: -78.9)],
                       distanceM: 50_000, durationS: 2_700)
         let group = Group(travellers: [Traveller(id: "t1", name: "Sam", shareWeight: 1), Traveller(id: "t2", name: "Kid", shareWeight: 0.5)],
@@ -113,12 +115,10 @@ final class TripStoreTests: XCTestCase {
     }
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: dir) }
 
-    let helper = TripTests()
-
     func testCRUD() throws {
         XCTAssertEqual(try store.list(), TripListing(trips: [], failures: []))  // directory not created yet
-        let a = helper.sampleTrip(id: "a", updated: 1_800_000_000)
-        let b = helper.sampleTrip(id: "b", updated: 1_900_000_000)
+        let a = TripTests.sample(id: "a", updated: 1_800_000_000)
+        let b = TripTests.sample(id: "b", updated: 1_900_000_000)
         try store.save(a); try store.save(b)
         XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("a.json").path))
         XCTAssertEqual(try store.load(id: "a"), a)
@@ -134,16 +134,16 @@ final class TripStoreTests: XCTestCase {
     }
 
     func testSaveRejectsInvalidAndBadID() throws {
-        var t = helper.sampleTrip(); t.days = []
+        var t = TripTests.sample(); t.days = []
         XCTAssertThrowsError(try store.save(t))
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("trip-1.json").path))
         XCTAssertThrowsError(try store.load(id: "../x")) { XCTAssertEqual($0 as? TripStoreError, .badID("../x")) }
     }
 
     func testCorruptFileIsSkippedAndReported() throws {
-        try store.save(helper.sampleTrip(id: "good"))
+        try store.save(TripTests.sample(id: "good"))
         try Data("{not json".utf8).write(to: dir.appendingPathComponent("broken.json"))
-        let wrong = String(decoding: try helper.sampleTrip(id: "other").encoded(), as: UTF8.self)
+        let wrong = String(decoding: try TripTests.sample(id: "other").encoded(), as: UTF8.self)
             .replacingOccurrences(of: "lowbridge.trip.v1", with: "lowbridge.trip.v9")
         try Data(wrong.utf8).write(to: dir.appendingPathComponent("other.json"))
         try Data("x".utf8).write(to: dir.appendingPathComponent("notes.txt"))  // ignored, not a trip file
