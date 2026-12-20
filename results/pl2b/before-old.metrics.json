@@ -1,0 +1,80 @@
+[
+ {
+  "name": "08-blue-ridge-asheville-loop",
+  "sketch_length_m": 273919.4,
+  "route_length_m": 389202.5,
+  "mean_m": 1454.0,
+  "sketch_to_route_mean_m": 978.0,
+  "route_to_sketch_mean_m": 1930.1,
+  "sketch_to_route_max_m": 3398.3,
+  "route_to_sketch_max_m": 11494.9,
+  "hausdorff_m": 11494.9,
+  "detour_ratio": 1.421,
+  "checks": {
+   "mean_m": false,
+   "hausdorff_m": false,
+   "detour_ratio": true
+  },
+  "pass": false,
+  "snap_ms": 80524.6,
+  "prepare_ms": 4806.8,
+  "load_ms": 147.8,
+  "anchors": 548,
+  "states": 5495723,
+  "relax_level": 8,
+  "floor_max_m": 2772,
+  "floor_p95_m": 1358
+ },
+ {
+  "name": "09-greensboro-mount-airy-loop",
+  "sketch_length_m": 216387.6,
+  "route_length_m": 251439.3,
+  "mean_m": 537.5,
+  "sketch_to_route_mean_m": 485.6,
+  "route_to_sketch_mean_m": 589.5,
+  "sketch_to_route_max_m": 3257.5,
+  "route_to_sketch_max_m": 3885.5,
+  "hausdorff_m": 3885.5,
+  "detour_ratio": 1.162,
+  "checks": {
+   "mean_m": false,
+   "hausdorff_m": false,
+   "detour_ratio": true
+  },
+  "pass": false,
+  "snap_ms": 67528.1,
+  "prepare_ms": 4806.8,
+  "load_ms": 147.8,
+  "anchors": 434,
+  "states": 5516482,
+  "relax_level": 7,
+  "floor_max_m": 785,
+  "floor_p95_m": 339
+ },
+ {
+  "name": "10-morehead-kinston-raleigh-durham",
+  "sketch_length_m": 273139.5,
+  "route_length_m": 326281.4,
+  "mean_m": 656.0,
+  "sketch_to_route_mean_m": 526.7,
+  "route_to_sketch_mean_m": 785.3,
+  "sketch_to_route_max_m": 3233.6,
+  "route_to_sketch_max_m": 5775.8,
+  "hausdorff_m": 5775.8,
+  "detour_ratio": 1.195,
+  "checks": {
+   "mean_m": false,
+   "hausdorff_m": false,
+   "detour_ratio": true
+  },
+  "pass": false,
+  "snap_ms": 42248.8,
+  "prepare_ms": 4806.8,
+  "load_ms": 147.8,
+  "anchors": 547,
+  "states": 2802494,
+  "relax_level": 8,
+  "floor_max_m": 1774,
+  "floor_p95_m": 694
+ }
+]

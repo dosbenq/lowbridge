@@ -10,6 +10,7 @@
 //     (LB-192: scripts/rq/compare.py; one process and one snap index for all the trips)
 //   lowbridge-route serve <graph>: like batch, but reads requests from stdin until it closes and answers each at once (LB-194 compare page)
 //   lowbridge-route snap <graph> <outdir> <sketch.json>... [--spacing m] [--corridor m] [--pass m] [--lag m] [--dev m] [--uturn m] [--no-relax]
+//     [--time-limit s] [--attempt-limit s] [--max-states n] [--no-astar]  (PL-2b: whole-snap and per-attempt limits, state cap per attempt, plain Dijkstra)
 //     PL-2: snap each hand-drawn sketch (lowbridge.sketch.v1) to roads; writes <outdir>/<name>.route.json and prints one JSON line per sketch
 //   lowbridge-route info <graph> [--crc]
 //   lowbridge-route compare <graph> <pairs.csv> <out.csv> --speeds <speed_factors.json> [--depart ISO8601]
@@ -149,6 +150,10 @@ case "snap":
         case "--dev": p.dev_m = num()
         case "--uturn": p.uTurn_m = num()
         case "--no-relax": p.relax = [1]
+        case "--time-limit": p.timeLimit_s = num()
+        case "--attempt-limit": p.attemptLimit_s = num()
+        case "--max-states": p.attemptMaxStates = Int(num())
+        case "--no-astar": p.astar = false
         default: files.append(a[k])
         }
         k += 1
@@ -163,9 +168,9 @@ case "snap":
         let ms = Double(now() - q0) / 1e6
         let meta0: [String: Any] = ["snap_ms": (ms * 10).rounded() / 10, "load_ms": (loadMs * 10).rounded() / 10, "prepare_ms": (prepMs * 10).rounded() / 10,
             "anchors": r.anchors, "relax_level": r.relaxLevel, "states": r.states, "route_length_m": r.routeLength_m.rounded(),
-            "floor_max_m": r.floorMax_m.rounded(), "floor_p95_m": r.floorP95_m.rounded(), "floor_mean_m": r.floorMean_m.rounded()]
+            "floor_max_m": r.floorMax_m.rounded(), "floor_p95_m": r.floorP95_m.rounded(), "floor_mean_m": r.floorMean_m.rounded(), "timed_out": r.timedOut]
         var meta = meta0
-        meta["levels"] = r.levels.map { ["level": $0.level, "expanded": $0.expanded, "start_states": $0.startStates, "max_stage": $0.maxStage, "found": $0.found, "ms": ($0.ms).rounded(), "stuck_lat": $0.stuckLat, "stuck_lon": $0.stuckLon, "stuck_road_m": $0.stuckRoad_m.rounded(), "skipped": $0.skipped, "walk_ms": ($0.walkMs).rounded(), "reach_edges": $0.reachEdges, "stuck_edge_len_m": $0.stuckEdgeLen_m.rounded(), "stuck_edge_dmax_m": $0.stuckEdgeDMax_m.rounded()] as [String: Any] }
+        meta["levels"] = r.levels.map { ["level": $0.level, "expanded": $0.expanded, "start_states": $0.startStates, "max_stage": $0.maxStage, "found": $0.found, "timed_out": $0.timedOut, "heuristic": $0.heuristic, "heuristic_edges": $0.heuristicEdges, "ms": ($0.ms).rounded(), "stuck_lat": $0.stuckLat, "stuck_lon": $0.stuckLon, "stuck_road_m": $0.stuckRoad_m.rounded(), "skipped": $0.skipped, "walk_ms": ($0.walkMs).rounded(), "reach_edges": $0.reachEdges, "stuck_edge_len_m": $0.stuckEdgeLen_m.rounded(), "stuck_edge_dmax_m": $0.stuckEdgeDMax_m.rounded()] as [String: Any] }
         let outDoc: [String: Any] = ["schema": "lowbridge.snapped-route.v1", "name": name, "points": r.points.map { [(($0[0] * 1e6).rounded() / 1e6), (($0[1] * 1e6).rounded() / 1e6)] }, "meta": meta]
         try! JSONSerialization.data(withJSONObject: outDoc, options: [.sortedKeys]).write(to: URL(fileURLWithPath: a[3] + "/" + name + ".route.json"))
         var line = meta; line["name"] = name
