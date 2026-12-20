@@ -51,6 +51,7 @@ struct MapScreen: View {
     @State private var recenterTick = 0
     @State private var mapData = MapData.shared  // closed while a region is replaced or deleted (#133)
     @State private var pen = SketchPen.shared  // PL-1
+    @State private var trip = TripScreenState.shared  // PL-8
     @State private var world = WorldCoverage.shared  // WW-19: is the map looking somewhere search and routing do not cover
     private var tiles: URL { MapStyle.tilesURL }
 
@@ -93,6 +94,7 @@ struct MapScreen: View {
                             .font(.caption)
                             .background(.ultraThinMaterial, in: .capsule)
                             PenButton(pen: pen)  // PL-1
+                            TripButton(state: trip)  // PL-8
                         }
                     }
                     if !model.searching { FreeDriveChip(model: model); SignalAheadPill(model: model) }  // LB-046: free drive's warning or curve, under the search bar; LB-099: next traffic light
@@ -121,6 +123,8 @@ struct MapScreen: View {
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
                 .onChange(of: model.navigating) { if model.navigating { pen.active = false } }  // PL-1: the map is the driver's again
                 .task { pen.launchDemo() }  // PL-1
+                .task { if TripScreenState.launchOpen { trip.open() } }  // PL-8
+                .fullScreenCover(isPresented: $trip.show) { TripScreenView(state: trip) }  // PL-8
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
                 .task { await voice.launchArguments() }  // LB-065: -voiceText / -voiceModelAnswer / -voiceRuns / -voiceDemo
                 .sheet(isPresented: $voice.showManual) { ManualTripSheet(planner: voice) }

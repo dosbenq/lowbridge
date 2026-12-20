@@ -59,3 +59,5 @@ Route simulator (LB-092, `results/m8/LB-092.md`): drives the planned route insid
 - Test: `swift test --filter RouteSimulatorTests` in `app/Guidance` replays the simulator through the same per-fix loop as `DriveReplayTests` and compares with the durham-drive GPX: same steps, the same missed turn and reroute, the same spoken prompts.
 
 Pen sketch (PL-1, `docs/interfaces/sketch.md`): the pencil button under the look picker draws a freehand stroke on the map; `app/Sketch` simplifies it (Ramer-Douglas-Peucker in metres) and writes `lowbridge.sketch.v1` JSON for PL-2. `swift test` in `app/Sketch`.
+
+Trip screen (PL-8, `docs/interfaces/trip_screen.md`): `app/TripScreen` builds the view model (day sections with drive time and over-limit flags, day colours, cost bar from `app/TripCost`) from a saved trip; `Lowbridge/TripScreen.swift` draws it (map with one line per day, stop list, cost bar). The trip button under the pen button opens it; `-tripDemo YES` saves and opens a sample trip.
