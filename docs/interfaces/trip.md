@@ -43,3 +43,24 @@ Code: `app/TripModel` (`LowbridgeTripModel`, Foundation only, `swift test` there
 same id. `list()` returns `TripListing`: readable trips newest `updated` first, plus `failures` (file name and message) for each `.json` file that is corrupt, has the wrong
 schema, fails validation or whose name does not match its `id`. Those files are skipped, never fatal, and left on disk. `load` and `delete` of a missing id throw
 `TripStoreError.notFound`; an unsafe id throws `badID`.
+
+## Sharing a trip as a file
+
+A trip can leave the device as one file, `<slug>.lowbridgetrip`. Its contents are the same `lowbridge.trip.v1` JSON as the store, pretty-printed (two-space indent, sorted keys).
+
+Code: `TripExport`, `TripImport`, `TripImportOutcome`, `TripImportError` (`app/TripModel`, Foundation only).
+
+- **Export.** `TripExport.write(_:toDirectory:)` validates, writes the file atomically into the given folder and returns its URL. `TripExport.data(for:)` gives the same bytes in memory. The file name is `TripExport.slug(from: trip.name)`: lowercase ASCII letters and digits, runs of other characters become one `-`, accents fold to their base letter, at most 60 characters, and `trip` when nothing is left. A name already taken gets `-2`, `-3`, and so on. An existing file is never replaced.
+- **Import.** `TripImport.read(_:)` and `read(from:)` validate exactly like a stored trip (`Trip.decode`). Wrong schema or version, a malformed date, bad coordinates or numbers and similar throw the same `TripError` as the store. A file that cannot be read throws `TripImportError.unreadable`.
+- **Into a store.** `TripImport.importTrip(_:into:)`, `importData(_:into:)` and `importFile(at:into:)` return an outcome:
+  - `imported(trip)`: no trip with that id exists in the store; it is saved under its own id.
+  - `importedAsCopy(trip, originalID:)`: the id is taken, or a file with that name exists but cannot be read. The trip is saved under a fresh id (UUID by default) and the original is left alone. Nothing is overwritten silently.
+
+### Document type (for app wiring later; not implemented in app targets yet)
+
+The app target is not changed by PL-10. When the app takes shared files, it needs:
+
+- **UTI:** `com.lowbridge.trip`, exported as a conformance of `public.json` (and so `public.data`), with filename extension `lowbridgetrip`. Suggested MIME type `application/vnd.lowbridge.trip+json`. It is a document type, not a new kind of content, so other apps only see it as JSON.
+- **Info.plist:** an exported type declaration for `com.lowbridge.trip` with `UTTypeTagSpecification` (`public.filename-extension` = `lowbridgetrip`), and a `CFBundleDocumentTypes` entry for it with `LSHandlerRank` = `Owner` and `LSItemContentTypes` = `com.lowbridge.trip`, so Files and the share sheet offer Lowbridge for the file.
+- **Opening:** `onOpenURL` (or the document-open delegate) receives the file URL. Copy it into the app container first, then call `TripImport.importFile(at:into:)` on the trips store. Show `importedAsCopy` to the user so they know the trip was saved as a new copy.
+- **Sharing:** write with `TripExport.write(_:toDirectory:)` into a temporary folder and hand the URL to the share sheet. The file is the only thing shared.
