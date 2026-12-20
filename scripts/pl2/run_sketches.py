@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """PL-2: snap sketches to roads with the Swift engine and score each route with the PL-3 scorer.
 
-Usage (repo root; the scorer and sketches come from PL-3, PR #317, pass their paths until it is merged):
+Usage (repo root; the scorer and sketches are PL-3's: this branch predates their merge, so pass their paths; use the
+road-tracing sketches from branch story/PL-3-road-sketches, or results/pl2/heldout/sketches):
     uv run scripts/pl2/run_sketches.py --graph data/m3/north-carolina.graph --out data/pl2/run \
         --sketches results/pl3/sketches --scorer scripts/pl3/score_sketch.py [-- --sigma 300 ...]
 Everything after `--` goes to `lowbridge-route snap` (see its header in main.swift). Writes <out>/<name>.route.json and

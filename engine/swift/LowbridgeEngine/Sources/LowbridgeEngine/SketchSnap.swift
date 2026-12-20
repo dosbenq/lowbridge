@@ -8,7 +8,11 @@
 // An edge d metres from the sketch costs length * (1 + (d / dev_m)^2): the route is pulled onto the line, and a longer way
 // round costs its length. A U-turn onto the twin edge costs `uTurn_m` extra. Turn restrictions are the engine's (bansTurn).
 // Because the stages force the anchors to be passed in order, a loop or an out-and-back spur is driven, not short-cut.
-// If no path exists the corridor and pass radius are widened by `relax` and the search is repeated.
+// If no path exists the corridor and pass radius are widened by `relax` and the search is repeated. Each attempt first runs
+// a cheap walk over the corridor roads (no stages): when the roads connected to the start do not come within the pass radius of
+// every anchor, the staged search cannot succeed and is skipped (a hard corridor can cut the network into pockets, e.g. a river
+// whose bridge is further away than the corridor). The last attempt repeats the widest setting with a lag that allows the
+// long detour to that bridge.
 import Foundation
 
 public struct SketchSnapParams {
@@ -18,15 +22,29 @@ public struct SketchSnapParams {
     public var lag_m = 2500.0            // the next anchor to pass is never further than pass_m + this from the route
     public var dev_m = 400.0             // cost weight: an edge d metres off costs length * (1 + (d / dev_m)^2)
     public var uTurn_m = 400.0           // extra cost of reversing onto the twin edge, in weighted metres
-    public var relax: [Double] = [1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3.5]  // corridor and pass multipliers tried in turn
+    public var relax: [Double] = [1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3.5]  // corridor and pass multipliers tried in turn; then the widest again with a wide lag
     public init() {}
 }
 
+/// What one search at one relax level did (for diagnosing a failed or slow snap).
+public struct SketchLevelDiag {
+    public var level = 0, expanded = 0, startStates = 0
+    public var maxStage = 0              // furthest anchor index a state had reached (n: all anchors passed)
+    public var found = false
+    public var ms = 0.0
+    public var stuckEdgeLen_m = 0.0, stuckEdgeDMax_m = 0.0   // length of that nearest edge and how far from the sketch it strays at most
+    public var walkMs = 0.0              // time of the corridor walk alone (0 when it was not run); `ms` includes it
+    public var skipped = false           // the corridor network from the start cannot reach every anchor: no staged search was run
+    public var reachEdges = 0            // edges the corridor-only search from the start reached (stops counting at `reachCap`)
+    public var stuckLat = 0.0, stuckLon = 0.0, stuckRoad_m = 0.0   // the anchor the search never passed: where, and how far from any road
+}
+
 public struct SketchSnapResult {
+    public var levels: [SketchLevelDiag] = []
     public var points: [[Double]] = []   // [lat, lon], drawing order
     public var edges: [Int] = []
     public var anchors = 0, states = 0
-    public var relaxLevel = -1           // index into `relax` that found a route; -1: none did
+    public var relaxLevel = -1           // attempt that found a route: index into `relax`, or relax.count for the wide-lag attempt; -1: none did
     public var routeLength_m = 0.0
     /// Distance from the sketch (sampled every 100 m) to the nearest road: no route can be closer than this, so a maximum
     /// above the scorer's limit means the sketch cannot pass on this graph whatever the snapper does.
@@ -49,9 +67,34 @@ extension Engine {
 
         let anchors = Self.resample(line, p.anchorSpacing_m)
         out.anchors = anchors.count
-        for (level, k) in p.relax.enumerated() {
-            let r = SketchRouter(graph: graph, matcher: matcher, line: line, anchors: anchors, p: p, relax: k)
-            if let route = r.solve() {
+        // The last attempt repeats the widest setting with a much larger lag: a detour round a barrier (a river with a distant
+        // bridge) takes the route far from the next anchor, which the normal lag forbids. Slow (a large search), so it comes last.
+        let attempts = p.relax.map { ($0, false) } + (p.relax.count > 1 ? [(p.relax.last!, true)] : [])
+        var lastOk = true
+        for (level, (k, wide)) in attempts.enumerated() {
+            let r = SketchRouter(graph: graph, matcher: matcher, line: line, anchors: anchors, p: p, relax: k, wideLag: wide)
+            let t0 = DispatchTime.now().uptimeNanoseconds
+            // A staged search that cannot succeed is the expensive part, so first check cheaply (a plain walk over the
+            // corridor roads, no stages) that the roads connected to the start come within `pass` of every anchor.
+            // The first attempt is searched at once (the walk costs time and most sketches succeed there); the wide-lag attempt has
+            // the corridor and pass of the one before it, so it reuses that walk's answer.
+            let tw = DispatchTime.now().uptimeNanoseconds
+            let ok = level == 0 ? true : (wide ? lastOk : r.corridorReaches())
+            let walkMs = Double(DispatchTime.now().uptimeNanoseconds - tw) / 1e6
+            lastOk = ok
+            let route = ok ? r.solve() : nil
+            var dg = SketchLevelDiag(level: level, expanded: r.expanded, startStates: r.startStates, maxStage: r.maxStage,
+                                     found: route != nil, ms: Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6)
+            dg.skipped = !ok; dg.reachEdges = r.reachCount; dg.walkMs = walkMs
+            if route == nil, ok, r.maxStage < anchors.count {
+                let a = anchors[r.maxStage]
+                dg.stuckLat = a.lat; dg.stuckLon = a.lon
+                let near = matcher.roads(near: a.lat, a.lon, radius_m: 8000).first
+                dg.stuckRoad_m = near?.distance_m ?? 8000
+                if let e = near?.edge { let i = r.info(e); dg.stuckEdgeLen_m = i.len; dg.stuckEdgeDMax_m = i.dMax }
+            }
+            out.levels.append(dg)
+            if let route = route {
                 out.points = route.points.map { [$0.lat, $0.lon] }
                 out.edges = route.edges; out.states += r.expanded; out.relaxLevel = level
                 out.routeLength_m = Self.pathLength(route.points)
@@ -110,22 +153,22 @@ private struct MinHeap2 {
 }
 
 /// One run of the staged search for one corridor / pass setting.
-private final class SketchRouter {
+fileprivate final class SketchRouter {
     let g: Graph, matcher: MapMatcher, anchors: [(lat: Double, lon: Double)]
     let corridor: Double, pass: Double, lag: Double, dev: Double, uTurn: Double
     let cosLat: Double, n: Int
     let ax: [(x: Double, y: Double)]
     var grid: [Int64: [(x: Double, y: Double)]] = [:]
     static let cell = 500.0
-    var expanded = 0
+    var expanded = 0, startStates = 0, maxStage = 0
 
     struct EdgeInfo { var pts: [(x: Double, y: Double)]; var len: Double; var dMax: Double; var cost: Double }
     var infos: [Int: EdgeInfo] = [:]
     var anchorDist: [UInt64: Double] = [:]
 
-    init(graph: Graph, matcher: MapMatcher, line: [(lat: Double, lon: Double)], anchors: [(lat: Double, lon: Double)], p: SketchSnapParams, relax: Double) {
+    init(graph: Graph, matcher: MapMatcher, line: [(lat: Double, lon: Double)], anchors: [(lat: Double, lon: Double)], p: SketchSnapParams, relax: Double, wideLag: Bool = false) {
         g = graph; self.matcher = matcher; self.anchors = anchors
-        corridor = p.corridor_m * relax; pass = p.pass_m * relax; lag = pass + p.lag_m; dev = p.dev_m; uTurn = p.uTurn_m
+        corridor = p.corridor_m * relax; pass = p.pass_m * relax; lag = pass + p.lag_m + (wideLag ? 2 * (corridor - p.corridor_m) : 0); dev = p.dev_m; uTurn = p.uTurn_m
         let c = cos(anchors[anchors.count / 2].lat * .pi / 180)
         cosLat = c; n = anchors.count
         ax = anchors.map { let q = xy(($0.lat, $0.lon), c); return (q.x, q.y) }
@@ -150,7 +193,7 @@ private final class SketchRouter {
         return min(best, 4000)
     }
 
-    func info(_ e: Int) -> EdgeInfo {
+    func info(_ e: Int) -> EdgeInfo {  // internal: also used for diagnostics
         if let i = infos[e] { return i }
         let pts = g.shape(e).map { p -> (x: Double, y: Double) in let q = xy((p.lat, p.lon), cosLat); return (q.x, q.y) }
         var len = 0.0, sum = 0.0, cnt = 0.0, dMax = 0.0
@@ -197,6 +240,36 @@ private final class SketchRouter {
         return along > 0 ? best.at / along : 0
     }
 
+    static let reachCap = 60_000
+    var reachCount = 0
+
+    /// Cheap necessary condition for a route: walking only over corridor edges from the start edges (no stages, no turn
+    /// bans), does every anchor have a reached edge within `pass`? A hard corridor can cut the road network into pockets (a
+    /// river or a motorway between the sketch and the nearest bridge); then no staged search can succeed, however long it
+    /// runs. A walk that reaches `reachCap` edges has left any pocket, so it is taken as connected.
+    func corridorReaches() -> Bool {
+        var seen = Set<Int>(), stack: [Int] = []
+        for m in matcher.roads(near: anchors[0].lat, anchors[0].lon, radius_m: pass) where info(m.edge).dMax <= corridor && seen.insert(m.edge).inserted { stack.append(m.edge) }
+        var covered = [Bool](repeating: false, count: n)
+        var left = n
+        var agrid: [Int64: [Int]] = [:]
+        let cell = max(pass, 500)
+        for (i, q) in ax.enumerated() { agrid[Self.key(Int(floor(q.x / cell)), Int(floor(q.y / cell))), default: []].append(i) }
+        while let e = stack.popLast() {
+            if seen.count >= Self.reachCap { reachCount = seen.count; return true }
+            let pts = info(e).pts
+            let xs = pts.map { $0.x }, ys = pts.map { $0.y }
+            let (x0, x1, y0, y1) = (xs.min()! - pass, xs.max()! + pass, ys.min()! - pass, ys.max()! + pass)
+            for cx in Int(floor(x0 / cell))...Int(floor(x1 / cell)) { for cy in Int(floor(y0 / cell))...Int(floor(y1 / cell)) {
+                for i in agrid[Self.key(cx, cy)] ?? [] where !covered[i] && edgeAnchor(e, i) <= pass { covered[i] = true; left -= 1 }
+            } }
+            if left == 0 && seen.count > 0 { /* all anchors covered: keep walking is pointless */ reachCount = seen.count; return true }
+            for f in g.outEdges(g.target(e)) where info(f).dMax <= corridor && seen.insert(f).inserted { stack.append(f) }
+        }
+        reachCount = seen.count
+        return left == 0
+    }
+
     func advance(_ e: Int, _ s: Int) -> Int {
         var s = s
         while s < n, edgeAnchor(e, s) <= pass { s += 1 }
@@ -225,7 +298,7 @@ private final class SketchRouter {
             }
             guard edgeAnchor(m.edge, s1) <= lag else { continue }
             let k = UInt64(m.edge) << 24 | UInt64(s1)
-            if c0 < dist[k] ?? .infinity { dist[k] = c0; parent[k] = none; startFrac[m.edge] = f0; heap.push(c0, k) }
+            if c0 < dist[k] ?? .infinity { startStates += 1; maxStage = max(maxStage, s1); dist[k] = c0; parent[k] = none; startFrac[m.edge] = f0; heap.push(c0, k) }
         }
         while !heap.isEmpty {
             let (c, k) = heap.pop()
@@ -246,13 +319,14 @@ private final class SketchRouter {
                 let step = c + (f == twin ? uTurn : 0)
                 let s1 = advance(f, s)
                 if s1 >= n {
+                    maxStage = n
                     let fe = project(f, last), total = step + fi.cost * fe
                     if total < best.cost { best = (total, k, f, fe) }
                     continue
                 }
                 guard edgeAnchor(f, s1) <= lag else { continue }
                 let nk = UInt64(f) << 24 | UInt64(s1), nc = step + fi.cost
-                if nc < dist[nk] ?? .infinity { dist[nk] = nc; parent[nk] = k; heap.push(nc, nk) }
+                if nc < dist[nk] ?? .infinity { maxStage = max(maxStage, s1); dist[nk] = nc; parent[nk] = k; heap.push(nc, nk) }
             }
         }
         guard best.edge >= 0 else { return nil }

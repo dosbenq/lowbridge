@@ -1,56 +1,133 @@
 # PL-2: snapping a sketch to roads
 
 Code: `engine/swift/LowbridgeEngine/Sources/LowbridgeEngine/SketchSnap.swift` (`Engine.snapSketch`), CLI `lowbridge-route snap`,
-runner and scorer glue `scripts/pl2/run_sketches.py`, test `SketchSnapTests`. Sketches and the scorer (`score_sketch.py`) are
-from PR #317 (PL-3) and are not in this branch; pass their paths to the runner.
+runner `scripts/pl2/run_sketches.py`, held-out generator `scripts/pl2/make_heldout.py`, tests `SketchSnapTests`.
+The sketches and the scorer (`score_sketch.py`) are PL-3's. This branch predates their merge into main, so the runner takes their paths.
+The sketches used here are the road-tracing set (PL-3 follow-up branch `story/PL-3-road-sketches`, see `scripts/pl3/README.md`
+there): each follows a real engine route, thinned to a point every 2 to 5 km and jittered 100 to 500 m.
 
 ## Method
 
 The sketch is resampled into anchors every 500 m. The route is the cheapest path over directed road edges that uses only edges
 lying entirely within a corridor (1400 m) of the sketch, comes within 900 m of every anchor in order, and never leaves the next
 anchor to pass more than 3.4 km away. An edge d metres off costs length x (1 + (d / 400 m)^2); a U-turn costs 400 m extra. Turn
-restrictions are the engine's. Anchors in order make loops and out-and-back spurs get driven, not short-cut. If no path
-exists, corridor and pass radius are multiplied by 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3.5 in turn ("relax" below).
+restrictions are the engine's. Anchors in order make loops and out-and-back spurs get driven, not short-cut.
+
+If no path exists the attempt is repeated with corridor and pass radius multiplied by 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3.5
+("relax" level 1 to 7), then once more at 3.5 with a wide lag (level 8). Each attempt after the first starts with a plain walk over
+the corridor roads (see "No-route and slow cases"): an attempt whose corridor network cannot reach every anchor is skipped without the staged search.
 
 An earlier attempt, a hidden Markov model over edge candidates (as MapMatcher) with search-based transitions, was dropped:
 forced to match every anchor it took stub roads and drove 1.6 to 2.8 times the sketch length.
 
-## Results on the 10 PL-3 sketches (North Carolina graph)
+## Results (North Carolina graph)
 
-Scorer limits: mean <= 500 m, Hausdorff <= 1500 m, detour ratio <= 1.5. "floor" is the largest distance from a sketch point
-(every 100 m) to the nearest road: no route can have a Hausdorff below it. Snap time excludes load (0.4 s) and the one-off snap
-index build (6.3 s), both paid once per process.
+Scorer limits (not changed): mean <= 500 m, Hausdorff <= 1500 m, detour ratio <= 1.5. "floor" is the largest distance from a sketch
+point (every 100 m) to the nearest road. Snap time excludes load (0.4 s) and the one-off snap index build (about 5 s).
+
+**Gate: the 10 sketches pass 10 of 10, and the 8 held-out sketches pass 8 of 8.**
+
+### The 10 PL-3 sketches (road-tracing set)
 
 | sketch | km | mean m | Hausdorff m | detour | snap s | relax | floor m | result |
 |---|---|---|---|---|---|---|---|---|
-| 01-raleigh-durham | 37.1 | 284 | 1184 | 1.17 | 3.6 | 0 | 626 | PASS |
-| 02-durham-chapel-hill-spur | 25.1 | 203 | 961 | 0.92 | 3.5 | 0 | 358 | PASS |
-| 03-triangle-loop | 111.5 | 316 | 1793 | 1.05 | 14.7 | 2 | 734 | FAIL (Hausdorff) |
-| 04-wilmington-beaches | 63.6 | 508 | 1850 | 1.06 | 5.8 | 3 | 1449 | FAIL (mean, Hausdorff) |
-| 05-hwy12-outer-banks | 59.0 | 444 | 2156 | 0.97 | 2.1 | 6 | 1985 | FAIL (Hausdorff) |
-| 06-i40-wilmington-raleigh | 200.0 | 583 | 2534 | 1.16 | 5.1 | 5 | 1393 | FAIL (mean, Hausdorff) |
-| 07-i85-charlotte-greensboro | 148.6 | 311 | 1492 | 1.15 | 14.2 | 1 | 605 | PASS (Hausdorff 8 m under) |
-| 08-blue-ridge-asheville-loop | 273.9 | none | none | none | 21.8 | none | 2772 | FAIL (no route) |
-| 09-greensboro-mount-airy-loop | 216.4 | 538 | 3886 | 1.16 | 59.9 | 7 | 785 | FAIL (mean, Hausdorff) |
-| 10-morehead-kinston-raleigh-durham | 273.1 | none | none | none | 8.6 | none | 1774 | FAIL (no route) |
+| 01-raleigh-durham | 37.2 | 209 | 882 | 1.00 | 4.0 | 0 | 236 | PASS |
+| 02-durham-chapel-hill-spur | 23.8 | 188 | 920 | 0.88 | 2.3 | 0 | 200 | PASS |
+| 03-triangle-loop | 108.9 | 198 | 976 | 0.94 | 8.9 | 0 | 428 | PASS |
+| 04-wilmington-beaches | 64.6 | 167 | 1001 | 0.94 | 3.2 | 0 | 261 | PASS |
+| 05-hwy12-outer-banks | 45.9 | 254 | 911 | 0.99 | 0.6 | 0 | 474 | PASS |
+| 06-i40-wilmington-raleigh | 198.6 | 198 | 841 | 1.02 | 3.5 | 0 | 561 | PASS |
+| 07-i85-charlotte-greensboro | 148.7 | 209 | 994 | 1.02 | 12.8 | 0 | 406 | PASS |
+| 08-blue-ridge-asheville-loop | 309.3 | 185 | 992 | 1.06 | 12.0 | 0 | 668 | PASS |
+| 09-greensboro-mount-airy-loop | 213.9 | 180 | 821 | 0.99 | 11.2 | 0 | 410 | PASS |
+| 10-morehead-kinston-raleigh-durham | 280.7 | 192 | 885 | 1.02 | 8.5 | 0 | 630 | PASS |
 
-**3 of 10 pass.** Detour ratio is fine everywhere a route exists (0.92 to 1.17). Every failure is Hausdorff (plus mean on three).
+### Held-out: 8 sketches, other waypoints, other seeds
 
-## Failure analysis
+Generated by `scripts/pl2/make_heldout.py` with the same generator at seeds 5001 to 5008 (the 10 use 1001 to 1010). They were run
+and not used to choose or change any parameter. They were run twice: with the snapper before the changes described below and
+with the final one; the numbers are identical (relax level 0 everywhere, so the changes, which only act at relax level 1 and above, do not touch them).
 
-- The sketches are straight lines between city centres, not roads, so the question is whether roads exist near the line.
-  Sketches 05, 08 and 10 have points more than 1500 m from any road (floor 1985, 2772, 1774 m): they cannot pass on this graph
-  with any snapper. 04 (1449 m) and 06 (1393 m) are within 100 m of that limit, so any real road geometry fails them.
-- 08 and 10 found no route even with the corridor opened to 4.9 km: the corridor plus in-order anchors has no connected path
-  (mountain gaps, 08; the Neuse and coast roads, 10). The in-order and lag rules are the likely cause; not diagnosed further.
-- 03 (loop at Durham) misses by 293 m, 09 (loop at Mount Airy) by 2.4 km and takes 60 s because the relax ladder runs 7 failed
-  searches before it succeeds; a corridor that cannot be crossed (a river or a limited-access highway) is the likely reason.
-- Passing sketches need no relaxing (01, 02) or one step (07). Everything that needed corridor relaxation above 1.15 failed.
-- Held-out check: 8 extra sketches made with the PL-3 generator at other seeds and city pairs (`heldout/`), used for the
-  algorithm design instead of tuning on the 10. They pass 0 of 8 (Hausdorff 1588 to 4457 m), with the same pattern: detour 1.02
-  to 1.32, Hausdorff set by missing roads. Parameters (corridor 1400 m = the limit minus a margin, pass 900 m, cost scale
-  400 m) were fixed from the thresholds, not fitted to the 10; the relax ladder was refined once after seeing the 10 results.
-- Conclusion: the snapper does what it is meant to (follows the line, keeps the detour ratio near 1, drives loops and
-  spurs), but with a 1500 m Hausdorff limit and sketches that ignore roads, this sketch set is mostly infeasible on NC.
-  Either the limit or the sketch generator needs to change (draw sketches along real roads, jittered), or the pass/fail
-  should be judged on the mean and the detour ratio with Hausdorff reported.
+| sketch | km | mean m | Hausdorff m | detour | snap s | relax | floor m | result |
+|---|---|---|---|---|---|---|---|---|
+| h1-fay-ral | 100.2 | 174 | 901 | 1.00 | 2.8 | 0 | 517 | PASS |
+| h2-gvl-rmt-ral-spur | 160.8 | 218 | 1020 | 1.01 | 4.6 | 0 | 474 | PASS |
+| h3-hic-clt-sal-loop | 158.5 | 210 | 1053 | 1.00 | 12.6 | 0 | 528 | PASS |
+| h4-bur-gso-wsm | 79.1 | 160 | 892 | 1.01 | 6.0 | 0 | 340 | PASS |
+| h5-lum-fay-gol | 143.6 | 175 | 887 | 1.02 | 2.8 | 0 | 552 | PASS |
+| h6-avl-hic | 121.7 | 227 | 830 | 1.03 | 3.7 | 0 | 432 | PASS |
+| h7-ilm-lum-spur | 120.7 | 279 | 1062 | 0.98 | 1.4 | 0 | 584 | PASS |
+| h8-dur-rmt-gvl | 197.4 | 197 | 867 | 1.03 | 7.5 | 0 | 457 | PASS |
+
+### What the result does and does not show
+
+- The snapper's parameters are those of the first version (corridor 1400 m = the Hausdorff limit minus a margin, pass 900 m,
+  cost scale 400 m). Every sketch is solved at relax level 0. The earlier 3 of 10 and 0 of 8 came from sketches that were straight lines
+  between city centres: three of them (05, 08, 10) had points more than 1.5 km from any road, and two more (04, 06) were within 100 m of that, so no snapper could pass them. With sketches that follow roads
+  the same snapper passes everything, so the gate result is mainly the sketch set, not a better snapper.
+- Hausdorff is the tight limit: 821 to 1062 m of 1500 m, because jitter and cut bends already use 566 to 984 m (the PL-3 "oracle", the
+  untouched road trace). Mean (160 to 280 m of 500) and detour (0.88 to 1.06) have room.
+- A detour ratio below 1 (02, 03, 04, 09 and others, down to 0.88) means the route is shorter than the jittered sketch, which is
+  likely because jitter adds length to the polyline; the cause was not checked. Those routes still pass the mean and Hausdorff limits.
+- These sketches are generated from the engine's own router, so they favour roads the engine likes. A hand drawing that takes a road the
+  router would not (a scenic parallel road) is not covered. The set has not been checked against a real drawing from the app (PL-1).
+
+## No-route and slow cases (diagnosed on the old straight-line sketches)
+
+**Short version: the two no-route cases now return a route, but only after a long wide search (about 1 minute), and the route still fails the
+scorer; the slow case is not faster.** None of the road-tracing sketches needs any of this (all are solved at relax level 0).
+
+The old PL-3 sketches 08, 09 and 10 (floors 2772, 785 and 1774 m: they cannot pass the scorer) are the test. They are not in this branch, and the
+road-tracing set replaces them in the PL-3 follow-up; get them with `git show d268ad3:results/pl3/sketches/<name>.json` (d268ad3 is PR #317 on main).
+The snapper reports each attempt in `meta.levels` of every `*.route.json` (states, furthest anchor passed, the anchor it was stuck at and its
+distance from a road, walk time).
+
+**Why 08 and 10 had no route (the earlier note suspected the in-order rule and the 2.5 km lag).** Three things, measured:
+
+1. *Anchors farther from any road than the pass radius.* The pass radius is 900 m times the relax factor, 2250 m at level 6. Sketch 08 has a point
+   2772 m from the nearest road (floor, sampled every 100 m), so levels 0 to 6 cannot pass it by the anchor rule alone; sketch 10 (1774 m) is
+   infeasible at levels 0 to 4 (pass up to 1575 m). Only level 7 (3150 m) covers 08.
+2. *The hard corridor cut the road network into pockets.* A river or marsh between the sketch and the nearest bridge means the roads connected to the
+   start, inside the corridor, never get near the next anchors. Walking only corridor edges from the start reaches 2336 to 5073 edges in
+   sketch 10 at levels 0 to 6, and none comes within the pass radius of the anchor the search is stuck at (nearest 1060 m at level 0 against 900 m;
+   2496 m against 2250 m at level 6) although a road lies 313 to 793 m from it: that road is in another pocket. Sketch 08 behaves the same (pockets of
+   5k to 56k edges). For sketch 10, raising the lag to 30 km changed nothing at level 0: the search stopped at the same anchor. At level 7
+   (corridor 4.9 km) the pocket opens into the whole graph (3.2 million edges).
+3. *The lag limit forbids the detour to the bridge.* At level 7 the walk reaches every anchor, yet the staged search of 08 stops at anchor 407 (a gap
+   in the Blue Ridge, road 628 m away) and that of 10 at anchor 22 (road 34 m away): the route has to leave the next anchor by more than the lag
+   (pass + 2.5 km = 5.65 km) to get round the barrier. With the lag at 30 km, 08 finds a route (27.5 million states, 5 min).
+
+**Why 09 took 60 s.** Seven of its eight searches failed (pockets at levels 0 to 5, the lag at level 6) and each failed search had to exhaust its
+state space before giving up; the one that succeeds, with a 4.9 km corridor, took 17 s.
+
+**What changed.** (a) From level 1, a plain walk over the corridor edges from the start (no stages or turn bans) checks that every anchor has a
+reached edge within the pass radius; if not, the staged search is skipped. The walk stops when every anchor is covered or after 60k edges (a
+walk that large has left any pocket, so it is taken as connected). (b) Level 8 repeats level 7 (same corridor and pass, so it reuses the walk's
+answer) with the lag widened by twice the extra corridor (pass + 2.5 km + 7 km). Earlier levels keep the original lag: widening it everywhere
+made the 09 search that succeeds several times slower. The unit test `testDetourRoundABarrierSkipsPockets` builds a river with a bridge 3 km away,
+and checks that levels 1 to 5 are skipped and a 17 km route is found at level 6.
+
+Old sketches, before and after (single runs, one at a time, same machine; snap time excludes load and the index build):
+
+| sketch (old PL-3 set) | floor m | before | after |
+|---|---|---|---|
+| 08-blue-ridge-asheville-loop | 2772 | no route, 21.8 s | route (388 km) at level 8 after 64 s; **fails**: mean 1454 m, Hausdorff 11.5 km, detour 1.42 |
+| 09-greensboro-mount-airy-loop | 785 | route at level 7, 59.9 s | same route, 62 s; **fails**: mean 538 m, Hausdorff 3.9 km |
+| 10-morehead-kinston-raleigh-durham | 1774 | no route, 8.6 s | route (326 km) at level 8 after 42 s; **fails**: mean 656 m, Hausdorff 5.8 km, detour 1.20 |
+
+What this means:
+
+- The walk skips the pocket levels cheaply (0.1 to 2.5 s each, against 0.1 to 25 s for a failed search), but it is not free at the wide levels: the
+  walk to 60k edges takes 8 s at level 7 of 08 and 10 (it took 38 to 40 s with a 300k cap, which is why the cap is 60k). For 09 the pockets at
+  levels 3 to 5 are larger than 60k edges, so they are searched and fail (5 to 7 s each); a bigger cap skips them but makes 08 and 10 slower. Net: 09 is
+  not faster (60 to 62 s). I did not find a setting that helps all three, and stopped tuning on them.
+- "No route in 9 to 22 s" became "a poor route after 40 to 65 s" for two sketches that cannot pass anyway. If the app gets such a drawing, it is
+  better to tell the user that the drawing leaves the roads, which `floor_max_m` (computed during the snap) already shows.
+- A faster wide search needs a different algorithm (for example A* with a bound on the remaining anchors); not attempted.
+
+## Not verified
+
+- Only North Carolina. Only the road-tracing sketches; no hand drawing from the app.
+- Timings are single runs; some of them were taken while other searches ran (the old-sketch diagnostics ran three at a time).
+- The unit tests were run for `SketchSnapTests` only (2 tests pass).
+- The old-sketch timings are from one run each; the sets were run on a machine doing nothing else, the diagnostics were not always.
