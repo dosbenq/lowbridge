@@ -13,6 +13,11 @@
 // every anchor, the staged search cannot succeed and is skipped (a hard corridor can cut the network into pockets, e.g. a river
 // whose bridge is further away than the corridor). The last attempt repeats the widest setting with a lag that allows the
 // long detour to that bridge.
+// PL-2b: the whole snap has a time limit (`timeLimit_s`) and each attempt a share of it (`attemptLimit_s`). An attempt that
+// runs out of time is abandoned and the next, wider attempt is tried (a corridor too narrow for a river crossing or a hard
+// pocket is a common cause of a long search). The search is A*: the heuristic is the exact cost of the same problem with the
+// stage and turn rules dropped (a backward Dijkstra over the corridor roads), so it never overestimates; with `astar` off the
+// search is the plain Dijkstra of PL-2 and finds a route of the same cost.
 import Foundation
 
 public struct SketchSnapParams {
@@ -22,6 +27,10 @@ public struct SketchSnapParams {
     public var lag_m = 2500.0            // the next anchor to pass is never further than pass_m + this from the route
     public var dev_m = 400.0             // cost weight: an edge d metres off costs length * (1 + (d / dev_m)^2)
     public var uTurn_m = 400.0           // extra cost of reversing onto the twin edge, in weighted metres
+    public var timeLimit_s = 60.0        // wall-clock limit for the whole snap (index build excluded); 0 stops at the first check
+    public var attemptLimit_s = 20.0     // limit for one attempt; the next, wider one starts when it runs out
+    public var attemptMaxStates = Int.max  // cap on states expanded by one attempt (a clock-free limit, used by tests)
+    public var astar = true              // false: plain Dijkstra, the PL-2 search
     public var relax: [Double] = [1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3.5]  // corridor and pass multipliers tried in turn; then the widest again with a wide lag
     public init() {}
 }
@@ -31,6 +40,9 @@ public struct SketchLevelDiag {
     public var level = 0, expanded = 0, startStates = 0
     public var maxStage = 0              // furthest anchor index a state had reached (n: all anchors passed)
     public var found = false
+    public var timedOut = false          // the attempt ran out of time (or states) before it found a route or proved there was none
+    public var heuristic = false         // the search used the A* heuristic
+    public var heuristicEdges = 0        // corridor edges the heuristic covers
     public var ms = 0.0
     public var stuckEdgeLen_m = 0.0, stuckEdgeDMax_m = 0.0   // length of that nearest edge and how far from the sketch it strays at most
     public var walkMs = 0.0              // time of the corridor walk alone (0 when it was not run); `ms` includes it
@@ -46,6 +58,7 @@ public struct SketchSnapResult {
     public var anchors = 0, states = 0
     public var relaxLevel = -1           // attempt that found a route: index into `relax`, or relax.count for the wide-lag attempt; -1: none did
     public var routeLength_m = 0.0
+    public var timedOut = false          // no route, and at least one attempt ran out of time (or the whole snap did)
     /// Distance from the sketch (sampled every 100 m) to the nearest road: no route can be closer than this, so a maximum
     /// above the scorer's limit means the sketch cannot pass on this graph whatever the snapper does.
     public var floorMax_m = 0.0, floorP95_m = 0.0, floorMean_m = 0.0
@@ -60,7 +73,13 @@ extension Engine {
         let matcher = makeMatcher()
 
         var floor: [Double] = []
-        for s in Self.resample(line, 100) { floor.append(matcher.roads(near: s.lat, s.lon, radius_m: 3000).first?.distance_m ?? 3000) }
+        // Nearest road within 3 km. The search widens in steps: the nearest road within a radius is the nearest overall when there is
+        // one, and most samples are on a road, so the 3 km query (every edge within 3 km, sorted) is rarely needed.
+        for s in Self.resample(line, 100) {
+            var d = 3000.0
+            for radius in [250.0, 1000, 3000] { if let m = matcher.roads(near: s.lat, s.lon, radius_m: radius).first { d = m.distance_m; break } }
+            floor.append(d)
+        }
         floor.sort()
         out.floorMax_m = floor.last ?? 0; out.floorP95_m = floor[min(floor.count - 1, Int(Double(floor.count) * 0.95))]
         out.floorMean_m = floor.reduce(0, +) / Double(max(floor.count, 1))
@@ -71,22 +90,31 @@ extension Engine {
         // bridge) takes the route far from the next anchor, which the normal lag forbids. Slow (a large search), so it comes last.
         let attempts = p.relax.map { ($0, false) } + (p.relax.count > 1 ? [(p.relax.last!, true)] : [])
         var lastOk = true
+        let start = DispatchTime.now().uptimeNanoseconds
+        let total = start &+ UInt64(max(p.timeLimit_s, 0) * 1e9)
         for (level, (k, wide)) in attempts.enumerated() {
-            let r = SketchRouter(graph: graph, matcher: matcher, line: line, anchors: anchors, p: p, relax: k, wideLag: wide)
             let t0 = DispatchTime.now().uptimeNanoseconds
+            if t0 >= total { out.timedOut = true; break }
+            let r = SketchRouter(graph: graph, matcher: matcher, line: line, anchors: anchors, p: p, relax: k, wideLag: wide)
+            r.deadline = min(total, t0 &+ UInt64(max(p.attemptLimit_s, 0) * 1e9))
+            r.maxStates = p.attemptMaxStates
+            if p.timeLimit_s <= 0 || p.attemptLimit_s <= 0 { r.deadline = 0 }
             // A staged search that cannot succeed is the expensive part, so first check cheaply (a plain walk over the
             // corridor roads, no stages) that the roads connected to the start come within `pass` of every anchor.
             // The first attempt is searched at once (the walk costs time and most sketches succeed there); the wide-lag attempt has
             // the corridor and pass of the one before it, so it reuses that walk's answer.
             let tw = DispatchTime.now().uptimeNanoseconds
             let ok = level == 0 ? true : (wide ? lastOk : r.corridorReaches())
+            if r.timedOut { lastOk = false }
             let walkMs = Double(DispatchTime.now().uptimeNanoseconds - tw) / 1e6
             lastOk = ok
-            let route = ok ? r.solve() : nil
+            let route = ok && !r.timedOut ? r.solve() : nil
             var dg = SketchLevelDiag(level: level, expanded: r.expanded, startStates: r.startStates, maxStage: r.maxStage,
                                      found: route != nil, ms: Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6)
-            dg.skipped = !ok; dg.reachEdges = r.reachCount; dg.walkMs = walkMs
-            if route == nil, ok, r.maxStage < anchors.count {
+            dg.timedOut = r.timedOut; dg.heuristic = r.heur != nil; dg.heuristicEdges = r.heur?.count ?? 0
+            dg.skipped = !ok && !r.timedOut; dg.reachEdges = r.reachCount; dg.walkMs = walkMs
+            if r.timedOut { out.timedOut = true }
+            if route == nil, ok, !r.timedOut, r.maxStage < anchors.count {
                 let a = anchors[r.maxStage]
                 dg.stuckLat = a.lat; dg.stuckLon = a.lon
                 let near = matcher.roads(near: a.lat, a.lon, radius_m: 8000).first
@@ -95,6 +123,7 @@ extension Engine {
             }
             out.levels.append(dg)
             if let route = route {
+                out.timedOut = false
                 out.points = route.points.map { [$0.lat, $0.lon] }
                 out.edges = route.edges; out.states += r.expanded; out.relaxLevel = level
                 out.routeLength_m = Self.pathLength(route.points)
@@ -160,14 +189,27 @@ fileprivate final class SketchRouter {
     let ax: [(x: Double, y: Double)]
     var grid: [Int64: [(x: Double, y: Double)]] = [:]
     static let cell = 500.0
+    /// Rings of grid cells searched for the nearest sketch point: at most 8 (distances are capped at 4 km, as in PL-2), fewer when
+    /// the corridor is narrower: an edge with a point further than the corridor is unusable, so such a distance only has to exceed it.
+    lazy var maxRing: Int = min(8, Int((corridor / Self.cell).rounded(.up)) + 1)
     var expanded = 0, startStates = 0, maxStage = 0
+    var deadline = UInt64.max, maxStates = Int.max, timedOut = false
+    var heur: [Int: Double]?             // A*: lower bound of the cost left after an edge (see buildHeuristic); nil: Dijkstra
+    let astar: Bool
+
+    /// Time or state budget spent. Sets `timedOut`.
+    func expired() -> Bool {
+        if timedOut { return true }
+        if expanded >= maxStates || DispatchTime.now().uptimeNanoseconds >= deadline { timedOut = true }
+        return timedOut
+    }
 
     struct EdgeInfo { var pts: [(x: Double, y: Double)]; var len: Double; var dMax: Double; var cost: Double }
     var infos: [Int: EdgeInfo] = [:]
     var anchorDist: [UInt64: Double] = [:]
 
     init(graph: Graph, matcher: MapMatcher, line: [(lat: Double, lon: Double)], anchors: [(lat: Double, lon: Double)], p: SketchSnapParams, relax: Double, wideLag: Bool = false) {
-        g = graph; self.matcher = matcher; self.anchors = anchors
+        g = graph; self.matcher = matcher; self.anchors = anchors; astar = p.astar
         corridor = p.corridor_m * relax; pass = p.pass_m * relax; lag = pass + p.lag_m + (wideLag ? 2 * (corridor - p.corridor_m) : 0); dev = p.dev_m; uTurn = p.uTurn_m
         let c = cos(anchors[anchors.count / 2].lat * .pi / 180)
         cosLat = c; n = anchors.count
@@ -184,20 +226,23 @@ fileprivate final class SketchRouter {
     func distToSketch(_ x: Double, _ y: Double) -> Double {
         let cx = Int(floor(x / Self.cell)), cy = Int(floor(y / Self.cell))
         var best = Double.infinity
-        for ring in 0...8 {
+        for ring in 0...maxRing {
             for dx in -ring...ring { for dy in -ring...ring where max(abs(dx), abs(dy)) == ring {
                 for q in grid[Self.key(cx + dx, cy + dy)] ?? [] { best = min(best, hypot(q.x - x, q.y - y)) }
             } }
             if best <= Double(ring) * Self.cell { return best }
         }
-        return min(best, 4000)
+        return min(best, min(4000, Double(maxRing + 1) * Self.cell))
     }
 
     func info(_ e: Int) -> EdgeInfo {  // internal: also used for diagnostics
         if let i = infos[e] { return i }
         let pts = g.shape(e).map { p -> (x: Double, y: Double) in let q = xy((p.lat, p.lon), cosLat); return (q.x, q.y) }
         var len = 0.0, sum = 0.0, cnt = 0.0, dMax = 0.0
-        func sample(_ x: Double, _ y: Double) { let d = distToSketch(x, y); sum += d * d; cnt += 1; dMax = max(dMax, d) }
+        func sample(_ x: Double, _ y: Double) {
+            if dMax > corridor { return }  // already unusable: its cost is never used
+            let d = distToSketch(x, y); sum += d * d; cnt += 1; dMax = max(dMax, d)
+        }
         sample(pts[0].x, pts[0].y)
         for (a, b) in zip(pts, pts.dropFirst()) {
             let l = hypot(b.x - a.x, b.y - a.y), k = max(1, Int((l / 50).rounded(.up)))
@@ -255,7 +300,10 @@ fileprivate final class SketchRouter {
         var agrid: [Int64: [Int]] = [:]
         let cell = max(pass, 500)
         for (i, q) in ax.enumerated() { agrid[Self.key(Int(floor(q.x / cell)), Int(floor(q.y / cell))), default: []].append(i) }
+        var iter = 0
         while let e = stack.popLast() {
+            iter += 1
+            if iter & 1023 == 0, expired() { reachCount = seen.count; return false }
             if seen.count >= Self.reachCap { reachCount = seen.count; return true }
             let pts = info(e).pts
             let xs = pts.map { $0.x }, ys = pts.map { $0.y }
@@ -269,6 +317,52 @@ fileprivate final class SketchRouter {
         reachCount = seen.count
         return left == 0
     }
+
+    static let heurCap = 250_000
+
+    /// A* heuristic: for every corridor edge reachable from the start, the cheapest cost of finishing after it (the cost left once
+    /// the edge is driven) in the problem without stages, turn restrictions, U-turn cost and lag: any road path over corridor edges
+    /// that ends on an edge within `pass` of the last anchor, paying that edge up to the point nearest the anchor. The real search
+    /// only adds constraints, so this never overestimates; it is exact distances in a graph, so it is also consistent.
+    /// Returns false (and the search stays Dijkstra) when the reachable corridor is larger than `heurCap` edges or time runs out.
+    func buildHeuristic() -> Bool {
+        var order: [Int] = [], seen = Set<Int>(), stack: [Int] = []
+        // The heuristic gets a third of what is left of the attempt; a corridor too big to cover in that is searched without it.
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        let hDeadline = deadline == .max ? UInt64.max : t0 &+ (max(deadline, t0) - t0) / 3
+        func outOfTime() -> Bool { expired() || DispatchTime.now().uptimeNanoseconds >= hDeadline }
+        for m in matcher.roads(near: anchors[0].lat, anchors[0].lon, radius_m: pass) where info(m.edge).dMax <= corridor && seen.insert(m.edge).inserted { stack.append(m.edge) }
+        while let e = stack.popLast() {
+            order.append(e)
+            if order.count > Self.heurCap || (order.count & 1023 == 0 && outOfTime()) { return false }
+            for f in g.outEdges(g.target(e)) where info(f).dMax <= corridor && seen.insert(f).inserted { stack.append(f) }
+        }
+        var preds: [Int: [Int]] = [:]
+        for e in order { for f in g.outEdges(g.target(e)) where seen.contains(f) { preds[f, default: []].append(e) } }
+        var gv: [Int: Double] = [:], h: [Int: Double] = [:]
+        var heap = MinHeap2()
+        let last = ax[n - 1]
+        for f in order where edgeAnchor(f, n - 1) <= pass {
+            let t = info(f).cost * project(f, last)
+            gv[f] = t; heap.push(t, UInt64(f))
+        }
+        var pops = 0
+        while !heap.isEmpty {
+            let (c, k) = heap.pop(), f = Int(k)
+            guard c <= gv[f] ?? .infinity else { continue }
+            pops += 1
+            if pops & 1023 == 0, outOfTime() { return false }
+            for e in preds[f] ?? [] {
+                if h[e] == nil { h[e] = c }          // pops come in order, so the first successor to pop is the cheapest
+                let nc = info(e).cost + c
+                if nc < gv[e] ?? .infinity { gv[e] = nc; heap.push(nc, UInt64(e)) }
+            }
+        }
+        heur = h
+        return true
+    }
+
+    @inline(__always) func hOf(_ e: Int) -> Double { heur == nil ? 0 : (heur![e] ?? .infinity) }
 
     func advance(_ e: Int, _ s: Int) -> Int {
         var s = s
@@ -284,6 +378,8 @@ fileprivate final class SketchRouter {
         var best = (cost: Double.infinity, from: none, edge: -1, fracEnd: 0.0)
         var startFrac: [Int: Double] = [:]
         let last = ax[n - 1]
+        if astar, !buildHeuristic() { heur = nil }
+        if timedOut { return nil }
         // Start: every usable edge within `pass` of the first anchor, entered at its nearest point.
         for m in matcher.roads(near: anchors[0].lat, anchors[0].lon, radius_m: pass) {
             let i = info(m.edge)
@@ -297,15 +393,19 @@ fileprivate final class SketchRouter {
                 continue
             }
             guard edgeAnchor(m.edge, s1) <= lag else { continue }
+            let h0 = hOf(m.edge)
+            guard h0 < .infinity else { continue }  // no corridor road path from here reaches the end of the sketch
             let k = UInt64(m.edge) << 24 | UInt64(s1)
-            if c0 < dist[k] ?? .infinity { startStates += 1; maxStage = max(maxStage, s1); dist[k] = c0; parent[k] = none; startFrac[m.edge] = f0; heap.push(c0, k) }
+            if c0 < dist[k] ?? .infinity { startStates += 1; maxStage = max(maxStage, s1); dist[k] = c0; parent[k] = none; startFrac[m.edge] = f0; heap.push(c0 + h0, k) }
         }
         while !heap.isEmpty {
-            let (c, k) = heap.pop()
-            if c >= best.cost { break }
-            guard c <= dist[k] ?? .infinity else { continue }
-            expanded += 1
+            let (key, k) = heap.pop()
+            if key >= best.cost { break }
             let e = Int(k >> 24), s = Int(k & mask)
+            let c = dist[k] ?? .infinity   // cost so far; the heap key above also holds the heuristic
+            guard key <= c + hOf(e) + 1e-6 else { continue }
+            if expanded & 1023 == 0 || expanded >= maxStates, expired() { return nil }
+            expanded += 1
             let twin = g.twin(e)
             for f in g.outEdges(g.target(e)) {
                 let fi = info(f)
@@ -325,8 +425,10 @@ fileprivate final class SketchRouter {
                     continue
                 }
                 guard edgeAnchor(f, s1) <= lag else { continue }
+                let hf = hOf(f)
+                guard hf < .infinity else { continue }
                 let nk = UInt64(f) << 24 | UInt64(s1), nc = step + fi.cost
-                if nc < dist[nk] ?? .infinity { maxStage = max(maxStage, s1); dist[nk] = nc; parent[nk] = k; heap.push(nc, nk) }
+                if nc < dist[nk] ?? .infinity { maxStage = max(maxStage, s1); dist[nk] = nc; parent[nk] = k; heap.push(nc + hf, nk) }
             }
         }
         guard best.edge >= 0 else { return nil }
