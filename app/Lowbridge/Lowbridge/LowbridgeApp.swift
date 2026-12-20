@@ -123,7 +123,7 @@ struct MapScreen: View {
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
                 .onChange(of: model.navigating) { if model.navigating { pen.active = false } }  // PL-1: the map is the driver's again
                 .task { pen.launchDemo() }  // PL-1
-                .task { if ProcessInfo.processInfo.arguments.contains("-tripDemo") { trip.open() } }  // PL-8
+                .task { if TripScreenState.launchOpen { trip.open() } }  // PL-8
                 .fullScreenCover(isPresented: $trip.show) { TripScreenView(state: trip) }  // PL-8
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
                 .task { await voice.launchArguments() }  // LB-065: -voiceText / -voiceModelAnswer / -voiceRuns / -voiceDemo

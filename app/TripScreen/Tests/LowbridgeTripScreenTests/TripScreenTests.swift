@@ -60,6 +60,10 @@ final class TripScreenTests: XCTestCase {
         XCTAssertEqual(Set(DayPalette.colours.map(\.lightHex)).count, DayPalette.colours.count)
     }
 
+    func testWhiteNumeralOnEveryBadgeColourMeets4_5() {
+        for c in DayPalette.colours { XCTAssertGreaterThanOrEqual(DayPalette.contrastWithWhite(hex: c.lightHex), 4.5, c.name) }
+    }
+
     func testCostBarHasFuelStaysAndSplit() {
         let m = TripScreenModel(trip: trip(travellers: [Traveller(id: "1", name: "Sam"), Traveller(id: "2", name: "Kim", shareWeight: 3)]))
         XCTAssertEqual(m.cost.segments.map(\.label), ["Fuel", "Stays"])

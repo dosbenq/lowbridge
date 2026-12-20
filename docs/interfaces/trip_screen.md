@@ -9,7 +9,7 @@ Logic: `app/TripScreen` (`LowbridgeTripScreen`, Foundation only, `swift test` th
   (default 6 h, per-day overrides); a day whose summed leg duration is longer than its limit has `overLimit = true`.
 - **`DaySection`**: number (1-based), title, date, colour, joined `[lat, lon]` polyline, stops, drive time and distance, limit, `overLimit`.
   An overnight stop is the end of one leg and the start of the next; it is listed once per day.
-- **Colours** (`DayPalette`): six colours with Light and Dark hex values, reused in order after the sixth day. They avoid red and the app's blue and amber meanings.
+- **Colours** (`DayPalette`): six colours with Light and Dark hex values, reused in order after the sixth day. They avoid red and the app's blue and amber meanings (not checked against colour-blindness simulations). The Light values keep a white day-number badge at 4.5:1 (tested); the badge uses them in both appearances.
   Colour is never the only cue: the legend and list also carry the day number, and an over-limit day has a warning icon and the text "Over the N h daily limit".
 - **Cost** (`CostBar`, from `TripCost`, [trip_cost.md](trip_cost.md)): fuel and stays as segments of the typical total, a low to high range, the per-person split by `share_weight`, and the assumptions list.
   - Nights: after each day that is not the last, the end stop's `stay_nights` (1 when unset); after the last day only when `stay_nights` is set.

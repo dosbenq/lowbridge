@@ -9,14 +9,21 @@ import SwiftUI
 extension Theme {
     /// A day's colour as design tokens, from the tested palette (`DayPalette`).
     static func day(_ c: DayColour) -> Token { Token(light: c.lightHex, dark: c.darkHex) }
-    static let costFuel = Token(light: "#1D6FE0", dark: "#4C8DFF")
-    static let costStays = Token(light: "#5E7A00", dark: "#B5D32E")
+    /// The cost bar's two segments: neutral grey and ink, so they are neither a day colour nor one of the app's meanings.
+    static let costFuel = Token(light: "#6B7280", dark: "#9CA3AF")
+    static let costStays = Token(light: "#111827", dark: "#F3F4F6")
+    /// Day number badge fill: the Light value in both appearances, so the white numeral keeps 4.5:1 (the Dark values are for lines on the dark map).
+    static func dayBadge(_ c: DayColour) -> Token { Token(light: c.lightHex, dark: c.lightHex) }
 }
 
 @MainActor @Observable
 final class TripScreenState {
     static let shared = TripScreenState()
     var show = false
+    /// `-tripDemo YES` saves and opens a sample trip; `-tripOpen YES` opens the newest saved one; `-tripScroll N` scrolls the list to day N (screenshots).
+    static let demo = ProcessInfo.processInfo.arguments.contains("-tripDemo")
+    static let launchOpen = demo || ProcessInfo.processInfo.arguments.contains("-tripOpen")
+    static let scrollTo = UserDefaults.standard.integer(forKey: "tripScroll")
     private(set) var model: TripScreenModel?
 
     private var store: FileTripStore? {
@@ -25,7 +32,7 @@ final class TripScreenState {
 
     /// Loads the newest saved trip. `-tripDemo YES` saves a sample North Carolina trip first, for screenshots.
     func open() {
-        if ProcessInfo.processInfo.arguments.contains("-tripDemo"), let store { try? store.save(TripDemo.trip) }
+        if Self.demo, let store { try? store.save(TripDemo.trip) }
         model = (try? store?.list().trips.first).map { TripScreenModel(trip: $0) }
         show = true
     }
@@ -48,31 +55,37 @@ struct TripScreenView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
 
+    private var close: some View {
+        Button { dismiss() } label: { Image(systemName: "xmark").font(.title3).foregroundStyle(Theme.go.color).minTap().background(.regularMaterial, in: .circle) }
+            .accessibilityLabel("Close trip").accessibilityIdentifier("trip-close").padding(8)
+    }
+
     var body: some View {
         if let m = state.model {
             VStack(spacing: 0) {
                 TripMap(model: m, dark: scheme == .dark)
                     .overlay(alignment: .topLeading) { legend(m).padding(8) }
-                    .overlay(alignment: .topTrailing) {
-                        Button { dismiss() } label: { Image(systemName: "xmark").font(.title3).foregroundStyle(Theme.go.color).minTap().background(.regularMaterial, in: .circle) }
-                            .accessibilityLabel("Close trip").padding(8)
-                    }
+                    .overlay(alignment: .topTrailing) { close }
                     .frame(maxHeight: 300)
                     .accessibilityIdentifier("trip-map")
+                ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(m.name).font(Theme.Text.instruction)
                             Text("\(m.days.count) days · \(m.totalDistanceText) · \(m.totalDriveText) driving").font(Theme.Text.secondary).foregroundStyle(.secondary)
                         }
-                        ForEach(m.days) { day in DayCard(day: day) }
+                        ForEach(m.days) { day in DayCard(day: day).id("day-\(day.number)") }
                     }
                     .padding(12)
+                }
+                .onAppear { if TripScreenState.scrollTo > 0 { proxy.scrollTo("day-\(TripScreenState.scrollTo)", anchor: .top) } }
                 }
                 CostBarView(cost: m.cost)
             }
         } else {
             ContentUnavailableView("No trip yet", systemImage: "map", description: Text("Plan or import a trip and it shows here."))
+                .overlay(alignment: .topTrailing) { close }
         }
     }
 
@@ -98,7 +111,7 @@ private struct DayCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text("\(day.number)").font(Theme.Text.cue).foregroundStyle(.white).frame(width: 28, height: 28)
-                    .background(Theme.day(day.colour).color, in: .circle)
+                    .background(Theme.dayBadge(day.colour).color, in: .circle)
                 Text(day.title).font(Theme.Text.cue)
                 if let date = day.date { Text(date).font(Theme.Text.secondary).foregroundStyle(.secondary) }
                 Spacer()
@@ -263,7 +276,9 @@ enum TripDemo {
             let pts = [(a.lat, a.lon)] + via + [(b.lat, b.lon)]
             return Leg(from: a, to: b, polyline: pts.map { (lat: $0.0, lon: $0.1) }, distanceM: km * 1000, durationS: hours * 3600)
         }
-        return Trip(id: "demo-nc", name: "Triangle to the Smokies", startDate: "2027-07-10", days: [
+        return Trip(id: "demo-nc", name: "Triangle to the Smokies", startDate: "2027-07-10", group: LowbridgeTripModel.Group(
+            travellers: [Traveller(id: "t1", name: "Sam"), Traveller(id: "t2", name: "Kim", shareWeight: 2), Traveller(id: "t3", name: "Ari", shareWeight: 0.5)],
+            vehicle: Vehicle(fuelEconomy: .mpg(28), fuelType: .gasoline)), days: [
             Day(index: 0, date: "2027-07-10", legs: [leg(ral, gso, [(35.95, -79.1)], km: 130, hours: 1.6), leg(gso, clt, [(35.6, -80.4)], km: 140, hours: 1.7)]),
             Day(index: 1, date: "2027-07-11", legs: [leg(clt, hic, [(35.5, -81.1)], km: 100, hours: 1.2), leg(hic, avl, [(35.65, -81.9)], km: 140, hours: 5.0)]),
             Day(index: 2, date: "2027-07-12", legs: [leg(avl, che, [(35.55, -82.9)], km: 90, hours: 1.6)]),
