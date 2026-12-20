@@ -47,7 +47,7 @@ final class TripDaysTests: XCTestCase {
 
     func testSingleHugeSegmentIsFlagged() throws {
         let pts: [[Double]] = [[35, -78], [36, -78], [37, -78], [38, -78]]
-        let r = try DayRoute(points: pts, segmentDurationsS: [3600, 9 * 3600, 3600], segmentDistancesM: [1, 2, 3])
+        let r = try DayRoute(points: pts, segmentDurationsS: [3600.0, 32400.0, 3600.0], segmentDistancesM: [1.0, 2.0, 3.0])
         let days = try DaySplitter.split(r)
         XCTAssertEqual(days.map(\.overLimit), [false, true, false])
         XCTAssertEqual(days[1].durationS, 9 * 3600)
