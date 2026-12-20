@@ -47,6 +47,10 @@ public enum AlongRouteQuery {
     }
 }
 
+/// How `stopsAlongRoute` lists the best `n` stops: `.detour` (default, search-along-route) fewest added minutes first; `.alongRoute`
+/// (corridor stops, PL-6) the same stops in driving order, by `distance_along_route_m`.
+public enum StopOrder: Equatable { case detour, alongRoute }
+
 public struct AlongRouteStop: Equatable {
     public var id: Int, osm: String, name: String
     public var category: String?, categoryLabel: String?, brand: String?
@@ -95,7 +99,8 @@ public final class AlongRoute {
     ///   are measured from its start.
     /// - `corridorM`: how far from the route line to look; default `5 m` per second of `maxDetourMin`, between 500 m and 6 km.
     public func stopsAlongRoute(route: Route, query: StopQuery, n: Int = 5, maxDetourMin: Double = 10, request: RouteRequest? = nil,
-                                alongRangeM: ClosedRange<Double>? = nil, corridorM: Double? = nil, cancel: CancelToken? = nil) throws -> AlongRouteResult {
+                                alongRangeM: ClosedRange<Double>? = nil, corridorM: Double? = nil, cancel: CancelToken? = nil,
+                                order: StopOrder = .detour) throws -> AlongRouteResult {
         let t0 = DispatchTime.now().uptimeNanoseconds
         func ms(_ a: UInt64, _ b: UInt64) -> Double { Double(b - a) / 1e6 }
         guard (1...50).contains(n), maxDetourMin > 0, maxDetourMin <= 60 else {
@@ -139,7 +144,10 @@ public final class AlongRoute {
         }
         stops.sort { ($0.detour_min, $0.distance_along_route_m, $0.id) < ($1.detour_min, $1.distance_along_route_m, $1.id) }
         let t3 = DispatchTime.now().uptimeNanoseconds
-        return AlongRouteResult(stops: Array(stops.prefix(n)), timing: .init(candidatesMs: ms(t0, t1), detoursMs: ms(t1, t2), totalMs: ms(t0, t3)),
+        var best = Array(stops.prefix(n))
+        // PL-6: the same best `n`, listed in driving order (corridor stops). The ranking and the cut-off above do not change.
+        if order == .alongRoute { best.sort { ($0.distance_along_route_m, $0.detour_min, $0.id) < ($1.distance_along_route_m, $1.detour_min, $1.id) } }
+        return AlongRouteResult(stops: best, timing: .init(candidatesMs: ms(t0, t1), detoursMs: ms(t1, t2), totalMs: ms(t0, t3)),
                                 candidates: near.count, reachable: stops.count, candidateIds: near.map(\.place.id))
     }
 
