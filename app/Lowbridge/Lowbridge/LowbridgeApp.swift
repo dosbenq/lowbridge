@@ -50,6 +50,7 @@ struct MapScreen: View {
     @State private var freeCamera = false  // LB-097: the driver moved the map; the Recenter button shows
     @State private var recenterTick = 0
     @State private var mapData = MapData.shared  // closed while a region is replaced or deleted (#133)
+    @State private var pen = SketchPen.shared  // PL-1
     @State private var world = WorldCoverage.shared  // WW-19: is the map looking somewhere search and routing do not cover
     private var tiles: URL { MapStyle.tilesURL }
 
@@ -91,6 +92,7 @@ struct MapScreen: View {
                             .pickerStyle(.menu)
                             .font(.caption)
                             .background(.ultraThinMaterial, in: .capsule)
+                            PenButton(pen: pen)  // PL-1
                         }
                     }
                     if !model.searching { FreeDriveChip(model: model); SignalAheadPill(model: model) }  // LB-046: free drive's warning or curve, under the search bar; LB-099: next traffic light
@@ -101,6 +103,7 @@ struct MapScreen: View {
                 .overlay(alignment: .bottom) {
                     VStack(alignment: .trailing, spacing: 6) {
                         if world.viewOutside { OutsideCoverageBanner().frame(maxWidth: .infinity) }  // WW-19: view-only outside the coverage
+                        if !model.navigating { SketchPenPanel(pen: pen) }  // PL-1
                         if voice.isActive && !model.navigating { VoicePlanCard(planner: voice).padding(.horizontal, 8) }  // LB-065
                         Credits.link(terrain: look.usesTerrain)
                         HStack(alignment: .bottom) {
@@ -116,6 +119,8 @@ struct MapScreen: View {
                 }
                                 .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
+                .onChange(of: model.navigating) { if model.navigating { pen.active = false } }  // PL-1: the map is the driver's again
+                .task { pen.launchDemo() }  // PL-1
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
                 .task { await voice.launchArguments() }  // LB-065: -voiceText / -voiceModelAnswer / -voiceRuns / -voiceDemo
                 .sheet(isPresented: $voice.showManual) { ManualTripSheet(planner: voice) }
@@ -154,7 +159,8 @@ extension MapScreen {
               followUser: model.freeDrive && !model.navigating,
               lanes: model.laneStageOverlay, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
               onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
-              onLocation: { SimDrive.real($0, into: model) })  // LB-092: dropped while a simulated drive runs
+              onLocation: { SimDrive.real($0, into: model) },  // LB-092: dropped while a simulated drive runs
+              pen: pen.overlay)
     }
 }
 

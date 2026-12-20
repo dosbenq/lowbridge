@@ -87,7 +87,7 @@ jobs:
 
       - name: Test Linux-capable packages
         run: |
-          for pkg in engine/swift/LowbridgeEngine app/Guidance app/Places app/VoiceParser; do
+          for pkg in engine/swift/LowbridgeEngine app/Guidance app/Places app/VoiceParser app/Sketch; do
             echo "::group::$pkg"
             (cd "$pkg" && swift test)
             echo "::endgroup::"
