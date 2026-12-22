@@ -115,7 +115,8 @@ final class CellDirections: @unchecked Sendable {
         queue.async { [self] in router = nil }
     }
 
-    static func message(code: String, _ message: String) -> String {
+    static func message(code: String, _ message: String, from: (Double, Double)? = nil, to: (Double, Double)? = nil) -> String {
+        if code == "no_road_connection", let f = from, let t = to, let note = Landmass.noRoadNote(from: f, to: t) { return note }  // NAV-8
         switch code {
         case "trip_too_long": return "Trips this long aren't supported yet."
         case "no_road_connection": return "No road connects these two places, so there is no driving route between them."
