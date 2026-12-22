@@ -465,7 +465,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.navigation";
-				INFOPLIST_KEY_UILaunchScreen_BackgroundColor = LaunchBackground;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Lowbridge/CarPlay/CarPlay-Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -479,7 +478,6 @@
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Speech recognition turns what you say into a trip, such as a destination and stops. It runs on this iPhone, not on a server.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;  /* manifest with the CarPlay scene: CarPlay-Info.plist */
 				INFOPLIST_KEY_UIFileSharingEnabled = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.lowbridge.Lowbridge;
@@ -501,7 +499,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.navigation";
-				INFOPLIST_KEY_UILaunchScreen_BackgroundColor = LaunchBackground;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Lowbridge/CarPlay/CarPlay-Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -515,7 +512,6 @@
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Speech recognition turns what you say into a trip, such as a destination and stops. It runs on this iPhone, not on a server.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;  /* manifest with the CarPlay scene: CarPlay-Info.plist */
 				INFOPLIST_KEY_UIFileSharingEnabled = NO;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.lowbridge.Lowbridge;

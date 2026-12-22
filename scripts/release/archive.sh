@@ -54,7 +54,7 @@ if [ -n "${ASC_KEY_PATH:-}" ] && [ -n "${ASC_KEY_ID:-}" ] && [ -n "${ASC_ISSUER_
 fi
 
 echo "== archive ($MODE, build $BUILD)"
-xcodebuild archive "${ARGS[@]}" -destination "$DEST" "${AUTH[@]}" | tail -n 40
+xcodebuild archive "${ARGS[@]}" -destination "$DEST" ${AUTH[@]+"${AUTH[@]}"} | tail -n 40
 [ -d "$ARCHIVE" ] || { echo "archive failed" >&2; exit 1; }
 if [ "$MODE" = sim ] || { [ "$MODE" = nosign ] && [ "$PROBE" = 0 ]; }; then echo "archive: $ARCHIVE (unsigned; not exported)"; exit 0; fi
 
@@ -73,5 +73,5 @@ cat > "$OPTS" <<PLIST
 </dict></plist>
 PLIST
 echo "== exportArchive ($([ "$UPLOAD" = 1 ] && echo upload || echo export))"
-xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$OUT/export" -exportOptionsPlist "$OPTS" -allowProvisioningUpdates "${AUTH[@]}"
+xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$OUT/export" -exportOptionsPlist "$OPTS" -allowProvisioningUpdates ${AUTH[@]+"${AUTH[@]}"}
 echo "done: $OUT/export"
