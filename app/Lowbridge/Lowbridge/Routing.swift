@@ -495,10 +495,11 @@ final class RouteModel {
         freeTrigger.update(speed_mps: nil, now: Date.now.timeIntervalSinceReferenceDate, routeActive: true); endFreeDrive(routeStarted: true)  // LB-046
         tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
         laneFeed?.reset(); laneEstimate = nil
-        if cellEngine != nil { CellDirections.shared.prefetch(along: line) }
+        if cellEngine != nil { CorridorPrefetcher.shared.start(along: line) }  // NAV-5 / WW-9
     }
 
     func stopNavigation() {
+        CorridorPrefetcher.shared.stop()
         DrivingHistoryStore.shared.endTrip()
         navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); overlayVersion += 1
         laneMotion.stop(); laneFeed?.reset(); laneEstimate = nil
@@ -534,7 +535,7 @@ final class RouteModel {
             switch out {
             case .cancelled: return
             case .offline:
-                error = CellDirections.offlineRerouteMessage
+                error = OfflineText.rerouteNeedsRoads
                 rerouteRetryAt = CACurrentMediaTime() + 10  // not on every fix
                 return
             case .refused(let code, let message):
@@ -554,7 +555,7 @@ final class RouteModel {
         seq += 1  // a route still being computed for the old origin must not replace this one
         StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)
         setRoute(r)
-        if cellEngine != nil { CellDirections.shared.prefetch(along: line) }
+        if cellEngine != nil { CorridorPrefetcher.shared.start(along: line) }
         estimator.reset()  // new route: its own estimate, no smoothing from the old one
         progress = tracker?.update(GPSFix(loc))?.progress
         if let p = progress { arrival = estimate(p); speak(p) }
@@ -653,6 +654,15 @@ final class RouteModel {
                 NSLog("CELL_CLEARED matcher on %@", m == nil ? "nothing" : "the region graph")
             }
         }
+    }
+
+    /// NAV-5: whether the route on screen came from graph cells (else the installed region's graph answered).
+    var usesCells: Bool { cellEngine != nil }
+
+    /// NAV-5: the request for the route on screen, for "Save this trip" to route again with the cache recording.
+    func savedTripRequest() -> RouteRequest? {
+        guard let o = origin, let d = destination else { return nil }
+        return service.request(o, d, vehicle: vehicle.request, options: avoid.request, heading: nil, via: remainingStops(passed: 0))
     }
 
     func compute() async {

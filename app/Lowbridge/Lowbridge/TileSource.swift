@@ -33,7 +33,7 @@ final class TileSource: @unchecked Sendable {
     }
 
     let cache = TileDiskCache(directory: URL.cachesDirectory.appending(path: "tilecache", directoryHint: .isDirectory),
-                              limitBytes: Int64(TileSource.cacheLimitMB) << 20)
+                              limitBytes: Int64(TileSource.cacheLimitMB) << 20, pinnedDirectory: OfflineStorage.tilePins)  // NAV-5: saved areas live in the pins, outside the cap
     let provider: TileProvider
     private let lock = NSLock()
     private var served: [String: Int] = [:]
@@ -73,6 +73,9 @@ final class TileSource: @unchecked Sendable {
         Task { await refresh() }
     }
 
+    /// A reader on the current basemap file, for saving an area (nil until the first manifest is known).
+    func remoteReader() -> PMTilesReader? { lock.withLock { manifest }.flatMap { Self.reader(for: $0, cache: cache) } }
+
     private func refreshSaved() {
         let readers: [PMTilesReader] = {
             guard !Self.ignoreSaved else { return [] }
@@ -92,6 +95,7 @@ final class TileSource: @unchecked Sendable {
     func refresh() async {
         guard lock.withLock({ let r = refreshing; refreshing = true; return !r }) else { return }
         defer { lock.withLock { refreshing = false; lastRefresh = Date() } }
+        if NetCut.isCut { return }
         var req = URLRequest(url: Self.baseURL.appending(path: "world.json"))
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.timeoutInterval = 15
@@ -163,6 +167,7 @@ final class HTTPByteSource: ByteSource, @unchecked Sendable {
     init(url: URL, version: String) { self.url = url; self.version = version }
 
     func read(offset: UInt64, length: Int) async throws -> Data {
+        if NetCut.isCut { NetCut.blocked(); throw URLError(.notConnectedToInternet) }  // NAV-5: `-cellNetCutFile` cuts the map too
         var req = URLRequest(url: url)
         req.setValue("bytes=\(offset)-\(offset + UInt64(length) - 1)", forHTTPHeaderField: "Range")
         req.setValue("identity", forHTTPHeaderField: "Accept-Encoding")

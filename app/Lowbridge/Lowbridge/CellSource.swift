@@ -15,8 +15,15 @@ final class CellSource: CellFetcher, @unchecked Sendable {
     static var version: String { UserDefaults.standard.string(forKey: "cellversion") ?? defaultVersion }
     static var baseURL: URL { UserDefaults.standard.string(forKey: "cellbase").flatMap { URL(string: $0) } ?? TileSource.baseURL }
     /// Its own folder: the map's cache drops everything that is not the basemap's version when the basemap changes.
-    static func makeCache() -> TileDiskCache {
-        TileDiskCache(directory: URL.cachesDirectory.appending(path: "cellcache", directoryHint: .isDirectory), limitBytes: 300 << 20)
+    /// One instance for the whole app (NAV-5): routing, the saved areas and the settings screen share its index, so what one
+    /// downloads the others see at once and the cap counts everything. Saved areas are in its pinned folder, outside the cap.
+    static let sharedCache = TileDiskCache(directory: URL.cachesDirectory.appending(path: "cellcache", directoryHint: .isDirectory),
+                                           limitBytes: Int64(cacheLimitMB) << 20, pinnedDirectory: OfflineStorage.cellPins)
+    static func makeCache() -> TileDiskCache { sharedCache }
+    static let cacheLimitKey = "cellCacheMB"
+    static var cacheLimitMB: Int {
+        get { UserDefaults.standard.object(forKey: cacheLimitKey) == nil ? 300 : UserDefaults.standard.integer(forKey: cacheLimitKey) }
+        set { UserDefaults.standard.set(newValue, forKey: cacheLimitKey); sharedCache.limitBytes = Int64(newValue) << 20 }
     }
 
     let archive: CellArchive
@@ -32,10 +39,9 @@ final class CellSource: CellFetcher, @unchecked Sendable {
     /// `-cellNetCutFile <path>`: while a file exists at that path, every network read fails as if the phone had no connection (what is
     /// cached still reads). For testing on the simulator, which has no airplane mode.
     private struct CuttableSource: ByteSource {
-        static let flag = UserDefaults.standard.string(forKey: "cellNetCutFile")
         let inner: ByteSource
         func read(offset: UInt64, length: Int) async throws -> Data {
-            if let f = Self.flag, FileManager.default.fileExists(atPath: f) { throw URLError(.notConnectedToInternet) }
+            if NetCut.isCut { NetCut.blocked(); throw URLError(.notConnectedToInternet) }
             return try await inner.read(offset: offset, length: length)
         }
     }

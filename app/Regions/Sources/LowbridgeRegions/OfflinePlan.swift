@@ -119,10 +119,14 @@ public struct SaveItem: Sendable, Hashable, Codable {
     /// Distance along the route of the first place that needs it (0 for an area).
     public var km: Double
     public var sha256: String?
+    public init(kind: Kind, key: String, tile: TileID?, path: String?, bytes: Int, km: Double, sha256: String?) {
+        self.kind = kind; self.key = key; self.tile = tile; self.path = path; self.bytes = bytes; self.km = km; self.sha256 = sha256
+    }
 }
 
 public struct SavePlan: Sendable {
     public var items: [SaveItem]
+    public init(items: [SaveItem]) { self.items = items }
     public var tileBytes: Int { items.filter { $0.kind == .tile }.reduce(0) { $0 + $1.bytes } }
     public var cellBytes: Int { items.filter { $0.kind == .cell }.reduce(0) { $0 + $1.bytes } }
     public var totalBytes: Int { tileBytes + cellBytes }
