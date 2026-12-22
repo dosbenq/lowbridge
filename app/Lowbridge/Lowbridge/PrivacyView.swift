@@ -21,6 +21,9 @@ struct PrivacyView: View {
             Section("Microphone and speech") {
                 Text("Only when you tap the microphone button to plan a trip by voice. Your speech is turned into text on this iPhone and read into a trip by Apple's on-device model. No audio or text is sent anywhere or kept after the plan card closes. If either is unavailable, the app says so and you enter the trip by hand.")
             }
+            Section("Diagnostics") {
+                Text("There is no crash reporter, analytics SDK or tracking in the app. Apple can show the developer crashes and hangs of people who allow it in Settings (Privacy & Security > Analytics & Improvements). The app also keeps Apple's daily performance and crash summaries and a few counters (routes, reroutes, arrivals) on this phone. About > Send diagnostics shows them as text with no location, places or searches; they go nowhere unless you share them from the share sheet.")
+            }
             Section("Network use") {
                 Text("Search and routing run from files on the device, so they work with no connection. The map shows saved areas (regions you downloaded) first, then pieces it kept from earlier, and only then asks for new pieces (map tiles, road data for a route's area, search data for an area) from our own server (a Cloudflare R2 bucket): the request names the map area and nothing else, no account, no identifier. The server sees your IP address and the map area, as any web server would. Without a connection the map shows what is saved or kept, and a plain world map elsewhere.")
                 Text("The pieces kept from earlier are in the map cache (About, Map cache): a size limit you can change, and a Clear button.")

@@ -1,0 +1,61 @@
+"""Build the UI tests' region fixture (US-44): a Durham road graph and a small Durham search index, in one folder.
+
+    python3 -I app/Lowbridge/UITests/make_fixture.py <out-dir>
+
+- `durham-ui.graph`: a copy of the committed tests/regression/durham.graph (cut-out of the NC graph, bbox -79.00,35.94,-78.84,36.06).
+- `durham-ui.search.sqlite`: search index v1.2 built from app/TripPlanner/Tests/LowbridgeTripPlannerTests/Fixtures/durham_places.json
+  (599 real Durham places, from the NC index). Standard library only. Contains data (c) OpenStreetMap contributors (ODbL).
+Nothing is downloaded and nothing under data/ is read or written.
+"""
+import json
+import shutil
+import sqlite3
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def build_search(places, dst):
+    dst.unlink(missing_ok=True)
+    db = sqlite3.connect(dst)
+    db.executescript("""
+    CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+    INSERT INTO meta VALUES('format','lowbridge-search'),('version','1'),('version_minor','2'),('region','durham-ui'),
+      ('osm_timestamp','2026-12-14T21:21:00Z'),('built_at','ui-tests');
+    CREATE TABLE place(id INTEGER PRIMARY KEY, kind INTEGER NOT NULL, name TEXT NOT NULL, context TEXT NOT NULL, detail TEXT NOT NULL,
+      lat_e7 INTEGER NOT NULL, lon_e7 INTEGER NOT NULL, rank INTEGER NOT NULL, osm_type TEXT NOT NULL, osm_id INTEGER NOT NULL);
+    CREATE VIRTUAL TABLE place_fts USING fts5(name, context, content='place', content_rowid='id',
+      tokenize='unicode61 remove_diacritics 2', prefix='2 3');
+    CREATE TABLE poi_tag(id INTEGER PRIMARY KEY, amenity TEXT NOT NULL, shop TEXT NOT NULL, cuisine TEXT NOT NULL, brand TEXT NOT NULL,
+      brand_wikidata TEXT NOT NULL, tourism TEXT NOT NULL);
+    CREATE INDEX poi_tag_amenity ON poi_tag(amenity); CREATE INDEX poi_tag_shop ON poi_tag(shop); CREATE INDEX poi_tag_tourism ON poi_tag(tourism);
+    CREATE VIRTUAL TABLE brand_fts USING fts5(brand, content='', tokenize='unicode61 remove_diacritics 2', prefix='2 3');
+    """)
+    for p in places:
+        db.execute("INSERT INTO place VALUES(?,?,?,?,?,?,?,?,?,?)",
+                   (p["id"], p["kind"], p["name"], p.get("context", ""), p.get("detail", ""), round(p["lat"] * 1e7), round(p["lon"] * 1e7),
+                    p["rank"], p["osm"][0], int(p["osm"][1:])))
+        tags = [p.get(k, "") or "" for k in ("amenity", "shop", "cuisine", "brand", "brand_wikidata", "tourism")]
+        if p["kind"] == 3 and any(tags):
+            db.execute("INSERT INTO poi_tag VALUES(?,?,?,?,?,?,?)", (p["id"], *tags))
+        b = p.get("brand") or ""
+        if b and b.lower() not in p["name"].lower():
+            db.execute("INSERT INTO brand_fts(rowid, brand) VALUES(?,?)", (p["id"], b))
+    db.execute("INSERT INTO place_fts(rowid,name,context) SELECT id,name,context FROM place")
+    db.commit()
+    db.execute("VACUUM")
+    db.close()
+
+
+def main(out):
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / "tests/regression/durham.graph", out / "durham-ui.graph")
+    places = json.loads((ROOT / "app/TripPlanner/Tests/LowbridgeTripPlannerTests/Fixtures/durham_places.json").read_text())["places"]
+    build_search(places, out / "durham-ui.search.sqlite")
+    print(f"fixture in {out}: graph {(out / 'durham-ui.graph').stat().st_size} bytes, {len(places)} places")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		NV1300000000000000000101 /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = NV1300000000000000000201 /* Diagnostics.swift */; };
+		NV1300000000000000000102 /* UITestHooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = NV1300000000000000000202 /* UITestHooks.swift */; };
+		NV1300000000000000000111 /* LowbridgeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = NV1300000000000000000301 /* LowbridgeUITests.swift */; };
 		AB0000000000000000000101 /* LowbridgeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000201 /* LowbridgeApp.swift */; };
 		AB0000000000000000000102 /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000202 /* MapView.swift */; };
 		AB00000000000000000781B1 /* PinchBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB00000000000000000782B1 /* PinchBench.swift */; };
@@ -81,7 +84,21 @@
 		CB7700000000000000000B02 /* OfflineMapsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7700000000000000000A02 /* OfflineMapsView.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		NV1300000000000000000902 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AB0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AB0000000000000000000501;
+			remoteInfo = Lowbridge;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		NV1300000000000000000201 /* Diagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics.swift; sourceTree = "<group>"; };
+		NV1300000000000000000202 /* UITestHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestHooks.swift; sourceTree = "<group>"; };
+		NV1300000000000000000301 /* LowbridgeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LowbridgeUITests.swift; sourceTree = "<group>"; };
+		NV1300000000000000000401 /* LowbridgeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LowbridgeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AB0000000000000000000201 /* LowbridgeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LowbridgeApp.swift; sourceTree = "<group>"; };
 		AB0000000000000000000202 /* MapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapView.swift; sourceTree = "<group>"; };
 		AB00000000000000000782B1 /* PinchBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinchBench.swift; sourceTree = "<group>"; };
@@ -147,6 +164,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		NV1300000000000000000802 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AB0000000000000000000301 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -170,9 +194,18 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		NV1300000000000000000501 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				NV1300000000000000000301 /* LowbridgeUITests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
 		AB0000000000000000000401 = {
 			isa = PBXGroup;
 			children = (
+				NV1300000000000000000501 /* UITests */,
 				AB0000000000000000000402 /* Lowbridge */,
 				AB0000000000000000000404 /* Styles */,
 				AB0000000000000000000403 /* Products */,
@@ -182,6 +215,8 @@
 		AB0000000000000000000402 /* Lowbridge */ = {
 			isa = PBXGroup;
 			children = (
+				NV1300000000000000000201 /* Diagnostics.swift */,
+				NV1300000000000000000202 /* UITestHooks.swift */,
 				AB0000000000000000000201 /* LowbridgeApp.swift */,
 				AB0000000000000000000202 /* MapView.swift */,
 				AB00000000000000000782B1 /* PinchBench.swift */,
@@ -254,6 +289,7 @@
 			isa = PBXGroup;
 			children = (
 				AB0000000000000000000205 /* Lowbridge.app */,
+				NV1300000000000000000401 /* LowbridgeUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -273,6 +309,26 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		NV1300000000000000000601 /* LowbridgeUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = NV1300000000000000000701 /* Build configuration list for PBXNativeTarget "LowbridgeUITests" */;
+			buildPhases = (
+				NV1300000000000000000801 /* Sources */,
+				NV1300000000000000000802 /* Frameworks */,
+				NV1300000000000000000803 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				NV1300000000000000000901 /* PBXTargetDependency */,
+			);
+			name = LowbridgeUITests;
+			packageProductDependencies = (
+			);
+			productName = LowbridgeUITests;
+			productReference = NV1300000000000000000401 /* LowbridgeUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		AB0000000000000000000501 /* Lowbridge */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = AB0000000000000000000702 /* Build configuration list for PBXNativeTarget "Lowbridge" */;
@@ -314,6 +370,11 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2720;
 				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					NV1300000000000000000601 = {
+						TestTargetID = AB0000000000000000000501;
+					};
+				};
 			};
 			buildConfigurationList = AB0000000000000000000701 /* Build configuration list for PBXProject "Lowbridge" */;
 			developmentRegion = en;
@@ -344,11 +405,27 @@
 			projectRoot = "";
 			targets = (
 				AB0000000000000000000501 /* Lowbridge */,
+				NV1300000000000000000601 /* LowbridgeUITests */,
 			);
 		};
 /* End PBXProject section */
 
+/* Begin PBXTargetDependency section */
+		NV1300000000000000000901 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AB0000000000000000000501 /* Lowbridge */;
+			targetProxy = NV1300000000000000000902 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin PBXResourcesBuildPhase section */
+		NV1300000000000000000803 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AB0000000000000000000602 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -363,10 +440,20 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		NV1300000000000000000801 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				NV1300000000000000000111 /* LowbridgeUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AB0000000000000000000601 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				NV1300000000000000000101 /* Diagnostics.swift in Sources */,
+				NV1300000000000000000102 /* UITestHooks.swift in Sources */,
 				AB0000000000000000000101 /* LowbridgeApp.swift in Sources */,
 				AB0000000000000000000102 /* MapView.swift in Sources */,
 				AB00000000000000000781B1 /* PinchBench.swift in Sources */,
@@ -428,6 +515,38 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
+		NV1300000000000000000711 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.lowbridge.LowbridgeUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Lowbridge;
+			};
+			name = Debug;
+		};
+		NV1300000000000000000712 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.lowbridge.LowbridgeUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Lowbridge;
+			};
+			name = Release;
+		};
 		AB0000000000000000000711 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -532,6 +651,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		NV1300000000000000000701 /* Build configuration list for PBXNativeTarget "LowbridgeUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				NV1300000000000000000711 /* Debug */,
+				NV1300000000000000000712 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		AB0000000000000000000701 /* Build configuration list for PBXProject "Lowbridge" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
