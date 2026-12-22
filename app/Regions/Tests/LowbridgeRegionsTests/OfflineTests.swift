@@ -1,0 +1,181 @@
+import XCTest
+@testable import LowbridgeRegions
+
+final class OfflineTests: XCTestCase {
+    func tmp() -> URL { FileManager.default.temporaryDirectory.appending(path: "off-" + UUID().uuidString) }
+    func blob(_ n: Int, _ b: UInt8 = 7) -> Data { Data(repeating: b, count: n) }
+
+    // MARK: cap, LRU, pinned
+
+    func testCapEvictsLeastRecentlyUsedFirst() {
+        let c = TileDiskCache(directory: tmp(), limitBytes: 1000)
+        for i in 0..<9 { c.put("v/\(i)", blob(100)) }
+        XCTAssertNotNil(c.get("v/0"))
+        c.put("v/9", blob(100)); c.put("v/10", blob(100))
+        XCTAssertLessThanOrEqual(c.totalBytes, 1000)
+        XCTAssertNotNil(c.get("v/0"), "recently used survives")
+        XCTAssertNil(c.get("v/1"), "least recently used goes first")
+        XCTAssertNotNil(c.get("v/10"))
+    }
+
+    func testLoweringTheCapEvictsAtOnce() {
+        let c = TileDiskCache(directory: tmp(), limitBytes: 10_000)
+        for i in 0..<50 { c.put("v/\(i)", blob(100)) }
+        c.limitBytes = 1000
+        XCTAssertLessThanOrEqual(c.totalBytes, 1000)
+    }
+
+    func testPinnedKeysAreOutsideTheCapAndSurviveEvictionAndClear() {
+        let pin = tmp()
+        let c = TileDiskCache(directory: tmp(), limitBytes: 500, pinnedDirectory: pin)
+        XCTAssertTrue(c.pin("t/1/2/3", blob(400)))
+        for i in 0..<20 { c.put("v/\(i)", blob(100)) }
+        XCTAssertLessThanOrEqual(c.totalBytes, 500)
+        XCTAssertEqual(c.pinnedBytes, 400)
+        XCTAssertEqual(c.get("t/1/2/3"), blob(400))
+        c.clear(); c.remove(version: "v"); c.remove(versionsExcept: ["x"])
+        XCTAssertEqual(c.get("t/1/2/3"), blob(400))
+        XCTAssertEqual(TileDiskCache(directory: tmp(), pinnedDirectory: pin).pinnedKeys, ["t/1/2/3"])
+        c.unpin(["t/1/2/3"])
+        XCTAssertNil(c.get("t/1/2/3"))
+        XCTAssertEqual(c.pinnedBytes, 0)
+    }
+
+    func testPinFromCacheCopiesWhatRoutingFetched() {
+        let c = TileDiskCache(directory: tmp(), limitBytes: 10_000, pinnedDirectory: tmp())
+        c.put("v/local/10/1/2", blob(50, 9))
+        XCTAssertTrue(c.pinFromCache("v/local/10/1/2"))
+        XCTAssertFalse(c.pinFromCache("v/nothing"))
+        c.clear()
+        XCTAssertEqual(c.get("v/local/10/1/2"), blob(50, 9))
+    }
+
+    func testRecordingNotesEveryKeyTouched() {
+        let c = TileDiskCache(directory: tmp(), pinnedDirectory: tmp())
+        c.put("a", blob(1)); c.startRecording()
+        _ = c.get("a"); _ = c.get("missing"); c.put("b", blob(1))
+        XCTAssertEqual(c.stopRecording(), ["a", "missing", "b"])
+        _ = c.get("a")
+        XCTAssertEqual(c.stopRecording(), [])
+    }
+
+    // MARK: policy and budget
+
+    func testCellularGuardKeepsTheFirstTwentyKilometres() {
+        let p = DownloadPolicy(wifiOnlyFar: true)
+        XCTAssertTrue(p.allows(km: 19.9, onExpensive: true))
+        XCTAssertTrue(p.allows(km: 20, onExpensive: true))
+        XCTAssertFalse(p.allows(km: 20.1, onExpensive: true))
+        XCTAssertTrue(p.allows(km: 200, onExpensive: false))
+        XCTAssertTrue(DownloadPolicy(wifiOnlyFar: false).allows(km: 200, onExpensive: true))
+    }
+
+    final class Clock: @unchecked Sendable { var t = 0.0 }
+    func testByteBudgetWaitsForTheWindow() async {
+        let clock = Clock()
+        let b = ByteBudget(bytesPerMinute: 100, now: { clock.t }, sleep: { clock.t += $0 })
+        await b.reserve(60); XCTAssertEqual(clock.t, 0)
+        await b.reserve(30); XCTAssertEqual(clock.t, 0)
+        await b.reserve(30)
+        XCTAssertEqual(clock.t, 60, accuracy: 0.2)
+        await b.reserve(500)
+        XCTAssertLessThanOrEqual(clock.t, 125)
+    }
+
+    // MARK: downloader
+
+    final class Disk: @unchecked Sendable {
+        let lock = NSLock(); var have = Set<String>(); var running = 0, peak = 0; var failOn: String?
+        func job(_ id: String, km: Double, bytes: Int = 10) -> DownloadJob {
+            DownloadJob(id: id, bytes: bytes, km: km, have: { self.lock.withLock { self.have.contains(id) } }, run: {
+                self.lock.withLock { self.running += 1; self.peak = max(self.peak, self.running) }
+                try? await Task.sleep(for: .milliseconds(5))
+                self.lock.withLock { self.running -= 1 }
+                if self.failOn == id { throw URLError(.notConnectedToInternet) }
+                self.lock.withLock { _ = self.have.insert(id) }
+                return bytes
+            })
+        }
+    }
+
+    func testDeferredOnCellularThenResumedOnWiFiFetchesOnlyTheRest() async {
+        let d = Disk(), jobs = (0..<10).map { d.job("j\($0)", km: Double($0) * 10) }
+        let pol = DownloadPolicy(wifiOnlyFar: true, maxBytesPerMinute: 0)
+        let r1 = await OfflineDownloader.run(jobs, policy: pol, onExpensive: { true })
+        XCTAssertEqual(r1.done, 3)
+        XCTAssertEqual(r1.deferred, 7); XCTAssertEqual(r1.deferredBytes, 70); XCTAssertFalse(r1.complete)
+        let r2 = await OfflineDownloader.run(jobs, policy: pol, onExpensive: { false })
+        XCTAssertEqual(r2.skipped, 3); XCTAssertEqual(r2.done, 7); XCTAssertTrue(r2.complete)
+    }
+
+    func testParallelLimit() async {
+        let d = Disk(), jobs = (0..<20).map { d.job("j\($0)", km: 0) }
+        _ = await OfflineDownloader.run(jobs, policy: DownloadPolicy(maxParallel: 3, maxBytesPerMinute: 0), onExpensive: { false })
+        XCTAssertLessThanOrEqual(d.peak, 3); XCTAssertGreaterThan(d.peak, 1)
+    }
+
+    func testNoConnectionStopsTheRun() async {
+        let d = Disk(); d.failOn = "j2"
+        let jobs = (0..<30).map { d.job("j\($0)", km: 0) }
+        let r = await OfflineDownloader.run(jobs, policy: DownloadPolicy(maxParallel: 1, maxBytesPerMinute: 0), onExpensive: { false })
+        XCTAssertEqual(r.done, 2); XCTAssertEqual(r.failed, 28); XCTAssertNotNil(r.firstError)
+        XCTAssertEqual(d.have.count, 2)
+    }
+
+    // MARK: store
+
+    func testDeletingOneAreaKeepsKeysAnotherHolds() {
+        let s = SavedAreaStore(file: tmp().appending(path: "areas.json"))
+        s.upsert(SavedArea(id: "a", name: "A", kind: .area, bbox: [0, 0, 1, 1], tileKeys: ["t/1/0/0", "t/1/0/1"], cellKeys: ["c1", "c2"]))
+        s.upsert(SavedArea(id: "b", name: "B", kind: .trip, bbox: [0, 0, 1, 1], tileKeys: ["t/1/0/1"], cellKeys: ["c2", "c3"]))
+        let gone = s.remove("a")
+        XCTAssertEqual(gone.tiles, ["t/1/0/0"]); XCTAssertEqual(gone.cells, ["c1"])
+        XCTAssertEqual(s.all.map(\.id), ["b"])
+    }
+
+    func testStoreSurvivesRelaunch() {
+        let f = tmp().appending(path: "areas.json")
+        SavedAreaStore(file: f).upsert(SavedArea(id: "a", name: "Durham", kind: .area, bbox: [1, 2, 3, 4], state: .complete, savedBytes: 5))
+        let r = SavedAreaStore(file: f).all
+        XCTAssertEqual(r.first?.name, "Durham"); XCTAssertEqual(r.first?.state, .complete)
+    }
+
+    // MARK: planner
+
+    func cells() throws -> CellDirectory {
+        var rows: [String] = []
+        for x in 284...290 { for y in 400...410 { rows.append(#"{"key":"local/10/\#(x)/\#(y)","level":"local","zoom":10,"x":\#(x),"y":\#(y),"size":1000,"sha256":"h"}"#) } }
+        rows.append(#"{"key":"hw/6/17/25","level":"hw","zoom":6,"x":17,"y":25,"size":5000,"sha256":"hh"}"#)
+        let j = #"{"levels":{"local":{"zoom":10},"hw":{"zoom":6}},"cells":[\#(rows.joined(separator: ","))]}"#
+        return try CellDirectory(json: Data(j.utf8))
+    }
+
+    func testAreaPlanCountsTilesAndCells() async throws {
+        let plan = await OfflinePlanner.area(bbox: [-79.0, 35.9, -78.8, 36.1], cells: try cells(), tileLength: { _ in 100 }, maxZoom: 12)
+        XCTAssertGreaterThan(plan.tileCount, 13)
+        XCTAssertEqual(plan.tileBytes, plan.tileCount * 100)
+        XCTAssertGreaterThan(plan.cellCount, 0)
+        XCTAssertEqual(Set(plan.items.map(\.key)).count, plan.items.count)
+    }
+
+    func testTilesWithNoDataCostNothing() async {
+        let plan = await OfflinePlanner.area(bbox: [-79, 35.9, -78.8, 36.1], cells: nil, tileLength: { $0.z.isMultiple(of: 2) ? nil : 50 }, maxZoom: 6)
+        XCTAssertTrue(plan.items.allSatisfy { $0.bytes == 50 })
+    }
+
+    func testTripPlanInDrivingOrderKeepsRecordedCells() async throws {
+        let line = [GeoPoint(lat: 36.0, lon: -78.9), GeoPoint(lat: 35.78, lon: -78.64)]
+        let plan = await OfflinePlanner.trip(line: line, cells: try cells(), routeCellKeys: ["hw/6/17/25.cell.xz"], tileLength: { _ in 10 }, maxZoom: 10)
+        let kms = plan.items.filter { $0.kind == .cell && $0.key.hasPrefix("local") }.map(\.km)
+        XCTAssertEqual(kms, kms.sorted())
+        XCTAssertTrue(plan.items.contains { $0.key == "hw/6/17/25" })
+        XCTAssertGreaterThan(plan.tileCount, 20)
+    }
+
+    func testCorridorSmallerThanItsBox() async {
+        let line = [GeoPoint(lat: 35.0, lon: -80.8), GeoPoint(lat: 36.0, lon: -78.9)]
+        let trip = await OfflinePlanner.trip(line: line, cells: nil, tileLength: { _ in 10 })
+        let box = await OfflinePlanner.area(bbox: [-80.8, 35.0, -78.9, 36.0], cells: nil, tileLength: { _ in 10 })
+        XCTAssertLessThan(trip.tileCount, box.tileCount)
+    }
+}
