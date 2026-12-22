@@ -30,6 +30,7 @@ struct RoutePanel: View {
                 if let c = model.destinationCredit { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084
                 if let t = r.traffic { TrafficCredit(delay_s: t.delay_s) }  // LB-199: TomTom attribution whenever live traffic was used
                 if model.routes.count > 1 && !model.searching { RouteChoices(model: model) }
+                if !model.searching { TollCostCard(model: model, route: r) }  // NAV-12
                 if !model.searching { stopList(r) }  // folded while searching: results and saved places stay above the keyboard
                 ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
                     Label(w.message, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum).foregroundStyle(Theme.act.color)
@@ -166,6 +167,7 @@ private struct RouteChoices: View {
                         Text(RoutePanel.duration(r.duration_s)).font(.subheadline.bold())
                         Text(RoutePanel.distance(r.distance_m)).font(.caption)
                         Text(i == 0 ? "Fastest" : "+\(extra) min").font(.caption).foregroundStyle(.secondary)
+                        if let t = r.tolls { Text(t.has_toll ? "Tolls" : "No tolls").font(.caption2).foregroundStyle(.secondary) }  // NAV-12
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(8)
                     .background(i == model.selected ? Theme.go.color.opacity(0.18) : Color.secondary.opacity(0.08), in: .rect(cornerRadius: 10))
