@@ -451,7 +451,7 @@ final class RouteModel {
     }
 
     private func beginFreeDrive() {
-        freeDrive = true
+        freeDrive = true; NavBackground.shared.sync(navigating: false, freeDrive: true)
         NSLog("FREE_DRIVE on%@", freeTrigger.manual ? " (button)" : "")
         freeTimer?.cancel()
         freeTimer = Task { [weak self] in  // the clock ends it when the car stops and no more fixes come
@@ -468,7 +468,7 @@ final class RouteModel {
     private func endFreeDrive(routeStarted: Bool) {
         guard freeDrive else { return }
         freeTimer?.cancel(); freeTimer = nil
-        freeDrive = false; freeAlert = nil; freeSigns = []; freeSignal = nil; speedBadge = nil
+        freeDrive = false; NavBackground.shared.sync(navigating: navigating, freeDrive: false); freeAlert = nil; freeSigns = []; freeSignal = nil; speedBadge = nil
         if !routeStarted { voice.endFree() }
         NSLog("FREE_DRIVE off (%@)", routeStarted ? "route started" : "stopped")
     }
@@ -496,6 +496,7 @@ final class RouteModel {
         tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
         laneFeed?.reset(); laneEstimate = nil
         if cellEngine != nil { CorridorPrefetcher.shared.start(along: line) }  // NAV-5 / WW-9
+        NavBackground.shared.sync(navigating: true, freeDrive: false)  // NAV-9: fixes, indicator and voice continue when locked
     }
 
     func stopNavigation() {
@@ -503,6 +504,7 @@ final class RouteModel {
         DrivingHistoryStore.shared.endTrip()
         navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); overlayVersion += 1
         laneMotion.stop(); laneFeed?.reset(); laneEstimate = nil
+        NavBackground.shared.sync(navigating: false, freeDrive: freeDrive)
         if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
     }
 
@@ -512,7 +514,8 @@ final class RouteModel {
     private func reroute(from loc: CLLocation, road: RoadMatch?, since t0: Double) async {
         guard let d = destination else { return }
         rerouting = true
-        defer { rerouting = false }
+        let bg = NavBackground.shared.beginTask("reroute"); NavBackground.shared.noteReroute()  // NAV-9: finish even if the app leaves the front now
+        defer { rerouting = false; NavBackground.shared.endTask(bg) }
         altsCancel?.cancel(); altsCancel = nil  // #155: a background alternatives search must not hold the engine queue
 
         // Stops already reached are dropped; the reroute goes through the rest (LB-051).

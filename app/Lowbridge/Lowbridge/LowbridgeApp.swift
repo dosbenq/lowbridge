@@ -166,7 +166,7 @@ extension MapScreen {
               followUser: model.freeDrive && !model.navigating,
               lanes: model.laneStageOverlay, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
               onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
-              onLocation: { SimDrive.real($0, into: model) },  // LB-092: dropped while a simulated drive runs
+              onLocation: { NavBackground.shared.deliver($0, into: model) },  // LB-092: dropped while a simulated drive runs
               pen: pen.overlay)
     }
 }
