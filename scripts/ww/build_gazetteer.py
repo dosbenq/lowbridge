@@ -7,7 +7,9 @@ no source: settlements are OSM places; ZIPs, and how big a place is, come from t
 `size` is the number of addresses whose postal city is the place; it stands in for population, which most OSM places do not have.
 Format and use: docs/interfaces/search.md, "Shards".
 """
+import json
 import math
+import os
 import pickle
 import re
 import sqlite3
@@ -20,11 +22,12 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from us_search import STATES, unpack  # noqa: E402
+from us_search import STATES  # noqa: E402
 
 KIND = {"state": 0, "city": 1, "town": 2, "village": 3, "hamlet": 4, "suburb": 5, "zip": 6, "postal": 7}
 MIN_SIZE = {"city": 0, "town": 0, "village": 0, "hamlet": 25, "suburb": 200}    # smaller ones stay findable in their shard
 MIN_ZIP, MIN_POSTAL = 5, 200
+HIGH = bytes(range(128, 256))
 SHORT = {"saint": "st", "mount": "mt", "fort": "ft"}    # as Gazetteer.key in Swift
 
 
@@ -53,37 +56,38 @@ def spread(points, lat, lon):
 
 @lru_cache(200_000)
 def split_context(ctx):
-    m = re.fullmatch(r"(.*?)\s*(\d{5})?", ctx.strip())
+    m = re.fullmatch(r"(.*?)\s*(\d{5})?", " ".join(ctx.split()))
     return m.group(1), m.group(2)
 
 
 def read_state(path):
-    """OSM settlements, and a thinned list of address positions by postal city and by ZIP with their full counts."""
+    """OSM settlements, and by postal city and by ZIP the number of addresses and one position per OSM address or street."""
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     towns, city, zips = [], defaultdict(list), defaultdict(list)
     n_city, n_zip, zip_city = Counter(), Counter(), defaultdict(Counter)
 
-    def address(ctx, pts):
+    def address(ctx, n, at):
         name, z = split_context(ctx)
         k = key(name)
         if k:
-            n_city[k] += len(pts)
-            city[k] += pts[::7] if len(pts) > 7 else pts[:1]
+            n_city[k] += n
+            city[k].append(at)
         if z:
-            n_zip[z] += len(pts)
-            zips[z] += pts[::7] if len(pts) > 7 else pts[:1]
+            n_zip[z] += n
+            zips[z].append(at)
             if name:
-                zip_city[z][name] += len(pts)
+                zip_city[z][name] += n
 
     for (blob,) in db.execute("SELECT rows FROM place"):
         for r in pickle.loads(zlib.decompress(blob)):
             if r[0] == 2 and r[3] in MIN_SIZE:
                 towns.append((r[1], r[3], r[4] / 1e7, r[5] / 1e7, r[6]))
             elif r[0] == 0 and r[2]:
-                address(r[2], [(r[4] / 1e7, r[5] / 1e7)])
+                address(r[2], 1, (r[4] / 1e7, r[5] / 1e7))
     for (blob,) in db.execute("SELECT rows FROM addr"):
         for _, ctx, _, a, b, packed in pickle.loads(zlib.decompress(blob)):
-            address(ctx, [(p[1] / 1e5, p[2] / 1e5) for p in unpack(a, b, packed)])
+            # three varints per house number, and a varint ends at its byte without the high bit; the street's corner stands for all of them
+            address(ctx, len(packed.translate(None, HIGH)) // 3, (a / 1e5, b / 1e5))
     return towns, city, zips, n_city, n_zip, zip_city
 
 
@@ -122,9 +126,16 @@ def rows_for(slug, path):
 def main():
     work, dest = Path(sys.argv[1]), Path(sys.argv[2])
     slugs = sys.argv[3].split(",") if len(sys.argv) > 3 else sorted(STATES)
-    rows = []
+    rows, tmp = [], Path(os.environ["GAZETTEER_TMP"]) if "GAZETTEER_TMP" in os.environ else None    # finished states are kept there
     for s in slugs:
-        rows += rows_for(s, work / "frag" / f"{s}.sqlite")
+        done = tmp / f"{s}.json" if tmp else None
+        if done and done.exists():
+            new = [tuple(r) for r in json.loads(done.read_text())]
+        else:
+            new = rows_for(s, work / "frag" / f"{s}.sqlite")
+            if done:
+                done.write_text(json.dumps(new))
+        rows += new
         print(s, len(rows), flush=True)
     # a ZIP lies in one state: keep the state with most of its addresses (border addresses with a neighbour's ZIP are the rest)
     best = {}

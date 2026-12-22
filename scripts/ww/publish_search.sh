@@ -1,5 +1,5 @@
 #!/bin/bash
-# Publish the US search shards to our R2 bucket, add-only (results/ww/us-search.md).
+# Publish the US search shards to our R2 bucket, add-only (results/nav/NAV-4.md).
 #
 #   scripts/ww/publish_search.sh <pack dir> <version>        e.g.  scripts/ww/publish_search.sh data/ussearch/pack us-20261217-v1
 #

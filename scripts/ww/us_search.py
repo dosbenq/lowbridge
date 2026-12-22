@@ -1,4 +1,4 @@
-"""Search shards for the whole US: search 1.4 (docs/interfaces/search.md), cut by area. Numbers and method: results/ww/us-search.md.
+"""Search shards for the whole US: search 1.4 (docs/interfaces/search.md), cut by area. Numbers and method: results/nav/NAV-4.md.
 
   uv run --with osmium --with duckdb --with shapely --with numpy python scripts/ww/us_search.py states  WORK [slug,slug]   # per state, resumable
   uv run python scripts/ww/us_search.py shards  WORK OUT [slug,slug]     # fragments of those states -> OUT/shards/z/x/y.search.sqlite.xz + OUT/shards.json
