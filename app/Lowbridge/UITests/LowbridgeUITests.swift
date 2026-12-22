@@ -187,7 +187,7 @@ final class ResumeAndVoiceTests: LowbridgeUITestCase {
     /// 9. About > Voice: "Alerts only" is switched on, saved, and still on after a relaunch (then put back).
     func testVoiceSettingPersistsAfterRelaunch() {
         launch()
-        waitStatus(["engine=ready"], timeout: 120)
+        XCTAssertTrue(app.buttons["info.circle"].firstMatch.waitForExistence(timeout: 60), "map up")
         openAbout()
         let toggle = app.switches["Alerts only"]
         var tries = 0
@@ -198,7 +198,7 @@ final class ResumeAndVoiceTests: LowbridgeUITestCase {
         XCTAssertEqual(toggle.value as? String, "1")
         app.terminate()
         launch()
-        waitStatus(["engine=ready"], timeout: 120)
+        XCTAssertTrue(app.buttons["info.circle"].firstMatch.waitForExistence(timeout: 60), "map up")
         openAbout()
         let again = app.switches["Alerts only"]
         tries = 0
