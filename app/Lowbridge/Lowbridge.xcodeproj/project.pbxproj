@@ -84,6 +84,13 @@
 		NV1000000000000000000103 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = NV1000000000000000000203 /* PrivacyInfo.xcprivacy */; };
 		CB7700000000000000000B01 /* OfflineMaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7700000000000000000A01 /* OfflineMaps.swift */; };
 		CB7700000000000000000B02 /* OfflineMapsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7700000000000000000A02 /* OfflineMapsView.swift */; };
+		AB1600000000000000000A1 /* RouteService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000000A2 /* RouteService.swift */; };
+		AB1600000000000000001A1 /* LocationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000001A2 /* LocationService.swift */; };
+		AB1600000000000000002A1 /* RouteModel+Lanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000002A2 /* RouteModel+Lanes.swift */; };
+		AB1600000000000000003A1 /* RouteModel+FreeDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000003A2 /* RouteModel+FreeDrive.swift */; };
+		AB1600000000000000004A1 /* RouteModel+Reroute.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000004A2 /* RouteModel+Reroute.swift */; };
+		AB1600000000000000005A1 /* RouteModel+Trip.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000005A2 /* RouteModel+Trip.swift */; };
+		AB1600000000000000006A1 /* RouteModel+Alternatives.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000006A2 /* RouteModel+Alternatives.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -165,6 +172,13 @@
 		NV1000000000000000000203 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		CB7700000000000000000A01 /* OfflineMaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineMaps.swift; sourceTree = "<group>"; };
 		CB7700000000000000000A02 /* OfflineMapsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineMapsView.swift; sourceTree = "<group>"; };
+		AB1600000000000000000A2 /* RouteService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteService.swift"; sourceTree = "<group>"; };
+		AB1600000000000000001A2 /* LocationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LocationService.swift"; sourceTree = "<group>"; };
+		AB1600000000000000002A2 /* RouteModel+Lanes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Lanes.swift"; sourceTree = "<group>"; };
+		AB1600000000000000003A2 /* RouteModel+FreeDrive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+FreeDrive.swift"; sourceTree = "<group>"; };
+		AB1600000000000000004A2 /* RouteModel+Reroute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Reroute.swift"; sourceTree = "<group>"; };
+		AB1600000000000000005A2 /* RouteModel+Trip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Trip.swift"; sourceTree = "<group>"; };
+		AB1600000000000000006A2 /* RouteModel+Alternatives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Alternatives.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -237,6 +251,13 @@
 				AB0000000000000000001402 /* TripResume.swift */,
 				AB0000000000000000001404 /* VoiceSettingsView.swift */,
 				AB00000000000000000009A2 /* NavBackground.swift */,
+				AB1600000000000000006A2 /* RouteModel+Alternatives.swift */,
+				AB1600000000000000005A2 /* RouteModel+Trip.swift */,
+				AB1600000000000000004A2 /* RouteModel+Reroute.swift */,
+				AB1600000000000000003A2 /* RouteModel+FreeDrive.swift */,
+				AB1600000000000000002A2 /* RouteModel+Lanes.swift */,
+				AB1600000000000000001A2 /* LocationService.swift */,
+				AB1600000000000000000A2 /* RouteService.swift */,
 				AB000000000000000000302B /* VehicleProfile.swift */,
 				AB000000000000000000502B /* Places.swift */,
 				AB000000000000000000602B /* DrivingHistory.swift */,
@@ -476,6 +497,13 @@
 				AB0000000000000000001401 /* TripResume.swift in Sources */,
 				AB0000000000000000001403 /* VoiceSettingsView.swift in Sources */,
 				AB00000000000000000009A1 /* NavBackground.swift in Sources */,
+				AB1600000000000000006A1 /* RouteModel+Alternatives.swift in Sources */,
+				AB1600000000000000005A1 /* RouteModel+Trip.swift in Sources */,
+				AB1600000000000000004A1 /* RouteModel+Reroute.swift in Sources */,
+				AB1600000000000000003A1 /* RouteModel+FreeDrive.swift in Sources */,
+				AB1600000000000000002A1 /* RouteModel+Lanes.swift in Sources */,
+				AB1600000000000000001A1 /* LocationService.swift in Sources */,
+				AB1600000000000000000A1 /* RouteService.swift in Sources */,
 				CB8000000000000000000100 /* VoicePlanner.swift in Sources */,
 				CB8000000000000000000101 /* SpeechListener.swift in Sources */,
 				CB8000000000000000000102 /* VoicePlanCard.swift in Sources */,

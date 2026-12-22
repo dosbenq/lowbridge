@@ -142,6 +142,48 @@ case "gate":
                                   "peak_rss_mb": peakRSSMB(), "warm": warm]
     try json(summary).write(toFile: out + "/summary.json", atomically: true, encoding: .utf8)
     print(json(summary))
+case "batch":
+    // lowbridge-cells batch <cells dir> <trips.json> [--config c] [--maxkm n]: NAV-7. Routes every trip of the file and prints one JSON line each
+    // (status, error, distance, time, snapped ends, warnings, maneuver kinds, the route's edges as [way id, source osm id, target osm id,
+    // road class, metres, flags], cell stats, seconds, peak RSS), for scripts/nav/us_sanity.py, which runs one trip per process.
+    let store = try CellStore(root: URL(fileURLWithPath: a[2]))
+    let tj = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[3])!) as! [String: Any]
+    let truck = try JSONDecoder().decode(Vehicle.self, from: JSONSerialization.data(withJSONObject: tj["truck_profile"]!))
+    if a.contains("--lowmem") { store.scratchDirectory = FileManager.default.temporaryDirectory }
+    for t in tj["trips"] as! [[String: Any]] {
+        autoreleasepool {
+            let o = t["origin"] as! [String: Double], d = t["destination"] as! [String: Double]
+            var req = RouteRequest(origin: Coordinate(lat: o["lat"]!, lon: o["lon"]!), destination: Coordinate(lat: d["lat"]!, lon: d["lon"]!))
+            req.departure_time = DEPART; req.options = RouteOptions(cost_model: "base")
+            if t["mode"] as? String == "truck" { req.vehicle = truck }
+            var row: [String: Any] = ["id": t["id"] as? String ?? "?", "config": config.description]
+            let t0 = Date()
+            let r = CellRouter(store: store, config: config)
+            r.maxTripKm = opt("--maxkm").flatMap { Double($0) }
+            do {
+                let (resp, st) = try r.route(req)
+                row["status"] = resp.status
+                if let e = resp.error { row["error"] = e.code; row["message"] = e.message }
+                if let route = resp.route, let g = r.lastGraph {
+                    row["distance_m"] = route.distance_m; row["duration_s"] = route.duration_s
+                    row["snap_o"] = [route.snapped_origin.lat, route.snapped_origin.lon]; row["snap_d"] = [route.snapped_destination.lat, route.snapped_destination.lon]
+                    row["geometry"] = route.geometry.coordinates
+                    row["warnings"] = route.warnings.map { ["code": $0.code, "way": $0.osm_way_id.map { Int($0) } ?? 0, "msg": $0.message] as [String: Any] }
+                    row["maneuvers"] = route.maneuvers.map { $0.type }
+                    row["features"] = (route.road_features ?? []).filter { $0.value != nil }.map { ["type": $0.type, "value": $0.value!, "way": Int($0.osm_way_id)] as [String: Any] }
+                    row["edges"] = (route.edge_ids ?? []).map { e in
+                        [Int(g.wayId(e)), Int(g.nodeOsmId(g.source(e)) ?? 0), Int(g.nodeOsmId(g.target(e)) ?? 0), Int(g.roadClass(e)), Int(g.lengthM(e)), Int(g.flags(e))] }
+                }
+                row["cells"] = ["local": st.localCells, "hw": st.hwCells, "hw_level": st.hwLevel, "iterations": st.iterations, "fetched_mb": Double(st.fetchedBytes) / 1e6,
+                                "nodes": st.nodes, "edges": st.edges, "unresolved_restr": st.unresolvedRestrictions]
+            } catch {
+                row["status"] = "error"
+                if let e = error as? RouteError { row["error"] = e.code; row["message"] = e.message } else { row["error"] = "exception"; row["message"] = "\(error)" }
+            }
+            row["seconds"] = Date().timeIntervalSince(t0); row["peak_rss_mb"] = peakRSSMB()
+            print(json(row)); fflush(stdout)
+        }
+    }
 case "compare":
     // lowbridge-cells compare <cells dir> <trips.json> <out.csv> --config a --against b: each trip routed from cells twice, with two
     // corridor rules, for trips no whole graph in memory can answer (the reference is the other rule's route).
