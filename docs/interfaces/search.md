@@ -168,6 +168,7 @@ CREATE TABLE town(key TEXT NOT NULL, n INTEGER NOT NULL,  -- key: lowercase word
 | `address(at:withinM:) -> SearchResult?` | reverse lookup: the nearest door (150 m by default) |
 | `index(around:km:maxShards:) -> SearchIndex` | an index over the shards around some points, for along-route stops and the trip planner |
 | `places(in:focus:) -> [Coordinate]` | the towns named in some texts |
+| `ShardArchive.shards(minLat:minLon:maxLat:maxLon:)`, `pin(_:)`, `unpin(_:)` | which shards a saved area needs with their sizes, and keeping them outside the cache limit |
 | `Gazetteer.bundled`, `named(_:state:)`, `nearest(to:)` | the place list itself |
 | `SearchIndex(parts:)` | several files ranked together, exactly like one |
 

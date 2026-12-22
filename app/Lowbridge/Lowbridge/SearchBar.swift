@@ -16,7 +16,8 @@ enum SearchShards {
         let d = UserDefaults.standard, v = d.string(forKey: "searchversion") ?? defaultVersion
         let root = (d.string(forKey: "searchbase").flatMap { URL(string: $0) } ?? TileSource.baseURL).appending(path: "search/\(v)")
         // its own folder: the map's cache drops everything that is not the basemap's version when the basemap changes
-        let cache = TileDiskCache(directory: URL.cachesDirectory.appending(path: "searchcache", directoryHint: .isDirectory), limitBytes: cacheMB << 20)
+        let cache = TileDiskCache(directory: URL.cachesDirectory.appending(path: "searchcache", directoryHint: .isDirectory), limitBytes: cacheMB << 20,
+                                  pinnedDirectory: OfflineStorage.root.appending(path: "search", directoryHint: .isDirectory))
         return ShardArchive(version: v, cache: cache) { HTTPByteSource(url: root.appending(path: $0), version: "search/\(v)") }
     }()
 }

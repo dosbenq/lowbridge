@@ -81,6 +81,27 @@ public final class ShardArchive: @unchecked Sendable {
         return out.sorted { ($0.1, $0.0.z, $0.0.x, $0.0.y) < ($1.1, $1.0.z, $1.0.x, $1.0.y) }.map(\.0)
     }
 
+    /// The shards that touch a box, with the bytes a phone downloads and keeps for them. Empty until the manifest has been read.
+    public func shards(minLat: Double, minLon: Double, maxLat: Double, maxLon: Double) -> [Shard] {
+        guard let all = lock.withLock({ shards }) else { return [] }
+        return all.values.filter { s in
+            let a = Self.tile(lat: maxLat, lon: minLon, z: s.key.z), b = Self.tile(lat: minLat, lon: maxLon, z: s.key.z)
+            return (a.x...max(a.x, b.x)).contains(s.key.x) && (a.y...max(a.y, b.y)).contains(s.key.y)
+        }.sorted { ($0.key.z, $0.key.x, $0.key.y) < ($1.key.z, $1.key.x, $1.key.y) }
+    }
+
+    /// Keeps shards for a saved area: fetched if needed and pinned with the manifest in the cache's pinned folder, outside its limit
+    /// (NAV-5). Needs a cache made with `pinnedDirectory`.
+    public func pin(_ keys: [Key]) async throws {
+        try await manifest()
+        guard cache.pinFromCache("\(version)/manifest.json") else { throw Failure.badManifest }
+        for k in keys {
+            _ = try await file(k)
+            guard cache.pinFromCache(name(k)) else { throw Failure.notStored(k) }
+        }
+    }
+    public func unpin(_ keys: [Key]) { cache.unpin(keys.map(name)) }
+
     /// The unpacked shard if it is on the phone already.
     public func cached(_ k: Key) -> URL? { cache.url(name(k)) }
 

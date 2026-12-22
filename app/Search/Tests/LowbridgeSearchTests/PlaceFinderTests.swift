@@ -150,6 +150,23 @@ final class PlaceFinderTests: XCTestCase {
         XCTAssertTrue(a.isComplete)
     }
 
+    func testSavedAreaSurvivesClearingTheCache() async throws {
+        let s = Server(pack), pins = dir.appending(path: "pins")
+        func make() -> (ShardArchive, TileDiskCache) {
+            let c = TileDiskCache(directory: dir.appending(path: "lru"), pinnedDirectory: pins)
+            return (ShardArchive(version: "v1", cache: c) { Server.Source(server: s, name: $0) }, c)
+        }
+        let (a, c) = make()
+        try await a.manifest()
+        let keys = a.shards(minLat: 47.4, minLon: -122.5, maxLat: 47.8, maxLon: -122.1).map(\.key)
+        XCTAssertEqual(keys.count, 2)
+        try await a.pin(keys)
+        c.clear()
+        s.lock.withLock { s.offline = true }
+        let r = try await PlaceFinder(archive: make().0).search(SearchQuery(text: "space needle", focus: seattle, limit: 6))
+        XCTAssertEqual(r.results.first?.name, "Space Needle")
+    }
+
     func testDamagedShardIsNotKept() async throws {
         let s = Server(pack), a = archive(s)
         s.corrupt = true
