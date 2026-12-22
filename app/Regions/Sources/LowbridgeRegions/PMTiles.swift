@@ -236,6 +236,20 @@ public actor PMTilesReader {
         throw PMTilesError.corrupt("directories nest too deep")
     }
 
+    /// The stored length of the tile (0 when the file has none there), from the directories only: no tile bytes are read.
+    public func tileLength(z: Int, x: Int, y: Int) async throws -> Int {
+        let (h, r) = try await load()
+        guard h.mayContain(z: z, x: x, y: y) else { return 0 }
+        let id = PMTiles.tileID(z: z, x: x, y: y)
+        var entries = r
+        for _ in 0..<4 {
+            guard let e = PMTiles.find(entries, id) else { return 0 }
+            if !e.isLeaf { return Int(e.length) }
+            entries = try await leaf(h, e)
+        }
+        throw PMTilesError.corrupt("directories nest too deep")
+    }
+
     private func leaf(_ h: PMTilesHeader, _ e: PMTilesEntry) async throws -> [PMTilesEntry] {
         if let l = leaves[e.offset] {
             if let i = leafOrder.firstIndex(of: e.offset) { leafOrder.remove(at: i); leafOrder.append(e.offset) }
