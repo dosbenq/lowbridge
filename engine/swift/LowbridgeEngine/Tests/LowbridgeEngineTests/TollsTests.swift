@@ -16,12 +16,13 @@ final class TollsTests: XCTestCase {
     }
 
     func testTollRoadIsListedWithNameAndLength() throws {
-        let t = try XCTUnwrap(try engine(flags: EdgeFlag.toll).route(request()).route?.tolls)
+        let route = try XCTUnwrap(try engine(flags: EdgeFlag.toll).route(request()).route)
+        let t = try XCTUnwrap(route.tolls)
         XCTAssertTrue(t.has_toll)
         XCTAssertEqual(t.segments.count, 1)
         XCTAssertEqual(t.segments[0].name, "Fast Road")
         XCTAssertEqual(t.segments[0].from_m, 0, accuracy: 0.1)
-        XCTAssertEqual(t.segments[0].length_m, 5_000, accuracy: 100)  // 0.045 degrees of latitude
+        XCTAssertEqual(t.segments[0].length_m, route.distance_m, accuracy: 1)  // the whole route is the toll road
         XCTAssertEqual(t.length_m, t.segments[0].length_m, accuracy: 0.1)
     }
 
