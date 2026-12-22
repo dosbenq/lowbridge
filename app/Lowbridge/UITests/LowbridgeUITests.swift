@@ -1,0 +1,159 @@
+import XCTest
+
+/// US-44: the core flows of the app on the simulator, with no network, no sound and no real map data.
+///
+/// Every test launches the app with the same arguments (see `launch`): the Durham fixture region (`-uiFixture`, built by
+/// `make_fixture.py` from the committed `tests/regression/durham.graph` and a 599-place search index), voice muted, the map and
+/// cell servers pointed at a closed local port (the network is cut: nothing can leave the simulator), and `-uiTest YES`, which adds
+/// the invisible `uiStatus` element the tests wait on. Run them with `app/scripts/ui_tests.sh` (README.md in this folder).
+///
+/// The simulator's location is set to the start of the drive by the script (`simctl location set`), so "plan a route" uses a real
+/// location fix as the start, exactly as the app does on a phone.
+class LowbridgeUITestCase: XCTestCase {
+    static let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Fixture").path
+    /// Start (the simulator's location) and destination (Durham Bulls Athletic Park), both inside the fixture graph.
+    static let drive = "36.004622,-78.919453,35.9917,-78.9046"
+    static let deadServer = "http://127.0.0.1:9"
+
+    var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    @discardableResult
+    func launch(_ extra: [String] = []) -> XCUIApplication {
+        app = XCUIApplication()
+        app.launchArguments = ["-uiTest", "YES", "-uiFixture", Self.fixture, "-activeRegion", "uitest-durham",
+                               "-voiceMuted", "YES",                              // never any sound, and the mute is not saved
+                               "-tilebase", Self.deadServer, "-cellbase", Self.deadServer, "-nocells", "YES",  // network cut
+                               "-camera", "35.9985,-78.9100,12"] + extra
+        app.launch()
+        return app
+    }
+
+    var status: XCUIElement { app.descendants(matching: .any)["uiStatus"] }
+
+    /// Waits until the status value contains every `key=value` given, e.g. `["navigating=1", "sim=1"]`.
+    func waitStatus(_ parts: [String], timeout: TimeInterval = 60, file: StaticString = #filePath, line: UInt = #line) {
+        let ok = status.waitFor(timeout: timeout) { v in parts.allSatisfy { v.contains($0) } }
+        XCTAssertTrue(ok, "status never reached \(parts): last value \(status.exists ? "\(status.value ?? "")" : "(no status element)")", file: file, line: line)
+    }
+
+    /// Opens About (the info button) and returns the navigation bar.
+    func openAbout() {
+        app.buttons["info.circle"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 10), "About did not open")
+    }
+}
+
+private extension XCUIElement {
+    /// Polls the element's accessibility value (a string) until `check` is true or the time runs out.
+    func waitFor(timeout: TimeInterval, _ check: (String) -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if exists, let v = value as? String, check(v) { return true }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return false
+    }
+}
+
+final class CoreFlowTests: LowbridgeUITestCase {
+    /// 1. Open the map: the fixture region loads, the search field and controls are there, voice is muted, nothing is playing.
+    func testOpenMap() {
+        launch()
+        waitStatus(["engine=ready", "navigating=0", "voiceMuted=1"], timeout: 120)
+        XCTAssertTrue(app.textFields["Search destination"].exists, "search field")
+        XCTAssertTrue(app.buttons["info.circle"].firstMatch.exists, "About button")
+        XCTAssertTrue(app.buttons["Start"].exists == false, "no route yet, so no Start")
+    }
+
+    /// 2. Search: typing a place lists it from the fixture index; picking it plans a route from the location (the start) to it.
+    func testSearchAndPlanRoute() {
+        launch()
+        waitStatus(["engine=ready"], timeout: 120)
+        let field = app.textFields["Search destination"]
+        field.tap()
+        field.typeText("Durham Bulls")
+        let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Durham Bulls Athletic Park'")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 20), "search result for Durham Bulls")
+        hit.tap()
+        waitStatus(["route=1"], timeout: 60)
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 10), "Start on the route sheet")
+        XCTAssertTrue(app.staticTexts["To Durham Bulls Athletic Park"].exists, "destination line")
+        XCTAssertTrue(app.buttons["Clear route"].exists)
+    }
+
+    /// 3. Start guidance from the route sheet, see the maneuver card, mute state, and end it.
+    func testStartGuidanceAndEnd() {
+        launch(["-route", Self.drive])
+        waitStatus(["route=1", "navigating=0"], timeout: 120)
+        app.buttons["Start"].tap()
+        waitStatus(["navigating=1"], timeout: 30)
+        // The location does not move, so the card may still say it waits for a fix; either way the guidance panel is up.
+        let card = app.buttons["Unmute voice prompts"].exists || app.staticTexts["Waiting for your location…"].exists
+        XCTAssertTrue(card || app.buttons["Unmute voice prompts"].waitForExistence(timeout: 10), "guidance card")
+        XCTAssertTrue(app.buttons["End"].exists)
+        app.buttons["End"].tap()
+        waitStatus(["navigating=0"], timeout: 15)
+        XCTAssertTrue(app.textFields["Search destination"].waitForExistence(timeout: 10), "back to the map")
+    }
+
+    /// 4. Turn list: planning shows the turns, tapping the disclosure lists them.
+    func testTurnList() {
+        launch(["-route", Self.drive])
+        waitStatus(["route=1"], timeout: 120)
+        let turns = app.buttons["Turn by turn"].exists ? app.buttons["Turn by turn"] : app.staticTexts["Turn by turn"]
+        XCTAssertTrue(turns.waitForExistence(timeout: 10), "turn list disclosure")
+        turns.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'turn' OR label CONTAINS[c] 'arrive' OR label CONTAINS[c] 'head'")).firstMatch
+            .waitForExistence(timeout: 10), "a turn row")
+    }
+}
+
+final class DriveTests: LowbridgeUITestCase {
+    /// 5. Simulated drive (the route simulator) from start to arrival, at 8x.
+    func testSimulatedDriveArrives() {
+        launch(["-route", Self.drive, "-simDrive", "1", "-simSpeed", "8"])
+        waitStatus(["navigating=1", "sim=1"], timeout: 120)
+        XCTAssertTrue(app.staticTexts["Simulated drive"].waitForExistence(timeout: 10), "simulated-drive badge")
+        XCTAssertTrue(app.buttons["Unmute voice prompts"].waitForExistence(timeout: 30), "guidance card, voice muted (the button offers to unmute)")
+        waitStatus(["arrived=1"], timeout: 240)
+        XCTAssertTrue(app.staticTexts["You have arrived"].exists, "arrival card")
+        XCTAssertTrue(status.value is String && !(status.value as! String).contains("reroutes=1"), "a clean drive does not reroute")
+    }
+
+    /// 6. Missed turn: the simulated car goes straight at maneuver 6, the app reroutes, and the drive still arrives.
+    func testMissedTurnReroutesAndArrives() {
+        launch(["-route", Self.drive, "-simDrive", "1", "-simSpeed", "8", "-simMiss", "6"])
+        waitStatus(["navigating=1", "sim=1"], timeout: 120)
+        let rerouted = status.waitFor(timeout: 240) { v in !v.contains("reroutes=0") }
+        XCTAssertTrue(rerouted, "no reroute after the missed turn: \(status.value ?? "")")
+        waitStatus(["arrived=1"], timeout: 300)
+        XCTAssertTrue(app.staticTexts["You have arrived"].exists, "arrival card after the reroute")
+    }
+}
+
+final class DiagnosticsTests: LowbridgeUITestCase {
+    /// 7. About > Send diagnostics: a report with versions and counters, a share button, and nothing shaped like a coordinate,
+    /// even after a route was planned (the app knew positions then). Nothing is requested from the network (the servers are dead).
+    func testDiagnosticsReportHasNoCoordinates() {
+        launch(["-route", Self.drive])
+        waitStatus(["route=1"], timeout: 120)
+        openAbout()
+        let link = app.buttons["Send diagnostics"]
+        var tries = 0
+        while !link.exists && tries < 6 { app.swipeUp(); tries += 1 }
+        XCTAssertTrue(link.exists, "Send diagnostics in About")
+        link.tap()
+        let report = app.descendants(matching: .any)["diagnosticsReport"]
+        XCTAssertTrue(report.waitForExistence(timeout: 10), "report text")
+        let text = (report.label.isEmpty ? (report.value as? String) : report.label) ?? ""
+        XCTAssertTrue(text.contains("Lowbridge diagnostics"), "header: \(text)")
+        XCTAssertTrue(text.contains("App: "), "app version line")
+        XCTAssertTrue(text.contains("Routes planned: "), "counters")
+        XCTAssertNil(text.range(of: #"-?\d{1,3}\.\d{4,}"#, options: .regularExpression), "report must hold no coordinate-like number:\n\(text)")
+        XCTAssertTrue(app.buttons["Share"].exists, "share button")
+    }
+}

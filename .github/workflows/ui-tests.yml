@@ -1,0 +1,38 @@
+name: UI tests
+
+# US-44: the app's XCUITest suite on an iOS Simulator (app/Lowbridge/UITests, app/scripts/ui_tests.sh).
+# macOS runners are scarce (LB-085, #242), so this never runs on pull requests: by hand (Actions > UI tests > Run workflow) and once
+# a night. It uses no network of its own: the fixture is built from files in the repo and the app is launched with its servers cut.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * *'   # 06:17 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-tests
+  cancel-in-progress: false
+
+jobs:
+  ui:
+    name: XCUITest (simulator)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Run the UI tests
+        # Creates its own simulator on the newest installed iOS runtime and deletes it at the end.
+        run: app/scripts/ui_tests.sh
+        env:
+          OUT: ${{ runner.temp }}/ui-tests.xcresult
+
+      - name: Keep the result bundle when a test failed (screenshots, logs)
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ui-tests-xcresult
+          path: ${{ runner.temp }}/ui-tests.xcresult
+          retention-days: 7

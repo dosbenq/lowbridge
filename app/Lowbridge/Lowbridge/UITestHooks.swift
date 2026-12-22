@@ -1,0 +1,67 @@
+import Foundation
+import SwiftUI
+
+/// US-44: what the UI tests (`app/Lowbridge/UITests`) need from the app, all off unless the test passes the launch argument.
+///
+/// - `-uiFixture <dir>`: before anything reads the region folder, installs the files in `<dir>` (`*.graph`, `*.search.sqlite`)
+///   as the region `uitest-durham` in Documents (replacing a previous copy) and clears the saved places. The test also passes
+///   `-activeRegion uitest-durham` (a launch argument never reaches the stored settings).
+/// - `-uiTest YES`: an invisible element (`uiStatus`) whose value is the route model's state, so a test waits for "engine ready",
+///   "guidance on", "a new route since the start (a reroute)" and "arrived" instead of reading transient banners.
+enum UITestHooks {
+    static let regionID = "uitest-durham"
+
+    private static func argument(_ name: String) -> String? {
+        let a = ProcessInfo.processInfo.arguments
+        guard let i = a.firstIndex(of: name), i + 1 < a.count else { return nil }
+        return a[i + 1]
+    }
+    static var enabled: Bool { argument("-uiTest") != nil }
+
+    /// Called first in `didFinishLaunching`.
+    static func install() {
+        guard let dir = argument("-uiFixture") else { return }
+        let fm = FileManager.default
+        let region = URL.documentsDirectory.appending(path: "regions/\(regionID)", directoryHint: .isDirectory)
+        try? fm.removeItem(at: region)
+        try? fm.createDirectory(at: region, withIntermediateDirectories: true)
+        var files: [[String: Any]] = []
+        for (suffix, role) in [(".graph", "graph"), (".search.sqlite", "search")] {
+            let name = "durham-ui" + suffix
+            let src = URL(fileURLWithPath: dir).appending(path: name)
+            guard fm.fileExists(atPath: src.path) else { NSLog("UITEST fixture file missing: %@", name); continue }
+            try? fm.copyItem(at: src, to: region.appending(path: name))
+            let size = (try? fm.attributesOfItem(atPath: src.path)[.size] as? Int) ?? 0
+            files.append(["role": role, "name": name, "url": "", "size": size, "sha256": ""])
+        }
+        let entry: [String: Any] = ["id": regionID, "name": "Durham (UI tests)", "bbox": [-79.0, 35.94, -78.84, 36.06], "data_version": "local", "files": files]
+        if let d = try? JSONSerialization.data(withJSONObject: entry) { try? d.write(to: region.appending(path: "installed.json")) }
+        MainActor.assumeIsolated { PlacesStore.shared.clearAll() }  // launch runs on the main thread
+    }
+}
+
+/// The test's window on the app's state. Nothing is drawn.
+struct UITestStatus: View {
+    @State private var model = RouteModel.shared
+    @State private var sim = SimDrive.shared
+    /// The route id when guidance began: a larger one later is a reroute.
+    @State private var routeAtStart = -1
+
+    var body: some View {
+        if UITestHooks.enabled {
+            Color.clear.frame(width: 4, height: 4)
+                .accessibilityElement()
+                .accessibilityIdentifier("uiStatus")
+                .accessibilityValue(value)
+                .onChange(of: model.navigating) { _, on in routeAtStart = on ? model.routeID : -1 }
+        }
+    }
+
+    private var value: String {
+        var ready = false
+        if case .ready = model.engineState { ready = true }
+        let reroutes = model.navigating && routeAtStart >= 0 ? model.routeID - routeAtStart : 0
+        return "engine=\(ready ? "ready" : "not-ready") route=\(model.route != nil ? 1 : 0) navigating=\(model.navigating ? 1 : 0) "
+            + "reroutes=\(reroutes) arrived=\(model.progress?.arrived == true ? 1 : 0) sim=\(sim.active ? 1 : 0) voiceMuted=\(model.voice.muted ? 1 : 0)"
+    }
+}

@@ -7,7 +7,9 @@ import SwiftUI
 /// Reconnects the region downloads' background URLSession and finishes what completed while the app was not running (#132).
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UITestHooks.install()  // US-44: only with -uiFixture
         RegionManager.shared.reconnect()
+        Task { @MainActor in Diagnostics.start() }  // US-43: MetricKit payloads and counters, on this device only
         StreamBench.setUp()  // WW-0: network meter when tiles stream or the bench runs
         OfflineBench.runIfRequested()  // NAV-5: only with -offlineBench save|check
         CellBench.runIfRequested()  // WW-7: only with -cellBench YES
@@ -59,6 +61,7 @@ struct MapScreen: View {
 
     var body: some View {
         Group { content }
+            .overlay(alignment: .topLeading) { UITestStatus() }  // US-44: nothing unless -uiTest
             .sheet(isPresented: $showAbout) { AboutView() }  // on the outside: the Regions screen stays up while the map is swapped
     }
 
@@ -243,6 +246,7 @@ struct AboutView: View {
                     NavigationLink("Regions") { RegionsView() }
                 }
                 TileCacheSection()  // WW-2
+                DiagnosticsSection()  // US-43
                 Section("Privacy") {
                     NavigationLink("What is stored and sent") { PrivacyView() }
                 }
