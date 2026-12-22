@@ -24,7 +24,7 @@ to secondary) of the trip's box, joined into a second graph that guidance then f
 |---|---|---|---|---|---|
 | Durham to Raleigh | 39 | 28.9 | 2 (+3.8, +7.1 min) | 2 (same) | 2 (same) |
 | Chicago to Milwaukee | 148 | 90.5 | 0 | 0 | 2 (+3.3, +24.2 min) |
-| Seattle to Portland | 280 | 166.7 | 0 | 0 | see below |
+| Seattle to Portland | 280 | 166.7 | 0 | 0 | 1 at best (sweep, below) |
 
 The strict rule (every stretch where an alternative leaves the best route must take under 1.3 times the best route's time there) found nothing on
 the two long trips. Sweep of the rule on the wider join (alternatives found; extra minutes):
@@ -62,11 +62,22 @@ the route ahead uses a closed edge the new one avoids; no reroute within 300 s o
 - Replayed Durham drive (`TrafficRerouterTests`, RouteSimulator, synthetic tiles): a closure appearing at 30 s gives exactly one reroute, at the first refresh after it appears, and the new route avoids it; a 90% slowdown over 40% of the trip gives exactly one reroute; no condition gives none.
 - Request budget: one refresh fetches the corridor of the next 40 min (14 tiles on Chicago to Milwaukee, zoom 12). At the default 180 s that is about 280 tile requests per hour of driving on that corridor (14 tiles x 20 refreshes) if no tile is served from memory; the 60 s max-age of TomTom's tiles means every refresh fetches. The fixture's own refresh (15 s) logged 3,300 tiles/h; that is the test setting, not the default.
 
-## iPhone simulator (iPhone 17, own device, voice muted)
+## iPhone simulator (iPhone 17, own device, voice muted, no TomTom key, no TomTom call)
 
-Chicago to Milwaukee from cells, `-trafficFixture "jam=30:60:35,closure=90:91.5:60" -trafficRefresh 15 -simDrive 1 -simSpeed 8`, no TomTom key, no TomTom call:
-route in 16 to 23 s from a cold cell cache (14 local + 1 highway cell, 26.8 MB), live traffic applied (14 tiles, +0.7 s), alternatives from the wider join (+7 to 12 s).
-The traffic loop reported its checks and the first check rerouted (`TRAFFIC_REROUTE`, saving 2,051 s, jam on the first route). Screenshot: `results/nav/NAV-2-alternatives.png`.
+Chicago to Milwaukee from cells, fixture traffic, `-trafficRefresh 15 -simDrive 1 -simSpeed 8`; cold cell cache: route in 15.6 to 22.7 s (14 local + 1 highway cell, 26.8 MB), live traffic applied (14 tiles, +0.7 s), alternatives from the wider join (2 found, +6.5 to 12 s).
+
+| Run | Fixture | What the app did |
+|---|---|---|
+| A | `jam=30:60:35` (+ a closure at km 90 that the detour never reached) | first refresh: the driven route had a 2,087 s delay, the best route from the car saved 1,643 to 2,051 s: one reroute, banner "Traffic ahead. Taking a faster route, saving 27 minutes."; later checks `old == new`, stay; the drive then ran to "You have arrived" in Milwaukee |
+| B | `closure=40:41.5:30` (closure appears 30 s into the drive) | the check at 3.8 km saw 7 closed edges ahead on the driven route; the best route avoided them and was 35 s longer: one reroute, banner "A road ahead is closed. Taking another route." (`closure: true`) |
+
+Screenshots: `results/nav/NAV-2-alternatives.png`, `results/nav/NAV-2-closure-reroute.png`, `results/nav/NAV-2-before-closure.png` (the location-permission sheet of the simulator covers part of them; `simctl privacy grant` did not suppress it). Each run's log shows exactly one `TRAFFIC_REROUTE`.
+
+## Tests after the final rebase (build.sh, load present, timings not used)
+
+- Engine: `Nav2Tests`, `AlternativesTests`, `TrafficTests`: 15 tests, 0 failures. The long-route alternative rules (`longLocalStretch`, `longMaxShare`) apply only to routes over 30 min, which no committed fixture has; they are covered by the Chicago to Milwaukee and Durham to Raleigh measurements above and, for short routes staying unchanged, by `AlternativesTests`.
+- Guidance: `TrafficRerouterTests`, `FixtureTrafficTests`, `LiveTrafficTests` and `StopNumberingTests`: 13 tests, 0 failures.
+- App: `xcodebuild -scheme Lowbridge` for the simulator, BUILD SUCCEEDED.
 
 ## Found while testing (fixed)
 
@@ -80,5 +91,5 @@ collapsing to 0. Now the wider join is only committed (`commitWide`) when guidan
 - Reroute on traffic only on the loaded cell graph: a faster route that needs cells not loaded is not taken (no fetch during a traffic check).
 - Real TomTom was not called (NAV-3 owns the budget); ETA accuracy against TomTom on US routes is not measured. Everything above uses synthetic tiles.
 - Times were measured under heavy load. The wider join's memory on an iPhone was not measured (the simulator runs on the Mac); a device run is needed before relying on it for long trips.
-- Spot check of guidance warnings and horizon on 10 cell routes (US-12) not done beyond the Chicago drive.
-- Seattle to Portland with the final rules, and the final app rebuild after the last rebase, are listed in the PR body if they could not be run.
+- Spot check of guidance warnings and horizon on 10 cell routes (US-12) not done beyond the Chicago drives.
+- Seattle to Portland was not re-run with the final rules (shared share 0.85 gave 1 alternative in the sweep).
