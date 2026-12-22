@@ -16,7 +16,10 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     @ObservationIgnored private lazy var voice: AVSpeechSynthesisVoice? = AVSpeechSynthesisVoice.speechVoices()
         .filter { $0.language == "en-US" }.max { $0.quality.rawValue < $1.quality.rawValue }
 
-    override init() { super.init(); synth.delegate = self; prompter.muted = muted }
+    override init() {
+        super.init(); synth.delegate = self; prompter.muted = muted
+        NavAudio.shared.onStop = { [weak self] in self?.synth.stopSpeaking(at: .immediate) }  // NAV-9: a call or lost output cuts the prompt
+    }
 
     /// Once per fix. A new route (a reroute) starts with nothing spoken.
     func update(route: Int, step: Int, type: String, instruction: String, legSpeed: Double, toStep_m d: Double, at: GeoPoint) {
@@ -27,13 +30,13 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     private func speak(_ text: String, audible: Bool, d: Double) {
         print(String(format: "VOICE t=%.1fs d=%.0f m muted=%d: %@", Date().timeIntervalSince(t0), d, audible ? 0 : 1, text))
         fflush(stdout)
+        NavBackground.shared.notePrompt()
         guard audible else { return }
         let u = AVSpeechUtterance(string: text)
         u.voice = voice
         if synth.isSpeaking { synth.stopSpeaking(at: .word) }  // a newer prompt replaces a stale one
-        let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
-        try? s.setActive(true)
+        guard NavAudio.shared.mayPlay() else { return }  // a call or Siri has the audio
+        NavAudio.shared.activate()
         synth.speak(u)
     }
 
@@ -47,9 +50,8 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         let u = AVSpeechUtterance(string: text)
         u.voice = voice
         if synth.isSpeaking { synth.stopSpeaking(at: .word) }
-        let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])  // the listening session (record) has ended by now
-        try? s.setActive(true)
+        guard NavAudio.shared.mayPlay() else { return false }  // a call or Siri has the audio
+        NavAudio.shared.activate()
         synth.speak(u)
         return true
     }
@@ -73,9 +75,8 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         guard p.audible else { return }
         let u = AVSpeechUtterance(string: p.text)
         u.voice = voice
-        let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
-        try? s.setActive(true)
+        guard NavAudio.shared.mayPlay() else { return }  // a call or Siri has the audio
+        NavAudio.shared.activate()
         synth.speak(u)
     }
 
@@ -89,7 +90,7 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         end()
     }
 
-    private func end() { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+    private func end() { NavAudio.shared.deactivate() }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { Task { @MainActor in if !s.isSpeaking { end() } } }
 
     // MARK: road warnings (LB-041)
@@ -113,9 +114,8 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         guard p.audible else { return }
         let u = AVSpeechUtterance(string: p.text)
         u.voice = voice
-        let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
-        try? s.setActive(true)
+        guard NavAudio.shared.mayPlay() else { return }  // a call or Siri has the audio
+        NavAudio.shared.activate()
         synth.speak(u)
     }
 }
