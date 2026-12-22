@@ -84,13 +84,14 @@ public final class Gazetteer: @unchecked Sendable {
     /// "coffee in austin" -> what: [coffee], town: Austin. `strong`: the query says that it is a place (a state, a ZIP, "in").
     struct Reading: Equatable { var what: [String]; var town: Town; var strong: Bool; var isAddress: Bool }
 
-    /// Places the whole query names, best first, and the best reading of its end as a place.
-    func parse(_ words: [String], focus: Coordinate?) -> (whole: [Town], reading: Reading?) {
+    /// Places the whole query names, best first, and the best reading of its end as a place. `exactly`: the whole query is a town with its
+    /// state, or a ZIP, and can mean nothing else.
+    func parse(_ words: [String], focus: Coordinate?) -> (whole: [Town], exactly: Bool, reading: Reading?) {
         var w = words
         if let n = w.indices.last, n >= 1, w[n] == "c", w[n - 1] == "d" { w.replaceSubrange((n - 1)...n, with: ["dc"]) }   // D.C.
         var zip: Town?
         if let l = w.last, l.count == 5, l.allSatisfy(\.isNumber), let z = towns([l]).first(where: { $0.kind == .zip }) {
-            if w.count == 1 { return ([z], nil) }
+            if w.count == 1 { return ([z], true, nil) }
             zip = z
             w.removeLast()
         }
@@ -101,12 +102,12 @@ public final class Gazetteer: @unchecked Sendable {
             if let code = SearchIndex.stateCodes[w.suffix(n).joined(separator: "-")] { forms.append((code.uppercased(), Array(w.dropLast(n)))) }
         }
         forms.append((nil, w))
-        var whole: [Town] = [], reading: Reading?
+        var whole: [Town] = [], exactly = false, reading: Reading?
         for (state, ws) in forms {
             for n in stride(from: min(5, ws.count), through: 1, by: -1) {
                 let found = ranked(towns(Array(ws.suffix(n)), state: state).filter { $0.kind != .zip }, focus)
                 guard let best = found.first else { continue }
-                if n == ws.count { if whole.isEmpty { whole = found }; continue }
+                if n == ws.count { whole = found; exactly = state != nil; continue }
                 guard reading == nil, best.kind != .state else { continue }
                 var what = Array(ws.dropLast(n)), said = state != nil || zip != nil
                 if what.count > 1, Self.prepositions.contains(what.last!) { what.removeLast(); said = true }
@@ -122,8 +123,8 @@ public final class Gazetteer: @unchecked Sendable {
         if let zip, reading == nil, whole.isEmpty {   // "500 pine st 98101"
             reading = Reading(what: w, town: zip, strong: true, isAddress: SearchIndex.houseNumber(w[0]) != nil)
         }
-        if let zip, !whole.isEmpty { whole = [zip] }   // "seattle 98101"
-        return (whole, reading)
+        if let zip, !whole.isEmpty { whole = [zip]; exactly = true }   // "seattle 98101"
+        return (whole, exactly, reading)
     }
 
     static let prepositions: Set<String> = ["in", "near", "at", "around"]

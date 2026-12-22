@@ -16,7 +16,7 @@ public final class PlaceFinder: @unchecked Sendable {
     }
 
     public static let homeKm = 25.0
-    static let wideKm = 60.0, townKm = 6.0, sameAreaM = 40_000.0, parallel = 6, openLimit = 64
+    static let nearKm = 8.0, wideKm = 60.0, townKm = 6.0, sameAreaM = 40_000.0, parallel = 6, openLimit = 64
 
     public let archive: ShardArchive?
     private let gazetteer: Gazetteer?
@@ -62,8 +62,16 @@ public final class PlaceFinder: @unchecked Sendable {
             if got < missing.count { complete = false }
         }
         if plan.searchesHome {
-            homeKeys = plan.homeKeys(keys(near: plan.focus, km: Self.homeKm) + (plan.near.map { keys(near: $0.town.location, km: min($0.town.radiusKm, Self.townKm)) } ?? []))
-            try await load(homeKeys)
+            let all = plan.homeKeys(keys(near: plan.focus, km: Self.homeKm) + (plan.near.map { keys(near: $0.town.location, km: min($0.town.radiusKm, Self.townKm)) } ?? []))
+            // With the area not on the phone yet, the few closest shards first: they usually have the answer, and what was named is not
+            // looked for farther away once it is found. An area that is on the phone is always searched whole.
+            let close = plan.homeKeys(keys(near: plan.focus, km: Self.nearKm))
+            homeKeys = close
+            if plan.near == nil, q.bbox == nil, all.contains(where: { archive?.cached($0) == nil }) { try await load(close) }
+            let found = homeKeys.count < all.count ? try await answer(plan, q, words, limit, home: homeKeys, far: [], complete: complete, fetched: fetched) : nil
+            if let found, fetched > 0, isAnswered(found.results, q, words, limit) { return found }
+            homeKeys = all
+            try await load(all)
         }
         var out = try await answer(plan, q, words, limit, home: homeKeys, far: farKeys, complete: complete, fetched: fetched)
         // nothing at all around the user: look farther out before giving up
@@ -91,6 +99,16 @@ public final class PlaceFinder: @unchecked Sendable {
             }
         }
         return out
+    }
+
+    /// Whether shards farther out could only add places farther away: the door, enough of the category, or enough places of that name.
+    private func isAnswered(_ r: [SearchResult], _ q: SearchQuery, _ words: SearchIndex.QueryWords, _ limit: Int) -> Bool {
+        let near = r.filter { ($0.distanceM ?? .infinity) <= Self.nearKm * 1000 }
+        if let first = words.words.first, words.words.count > 1, let n = SearchIndex.houseNumber(first) {
+            return near.first.map { $0.kind == .address && SearchIndex.houseNumber(SearchIndex.tokens($0.name).first ?? "") == n } ?? false
+        }
+        if near.count >= limit, near.allSatisfy({ $0.category != nil }) { return true }
+        return near.filter { SearchIndex.isComplete(name: $0.name, words) }.count >= (words.words.count > 1 ? 1 : max(limit / 2, 1))
     }
 
     /// The address at a point (a dropped pin, the current location): the nearest door within `withinM` metres, or nil.
@@ -128,11 +146,11 @@ public final class PlaceFinder: @unchecked Sendable {
     struct Plan {
         var focus: Coordinate?
         /// The towns the whole text names, and those it is the start of.
-        var whole: [Gazetteer.Town] = [], typed: [Gazetteer.Town] = []
+        var whole: [Gazetteer.Town] = [], isTown = false, typed: [Gazetteer.Town] = []
         /// A place named at the end of the text: in the user's own area, or elsewhere.
         var near: Gazetteer.Reading?, far: Gazetteer.Reading?
         var homeInstalled = false, farInstalled = false
-        var searchesHome: Bool { focus != nil || homeInstalled ? !(far?.strong ?? false) : false }
+        var searchesHome: Bool { (focus != nil || homeInstalled) && !isTown && !(far?.strong ?? false) }
         var onlyInstalled: Bool { (homeInstalled || !searchesHome) && (far == nil || farInstalled) }
         func homeKeys(_ k: [ShardArchive.Key]) -> [ShardArchive.Key] {
             var seen = Set<ShardArchive.Key>()
@@ -145,8 +163,9 @@ public final class PlaceFinder: @unchecked Sendable {
         p.homeInstalled = q.focus.map(isInstalled) ?? (installed != nil)
         guard q.category == nil, q.bbox == nil, q.readings ?? true, let gazetteer else { return p }
         let ws = words.words.map(SearchIndex.strip)
-        let (whole, reading) = gazetteer.parse(ws, focus: q.focus)
+        let (whole, exactly, reading) = gazetteer.parse(ws, focus: q.focus)
         p.whole = whole
+        p.isTown = exactly && !(q.kinds.map { !$0.isEmpty && !$0.contains(.place) } ?? false)
         if q.kinds.map({ !$0.isEmpty && !$0.contains(.place) }) ?? false { p.whole = [] }
         else if whole.isEmpty, words.prefixLast, ws.joined().count >= 3, SearchIndex.houseNumber(ws[0]) == nil, StopCategories.resolve(q.text) == nil {
             p.typed = gazetteer.starting(ws, limit: 2).filter { $0.size >= 2000 }
@@ -251,7 +270,7 @@ public final class PlaceFinder: @unchecked Sendable {
     static let townID = 1 << 60
 
     private func place(_ t: Gazetteer.Town, _ focus: Coordinate?) -> SearchResult {
-        let state = SearchIndex.stateCodes.first { $0.value.uppercased() == t.state }?.key.split(separator: "-").map(\.capitalized).joined(separator: " ") ?? t.state
+        let state = SearchIndex.stateCodes.first { $0.value.uppercased() == t.state }?.key.split(separator: "-").map { $0 == "of" ? "of" : $0.capitalized }.joined(separator: " ") ?? t.state
         var r = SearchResult(id: Self.townID | t.id, kind: .place, name: t.name, context: t.kind == .state ? "State" : state, location: t.location,
                              distanceM: focus.map { SearchIndex.haversine($0, t.location) }, score: 1, osm: "g\(t.id)")
         r.rank = 95
