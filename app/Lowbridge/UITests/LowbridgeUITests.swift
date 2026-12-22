@@ -157,3 +157,54 @@ final class DiagnosticsTests: LowbridgeUITestCase {
         XCTAssertTrue(app.buttons["Share"].exists, "share button")
     }
 }
+
+/// NAV-14 (US-28, US-26): resume after a kill, and a voice setting that survives a relaunch.
+final class ResumeAndVoiceTests: LowbridgeUITestCase {
+    /// 8. Kill the app in the middle of a simulated drive; the relaunch offers "Resume navigation", and tapping it
+    /// puts guidance back on the same route.
+    func testResumeNavigationAfterKill() {
+        launch(["-route", Self.drive, "-simDrive", "1", "-simSpeed", "2"])
+        waitStatus(["navigating=1", "sim=1"], timeout: 120)
+        XCTAssertTrue(app.buttons["End"].waitForExistence(timeout: 30), "guidance running")
+        Thread.sleep(forTimeInterval: 12)  // the position file is written every 5 s, the route file on the first fix
+        app.terminate()
+        launch()  // no -route, no simulated drive: only the saved trip can bring guidance back
+        let resume = app.buttons["Resume navigation"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 30), "the offer after a relaunch")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'You were navigating to'")).firstMatch.exists, "what is offered")
+        resume.tap()
+        waitStatus(["navigating=1"], timeout: 120)
+        XCTAssertTrue(app.buttons["End"].waitForExistence(timeout: 30), "guidance panel after the resume")
+        XCTAssertFalse(resume.exists, "the offer is gone")
+        app.buttons["End"].tap()  // ending on purpose clears the saved trip
+        waitStatus(["navigating=0"], timeout: 15)
+        app.terminate()
+        launch()
+        waitStatus(["engine=ready"], timeout: 120)
+        XCTAssertFalse(app.buttons["Resume navigation"].exists, "nothing to resume after End")
+    }
+
+    /// 9. About > Voice: "Alerts only" is switched on, saved, and still on after a relaunch (then put back).
+    func testVoiceSettingPersistsAfterRelaunch() {
+        launch()
+        waitStatus(["engine=ready"], timeout: 120)
+        openAbout()
+        let toggle = app.switches["Alerts only"]
+        var tries = 0
+        while !toggle.exists && tries < 8 { app.swipeUp(); tries += 1 }
+        XCTAssertTrue(toggle.exists, "Alerts only in About > Voice")
+        XCTAssertEqual(toggle.value as? String, "0", "off by default")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        app.terminate()
+        launch()
+        waitStatus(["engine=ready"], timeout: 120)
+        openAbout()
+        let again = app.switches["Alerts only"]
+        tries = 0
+        while !again.exists && tries < 8 { app.swipeUp(); tries += 1 }
+        XCTAssertEqual(again.value as? String, "1", "saved across the relaunch")
+        again.tap()  // leave the simulator as found
+        XCTAssertEqual(again.value as? String, "0")
+    }
+}
