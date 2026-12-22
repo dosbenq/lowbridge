@@ -20,3 +20,9 @@ checkpoints/
 .swiftpm/
 # Xcode
 xcuserdata/
+
+# Release (NAV-10): untracked team id / ASC key env, archives and exports
+scripts/release/release.env
+/build/
+*.xcarchive
+*.ipa
