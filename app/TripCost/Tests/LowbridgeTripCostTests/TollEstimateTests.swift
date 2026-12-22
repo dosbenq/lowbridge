@@ -32,7 +32,7 @@ final class TollEstimateTests: XCTestCase {
     func testUnknownStateIsUnpricedNotZero() {
         let e = TollEstimator.estimate([TollStretch(name: "toll road", kind: "road", lengthMetres: 5000, lat: 39.0, lon: -76.7)])  // MD: only stale data, not in the table
         XCTAssertFalse(e.isComplete); XCTAssertEqual(e.unpriced.count, 1); XCTAssertEqual(e.low, 0)
-        XCTAssertTrue(RouteCostLine.make(distanceMetres: 100_000, tolls: [TollStretch(name: "x", kind: "road", lengthMetres: 5000, lat: 39.0, lon: -76.7)]).text.contains("no rate"))
+        XCTAssertTrue(RouteCostLine.make(distanceMetres: 100_000, tolls: [TollStretch(name: "x", kind: "road", lengthMetres: 5000, lat: 39.0, lon: -76.7)]).text.contains("tolls not included: 1 road with no rate"))
     }
 
     func testCostLine() {
@@ -59,6 +59,7 @@ final class TollEstimateTests: XCTestCase {
                               ("Massachusetts Turnpike", "road", 12.9, 42.117343, -72.07372), ("Massachusetts Turnpike", "road", 39.3, 42.220091, -71.759331)])
         XCTAssertEqual(nb.tolls?.low ?? 0, 7.46, accuracy: 0.001); XCTAssertEqual(nb.tolls?.high ?? 0, 12.03, accuracy: 0.001)
         XCTAssertEqual(nb.tolls?.unpriced.count, 3)
+        XCTAssertEqual(nb.text, "Fuel about $30 · tolls $7.46–$12, plus tolls on 2 roads with no rate")
         XCTAssertEqual(nb.tolls?.stretches.map(\.state), ["NY", "NY", "MA", "MA"])
         let cm = line(92.1, [("Tri-State Tollway", "road", 20.2, 42.140407, -87.790096), ("Tri-State Tollway", "road", 8.3, 42.370551, -87.942175)])
         XCTAssertEqual(cm.tolls?.low ?? 0, 28.5 * 0.07, accuracy: 0.001); XCTAssertEqual(cm.tolls?.high ?? 0, 28.5 * 0.14, accuracy: 0.001)

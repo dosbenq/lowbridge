@@ -14,6 +14,7 @@ struct TollCostCard: View {
 
     var body: some View {
         let line = RouteCostLine.make(distanceMetres: route.distance_m, tolls: stretches)
+        let car = model.vehicle.kind == .car  // truck and other profiles: tolls and where, but no price (rates are for a 2-axle car)
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Label(headline(line), systemImage: route.tolls?.has_toll == true ? "dollarsign.circle.fill" : "dollarsign.circle").font(.subheadline.weight(.semibold)).lineLimit(2)
@@ -26,7 +27,11 @@ struct TollCostCard: View {
             } else if route.tolls != nil, model.avoid.tolls {
                 Text("Toll-free route.").font(.caption).foregroundStyle(.secondary)
             }
-            Text(line.text + (line.fuelIsAssumed ? " (assumed 25 mpg, $3.50/gal)" : "") + ". Estimates, not exact prices.").font(.caption2).foregroundStyle(.secondary)
+            if car {
+                Text(line.text + (line.fuelIsAssumed ? " (assumed 25 mpg, $3.50/gal)" : "") + ". Estimates, not exact prices.").font(.caption2).foregroundStyle(.secondary)
+            } else {
+                Text("Truck toll rates aren't available yet, so no price is shown.").font(.caption2).foregroundStyle(.secondary)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("toll-cost-card")

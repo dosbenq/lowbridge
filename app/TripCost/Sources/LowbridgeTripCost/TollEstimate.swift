@@ -31,6 +31,8 @@ public struct TollEstimate: Equatable {
     /// Stretches without a figure: the route has a toll there but the range above does not include it.
     public var unpriced: [TollStretchEstimate] { stretches.filter { $0.low == nil } }
     public var isComplete: Bool { unpriced.isEmpty }
+    /// Distinct toll roads (by name) with no figure.
+    public var unpricedRoadCount: Int { Set(unpriced.map(\.stretch.name)).count }
 }
 
 public enum TollEstimator {
@@ -83,6 +85,7 @@ public struct RouteCostLine: Equatable {
     }
 
     static func usd(_ v: Double) -> String { v < 10 ? String(format: "$%.2f", v) : String(format: "$%.0f", v) }
+    static func roads(_ n: Int) -> String { n == 1 ? "1 road" : "\(n) roads" }
     static func range(_ a: Double, _ b: Double) -> String {
         abs(a - b) < 0.005 ? usd(a) : "\(usd(a))–\(usd(b))"
     }
@@ -92,8 +95,8 @@ public struct RouteCostLine: Equatable {
         var parts = ["Fuel about \(Self.usd(fuelUSD))"]
         if let t = tolls {
             if t.stretches.isEmpty { parts.append("no tolls") }
-            else if t.low == 0 && t.high == 0 && !t.isComplete { parts.append("tolls (no rate for this road)") }
-            else { parts.append("tolls \(Self.range(t.low, t.high))" + (t.isComplete ? "" : " + toll roads with no rate")) }
+            else if t.low == 0 && t.high == 0 && !t.isComplete { parts.append("tolls not included: \(Self.roads(t.unpricedRoadCount)) with no rate") }
+            else { parts.append("tolls \(Self.range(t.low, t.high))" + (t.isComplete ? "" : ", plus tolls on \(Self.roads(t.unpricedRoadCount)) with no rate")) }
         }
         return parts.joined(separator: " · ")
     }

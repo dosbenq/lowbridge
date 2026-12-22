@@ -21,7 +21,7 @@ Chicago to Milwaukee by I-94: the Illinois Tollway Tri-State (Edens Spur, I-94).
 | Trip | Route | Tolls found | Estimate shown | Avoid tolls |
 |---|---|---|---|---|
 | Durham to Richmond | 150.2 mi, 137 min | Downtown Expressway (VA 195), 0.6 mi, a bridge | Fuel about $21 · tolls $0.90-$2.00 | rerouted: 150.6 mi, 138 min, toll-free (+1 min) |
-| New York (Times Sq) to Boston | 211.4 mi, 219 min | Robert F. Kennedy Bridge 1.0 mi; New England Thruway (I-95) 4.0 mi; Massachusetts Turnpike (I-90) 12.9 and 39.3 mi | Fuel about $30 · tolls $7.46-$12 + toll roads with no rate (the bridge only; Thruway and Mass Pike are unpriced) | rerouted: 229.2 mi, 241 min, toll-free (+22 min) |
+| New York (Times Sq) to Boston | 211.4 mi, 219 min | Robert F. Kennedy Bridge 1.0 mi; New England Thruway (I-95) 4.0 mi; Massachusetts Turnpike (I-90) 12.9 and 39.3 mi | Fuel about $30 · tolls $7.46-$12, plus tolls on 2 roads with no rate (the bridge only; Thruway and Mass Pike are unpriced) | rerouted: 229.2 mi, 241 min, toll-free (+22 min) |
 | Chicago to Milwaukee | 92.1 mi, 91 min | Tri-State Tollway (I-94) 20.2 and 8.3 mi, both in Illinois | Fuel about $13 · tolls about $2-$4 | rerouted: 89.0 mi, 92 min, toll-free (+1 min) |
 
 All three match the expected facilities. The Chicago estimate is a per-mile average over 28.5 mi: a real trip pays plaza tolls, so read it as a rough range.
@@ -102,7 +102,7 @@ URL), not their documents. US state outlines: US Census Bureau cartographic boun
 - **Dynamic express lanes** (Virginia, Georgia, Colorado, California) cannot be given a range from published data; they appear only if OSM tags them `toll=yes`.
 - **OSM tag limits:** only `toll=yes` is read (not `toll:motorcar`, not HOT lanes without it); a toll tagged on only some ways of a road shows as separate segments (Mass Pike above), and the per-mile range then covers only the tagged part.
 - Per-mile ranges treat a plaza-based road as a per-mile rate; a short trip on a long road may be off in either direction. The Illinois figures change on 2027-01-01.
-- Truck rates (the vehicle profile can be a truck): all figures are for a 2-axle car and the card does not say so on truck profiles yet.
+- Truck rates: all figures are for a 2-axle car. On truck and other non-car profiles the card shows that the route has tolls and where, no price and no fuel line, and says truck toll rates aren't available yet.
 - Fuel uses an assumed 25 mpg and $3.50; reading the vehicle's economy and a local price is not wired.
 - Not measured: toll-edge kilometres per state from the cells (a coverage check against the table), and a full run on a simulator with live cells. The app target was built for the iOS Simulator (see PR), not driven.
 - A Mass Pike tag gap suggests OSM `toll=yes` is incomplete on some roads; not checked beyond the three trips.
