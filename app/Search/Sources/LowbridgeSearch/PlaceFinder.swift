@@ -136,8 +136,8 @@ public final class PlaceFinder: @unchecked Sendable {
     /// Places named in `texts` ("costco austin", "seattle"), as points to give to `index(around:)`.
     public func places(in texts: [String], focus: Coordinate?) -> [Coordinate] {
         texts.compactMap { t in
-            guard let p = gazetteer?.parse(SearchIndex.queryWords(SearchIndex.cleanText(t, states: [])).words.map(SearchIndex.strip), focus: focus) else { return nil }
-            return (p.reading?.town ?? p.whole.first)?.location
+            guard StopCategories.resolve(t) == nil, let p = gazetteer?.parse(SearchIndex.queryWords(SearchIndex.cleanText(t, states: [])).words.map(SearchIndex.strip), focus: focus) else { return nil }
+            return (p.reading?.town ?? p.whole.first { $0.size >= Gazetteer.wellKnown || p.exactly })?.location
         }
     }
 

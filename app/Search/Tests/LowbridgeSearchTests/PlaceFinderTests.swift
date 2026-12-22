@@ -92,7 +92,7 @@ final class PlaceFinderTests: XCTestCase {
     func testTownsNeedNoShards() async throws {
         let f = PlaceFinder(archive: nil)
         for (q, name, state) in [("austin", "Austin", "Texas"), ("austin tx", "Austin", "Texas"), ("Springfield, IL", "Springfield", "Illinois"), ("springfield missouri", "Springfield", "Missouri"),
-                                 ("Saint Louis", "St. Louis", "Missouri"), ("78701", "78701", "Texas"), ("texas", "Texas", "State")] {
+                                 ("St. Louis", "Saint Louis", "Missouri"), ("new york", "New York", "New York"), ("78701", "78701", "Texas"), ("texas", "Texas", "State")] {
             let r = try await f.search(SearchQuery(text: q, focus: seattle, limit: 6)).results.first
             XCTAssertEqual(r?.name, name, q)
             XCTAssertEqual(r?.context, state, q)
@@ -167,7 +167,7 @@ final class PlaceFinderTests: XCTestCase {
     func testInstalledRegionIsUsedWithoutFetching() async throws {
         let a = archive(Server(pack))
         try await a.manifest()
-        let file = try await a.file(try XCTUnwrap(a.keys(lat: seattle.lat, lon: seattle.lon, km: 1).first))
+        let file = try await a.file(try XCTUnwrap(a.keys(lat: 47.6206, lon: -122.3493, km: 0).first))
         let copy = dir.appending(path: "washington.search.sqlite")
         try FileManager.default.copyItem(at: file, to: copy)
         let s = Server(pack)
@@ -185,7 +185,7 @@ final class PlaceFinderTests: XCTestCase {
     func testIndexAroundPoints() async throws {
         let f = finder()
         let i = try await f.index(around: [seattle, Coordinate(lat: 30.2711, lon: -97.7437)], km: 25)
-        XCTAssertEqual(i.parts.count, 3)
+        XCTAssertEqual(i.parts.count, 4)   // two tiles around each city
         XCTAssertEqual(try i.search(SearchQuery(text: "coffee", limit: 10)).results.count, 5)
         XCTAssertEqual(f.places(in: ["costco austin tx", "Seattle", "gas"], focus: seattle).count, 2)
     }

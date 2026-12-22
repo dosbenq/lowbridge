@@ -30,9 +30,9 @@ enum USBench {
             var rec: [String: Any] = ["id": c["id"]!]
             do {
                 let (first, cold) = try await timed()
-                let (a, warm) = try await timed()
-                rec["ms"] = warm; rec["first_ms"] = cold; rec["fetched"] = first.fetched; rec["shards"] = a.shards
-                rec["results"] = a.results.map(json)
+                rec["first_ms"] = cold; rec["fetched"] = first.fetched; rec["shards"] = first.shards
+                rec["ms"] = first.fetched == 0 ? cold : try await timed().1   // warm: with every shard it needs on disk
+                rec["results"] = first.results.map(json)
             } catch { rec["ms"] = 0.0; rec["results"] = [Any](); rec["error"] = "\(error)" }
             out += try JSONSerialization.data(withJSONObject: rec, options: [.sortedKeys]) + Data("\n".utf8)
         }

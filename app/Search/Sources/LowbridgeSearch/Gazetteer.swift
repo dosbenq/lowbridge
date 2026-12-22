@@ -106,9 +106,8 @@ public final class Gazetteer: @unchecked Sendable {
         for (state, ws) in forms {
             for n in stride(from: min(5, ws.count), through: 1, by: -1) {
                 let found = ranked(towns(Array(ws.suffix(n)), state: state).filter { $0.kind != .zip }, focus)
-                guard let best = found.first else { continue }
-                if n == ws.count { whole = found; exactly = state != nil; continue }
-                guard reading == nil, best.kind != .state else { continue }
+                if n == ws.count { if !found.isEmpty { whole = found; exactly = state != nil }; continue }
+                guard reading == nil, let best = found.first(where: { $0.kind != .state }) else { continue }
                 var what = Array(ws.dropLast(n)), said = state != nil || zip != nil
                 if what.count > 1, Self.prepositions.contains(what.last!) { what.removeLast(); said = true }
                 let number = SearchIndex.houseNumber(what[0]) != nil
@@ -134,9 +133,15 @@ public final class Gazetteer: @unchecked Sendable {
 
     /// Largest first, but a namesake close to the user before one ten times its size far away.
     private func ranked(_ t: [Town], _ focus: Coordinate?) -> [Town] {
-        func score(_ t: Town) -> Double {
-            log10(Double(t.size) + 10) + (focus.map { 1.5 / (1 + SearchIndex.haversine($0, t.location) / 100_000) } ?? 0) + (t.kind == .state ? 0.5 : 0)
+        func score(_ s: Town) -> Double {
+            // "new york" is the city: a state comes after a city of its own name in it
+            if s.kind == .state, t.contains(where: { $0.kind == .city && $0.state == s.state }) { return 0 }
+            return self.score(s, focus)
         }
         return t.map { (score($0), $0) }.sorted { ($1.0, $0.1.id) < ($0.0, $1.1.id) }.map(\.1)
+    }
+
+    private func score(_ t: Town, _ focus: Coordinate?) -> Double {
+        log10(Double(t.size) + 10) + (focus.map { 1.5 / (1 + SearchIndex.haversine($0, t.location) / 100_000) } ?? 0) + (t.kind == .state ? 0.5 : 0)
     }
 }

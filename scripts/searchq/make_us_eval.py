@@ -80,7 +80,7 @@ def main(spot, out):
         cases.append({"id": f"own:{i}", "cls": cls, "q": q, "focus": focus, "split": "held", "truth": truth})
     for row in CITIES:
         name, st, lat, lon = row.split(",")
-        t = {"kind": "town", "name": name, "lat": float(lat), "lon": float(lon)}
+        t = {"kind": "town", "name": name.replace("St. ", "Saint "), "lat": float(lat), "lon": float(lon)}
         for q in (name.lower(), f"{name}, {st}", f"{name.lower()} {st.lower()}"):
             own("city", q, SEATTLE, t)
         own("city_nofocus", name, None, t)
