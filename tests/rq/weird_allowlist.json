@@ -1,4 +1,10 @@
 [
   {"trip": "car brightleaf to northgate", "detector": "motorway_hop",
-   "reason": "Leaves I-85 for the US 501 Business interchange and rejoins I-85 after 791 m. Not a cost problem (LB-197 checked: same route with and without turn and intersection costs): the destination (36.0211, -78.9061, by Northgate) snaps onto the I-85 southbound carriageway itself, so the route has to turn round through the interchange to reach it. Remove when snapping stops putting destinations on motorways."}
+   "reason": "Leaves I-85 for the US 501 Business interchange and rejoins I-85 after 791 m. Not a cost problem (LB-197 checked: same route with and without turn and intersection costs): the destination (36.0211, -78.9061, by Northgate) snaps onto the I-85 southbound carriageway itself, so the route has to turn round through the interchange to reach it. Remove when snapping stops putting destinations on motorways."},
+  {"trip": "car brightleaf to northgate", "detector": "detour_ratio",
+   "reason": "Northgate (36.0211, -78.9061) snaps onto the I-85 southbound carriageway itself, so the route has to run to an interchange and turn round. New with NAV-3's typical speeds: 12.2 km by NC-147 and US-15/501 (573 s) instead of 7.0 km over Broad Street and Club Boulevard, whose signals now cost more. Remove when snapping stops putting destinations on motorways."},
+  {"trip": "tractor-trailer 4.15 m: northgate to roxboro", "detector": "motorway_hop",
+   "reason": "Northgate (36.0211, -78.9061) snaps onto the I-85 southbound carriageway itself, so the route has to run to an interchange and turn round. New with NAV-3: it turns round at exit 175 back onto I-85 and leaves at exit 176, instead of taking Broad Street through town (7.6 km against 6.5 km). Remove when snapping stops putting origins on motorways."},
+  {"trip": "tractor-trailer 4.15 m: northgate to roxboro", "detector": "detour_ratio",
+   "reason": "Northgate (36.0211, -78.9061) snaps onto the I-85 southbound carriageway itself, so the route has to run to an interchange and turn round. Same turn-round as its motorway_hop entry. Remove with it."}
 ]

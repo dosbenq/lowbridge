@@ -23,6 +23,10 @@ def runset(name):
         d = json.loads((ROOT / "tests/rq/trips500.json").read_text())
         trips = [{**t, "tz": "America/New_York", "place": "North Carolina", "stratum": "nc_" + t["stratum"]} for t in d["trips"] if t["mode"] == "car" and int(t["id"][1:]) % 2]
         return [{**t, "band": "midday", "depart": depart(t["tz"], "midday")} for t in trips]
+    if name == "regression":  # the car trips of tests/regression, for a re-record
+        d = json.loads((ROOT / "tests/regression/trips.json").read_text())
+        return [{**t["request"], "id": t["name"], "stratum": "regression", "place": "Durham", "tz": "America/New_York", "mode": "car", "band": "midday", "straight_km": 5,
+                 "depart": depart("America/New_York", "midday")} for t in d if not t["request"].get("vehicle") and not t["request"].get("waypoints")]
     trips, out, k = json.loads((ROOT / f"tests/rq/{name}.json").read_text())["trips"], [], 0
     for t in trips:
         out.append({**t, "band": "midday", "depart": depart(t["tz"], "midday")})

@@ -54,7 +54,7 @@ def aggregate(trips, answers, ours):
             km = o["km"]
             rows.append({**t, "ratio": o["s"] / a["typical"], "ratio_free": o["s"] / a["free"], "overlap": overlap(o["line"], a["line"]), "km": km,
                          "length": "0-5 km" if km < 5 else "5-15 km" if km < 15 else "15-40 km" if km < 40 else "40-120 km" if km < 120 else "over 120 km",
-                         "mostly": mostly(o["trace"])})
+                         "mostly": mostly(o["trace"]) if o.get("trace") else "not known"})
     out = {"trips": len(trips), "compared": len(rows), "groups": {}}
     def put(k, sel):
         if len(sel) >= MIN_N:
