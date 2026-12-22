@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import LowbridgeGuidance
+import QuartzCore
 
 /// NAV-17: replays a GPX track as the car's fixes with no route (free drive) or beside one, for the simulator. Debug only, off unless
 /// launched with `-gpxDrive <file>`; `-gpxSpeed <n>` plays it n times faster (gaps shrink too, so dropout tests run at 1).

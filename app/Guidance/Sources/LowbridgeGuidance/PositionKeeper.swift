@@ -20,7 +20,7 @@ public struct PositionKeeper: Equatable {
         /// A fix this far beyond what the speed allows is not plausible (m), and recovery fixes within this of the estimate are taken at once.
         public var slack_m = 120.0
         /// Fixes in a row that agree with each other (within `agree_m`) are believed even when they are far from where the car should be.
-        public var confirm = 2, agree_m = 60.0
+        public var confirm = 3, agree_m = 60.0
         public init() {}
     }
     public enum State: Equatable { case live, approximate, lost }
@@ -57,7 +57,7 @@ public struct PositionKeeper: Equatable {
         if let l = last {
             let dt = max(t - l.t, 0.001), d = MapMatcher.meters(l.lat, l.lon, lat, lon)
             let near: Bool
-            if state == .live { near = d <= max(l.speed, v ?? 0, 5) * dt * 1.6 + config.slack_m + 2 * a }
+            if state == .live { near = d <= max(l.speed, v ?? 0, 5) * dt * 1.3 + config.slack_m + 2 * a }
             else if let e = expected { near = MapMatcher.meters(e.lat, e.lon, lat, lon) <= config.slack_m + 2 * a + 0.1 * driven_m }
             else { near = true }
             if !near {

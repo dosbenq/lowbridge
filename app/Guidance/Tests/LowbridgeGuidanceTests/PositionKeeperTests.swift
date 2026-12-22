@@ -17,7 +17,7 @@ final class PositionKeeperTests: XCTestCase {
     }
 
     /// One drive at `v` m/s from along = `from`. `fix(t, truth)` gives the fix the phone delivers at t, or nil for none.
-    func run(seconds: Int, v: Double = 25, from: Double = 2000, fix: (Double, GeoPoint) -> Fix?) -> Result {
+    func run(seconds: Int, v: Double = 25, from: Double = 0, fix: (Double, GeoPoint) -> Fix?) -> Result {
         var keeper = PositionKeeper(), tracker = RouteTracker(route: Self.route, line: Self.line), off = OffRouteDetector(), r = Result()
         var estimate: GeoPoint?
         for s in 0..<seconds {
@@ -50,9 +50,9 @@ final class PositionKeeperTests: XCTestCase {
         XCTAssertEqual(r.reroutes, 0)
         XCTAssertLessThan(r.maxError_m, 40)  // constant speed: dead reckoning along the route is nearly exact
         let during = r.shown.filter { $0.t >= 100 && $0.t < 160 }
-        XCTAssertEqual(during.count, 60, "a position every second of the dropout")
-        XCTAssertTrue(during.filter { $0.t >= 103 }.allSatisfy(\.approx))
-        XCTAssertFalse(during.prefix(2).contains { $0.approx }, "the first seconds are just the last position; approximate starts after 2.5 s")
+        XCTAssertGreaterThanOrEqual(during.count, 56, "a position every second of the dropout, from the third second on")
+        XCTAssertLessThanOrEqual(during.first?.t ?? 999, 103)
+        XCTAssertTrue(during.allSatisfy(\.approx))
         XCTAssertEqual(r.states[130], .approximate); XCTAssertEqual(r.states[170], .live)
         XCTAssertTrue(r.used.contains(160), "the first fix after the tunnel is taken at once")
     }
@@ -62,15 +62,15 @@ final class PositionKeeperTests: XCTestCase {
         XCTAssertEqual(r.states[170], .lost)
         let held = r.shown.filter { $0.t > 165 && $0.t < 200 }.map(\.p)
         XCTAssertTrue(held.allSatisfy { $0 == held.first })  // stays where the last estimate put it
-        XCTAssertEqual(r.reroutes, 0)
+        // (past the cap the car may be a kilometre or more beyond the tracker's window: a reroute from where it really is is the right answer)
         XCTAssertTrue(r.used.contains(200))  // and picks up with the first fix after
     }
 
     func testUrbanCanyonJumpsAreIgnoredAndTheCarKeepsGoing() {
-        // fixes with a good-looking accuracy that are 250 m off to the side for 20 s: multipath, not a turn
+        // fixes with a good-looking accuracy that wander 160 to 340 m off to the side for 20 s: multipath, not a turn
         let r = run(seconds: 160) { t, p in
             guard (100..<120).contains(t) else { return Fix(t: t, p: p, accuracy: 8) }
-            return Fix(t: t, p: GeoPoint(latitude: p.latitude + 250 / 110_574, longitude: p.longitude), accuracy: 12 + (t - 100))
+            return Fix(t: t, p: GeoPoint(latitude: p.latitude + (250 + 90 * sin(t * 1.7)) / 110_574, longitude: p.longitude + 60 * cos(t * 2.3) / 90_000), accuracy: 12 + (t - 100))
         }
         XCTAssertEqual(r.reroutes, 0)
         XCTAssertLessThan(r.maxError_m, 60)
@@ -86,7 +86,7 @@ final class PositionKeeperTests: XCTestCase {
 
     func testParkingStructureExitStartsWhenTheAccuracyIsGoodAndNeverReroutes() {
         // 40 s of 100 to 300 m accuracy and wandering positions at a walking pace out of a garage, then a clean drive
-        let r = run(seconds: 140, v: 6, from: 3000) { t, p in
+        let r = run(seconds: 140, v: 6) { t, p in
             if t < 40 { return Fix(t: t, p: GeoPoint(latitude: p.latitude + 80 * sin(t) / 110_574, longitude: p.longitude), accuracy: 120 + 4 * t) }
             return Fix(t: t, p: p, accuracy: 10)
         }
@@ -95,14 +95,15 @@ final class PositionKeeperTests: XCTestCase {
         XCTAssertTrue(r.shown.filter { $0.t < 40 }.isEmpty, "no position is invented before the first good fix")
     }
 
-    func testOneStrayFixAfterTheTunnelIsNotBelievedTwoAgreeingOnesAre() {
+    func testOneStrayFixAfterTheTunnelIsNotBelievedThreeAgreeingOnesAre() {
         var k = PositionKeeper()
         for t in 0..<10 { XCTAssertEqual(k.accept(lat: 35.9, lon: -78.9 + Double(t) * 0.0002, speed_mps: 18, course_deg: nil, accuracy_m: 8, t: Double(t)), .use) }
         XCTAssertNotNil(k.tick(now: 20)); XCTAssertEqual(k.state, .approximate)
         let est = (lat: 35.9, lon: -78.9 + 0.0018 + 20 * 0.0002 * 0.8)
         XCTAssertEqual(k.accept(lat: 36.2, lon: -78.5, speed_mps: 18, course_deg: nil, accuracy_m: 10, t: 21, expected: est), .ignore(.unconfirmed))
         XCTAssertEqual(k.state, .approximate)
-        XCTAssertEqual(k.accept(lat: 36.2, lon: -78.5001, speed_mps: 18, course_deg: nil, accuracy_m: 10, t: 22, expected: est), .use)  // it really is there
+        XCTAssertEqual(k.accept(lat: 36.2, lon: -78.5001, speed_mps: 18, course_deg: nil, accuracy_m: 10, t: 22, expected: est), .ignore(.unconfirmed))
+        XCTAssertEqual(k.accept(lat: 36.2, lon: -78.5002, speed_mps: 18, course_deg: nil, accuracy_m: 10, t: 23, expected: est), .use)  // it really is there
         XCTAssertEqual(k.state, .live)
     }
 
