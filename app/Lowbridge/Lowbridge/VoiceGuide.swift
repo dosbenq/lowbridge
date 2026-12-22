@@ -27,6 +27,12 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         speak(p.text, audible: p.audible, d: d)
     }
 
+    /// US-25: "Continue on I-90 for 25 miles" after a maneuver that leads to a long leg.
+    func reassure(route: Int, step: Int, road: String, toStep_m d: Double, legLength_m: Double) {
+        guard let p = prompter.reassure(route: route, step: step, road: road, toStep_m: d, legLength_m: legLength_m) else { return }
+        speak(p.text, audible: p.audible, d: d)
+    }
+
     private func speak(_ text: String, audible: Bool, d: Double) {
         print(String(format: "VOICE t=%.1fs d=%.0f m muted=%d: %@", Date().timeIntervalSince(t0), d, audible ? 0 : 1, text))
         fflush(stdout)

@@ -27,9 +27,10 @@ struct SpeedLimitBadge: View {
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.stop.color, lineWidth: b.over ? 2 : 0))
                 }
             }
+            .opacity(b.inferred ? 0.6 : 1)  // US-15: a limit carried from the last sign on this road is drawn lighter
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Speed limit \(b.limit) \(b.unit == "mph" ? "miles per hour" : "kilometres per hour")"
-                                + (b.conditional ? ", timed limit" : "") + (b.speed.map { ", you are doing \($0)" + (b.over ? ", over the limit" : "") } ?? ""))
+                                + (b.conditional ? ", timed limit" : "") + (b.inferred ? ", estimated, no sign is mapped here" : "") + (b.speed.map { ", you are doing \($0)" + (b.over ? ", over the limit" : "") } ?? ""))
             .accessibilityIdentifier("speed-limit-badge")
         }
     }
@@ -38,7 +39,7 @@ struct SpeedLimitBadge: View {
         switch b.style {
         case .usRectangle:
             VStack(spacing: 0) {
-                Text(b.conditional ? "TIMED" : "SPEED").font(.system(size: 11, weight: .bold))
+                Text(b.conditional ? "TIMED" : b.inferred ? "EST." : "SPEED").font(.system(size: 11, weight: .bold))
                 Text("LIMIT").font(.system(size: 11, weight: .bold))
                 Text("\(b.limit)").font(.system(size: 34, weight: .bold).monospacedDigit())
             }

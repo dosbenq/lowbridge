@@ -21,6 +21,19 @@ final class AheadTests: XCTestCase {
         return out
     }
 
+    /// NAV-6: an unsigned stretch of the same road keeps the last posted limit (flagged inferred); another road, or too far on, does not.
+    func testLimitCarriedOverAnUnsignedStretchOfTheSameRoad() {
+        func road(_ at: Double, _ name: String) -> RoadSpot {
+            RoadSpot(at_m: at, road_class: "primary", name: name, ref: "", road: name, link: false, roundabout: false, tunnel: false, bridge: false, toll: false)
+        }
+        let posted = SpeedSpot(at_m: 0, value: 45, unit: "mph", limit_mps: 20.1, source: "maxspeed"), none = SpeedSpot(at_m: 800)
+        let roads = [road(0, "US-89")], other = [road(0, "US-89"), road(700, "Main Street")]
+        XCTAssertEqual(AheadFeed.carried(from: none, at: 1200, speeds: [posted, none], roads: roads)?.value, 45)
+        XCTAssertNil(AheadFeed.carried(from: none, at: 1200, speeds: [posted, none], roads: other))        // the road changed in between
+        XCTAssertNil(AheadFeed.carried(from: none, at: 6000, speeds: [posted, none], roads: roads))        // more than 5 km since the sign
+        XCTAssertNil(AheadFeed.carried(from: none, at: 100, speeds: [none], roads: roads))                  // nothing was ever posted
+    }
+
     func testFreeDriveLimitFeaturesRestrictionAndNoTurn() throws {
         let s = try drive(nil, [("0-1", 10)])[0]
         XCTAssertEqual(s.mode, "free")

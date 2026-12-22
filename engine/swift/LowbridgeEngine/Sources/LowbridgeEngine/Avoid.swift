@@ -29,6 +29,19 @@ extension Engine {
         return c
     }
 
+    /// NAV-6: a route that is not avoiding tolls says which toll roads it uses (one `toll_road` warning per road name), so the driver is not surprised at a plaza.
+    func tollWarnings(_ a: Avoid, _ edges: [Int]) -> [Warning] {
+        guard !a.tolls else { return [] }  // the toll roads still used after "avoid tolls" are `toll_not_avoided`
+        var seen = Set<String>(), out: [Warning] = []
+        for e in edges where graph.flags(e) & EdgeFlag.toll != 0 {
+            let l = graph.label(e), name = [l.ref, l.name].first { !$0.isEmpty }.map { formatRef($0.split(separator: ";").first.map(String.init) ?? $0) } ?? "way \(graph.wayId(e))"
+            guard seen.insert(name).inserted else { continue }
+            let p = graph.coord(node: graph.source(e))
+            out.append(Warning(code: "toll_road", message: "This route uses the toll road \(name)", location: Coordinate(lat: p.lat, lon: p.lon), maneuver_index: nil, osm_way_id: graph.wayId(e)))
+        }
+        return out
+    }
+
     /// One warning per road name and kind for the avoided kinds the route still uses.
     func avoidWarnings(_ a: Avoid, _ edges: [Int]) -> [Warning] {
         var seen = Set<String>(), out: [Warning] = []

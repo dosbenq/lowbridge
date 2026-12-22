@@ -15,7 +15,7 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
         return Maneuver(type: type, modifier: mod, location: Coordinate(lat: (coords[idx].lat * 1e6).rounded() / 1e6, lon: (coords[idx].lon * 1e6).rounded() / 1e6),
                         geometry_index: idx, bearing_before_deg: before, bearing_after_deg: after, distance_m: 0, duration_s: 0,
                         street_name: l.name, ref: l.ref, destination: l.destination.isEmpty ? s.street : l.destination, destination_ref: s.ref,
-                        exit_ref: ["off_ramp", "fork", "keep"].contains(type) ? l.exitRef : "", roundabout_exit: nil, instruction: "", road: "",
+                        exit_ref: ["off_ramp", "fork", "keep"].contains(type) ? firstExitRef(l.exitRef) : "", roundabout_exit: nil, instruction: "", road: "",
                         distance_before_m: 0, lane_guidance: nil)
     }
     var mans = [mk("depart", nil, 0, 0, firstBearing(pieces[0].pts), pieces[0].e)]
@@ -104,7 +104,8 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
     }
     for k in mans.indices {  // an unsigned on-ramp is named by the road it merges into
         let next = k + 1 < mans.count && mans[k + 1].type == "merge" ? mans[k + 1].road : ""
-        mans[k].instruction = instruction(mans[k], ahead: next)
+        let prefer = mans[(k + 1)...].prefix(2).flatMap { [$0.road] + signRefs($0.destination_ref) }  // the road the ramp joins says which direction is meant
+        mans[k].instruction = instruction(mans[k], ahead: next, prefer: prefer)
         mans[k].lane_guidance = laneGuidance(g, mans[k], pieces, startIdx)
     }
     applyLaneLookahead(&mans)  // LB-067: preferred lanes set up the next maneuver
@@ -164,9 +165,32 @@ func roadName(_ m: Maneuver, motorway: Bool, hints: [String]) -> String {
     return motorway && !refs.isEmpty ? refs : m.street_name.isEmpty ? refs : m.street_name
 }
 
-func instruction(_ m: Maneuver, ahead: String = "") -> String {
+/// A sign over a split lists a road in both directions ("I-105 E / I-105 W"); the instruction names the one the car takes:
+/// the direction the next maneuvers go on, else (not known) the road once without a direction.
+func chooseDirections(_ refs: [String], prefer: [String]) -> [String] {
+    func parts(_ r: String) -> (base: String, dir: String) {
+        guard let sp = r.lastIndex(of: " "), r[r.index(after: sp)...].count == 1, "NSEW".contains(r[r.index(after: sp)...]) else { return (r, "") }
+        return (String(r[..<sp]), String(r[r.index(after: sp)...]))
+    }
+    var out: [String] = []
+    for r in refs {
+        let p = parts(r)
+        let same = refs.filter { parts($0).base == p.base }
+        if same.count < 2 { out.append(r); continue }
+        guard !out.contains(where: { parts($0).base == p.base }) else { continue }
+        out.append(same.first { prefer.contains($0) } ?? p.base)
+    }
+    return out
+}
+
+/// "1E;1" (one exit signed twice) is read as its first number.
+func firstExitRef(_ s: String) -> String {
+    s.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+}
+
+func instruction(_ m: Maneuver, ahead: String = "", prefer: [String] = []) -> String {
     let onto = m.road.isEmpty ? "" : " onto \(m.road)"
-    let refs = signRefs(m.destination_ref).joined(separator: " / "), dest = signList(m.destination)
+    let refs = chooseDirections(signRefs(m.destination_ref), prefer: prefer).joined(separator: " / "), dest = signList(m.destination)
     let sign = (refs.isEmpty ? "" : " for \(refs)") + (dest.isEmpty ? "" : " toward \(dest)")
     let mod = m.modifier ?? "straight", side = mod.hasSuffix("left") ? "left" : "right"
     switch m.type {
@@ -175,7 +199,10 @@ func instruction(_ m: Maneuver, ahead: String = "") -> String {
         return "Head \(names[Int((m.bearing_after_deg + 22.5) / 45) % 8])" + (m.road.isEmpty ? "" : " on \(m.road)")
     case "arrive": return "You have arrived"
     case "u_turn": return "Make a U-turn" + onto
-    case "turn": return "Turn \(mod.replacingOccurrences(of: "_", with: " "))" + onto
+    case "turn":  // "bear" for a slight turn, as drivers in the US say it
+        if mod.hasPrefix("slight") { return "Bear \(side)" + onto }
+        if mod.hasPrefix("sharp") { return "Make a sharp \(side)" + onto }
+        return "Turn \(mod.replacingOccurrences(of: "_", with: " "))" + onto
     case "keep", "fork":
         return "Keep \(side)" + (m.exit_ref.isEmpty ? "" : " to take exit \(m.exit_ref)") + (sign.isEmpty ? onto : sign)
     case "merge": return "Merge" + onto
