@@ -37,6 +37,11 @@ public final class TileDiskCache: @unchecked Sendable {
     public var totalBytes: Int64 { lock.withLock { load(); return total } }
     public var count: Int { lock.withLock { load(); return index!.count } }
 
+    /// Whether the key is on the phone (cache or pinned), without reading it.
+    public func contains(_ key: String) -> Bool {
+        lock.withLock { load(); loadPins(); return index![key] != nil || pins![key] != nil }
+    }
+
     public func get(_ key: String) -> Data? {
         lock.lock()
         load()
@@ -148,7 +153,8 @@ public final class TileDiskCache: @unchecked Sendable {
 
     private func readLRU(_ key: String) -> Data? { try? Data(contentsOf: file(key)) }
 
-    private func getPinned(_ key: String) -> Data? {
+    /// A pinned key only (not the LRU part).
+    public func getPinned(_ key: String) -> Data? {
         guard lock.withLock({ loadPins(); return pins![key] != nil }), let u = pinFile(key) else { return nil }
         return try? Data(contentsOf: u)
     }

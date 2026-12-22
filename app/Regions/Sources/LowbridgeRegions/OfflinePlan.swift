@@ -107,7 +107,7 @@ public struct CellDirectory: Sendable {
 }
 
 /// One thing to fetch.
-public struct SaveItem: Sendable, Hashable {
+public struct SaveItem: Sendable, Hashable, Codable {
     public enum Kind: String, Sendable, Codable { case tile, cell }
     public var kind: Kind
     /// The pin key in the cache that will hold it.
@@ -131,6 +131,17 @@ public struct SavePlan: Sendable {
 }
 
 public enum OfflinePlanner {
+    /// An update of saved cells against a new `cells.json`: the cell with the same sha256 is not downloaded again (its bytes are
+    /// re-keyed under the new data version), a changed one is, a cell the new set no longer has is dropped.
+    public struct CellUpdate: Sendable, Equatable { public var unchanged: [String], changed: [String], removed: [String] }
+    public static func cellUpdate(saved: [String: String], new: CellDirectory) -> CellUpdate {
+        var u = CellUpdate(unchanged: [], changed: [], removed: [])
+        for (k, sha) in saved.sorted(by: { $0.key < $1.key }) {
+            if let r = new.rows[k] { if r.sha256 == sha { u.unchanged.append(k) } else { u.changed.append(k) } } else { u.removed.append(k) }
+        }
+        return u
+    }
+
     /// Highest basemap zoom saved. The tiles are z14 (Protomaps v4); deeper is the app overzooming.
     public static let maxZoom = 14
     /// How far around the box the cell levels reach: the router follows a road out of the saved box a long way when it searches.

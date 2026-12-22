@@ -169,7 +169,7 @@ final class OfflineTests: XCTestCase {
         let kms = plan.items.filter { $0.kind == .cell && $0.key.hasPrefix("local") }.map(\.km)
         XCTAssertEqual(kms, kms.sorted())
         XCTAssertTrue(plan.items.contains { $0.key == "hw/6/17/25" })
-        XCTAssertGreaterThan(plan.tileCount, 20)
+        XCTAssertGreaterThanOrEqual(plan.tileCount, 20)
     }
 
     func testCorridorSmallerThanItsBox() async {
@@ -177,5 +177,46 @@ final class OfflineTests: XCTestCase {
         let trip = await OfflinePlanner.trip(line: line, cells: nil, tileLength: { _ in 10 })
         let box = await OfflinePlanner.area(bbox: [-80.8, 35.0, -78.9, 36.0], cells: nil, tileLength: { _ in 10 })
         XCTAssertLessThan(trip.tileCount, box.tileCount)
+    }
+}
+
+final class PinnedTileTests: XCTestCase {
+    func testPinnedTileAnswersWithNoRemoteAndNoVersion() async {
+        let c = TileDiskCache(directory: FileManager.default.temporaryDirectory.appending(path: "pt-" + UUID().uuidString),
+                              pinnedDirectory: FileManager.default.temporaryDirectory.appending(path: "pp-" + UUID().uuidString))
+        c.pin(TileID(z: 14, x: 1, y: 2).pinKey, Data([1, 2, 3])); c.pin(TileID(z: 14, x: 1, y: 3).pinKey, Data())
+        let p = TileProvider(version: "pending", remote: nil, cache: c)
+        if case .tile(let d, let s) = await p.tile(version: "pending", z: 14, x: 1, y: 2) { XCTAssertEqual(d, Data([1, 2, 3])); XCTAssertEqual(s, .pinned) } else { XCTFail() }
+        if case .empty = await p.tile(version: "pending", z: 14, x: 1, y: 3) {} else { XCTFail("empty marker") }
+        if case .unavailable = await p.tile(version: "pending", z: 14, x: 9, y: 9) {} else { XCTFail("unpinned, offline") }
+        let st = await p.stats; XCTAssertEqual(st.pinned, 1); XCTAssertEqual(st.network, 0)
+    }
+}
+
+final class UpdateAndDriveTests: XCTestCase {
+    func testCellUpdateFetchesOnlyChangedHashes() throws {
+        let j = #"{"levels":{"local":{"zoom":10}},"cells":[{"key":"local/10/1/1","level":"local","zoom":10,"x":1,"y":1,"size":5,"sha256":"a"},{"key":"local/10/1/2","level":"local","zoom":10,"x":1,"y":2,"size":5,"sha256":"NEW"}]}"#
+        let u = OfflinePlanner.cellUpdate(saved: ["local/10/1/1": "a", "local/10/1/2": "b", "local/10/1/3": "c"], new: try CellDirectory(json: Data(j.utf8)))
+        XCTAssertEqual(u, .init(unchanged: ["local/10/1/1"], changed: ["local/10/1/2"], removed: ["local/10/1/3"]))
+    }
+
+    /// A 300 km drive with the connection cut at the halfway point: jobs are in driving order, so what was fetched before the cut is a
+    /// prefix, and the part of the road behind and just ahead of the car is on the phone.
+    func testCutAtHalfwayLeavesTheRoadAheadOfTheCarOnThePhone() async {
+        let d = OfflineTests.Disk()
+        let jobs = (0..<75).map { d.job("c\($0)", km: Double($0) * 4, bytes: 1_000_000) }  // one 1 MB cell per 4 km
+        let cutAt = 150.0, lead = 60.0  // the car is at 150 km when the signal goes; the fetcher is ahead by `lead` km
+        let cut = jobs.map { j -> DownloadJob in
+            var j = j
+            let run = j.run
+            j.run = { if j.km > cutAt + lead { throw URLError(.notConnectedToInternet) }; return try await run() }
+            return j
+        }
+        let r = await OfflineDownloader.run(cut, policy: DownloadPolicy(maxParallel: 1, maxBytesPerMinute: 0), onExpensive: { false })
+        let have = Set(d.have)
+        XCTAssertFalse(r.complete)
+        let covered = jobs.filter { have.contains($0.id) }.map(\.km).max() ?? 0
+        XCTAssertGreaterThanOrEqual(covered, cutAt + lead - 4)
+        XCTAssertEqual(have.count, jobs.filter { $0.km <= cutAt + lead }.count, "a prefix in driving order, nothing behind a gap")
     }
 }

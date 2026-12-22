@@ -3,7 +3,7 @@ import Foundation
 /// WW-2: answers "give me tile z/x/y" in the order saved offline area, then disk cache, then network. Pure logic over
 /// `PMTilesReader`s and a `TileDiskCache`: the app's URLProtocol only turns its answers into HTTP responses.
 public actor TileProvider {
-    public enum Source: String, Sendable { case saved, cache, network }
+    public enum Source: String, Sendable { case saved, pinned, cache, network }
     public enum Answer: Sendable {
         /// Bytes as stored in the archives (gzip for Protomaps files).
         case tile(Data, Source)
@@ -14,7 +14,7 @@ public actor TileProvider {
     }
 
     public struct Stats: Sendable, Equatable {
-        public var saved = 0, cache = 0, network = 0, empty = 0, failed = 0, networkBytes = 0
+        public var saved = 0, pinned = 0, cache = 0, network = 0, empty = 0, failed = 0, networkBytes = 0
     }
 
     private var saved: [PMTilesReader]
@@ -59,6 +59,11 @@ public actor TileProvider {
                 stats.empty += 1
                 return .empty
             }
+        }
+        // NAV-5: saved areas and trips. Keyed by z/x/y alone; an empty value is a tile the basemap does not have there.
+        if let d = cache.getPinned("t/\(z)/\(x)/\(y)") {
+            if d.isEmpty { stats.empty += 1; return .empty }
+            stats.pinned += 1; return .tile(d, .pinned)
         }
         if let d = cache.get(key) { stats.cache += 1; return .tile(d, .cache) }
         guard let remote else { stats.failed += 1; return .unavailable("no map source yet") }
