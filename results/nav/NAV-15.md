@@ -7,7 +7,7 @@ Main at 060b8ad (PRs 330, 331, 332, 333 merged). The Mac was at load average 400
 | `xcodebuild` Debug, generic iOS Simulator, app scheme | **BUILD SUCCEEDED**, no errors, no fix needed (about 30 min wall under load) |
 | `swift test` engine/swift/LowbridgeEngine | 191 tests, 0 failures (1603 s under load) |
 | `swift test` app/* packages | started, not finished when this PR was opened (see "Not done") |
-| Release build / `scripts/release/archive.sh --no-sign` | started, not finished when this PR was opened (NAV-10 recorded a successful no-sign archive on its own branch before the merges) |
+| `scripts/release/archive.sh --no-sign` (Release, generic iOS) | **ARCHIVE SUCCEEDED** (build 173), no fix needed |
 | Offline 300 km drive with the connection cut at halfway | **not run** |
 
 No source change was needed so far; this PR carries only the results and the phone checklist.
@@ -18,5 +18,5 @@ The app does not log drive progress, so the cut time would have to be estimated 
 (`-simMiss` only covers the first route) are needed to prove "guidance and reroutes continue from cache". Both are small debug-only edits.
 
 ## Not done
-- Release build and archive result, app package tests, and the offline drive (above).
+- App package tests (some packages finished with 0 failures, the rest were still running), and the offline drive (above).
 - Phone items: see `results/nav/phone-checklist.md`.
