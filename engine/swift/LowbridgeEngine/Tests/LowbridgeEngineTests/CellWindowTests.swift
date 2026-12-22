@@ -29,9 +29,9 @@ final class CellWindowTests: XCTestCase {
 
     func testSpeedWidensTheMarginAndHeadingReachesAhead() {
         let t = cellTile(lat: 41.5, lon: -88.0, zoom: z), b = P.bounds(t, zoom: z), lat = (b.south + b.north) / 2
-        let lon = b.east - 6000 / (111_320 * Foundation.cos(lat * .pi / 180))
+        let lon = b.east - 3700 / (111_320 * Foundation.cos(lat * .pi / 180))
         XCTAssertEqual(P().wanted(lat: lat, lon: lon, heading_deg: nil, speed_mps: 0, zoom: z, exists: exists).count, 1)
-        XCTAssertEqual(P().wanted(lat: lat, lon: lon, heading_deg: nil, speed_mps: 25, zoom: z, exists: exists).count, 2)   // 3.5 km + 25 x 12 s
+        XCTAssertEqual(P().wanted(lat: lat, lon: lon, heading_deg: nil, speed_mps: 25, zoom: z, exists: exists).count, 2)   // 3.5 km + 25 m/s x 12 s
         XCTAssertEqual(P().wanted(lat: lat, lon: lon, heading_deg: 90, speed_mps: 2, zoom: z, exists: exists).count, 2)    // east, 9 km ahead
         XCTAssertEqual(P().wanted(lat: lat, lon: lon, heading_deg: 270, speed_mps: 2, zoom: z, exists: exists).count, 1)   // west: away
     }
