@@ -112,6 +112,16 @@ final class PlaceFinderTests: XCTestCase {
         XCTAssertEqual(typed, ["Philadelphia"])
     }
 
+    func testMisspelledTown() async throws {
+        let f = finder()
+        for (q, name) in [("ralegih", "Raleigh"), ("pittsburg pa", "Pittsburgh"), ("sna antonio", "San Antonio"), ("philadelpia", "Philadelphia")] {
+            let r = try await f.search(SearchQuery(text: q, focus: seattle, limit: 6)).results.first
+            XCTAssertEqual(r?.name, name, q)
+        }
+        let named = try await names(f, "Emerald Beans")
+        XCTAssertEqual(named.first, "Emerald Beans")
+    }
+
     func testReadings() throws {
         let g = try XCTUnwrap(Gazetteer.bundled)
         func read(_ s: String) -> String? {
@@ -142,14 +152,15 @@ final class PlaceFinderTests: XCTestCase {
     }
 
     func testWhatWasFoundCloseByIsNotLookedForFartherAway() async throws {
-        let a = archive(Server(pack)), f = PlaceFinder(archive: a)
+        let a = archive(Server(pack)), f = PlaceFinder(archive: a), eastside = Coordinate(lat: 47.61, lon: -122.23)   // 8.5 km from the next shard
         for _ in 0..<2 {   // the second time too: the area is still not on the phone as a whole
-            let r = try await f.search(SearchQuery(text: "space needle", focus: seattle, limit: 6))
-            XCTAssertEqual(r.results.first?.name, "Space Needle")
+            let r = try await f.search(SearchQuery(text: "emerald beans", focus: eastside, limit: 6))
+            XCTAssertEqual(r.results.first?.name, "Emerald Beans")
             XCTAssertTrue(r.isComplete)
         }
         XCTAssertEqual(a.stats.network, 2)   // the manifest and one of the two shards within 25 km
-        _ = try await f.search(SearchQuery(text: "starbucks", focus: seattle, limit: 6))   // only in the other one
+        let far = try await f.search(SearchQuery(text: "space needle", focus: eastside, limit: 6))   // only in the other one
+        XCTAssertEqual(far.results.first?.name, "Space Needle")
         XCTAssertEqual(a.stats.network, 3)
     }
 

@@ -96,6 +96,10 @@ does not have still finds the place, more street abbreviations and floors, and b
 | Before | 91.1 | 91.2 |
 | Now, the same index file | 91.7 | 92.5 |
 | Now, as the app searches with the region installed | 91.8 | 92.6 |
+| Now, from the shards, nothing installed | 89.2 | 89.5 |
+
+From the shards a name typed without its town has the whole country as candidates, so places far away in the state are found less often (79.5 against 91.0 for that class) and
+a small town can lose to a larger namesake (91.3 against 100). Misspelled towns were 4.9 against 95.1; @@TYPO@@
 
 Before the ranking fixes, the search over several files gave the very same results as the old code for all 5,957 queries on one file.
 
@@ -145,10 +149,13 @@ scripts/ww/publish_search.sh <pack> us-20261217-v1
 All three files were downloaded again through the public address and match by sha256. The app's search code then answered from that address with
 an empty cache (Seattle user): "coffee in austin" and "1600 Pennsylvania Ave Washington DC" each fetched 8.4 MB.
 
+The app was driven on an iPhone 17 simulator (iOS 27.2), freshly installed, no region data, location Seattle, reading the published set: "coffee in austin" listed five
+Austin coffee places and Austin itself; the Gas chip listed Seattle gas stations by distance; "Search this area", with the map over Raleigh, changed the list to
+gas stations in Cary and Raleigh (distances are then from the map's centre).
+
 ## Not done
 
 - The 85% target: 83.7%, for want of addresses. The next version can add the lists marked "in" above.
-- The app itself was built, not driven: the chips, "Search this area" and the result list have not been looked at on a screen.
 - No measurement on an iPhone or over a cellular network, so the 1.5 s cold target of US-17 is not shown.
 - "Open now" in the results (US-17): the data has no opening hours.
 - A sight in another city typed without the city ("space needle" from Durham) is not found; "space needle seattle" is.

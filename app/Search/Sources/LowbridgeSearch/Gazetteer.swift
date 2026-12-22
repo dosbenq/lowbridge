@@ -70,6 +70,21 @@ public final class Gazetteer: @unchecked Sendable {
         }
     }
 
+    /// Places one typing error away from the words ("ralegih"), best first: a wrong, missing, extra or swapped letter in a name of five
+    /// letters or more. The first letter is right or swapped with the second. Only places of 500 addresses or more, so names of shops rarely hit one.
+    func misspelled(_ words: [String], state: String? = nil, focus: Coordinate?) -> [Town] {
+        let k = Self.key(words), c = Array(k)
+        guard c.count >= 5, c.allSatisfy({ $0.isLetter || $0 == " " }) else { return [] }
+        let found = Set([String(c[0]), String(c[1])]).flatMap { first in
+            read("WHERE key >= ?1 AND key < ?2 AND kind NOT IN (0, 6) AND size >= 500 AND length(key) BETWEEN ?3 AND ?4 \(state == nil ? "" : "AND state = ?5")") {
+                bindText($0, 1, first); bindText($0, 2, first + "\u{7f}")
+                sqlite3_bind_int($0, 3, Int32(c.count - 1)); sqlite3_bind_int($0, 4, Int32(c.count + 1))
+                if let state { bindText($0, 5, state) }
+            }
+        }.filter { SearchIndex.editDistance(Self.key(SearchIndex.tokens($0.name)), k) == 1 }
+        return ranked(found, focus, here: 3)
+    }
+
     /// The nearest city, town or village, within about 60 km: which state a place is in, and a name for it.
     public func nearest(to c: Coordinate) -> Town? {
         let dLat = 0.55, dLon = 0.55 / max(cos(c.lat * .pi / 180), 0.1)

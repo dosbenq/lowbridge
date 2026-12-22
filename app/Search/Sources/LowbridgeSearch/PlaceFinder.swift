@@ -149,6 +149,8 @@ public final class PlaceFinder: @unchecked Sendable {
         var focus: Coordinate?
         /// The towns the whole text names, and those it is the start of.
         var whole: [Gazetteer.Town] = [], isTown = false, typed: [Gazetteer.Town] = []
+        /// The town meant if the text is one with a typing error; shown when nothing has the name as typed.
+        var misspelled: Gazetteer.Town?
         /// A place named at the end of the text: in the user's own area, or elsewhere.
         var near: Gazetteer.Reading?, far: Gazetteer.Reading?
         var homeInstalled = false, farInstalled = false
@@ -171,6 +173,10 @@ public final class PlaceFinder: @unchecked Sendable {
         if q.kinds.map({ !$0.isEmpty && !$0.contains(.place) }) ?? false { p.whole = [] }
         else if whole.isEmpty, words.prefixLast, ws.joined().count >= 3, SearchIndex.houseNumber(ws[0]) == nil, StopCategories.resolve(q.text) == nil {
             p.typed = gazetteer.starting(ws, limit: 2).filter { $0.size >= 2000 }
+        }
+        if whole.isEmpty, reading == nil, ws.count <= 4, StopCategories.resolve(q.text) == nil, q.kinds.map({ $0.isEmpty || $0.contains(.place) }) ?? true {
+            let code = ws.count > 1 ? SearchIndex.stateCodes.values.first { $0 == ws.last } : nil
+            p.misspelled = gazetteer.misspelled(code == nil ? ws : Array(ws.dropLast()), state: code?.uppercased(), focus: q.focus).first
         }
         guard let r = reading else { return p }
         let here = q.focus.map { SearchIndex.haversine($0, r.town.location) <= Self.sameAreaM } ?? false
@@ -239,6 +245,7 @@ public final class PlaceFinder: @unchecked Sendable {
                 let clear = t.kind == .zip || t.kind == .state || near || t.size >= Gazetteer.wellKnown || !out.contains { SearchIndex.isComplete(name: $0.name, words) }
                 if n == 0 && clear { lead.append(place(t, q.focus)) } else if t.size >= 500 { last.append(place(t, q.focus)) }
             }
+            if let t = p.misspelled, !isListed(t), !out.contains(where: { SearchIndex.isComplete(name: $0.name, words) }) { lead.append(place(t, q.focus)) }
             for t in p.typed.prefix(1) where !isListed(t) { last.append(place(t, q.focus)) }
             // one door can be in the data twice (two sources, or two map objects)
             var doors: [SearchResult] = []
