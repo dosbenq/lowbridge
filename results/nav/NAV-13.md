@@ -29,7 +29,7 @@
 
 7 of 7 green. The first full run had one failure in my own test (it expected the maneuver card with a location that does not move); fixed
 and the test re-run alone, green. Whole suite: 414 s in the full run (6 of 7 passing, then the 7th re-run). After the rebase on main (NAV-5, NAV-9)
-the search flow was re-run (see the end of this file if it is listed).
+the search flow failed once on a brand-new simulator (location permission granted before the app was installed is lost: route stayed 0). `ui_tests.sh` now builds, installs, then grants and sets the location; the search flow passed again on a fresh simulator after the rebase (script-created simulator, deleted at the end). The other six were not re-run after the rebase.
 
 ## Not done / limits
 - **Cells from a local fixture: not done.** `-cellbase` only takes an HTTP(S) URL (range reads on an R2 layout); a `file:` seam in `CellSource`

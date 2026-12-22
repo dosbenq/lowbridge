@@ -30,11 +30,14 @@ trap cleanup EXIT
 
 xcrun simctl boot "$SIM" 2>/dev/null || true
 xcrun simctl bootstatus "$SIM" -b >/dev/null
-xcrun simctl privacy "$SIM" grant location $BUNDLE
-xcrun simctl location "$SIM" set $START_LAT,$START_LON
 rm -rf "$OUT"
 [[ $SIM == *-*-*-*-* ]] && DEST="id=$SIM" || DEST="name=$SIM"
 cd $ROOT/app/Lowbridge
-xcodebuild test -project Lowbridge.xcodeproj -scheme LowbridgeUITests -destination "platform=iOS Simulator,$DEST" \
+# Build first and install the app, so the location permission can be granted to an installed app (a grant before the first install is lost).
+xcodebuild build-for-testing -quiet -project Lowbridge.xcodeproj -scheme LowbridgeUITests -destination "platform=iOS Simulator,$DEST" -derivedDataPath "$DD"
+xcrun simctl install "$SIM" "$(echo $DD/Build/Products/Debug-iphonesimulator/Lowbridge.app)"
+xcrun simctl privacy "$SIM" grant location $BUNDLE
+xcrun simctl location "$SIM" set $START_LAT,$START_LON
+xcodebuild test-without-building -project Lowbridge.xcodeproj -scheme LowbridgeUITests -destination "platform=iOS Simulator,$DEST" \
   -derivedDataPath "$DD" -resultBundlePath "$OUT" "$@"
 echo "result bundle: $OUT"
