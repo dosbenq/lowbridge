@@ -71,15 +71,72 @@ final class VehicleAccessTests: XCTestCase {
         XCTAssertEqual(secs(route(e, Vehicle(hgv: false), to: far)), car, accuracy: 0.01)
     }
 
-    func testDestinationOnlyNoThroughRoute() throws {
+    /// A line of 1 km two-way roads named A, B, C, ... ; `attr` is attribute record 1, on the roads `on`. `spurs`: a 45 km dead-end road at
+    /// each end, so that neither end of the line is a small closed-in area.
+    func line(_ n: Int, on: [Int], _ attr: Data, spurs: Bool = false) -> Fixture {
         var f = Fixture()
-        f.nodes = [(35.99, -78.90), (35.99, -78.899), (35.99, -78.898), (35.99, -78.897)]
-        f.attrs.append(attrRecord(access: 4)); f.road(0, 1, 10_000, name: "A"); f.road(1, 2, 10_000, name: "B"); f.road(2, 3, 10_000, name: "C")
-        for i in [2, 3] { f.edges[i].attr = 1; f.edges[i].flags = 0x100 }
-        let e = try eng(f)
-        let err = try XCTUnwrap(route(e, to: Coordinate(lat: 35.99, lon: -78.8975)).error)
+        f.nodes = (0...n).map { (35.99, -78.90 + 0.001 * Double($0)) }
+        f.attrs.append(attr)
+        for i in 0..<n { f.road(i, i + 1, 10_000, name: String(UnicodeScalar(UInt8(65 + i)))) }
+        for i in on { for e in [2 * i, 2 * i + 1] { f.edges[e].attr = 1; f.edges[e].flags = 0x100; f.edges[e].way = UInt64(100 + i) } }
+        if spurs {
+            f.nodes += [(35.98, -78.90), (35.98, -78.90 + 0.001 * Double(n))]
+            f.road(0, n + 1, 450_000, name: "West"); f.road(n, n + 2, 450_000, name: "East")
+        }
+        return f
+    }
+    func at(_ road: Int) -> Coordinate { Coordinate(lat: 35.99, lon: -78.90 + 0.001 * (Double(road) + 0.5)) }  // the middle of road i
+    func go(_ e: Engine, _ a: Int, _ b: Int, _ v: Vehicle? = nil) -> RouteResponse {
+        var r = RouteRequest(origin: at(a), destination: at(b)); r.vehicle = v; r.departure_time = tue730; return e.route(r)
+    }
+
+    func testDestinationOnlyNoThroughRoute() throws {
+        let e = try eng(line(3, on: [1], attrRecord(access: 4), spurs: true))
+        for (a, b) in [(0, 2), (2, 0)] {
+            let err = try XCTUnwrap(go(e, a, b).error)
+            XCTAssertEqual(err.code, "no_legal_route")
+            XCTAssertEqual(err.message, "every route passes through a destination-only road")
+        }
+        XCTAssertEqual(go(e, 0, 1).status, "ok")  // destination on B itself
+    }
+
+    /// #341: the origin (or destination) is on an ordinary street whose only way out is a destination-only road.
+    func testEndClosedInByDestinationOnlyRoads() throws {
+        let e = try eng(line(3, on: [1], attrRecord(access: 4)))
+        for (a, b) in [(0, 2), (2, 0)] {
+            let r = try XCTUnwrap(go(e, a, b).route)
+            XCTAssertEqual(r.distance_m, 2000, accuracy: 1)
+            XCTAssertEqual(Set(r.warnings.map(\.code)), ["destination_only"])
+            XCTAssertEqual(Set(r.warnings.map(\.osm_way_id)), [101])
+            XCTAssertTrue(r.warnings[0].message.hasSuffix("a destination-only road, B"))
+        }
+    }
+
+    func testClosedInEndBehindTwoDestinationOnlyRoads() throws {
+        XCTAssertEqual(go(try eng(line(5, on: [1, 3], attrRecord(access: 4))), 0, 4).status, "ok")  // A, B only for destinations, C, D likewise, E
+    }
+
+    func testClosedInEndNeverOpensAVehicleLimit() throws {
+        // B is destination-only and has a 3.75 m limit: a car may leave over it, a 4.5 m truck may not.
+        let e = try eng(line(3, on: [1], attrRecord(height: 375, access: 4)))
+        XCTAssertEqual(go(e, 0, 2).status, "ok")
+        XCTAssertEqual(go(e, 0, 2, Vehicle(height_m: 3.5)).status, "ok")
+        let err = try XCTUnwrap(go(e, 0, 2, Vehicle(height_m: 4.5)).error)
         XCTAssertEqual(err.code, "no_legal_route")
-        XCTAssertEqual(route(e, to: Coordinate(lat: 35.99, lon: -78.8985)).status, "ok")  // destination on B itself
+        XCTAssertEqual(err.blocking?.map(\.limit), ["maxheight"])
+    }
+
+    /// #340: a posted `maxweight:hgv=5 st` (453 units of 10 kg) stays closed to a 36 t truck, and the error says which end it closes in.
+    func testNoLegalRouteNamesTheLimitAndTheEnd() throws {
+        let t = Vehicle(height_m: 4.11, width_m: 2.59, length_m: 21.9, weight_kg: 36_287, hgv: true), f = line(3, on: [1], attrRecord(weightHgv: 453))
+        let err = try XCTUnwrap(go(try eng(f), 0, 2, t).error)
+        XCTAssertEqual(err.code, "no_legal_route")
+        XCTAssertEqual(err.message, "every route breaks this vehicle's limits; the origin can only be left over B: 4.5 t weight limit, vehicle 36.3 t; "
+                       + "the destination can only be reached over B: 4.5 t weight limit, vehicle 36.3 t")
+        XCTAssertEqual(err.blocking?.map(\.osm_way_id), [101])
+        XCTAssertNotNil(err.blocking?.first?.location)
+        let far = try XCTUnwrap(go(try eng(line(3, on: [1], attrRecord(weightHgv: 453), spurs: true)), 0, 2, t).error)
+        XCTAssertEqual(far.message, "every route breaks this vehicle's limits; the first on the way is B: 4.5 t weight limit, vehicle 36.3 t")
     }
 
     // MARK: conditional_window

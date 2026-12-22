@@ -102,7 +102,7 @@ public struct RouteLeg: Codable, Equatable {
     public var waypoint_index: Int? = nil, waypoint_number: Int? = nil, waypoint_label: String? = nil
 }
 
-public struct Blocking: Codable { public var osm_way_id: UInt64, limit: String, value: Double, vehicle_value: Double? }
+public struct Blocking: Codable { public var osm_way_id: UInt64, limit: String, value: Double, vehicle_value: Double?; public var location: Coordinate? = nil }
 
 public struct RouteError: Codable, Error { public var code: String, message: String; public var blocking: [Blocking]? }
 

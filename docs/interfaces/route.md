@@ -1,6 +1,6 @@
 # Route request / response
 
-**Status: v1.12** (1.12 adds the `traffic` request overlay, LB-199; 1.11 makes `options.intersection_costs` default `true`, LB-198; 1.10 adds `options.lane_corridors` and `route.lane_corridors`, LB-066; 1.9 adds `options.intersection_costs` and `meta.intersection_costs`, LB-197; 1.8 adds `route.lane_moments` and lookahead `preferred` lanes, LB-067; 1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
+**Status: v1.13** (1.13 opens destination-only roads around a closed-in end, and adds `location` to `error.blocking`, NAV-18; 1.12 adds the `traffic` request overlay, LB-199; 1.11 makes `options.intersection_costs` default `true`, LB-198; 1.10 adds `options.lane_corridors` and `route.lane_corridors`, LB-066; 1.9 adds `options.intersection_costs` and `meta.intersection_costs`, LB-197; 1.8 adds `route.lane_moments` and lookahead `preferred` lanes, LB-067; 1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
 `route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051; 1.5 adds `options.alternatives` and `routes`, LB-050; 1.6 adds `route.edge_ids` and `route.start_offset_m`, LB-047; 1.7 adds `waypoints[i].number` and the `waypoint_index`, `waypoint_number`, `waypoint_label` response fields, #121). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
@@ -51,7 +51,7 @@ A road whose limit is below the vehicle's value is closed to it.
 **Missing dimensions.** When `vehicle.hgv` is true and `height_m`, `width_m`, `length_m` or `weight_kg` is omitted, the engine does not guess: it **avoids by default** every road whose limit depends on a missing dimension (a posted `maxheight`, `maxwidth`, `maxlength`, `maxweight`, `maxweight:hgv`, or a conditional rule whose vehicle condition uses it; the condition is assumed to hold). Each such road the unrestricted route would have used gets an `unverified_limits` warning naming the road and the missing field, and if no legal route remains the result is `no_legal_route` (`vehicle_value` null). There is no opt-out: the way to lift it is to send the dimension. Requests that are not hgv are unchanged (an omitted dimension is not checked). `axle_load_kg` is not covered here.
 
 **The app's vehicle profile must require `height_m` and `weight_kg` (and should collect `width_m` and `length_m`) whenever `hgv` is set.** Destination-only roads
-(`access` bit 2, and bit 1 when `vehicle.hgv` is true, in [graph.md](graph.md)) may be used only at the start or end of a route: the first segment is the set of destination-only roads connected to the origin's road, the last one those connected to the destination's. A route may not use any other destination-only road. If the only routes need one, the error is `no_legal_route`.
+(`access` bit 2, and bit 1 when `vehicle.hgv` is true, in [graph.md](graph.md)) may be used only at the start or end of a route: the first segment is the set of destination-only roads connected to the origin's road, the last one those connected to the destination's. A route may not use any other destination-only road, with one exception (1.13): when no route exists under that rule and an end lies on ordinary roads that can only be left (or entered) over destination-only roads, those roads open for this trip, and the route carries a `destination_only` warning naming the road. "Closed in" means the area around the end holds at most 80 km of road (each direction counted; `VehicleFilter.endAreaKm`), so a destination-only link between two large parts of the network stays closed. A road closed for another reason (a vehicle limit, a time rule) never opens. If the only routes need any other destination-only road, the error is `no_legal_route`.
 
 ## Avoid options (1.3, LB-052)
 
@@ -338,7 +338,7 @@ Like conditional restrictions, the whole route is evaluated at `departure_time` 
 | `restriction_detour` | the route avoids a road the vehicle may not use, and the unrestricted route would have used it. Message names the limit, e.g. `"Avoids S Gregson St: 12 ft 4 in clearance, vehicle 13 ft 0 in"`. |
 | `conditional_assumed` | a conditional rule the graph could not parse was treated as applying (graph `parse = 1`) and changed the route |
 | `conditional_window` | the route uses a road with a time-conditional ban for this vehicle that starts (or ends) within the next 60 minutes or the trip's duration, whichever is longer, after `departure_time` (up to 24 h). The route itself ignores it: `departure_time` is fixed for the whole route. |
-| `destination_only` | origin or destination is on a destination-only road for this vehicle |
+| `destination_only` | origin or destination is on a destination-only road for this vehicle, or can only be left or reached over one (1.13; `osm_way_id` and `location` are that road's) |
 | `far_snap` | origin or destination snapped more than 100 m away |
 | `unverified_limits` | an hgv request omitted a dimension, and the route avoids a road whose limit depends on it (see Missing dimensions). Message names the road and the field, e.g. `"Avoids Row 0: 12 ft 4 in clearance, vehicle height_m not given"`. |
 
@@ -382,7 +382,7 @@ Additive fields, see [traffic.md](traffic.md):
 | `out_of_region` | origin or destination is outside the loaded graph's `bbox` |
 | `no_road_nearby` | no routable edge within 500 m of origin or destination |
 | `no_route` | origin and destination are not connected even for a car |
-| `no_legal_route` | a car route exists but every route breaks this vehicle's limits. `error.blocking` lists up to 5 `{osm_way_id, limit, value, vehicle_value}` on the car route that block it. |
+| `no_legal_route` | a car route exists but every route breaks this vehicle's limits. `error.blocking` lists up to 5 `{osm_way_id, limit, value, vehicle_value, location}` that block it: first the roads that close in the origin or destination, if any, then those on the car route. The message names the end and the limit (1.13). |
 | `cancelled` | the in-process caller cancelled the request (`CancelToken`, Swift API only: it is not a JSON field). It stops within a few ms, even inside a search, and returns no route and no partial `routes`. |
 | `internal` | engine bug; message has detail |
 

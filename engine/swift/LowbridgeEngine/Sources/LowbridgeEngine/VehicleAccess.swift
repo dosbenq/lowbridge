@@ -6,8 +6,9 @@
 // is closed except those reachable from the origin edge over destination-only edges alone (the
 // first segment) and those that reach the destination edge over destination-only edges alone
 // (the last segment). Limits: a route may leave the origin's destination-only area and re-enter
-// it later (the region is open to the whole search), and a point that snaps to an ordinary road
-// next to a destination-only junction cannot start on that junction's destination-only roads.
+// it later (the region is open to the whole search). A point on an ordinary road whose only way out
+// (or in) is a destination-only road gets no route from that rule; then, and only then, `openedAtEnds`
+// opens the destination-only roads that close the point in (NAV-18, #341).
 import Foundation
 
 extension VehicleFilter {
@@ -62,5 +63,40 @@ extension VehicleFilter {
             }
         }
         return out
+    }
+
+    /// How much road (km, each direction counted) an area around an end of the route may hold and still count as closed in.
+    static let endAreaKm = 80.0  // 40 km of two-way streets; measured areas: results/nav/NAV-18.md
+
+    /// The area around an end of the route: every edge reachable from `nodes` (forward) or that reaches them (backward) without
+    /// using a `closed` edge. Returns the closed edges at its rim, or nil when the area is larger than `endAreaKm`: the end is then not closed in.
+    func rim(_ nodes: [Int], forward: Bool, closed: (UInt32) -> Bool) -> [UInt32]? {
+        var seen = Set(nodes), queue = nodes, rim: [UInt32] = [], meters = 0.0
+        while let n = queue.popLast() {
+            func visit(_ e: Int) -> Bool {
+                if closed(UInt32(e)) { rim.append(UInt32(e)); return true }
+                meters += g.lengthM(e)
+                let m = forward ? g.target(e) : g.source(e)
+                if seen.insert(m).inserted { queue.append(m) }
+                return meters <= Self.endAreaKm * 1000
+            }
+            if forward { for e in g.outEdges(n) where !visit(e) { return nil } }
+            else { for j in Int(g.revFirst[n])..<Int(g.revFirst[n + 1]) where !visit(Int(g.revEdge[j])) { return nil } }
+        }
+        return rim
+    }
+
+    /// Destination-only edges (of `destClosed`) that the route may use after all, because an end lies in a small area that can only be left
+    /// (or entered) over them: such a road is there for exactly that traffic. Edges in `hard` (closed for another reason) never open.
+    /// Works outwards: when the area behind the opened roads is itself closed in by destination-only roads, those open too.
+    func openedAtEnds(_ destClosed: Set<UInt32>, hard: Set<UInt32>, nodes: [Int], forward: Bool) -> Set<UInt32> {
+        let may = destClosed.subtracting(hard)
+        var open = Set<UInt32>()
+        while let r = rim(nodes, forward: forward, closed: { hard.contains($0) || (destClosed.contains($0) && !open.contains($0)) }) {
+            let new = r.filter { may.contains($0) }
+            if new.isEmpty { break }
+            open.formUnion(new)
+        }
+        return open
     }
 }
