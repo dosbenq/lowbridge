@@ -26,7 +26,7 @@ struct LowbridgeApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
-        WindowGroup { MapScreen().tint(Theme.go.color) }  // every screen follows the iPhone's Light/Dark appearance (LB-075)
+        WindowGroup { RootView().tint(Theme.go.color) }  // every screen follows the iPhone's Light/Dark appearance (LB-075)
             .onChange(of: phase) { _, p in
                 if p == .background {
                     DrivingHistoryStore.shared.flush()  // LB-048
@@ -221,6 +221,8 @@ struct AboutView: View {
             List {
                 Section {
                     Text("Lowbridge is a map of the United States that keeps working without a connection: save an area or a trip and it draws, searches and routes offline. Routes that respect vehicle height, weight and time limits come in later versions.")
+                    LabeledContent("Version", value: AppInfo.version)
+                    Button("Show the welcome screens again") { Onboarding.reset() }  // NAV-10: shown on the next launch
                 }
                 Section("Map credits") {
                     Link("© OpenStreetMap contributors", destination: Credits.osm)
@@ -233,6 +235,7 @@ struct AboutView: View {
                     Link("Protomaps basemap", destination: URL(string: "https://protomaps.com")!)
                     Text(Look.terrainCredit + " (AWS Terrain Tiles, Terrain look only).")
                         .font(.footnote).foregroundStyle(.secondary)
+                    NavigationLink("Licences and credits") { LegalView() }  // NAV-10
                 }
                 Section("Map data") {
                     NavigationLink("Offline maps") { OfflineMapsView() }  // NAV-5
