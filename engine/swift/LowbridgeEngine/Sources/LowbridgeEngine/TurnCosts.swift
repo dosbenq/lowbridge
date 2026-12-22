@@ -294,7 +294,7 @@ public final class IntersectionModel {
     public var baseCostsPublic: EdgeCosts { baseCosts() }
     public func vmaxKmh(_ c: EdgeCosts?) -> Double { vmax(c) * 3600 }
 
-    /// What the model sees along a route, one row per edge, for calibration (NAV-3, `lowbridge-cells batch`): road class, link flag,
+    /// What the model sees along a route, one row per edge, for calibration (NAV-3, `lowbridge-cells calibrate`): road class, link flag,
     /// speed-tag flag, speed_kmh, junctions per km2, share of the edge driven (per mille), length (dm), weight_ms, signal ms, sign ms, turn ms
     /// (the turn into the edge), bearing change of that turn (degrees, clockwise positive), and the node it is at (0 bend, 1 junction, 2 roundabout).
     public func trace(_ r: Route) -> [[Int]] {

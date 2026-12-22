@@ -145,14 +145,14 @@ enum Look: String, CaseIterable, Identifiable {
         water: "#121d29", land: "#171a20", park: "#18201c", wood: "#181f1b", building: "#3b4252",
         minor: "#2c313b", minorCase: "#171a20", major: "#3c4250", majorCase: "#171a20",
         highway: "#5d6578", highwayCase: "#22262e", rail: "#2c313a", boundary: "#5c5a78",
-        label: "#d9dee6", halo: "#0f1115", roadLabel: "#aab2bf", waterLabel: "#6b93b3")
+        label: "#d9dee6", halo: "#0f1115", roadLabel: "#aab2bf", waterLabel: "#6b93b3", dark: true)
 
     /// Night drive: near-black blue land, roads a few steps lighter, muted amber highways, no pure white anywhere.
     static let nightDrive = MapStyle.Palette(
         water: "#0b1a26", land: "#0e1116", park: "#0f1913", wood: "#0f1712", building: "#191d24",
         minor: "#232831", minorCase: "#0e1116", major: "#323845", majorCase: "#0e1116",
         highway: "#7d6234", highwayCase: "#241a0b", rail: "#22262d", boundary: "#463f5e",
-        label: "#a9b2bf", halo: "#07090c", roadLabel: "#8892a0", waterLabel: "#4a7290")
+        label: "#a9b2bf", halo: "#07090c", roadLabel: "#8892a0", waterLabel: "#4a7290", dark: true)
 
     /// Terrain: a warm paper atlas with terracotta highways; pale greens so the hillshade carries the relief.
     static let terrainDay = MapStyle.Palette(

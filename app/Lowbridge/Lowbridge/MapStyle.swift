@@ -8,6 +8,8 @@ enum MapStyle {
     struct Palette {
         var water, land, park, wood, building, minor, minorCase, major, majorCase,
             highway, highwayCase, rail, boundary, label, halo, roadLabel, waterLabel: String
+        /// Picks the Light or Dark value of the Theme tokens the map draws itself with (POI tints).
+        var dark = false
     }
 
     static let day = Palette(
@@ -20,7 +22,7 @@ enum MapStyle {
         water: "#1b3d57", land: "#1a1d23", park: "#1b2820", wood: "#1a251d", building: "#272b33",
         minor: "#3b414d", minorCase: "#1a1d23", major: "#5c6372", majorCase: "#1a1d23",
         highway: "#a8752c", highwayCase: "#3d2a0f", rail: "#3a3f48", boundary: "#7d7396",
-        label: "#eceef2", halo: "#101216", roadLabel: "#d7dbe2", waterLabel: "#7fb0d0")
+        label: "#eceef2", halo: "#101216", roadLabel: "#d7dbe2", waterLabel: "#7fb0d0", dark: true)
 
     static func json(_ p: Palette) -> [String: Any] {
         // Build file URLs by hand: URL.absoluteString would percent-encode the {fontstack}/{range} tokens.
@@ -53,7 +55,8 @@ enum MapStyle {
     // MARK: layers
 
     private static let name: Any = ["coalesce", ["get", "name:en"], ["get", "name"]]
-    private static func kind(_ k: String...) -> Any { ["in", ["get", "kind"], ["literal", k]] }
+    private static func kind(_ k: String...) -> Any { kinds(k) }
+    private static func kinds(_ k: [String]) -> Any { ["in", ["get", "kind"], ["literal", k]] }
     private static func zoom(_ stops: [Double]) -> Any { ["interpolate", ["exponential", 1.6], ["zoom"]] + stops.map { $0 as Any } }
 
     private static func layer(_ id: String, _ type: String, _ src: String?, filter: Any? = nil, minzoom: Double? = nil,
@@ -138,6 +141,132 @@ enum MapStyle {
         return (fills, lines, labels)
     }
 
+    // MARK: NAV-11 areas, crossings, points of interest
+
+    /// US-20: airports, hospitals, campuses and shopping areas as filled areas, and runways and taxiways. Fills are quiet tints of
+    /// the palette's own land colour so roads and labels still carry the weight.
+    private static func areaLayers(_ p: Palette) -> [[String: Any]] {
+        let d = p.dark
+        let tint = { (day: String, night: String) in d ? night : day }
+        let aero = tint("#e3e0ea", "#242732"), hosp = tint("#f1dfe0", "#2c2328"), campus = tint("#e9e4d3", "#26261f")
+        let shop = tint("#ece2d6", "#22252c"), school = tint("#ebe6d6", "#25251f")
+        return [
+            layer("landuse_shop", "fill", "landuse", filter: kind("retail"), minzoom: 12,
+                  paint: ["fill-color": shop, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 12, 0, 14, 1]]),
+            layer("landuse_campus", "fill", "landuse", filter: kind("university", "college"), minzoom: 10,
+                  paint: ["fill-color": campus]),
+            layer("landuse_school", "fill", "landuse", filter: kind("school", "kindergarten"), minzoom: 13, paint: ["fill-color": school]),
+            layer("landuse_hospital", "fill", "landuse", filter: kind("hospital"), minzoom: 10, paint: ["fill-color": hosp]),
+            layer("landuse_aerodrome", "fill", "landuse", filter: kind("aerodrome"), minzoom: 8, paint: ["fill-color": aero]),
+            layer("runway", "line", "roads", filter: ["==", ["get", "kind_detail"], "runway"], minzoom: 9,
+                  layout: ["line-cap": "butt"], paint: ["line-color": tint("#cfc9d8", "#343846"), "line-width": zoom([9, 1, 13, 5, 16, 22, 18, 48])]),
+            layer("taxiway", "line", "roads", filter: ["==", ["get", "kind_detail"], "taxiway"], minzoom: 12,
+                  paint: ["line-color": tint("#d9d4e0", "#2e323e"), "line-width": zoom([12, 0.5, 16, 6, 18, 14])]),
+        ]
+    }
+
+    /// US-20: bridges are redrawn on top of the other roads with a heavier casing, tunnels are veiled with a dashed land-coloured
+    /// overlay so a road that runs underground reads as hidden. Class widths repeat `layers`'s `road` calls.
+    private static func crossingLayers(_ p: Palette) -> [[String: Any]] {
+        let classes: [(String, Any, [Double], String, String, Double)] = [
+            ("minor", kind("minor_road"), [11, 0.4, 14, 1.8, 16, 5, 18, 14], p.minor, p.minorCase, 12),
+            ("major", kind("major_road"), [6, 0.4, 10, 1.4, 14, 4, 16, 8, 18, 18], p.major, p.majorCase, 11),
+            ("highway", kind("highway"), [4, 0.6, 8, 1.6, 12, 3, 15, 8, 18, 22], p.highway, p.highwayCase, 11),
+        ]
+        var out: [[String: Any]] = []
+        for (id, k, w, fill, casing, mz) in classes {
+            let bridge: Any = ["all", k, ["==", ["get", "is_bridge"], true]]
+            out += road("bridge_" + id, bridge, w, fill: fill, casing: casing, edge: 3.5, minzoom: mz)
+        }
+        for (id, k, w, _, _, mz) in classes {
+            var widths: [Double] = []
+            for i in stride(from: 0, to: w.count, by: 2) { widths += [w[i], w[i + 1] + 2] }
+            out.append(layer("tunnel_" + id, "line", "roads", filter: ["all", k, ["==", ["get", "is_tunnel"], true]], minzoom: mz,
+                             layout: ["line-cap": "butt"],
+                             paint: ["line-color": p.land, "line-opacity": 0.6, "line-dasharray": [1.4, 1.4], "line-width": zoom(widths)]))
+        }
+        return out
+    }
+
+    /// One-way arrows from z16.5 (the tiles carry `oneway`: "yes", or "-1" when the way is drawn against its direction).
+    private static func onewayLayer(_ p: Palette) -> [String: Any] {
+        layer("oneway", "symbol", "roads",
+              filter: ["all", kind("minor_road", "major_road"), ["in", ["get", "oneway"], ["literal", ["yes", "-1"]]]],
+              minzoom: 16.5,
+              layout: ["icon-image": "oneway", "symbol-placement": "line", "symbol-spacing": 140, "icon-size": 0.7,
+                       "icon-rotate": ["case", ["==", ["get", "oneway"], "-1"], 180, 0], "icon-padding": 6,
+                       "icon-rotation-alignment": "map", "icon-keep-upright": false],
+              paint: ["icon-color": p.dark ? "#9aa6b8" : "#7c8798", "icon-opacity": 0.9])
+    }
+
+    /// POI categories: the glyph, the Theme token that tints it, and the kinds it covers with the zoom each starts at (the tile's own
+    /// layer filters by kind only: a zoom cannot be used in a filter, so the data's `min_zoom` only orders collisions).
+    private struct Poi { let icon: String; let token: Theme.Token; let kinds: [(String, Double)] }
+    private static let pois: [Poi] = [
+        Poi(icon: "poi-plane", token: Theme.poiTransit, kinds: [("terminal", 14), ("aerodrome", 14)]),
+        Poi(icon: "poi-hospital", token: Theme.poiHealth, kinds: [("hospital", 14), ("clinic", 16), ("pharmacy", 16), ("chemist", 16)]),
+        Poi(icon: "poi-cap", token: Theme.poiLearn, kinds: [("university", 14), ("college", 14), ("school", 15)]),
+        Poi(icon: "poi-bag", token: Theme.poiShop, kinds: [("mall", 14), ("department_store", 14), ("marketplace", 15), ("supermarket", 15), ("convenience", 16)]),
+        Poi(icon: "poi-fuel", token: Theme.poiAuto, kinds: [("fuel", 15)]),
+        Poi(icon: "poi-ev", token: Theme.poiAuto, kinds: [("charging_station", 15)]),
+        Poi(icon: "poi-parking", token: Theme.poiAuto, kinds: [("parking", 16)]),
+        Poi(icon: "poi-food", token: Theme.poiFood, kinds: [("restaurant", 16), ("fast_food", 16), ("food_court", 16), ("bar", 16), ("pub", 16), ("nightclub", 16)]),
+        Poi(icon: "poi-cup", token: Theme.poiFood, kinds: [("cafe", 16), ("bakery", 16), ("ice_cream", 16)]),
+        Poi(icon: "poi-bed", token: Theme.poiLodging, kinds: [("hotel", 15), ("motel", 15), ("hostel", 16), ("guest_house", 16)]),
+        Poi(icon: "poi-tree", token: Theme.poiNature, kinds: [("park", 14), ("national_park", 14), ("nature_reserve", 14), ("garden", 15), ("dog_park", 16), ("camp_site", 15)]),
+        Poi(icon: "poi-star", token: Theme.poiCulture, kinds: [("attraction", 14), ("zoo", 14), ("aquarium", 14), ("stadium", 14), ("viewpoint", 15)]),
+        Poi(icon: "poi-museum", token: Theme.poiCulture, kinds: [("museum", 14), ("theatre", 15), ("gallery", 16), ("arts_centre", 16), ("library", 15)]),
+        Poi(icon: "poi-train", token: Theme.poiTransit, kinds: [("station", 14), ("bus_station", 15), ("ferry_terminal", 14)]),
+        Poi(icon: "poi-rest", token: Theme.poiNature, kinds: [("rest_area", 14), ("picnic_site", 16)]),
+        Poi(icon: "poi-dot", token: Theme.poiCivic, kinds: [("post_office", 16), ("fire_station", 16), ("police", 16), ("courthouse", 15), ("townhall", 15)]),
+    ]
+
+    /// US-20: category icons and names from z14, one symbol layer per start zoom so that collision gives the bigger places the
+    /// space first (higher layers are placed first). Icons survive when their label does not fit (`text-optional`).
+    private static func poiLayers(_ p: Palette) -> [[String: Any]] {
+        let dark = p.dark
+        func match(_ value: (Poi) -> Any, _ kinds: [(Poi, String)], fallback: Any) -> Any {
+            var m: [Any] = ["match", ["get", "kind"]]
+            for (poi, k) in kinds { m += [k, value(poi)] }
+            return m + [fallback]
+        }
+        var out: [[String: Any]] = []
+        for start in [17.0, 16, 15, 14] {  // lowest layer first: the later (higher) layers win collisions
+            let here = pois.flatMap { poi in poi.kinds.filter { $0.1 == start }.map { (poi, $0.0) } }
+            if here.isEmpty { continue }
+            let hex = { (poi: Poi) -> Any in poi.token.hex(dark: dark) }
+            let icon: Any = match({ $0.icon }, here, fallback: "poi-dot")
+            let color: Any = match(hex, here, fallback: Theme.poiCivic.hex(dark: dark))
+            out.append(layer("pois_z\(Int(start))", "symbol", "pois", filter: ["all", kinds(here.map { $0.1 }), ["has", "name"]], minzoom: start,
+                             layout: ["icon-image": icon, "icon-size": ["interpolate", ["linear"], ["zoom"], 14, 0.85, 18, 1.1],
+                                      "icon-padding": 3, "text-field": name, "text-font": ["NotoSansRegular"],
+                                      "text-size": ["interpolate", ["linear"], ["zoom"], 14, 10, 18, 12],
+                                      "text-anchor": "top", "text-offset": [0, 0.7], "text-max-width": 7, "text-optional": true,
+                                      "text-padding": 2, "symbol-sort-key": ["coalesce", ["get", "min_zoom"], 20]],
+                             paint: ["icon-color": color, "icon-halo-color": p.halo, "icon-halo-width": 1.5,
+                                     "text-color": color, "text-halo-color": p.halo, "text-halo-width": 1.4]))
+        }
+        return out
+    }
+
+    /// US-22: Interstate, US route and state route shields each have their own sprite (`US:I-`, `US:US-`, `US:state-` plus the
+    /// character count, from `app/scripts/make_sprite.py`); everything else (county, local, unknown network) keeps the generic one.
+    /// OSM networks look like `US:I`, `US:I:Alternate`, `US:US`, `US:US:Historic`, `US:NC`, `US:TX:Toll`; a state route is `US:` plus a state
+    /// code, with or without a suffix. Sub-networks such as `US:NY:Parkway:NYC` count as state routes too.
+    private static let stateCodes = ["AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY",
+                                     "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH",
+                                     "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY"]
+    private static let shieldImage: Any = {
+        let net: Any = ["coalesce", ["get", "network"], ""]
+        let n: Any = ["length", ["get", "shield_text"]]
+        func sprite(_ k: String) -> Any { ["concat", k, n, "char"] }
+        return ["case",
+                ["any", ["==", net, "US:I"], ["==", ["slice", net, 0, 5], "US:I:"]], sprite("US:I-"),
+                ["any", ["==", net, "US:US"], ["==", ["slice", net, 0, 6], "US:US:"]], sprite("US:US-"),
+                ["in", ["slice", net, 3, 5], ["literal", stateCodes]], sprite("US:state-"),
+                sprite("generic_shield-")] as Any
+    }()
+
     static func layers(_ p: Palette) -> [[String: Any]] {
         let highway = kind("highway")
         let major = kind("major_road")
@@ -156,6 +285,9 @@ enum MapStyle {
                   filter: kind("park", "national_park", "nature_reserve", "protected_area", "forest", "wood",
                                "golf_course", "cemetery", "grass", "garden"),
                   paint: ["fill-color": p.park]),
+        ]
+        out += areaLayers(p)
+        out += [
             layer("water", "fill", "water", filter: ["==", ["geometry-type"], "Polygon"], paint: ["fill-color": p.water]),
             layer("river", "line", "water", filter: kind("river", "canal"), minzoom: 9,
                   paint: ["line-color": p.water, "line-width": zoom([9, 0.5, 15, 3, 18, 8])]),
@@ -171,6 +303,7 @@ enum MapStyle {
         out += road("minor", minor, [11, 0.4, 14, 1.8, 16, 5, 18, 14], fill: p.minor, casing: p.minorCase, edge: 1.5, minzoom: 11)
         out += road("major", major, [6, 0.4, 10, 1.4, 14, 4, 16, 8, 18, 18], fill: p.major, casing: p.majorCase, edge: 2, minzoom: 6)
         out += road("highway", highway, [4, 0.6, 8, 1.6, 12, 3, 15, 8, 18, 22], fill: p.highway, casing: p.highwayCase, edge: 2, minzoom: 4)
+        out += crossingLayers(p)
         out += [
             label("water_label", "water", filter: ["all", kind("lake", "water", "river", "bay", "ocean", "sea", "strait")],
                   minzoom: 11, size: 12, color: p.waterLabel, halo: p.halo, extra: ["symbol-placement": "point"]),
@@ -182,9 +315,7 @@ enum MapStyle {
                   filter: ["all", kind("highway", "major_road"), ["has", "shield_text"],
                            ["<=", ["length", ["get", "shield_text"]], 5]],
                   minzoom: 7,
-                  layout: ["icon-image": ["match", ["get", "network"],
-                                          "US:I", ["concat", "US:I-", ["length", ["get", "shield_text"]], "char"],
-                                          ["concat", "generic_shield-", ["length", ["get", "shield_text"]], "char"]],
+                  layout: ["icon-image": shieldImage,
                            "text-field": ["get", "shield_text"], "text-font": ["NotoSansMedium"], "text-size": 10,
                            "symbol-placement": "line", "symbol-spacing": 400,
                            "icon-rotation-alignment": "viewport", "text-rotation-alignment": "viewport"],
@@ -199,6 +330,7 @@ enum MapStyle {
             label("places_region", "places", filter: kind("region"), minzoom: 5, maxzoom: 9, size: 14,
                   color: p.boundary, halo: p.halo, extra: ["text-transform": "uppercase", "text-letter-spacing": 0.15]),
         ]
+        out.insert(contentsOf: poiLayers(p) + [onewayLayer(p)], at: out.firstIndex { $0["id"] as? String == "water_label" }!)
         out.insert(contentsOf: world.lines, at: out.firstIndex { $0["id"] as? String == "river" }!)
         out += world.labels
         return out

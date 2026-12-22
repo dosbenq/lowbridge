@@ -7,7 +7,7 @@ SET=$1; NAME=$2; PARAMS=$3; BIN=${4:-engine/swift/LowbridgeEngine/.build/release
 uv run python scripts/nav3/runset.py "$SET" "data/nav3/$SET.run.json"
 i=0; pids=""
 while [ $i -lt "$J" ]; do
-  nice "$BIN" batch data/ww20/cells "data/nav3/$SET.run.json" "data/nav3/$SET.$NAME.$i.part" --config auto,end4,pop30 ${PARAMS:+--params "$PARAMS"} --slice $i/"$J" >/dev/null & pids="$pids $!"
+  nice "$BIN" calibrate data/ww20/cells "data/nav3/$SET.run.json" "data/nav3/$SET.$NAME.$i.part" --config auto,end4,pop30 ${PARAMS:+--params "$PARAMS"} --slice $i/"$J" >/dev/null & pids="$pids $!"
   i=$((i + 1))
 done
 for p in $pids; do wait "$p"; done
