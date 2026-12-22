@@ -1,6 +1,11 @@
 # NAV-3: arrival times and route quality across the US
 
-@@SUMMARY@@
+**Our times were about 12% short of TomTom's typical times, and 31% short on short metro trips. On 324 held-out US trips the median error is now 6.8%, from 13.9%; the median ratio is 1.01, from 0.88.**
+
+- The done-when bar (median error within 10%) is met overall, for metro and highway trips, at midday. It is just missed in the morning peak (10.1%), and **not** met on trips under 5 km (15.4%),
+  in New York (16.3%), or in the evening peak (13.0%).
+- Long highway trips were already good and got slightly worse: 3.3% to 5.1%, now 5% slow instead of 2% slow.
+- Routes stay on TomTom's roads at least as often: 58% of trips before, 63% after.
 
 ## What changed
 
@@ -37,7 +42,44 @@ Town: 15 or more junctions per km2 (was 25). Against midday, both streets and fr
 
 ## Held out: 324 US trips
 
-@@HELD@@
+Ratio is our time over TomTom's typical time: median (p10 to p90). Error is the distance of that ratio from 1. Every group is midday except the last two rows. Two numbers under n: after / before
+(our own route length or main road changed the group).
+
+| Group | n | ratio before | ratio after | median error before | after | within 10% before | after | within 20% after | same roads before | after |
+|---|---|---|---|---|---|---|---|---|---|---|
+| all | 324 | 0.88 (0.61 to 1.03) | 1.01 (0.82 to 1.11) | 13.9% | 6.8% | 41% | 67% | 90% | 58% | 63% |
+| stratum / highway | 44 | 1.02 (0.96 to 1.07) | 1.05 (0.99 to 1.12) | 3.3% | 5.1% | 96% | 84% | 100% | 66% | 70% |
+| stratum / metro_long | 60 | 0.92 (0.81 to 1.02) | 1.03 (0.94 to 1.11) | 8.7% | 6.1% | 68% | 78% | 97% | 63% | 72% |
+| stratum / metro_medium | 80 | 0.82 (0.66 to 0.96) | 0.99 (0.84 to 1.09) | 18.1% | 6.6% | 24% | 69% | 95% | 52% | 62% |
+| stratum / metro_short | 80 | 0.69 (0.48 to 0.91) | 0.94 (0.71 to 1.11) | 31.1% | 12.8% | 8% | 42% | 72% | 48% | 52% |
+| stratum / rural | 36 | 0.98 (0.87 to 1.12) | 1.02 (0.89 to 1.10) | 4.7% | 5.2% | 67% | 75% | 92% | 67% | 78% |
+| stratum / town_short | 24 | 0.80 (0.71 to 0.89) | 1.00 (0.86 to 1.10) | 19.7% | 6.9% | 4% | 75% | 96% | 67% | 46% |
+| length / 0-5 km | 34 / 38 | 0.69 (0.45 to 0.85) | 0.87 (0.68 to 1.07) | 31.5% | 15.4% | 3% | 44% | 71% | 47% | 59% |
+| length / 15-40 km | 86 / 83 | 0.88 (0.69 to 0.99) | 0.99 (0.83 to 1.10) | 12.7% | 6.9% | 37% | 65% | 94% | 55% | 63% |
+| length / 40-120 km | 79 / 76 | 0.94 (0.82 to 1.03) | 1.03 (0.94 to 1.13) | 7.2% | 5.7% | 68% | 81% | 94% | 63% | 75% |
+| length / 5-15 km | 80 / 82 | 0.79 (0.57 to 0.90) | 0.97 (0.81 to 1.13) | 21.6% | 7.9% | 8% | 57% | 85% | 55% | 50% |
+| length / over 120 km | 45 | 1.02 (0.94 to 1.07) | 1.05 (0.98 to 1.11) | 3.3% | 5.2% | 93% | 82% | 100% | 67% | 71% |
+| mostly / freeway rural | 8 | 1.02 (0.99 to 1.04) | 1.05 (1.01 to 1.07) | 2.4% | 4.9% | 100% | 100% | 100% | 100% | 88% |
+| mostly / freeway urban | 98 / 84 | 0.90 (0.72 to 1.01) | 1.00 (0.86 to 1.11) | 9.6% | 7.0% | 52% | 67% | 97% | 73% | 76% |
+| same roads, freeway urban | 63 / 52 | 0.91 (0.73 to 1.02) | 1.02 (0.89 to 1.10) | 9.4% | 6.3% | 54% | 70% | 100% | 100% | 100% |
+| mostly / mixed | 147 / 148 | 0.90 (0.66 to 1.03) | 1.02 (0.84 to 1.11) | 11.4% | 6.2% | 46% | 71% | 90% | 51% | 56% |
+| same roads, mixed | 60 / 55 | 0.95 (0.74 to 1.03) | 1.04 (0.92 to 1.10) | 6.7% | 6.1% | 62% | 82% | 100% | 100% | 100% |
+| mostly / primary urban | 18 / 24 | 0.70 (0.55 to 0.81) | 0.95 (0.77 to 1.09) | 30.0% | 9.9% | 0% | 50% | 83% | 54% | 56% |
+| mostly / secondary urban | 18 / 33 | 0.69 (0.47 to 0.83) | 1.00 (0.80 to 1.18) | 31.5% | 8.2% | 3% | 56% | 78% | 39% | 67% |
+| same roads, secondary urban | 9 / 11 | 0.74 (0.58 to 0.87) | 1.02 (0.92 to 1.23) | 26.1% | 6.9% | 9% | 56% | 78% | 100% | 100% |
+| place / Durham-Raleigh | 24 | 0.97 (0.81 to 1.09) | 1.07 (0.99 to 1.20) | 8.0% | 6.9% | 62% | 62% | 88% | 58% | 71% |
+| place / Houston | 24 | 0.83 (0.60 to 1.02) | 1.01 (0.86 to 1.10) | 17.0% | 6.1% | 33% | 71% | 96% | 38% | 67% |
+| place / Miami | 24 | 0.75 (0.58 to 0.94) | 0.93 (0.82 to 1.02) | 24.7% | 8.5% | 17% | 62% | 92% | 42% | 33% |
+| place / Minneapolis | 24 | 0.91 (0.81 to 1.04) | 1.07 (0.99 to 1.16) | 8.7% | 7.6% | 62% | 62% | 96% | 71% | 79% |
+| place / Nashville | 24 | 0.91 (0.70 to 1.02) | 1.01 (0.91 to 1.09) | 11.3% | 5.1% | 50% | 79% | 96% | 58% | 79% |
+| place / New York | 24 | 0.67 (0.42 to 0.97) | 0.84 (0.67 to 1.04) | 33.4% | 16.3% | 21% | 38% | 62% | 33% | 50% |
+| place / Philadelphia | 24 | 0.73 (0.51 to 0.92) | 0.93 (0.75 to 1.09) | 26.9% | 8.9% | 21% | 54% | 83% | 50% | 38% |
+| place / Phoenix | 24 | 0.85 (0.61 to 1.01) | 1.03 (0.94 to 1.15) | 14.8% | 6.1% | 33% | 71% | 88% | 54% | 58% |
+| place / San Francisco | 24 | 0.76 (0.57 to 0.92) | 0.93 (0.74 to 1.01) | 23.7% | 7.0% | 21% | 54% | 83% | 62% | 71% |
+| place / St. Louis | 24 | 0.86 (0.67 to 1.00) | 0.99 (0.86 to 1.09) | 14.1% | 6.0% | 33% | 79% | 100% | 67% | 75% |
+| peak trips / midday | 110 | 0.82 (0.58 to 0.98) | 0.99 (0.83 to 1.10) | 18.3% | 7.1% | 36% | 64% | 90% | 58% | 66% |
+| peak trips / am | 110 | 0.77 (0.55 to 0.96) | 0.98 (0.77 to 1.16) | 23.3% | 10.1% | 23% | 49% | 84% | 58% | 57% |
+| peak trips / pm | 110 | 0.69 (0.47 to 0.93) | 0.99 (0.72 to 1.18) | 30.7% | 13.0% | 11% | 40% | 69% | 46% | 47% |
 
 ## Held out: North Carolina, 225 trips
 
@@ -47,11 +89,49 @@ Town: 15 or more junctions per km2 (was 25). Against midday, both streets and fr
 
 "After" here is the new constants on the old model's routes; 106 of these trips were also routed again, and their share on TomTom's roads went from 47% to 50% at midday.
 
-@@TUNE@@
+| Group | n | ratio before | ratio after | median error before | after | within 10% before | after | within 20% after | same roads before | after |
+|---|---|---|---|---|---|---|---|---|---|---|
+| all | 324 | 0.87 (0.63 to 1.05) | 1.04 (0.87 to 1.16) | 14.3% | 7.2% | 38% | 64% | 88% | 55% | 55% |
+| stratum / highway | 44 | 1.02 (0.96 to 1.06) | 1.05 (0.99 to 1.11) | 3.3% | 5.7% | 96% | 84% | 100% | 68% | 68% |
+| stratum / metro_long | 60 | 0.92 (0.83 to 1.02) | 1.05 (0.96 to 1.16) | 9.4% | 6.2% | 53% | 72% | 88% | 62% | 62% |
+| stratum / metro_medium | 80 | 0.82 (0.68 to 0.97) | 1.03 (0.90 to 1.17) | 18.8% | 7.9% | 20% | 62% | 90% | 54% | 54% |
+| stratum / metro_short | 80 | 0.74 (0.50 to 0.86) | 0.99 (0.78 to 1.14) | 26.8% | 9.3% | 5% | 54% | 82% | 48% | 48% |
+| stratum / rural | 36 | 1.00 (0.88 to 1.15) | 1.06 (0.94 to 1.20) | 6.0% | 7.2% | 64% | 64% | 83% | 58% | 58% |
+| stratum / town_short | 24 | 0.80 (0.65 to 0.93) | 1.04 (0.90 to 1.18) | 20.4% | 9.5% | 21% | 54% | 88% | 42% | 42% |
+| length / 0-5 km | 35 | 0.62 (0.47 to 0.86) | 0.95 (0.67 to 1.19) | 38.0% | 12.8% | 0% | 46% | 71% | 37% | 37% |
+| length / 15-40 km | 80 | 0.85 (0.73 to 1.00) | 1.03 (0.92 to 1.16) | 15.5% | 6.1% | 29% | 72% | 95% | 54% | 54% |
+| length / 40-120 km | 79 | 0.95 (0.83 to 1.09) | 1.05 (0.96 to 1.17) | 8.5% | 6.2% | 60% | 68% | 86% | 60% | 60% |
+| length / 5-15 km | 85 | 0.78 (0.60 to 0.91) | 1.03 (0.84 to 1.16) | 22.2% | 9.3% | 13% | 53% | 87% | 55% | 55% |
+| length / over 120 km | 45 | 1.02 (0.97 to 1.07) | 1.06 (1.00 to 1.12) | 3.5% | 6.1% | 91% | 80% | 96% | 64% | 64% |
+| mostly / freeway urban | 85 | 0.90 (0.72 to 1.01) | 1.04 (0.89 to 1.12) | 10.2% | 7.1% | 49% | 68% | 93% | 76% | 76% |
+| same roads, freeway urban | 52 | 0.93 (0.73 to 1.01) | 1.04 (0.87 to 1.11) | 7.8% | 6.2% | 60% | 69% | 98% | 100% | 100% |
+| mostly / local rural | 8 | 0.90 (0.56 to 1.15) | 0.99 (0.58 to 1.18) | 20.7% | 19.5% | 25% | 25% | 50% | 25% | 25% |
+| mostly / mixed | 135 | 0.89 (0.73 to 1.05) | 1.04 (0.94 to 1.16) | 12.2% | 5.8% | 42% | 74% | 92% | 54% | 54% |
+| same roads, mixed | 58 | 0.91 (0.79 to 1.05) | 1.03 (0.94 to 1.13) | 9.6% | 5.0% | 52% | 84% | 95% | 100% | 100% |
+| mostly / primary urban | 25 | 0.73 (0.51 to 0.84) | 0.99 (0.79 to 1.13) | 27.4% | 7.0% | 0% | 60% | 88% | 44% | 44% |
+| same roads, primary urban | 10 | 0.74 (0.63 to 0.81) | 1.01 (0.90 to 1.08) | 26.0% | 4.8% | 0% | 80% | 100% | 100% | 100% |
+| mostly / secondary urban | 32 | 0.74 (0.50 to 0.83) | 1.10 (0.84 to 1.21) | 26.4% | 13.5% | 6% | 34% | 78% | 28% | 28% |
+| peak trips / midday | 55 | 0.84 (0.58 to 0.97) | 1.03 (0.87 to 1.13) | 17.9% | 7.6% | 27% | 66% | 91% | 51% | 51% |
+| peak trips / am | 55 | 0.79 (0.55 to 0.95) | 1.00 (0.81 to 1.15) | 21.3% | 9.6% | 18% | 51% | 86% | 49% | 49% |
+| peak trips / pm | 55 | 0.71 (0.45 to 0.86) | 1.01 (0.68 to 1.18) | 31.6% | 13.0% | 4% | 42% | 69% | 31% | 31% |
 
 ## Route quality
 
-@@QUALITY@@
+Weird-route detectors (LB-193) and overlap on the 500 NC trips (`scripts/nav3/nc_quality.py`):
+
+| | before | after |
+|---|---|---|
+| Trips with a detector hit | 36 | 36 |
+| motorway_hop / u_turn / service_edges / detour_ratio / banned | 17 / 8 / 9 / 2 / 0 | 17 / 7 / 10 / 2 / 0 |
+| Car trips with 80% of their road on Valhalla's or OSRM's route | 92% | 85% |
+| Truck trips, the same | 90% | 70% |
+| Car time over Valhalla's, median | 1.00 | 1.07 |
+
+- The total is unchanged but the trips are not the same: 7 lost a hit and 7 gained one (gained: c172, c296, c368, c378, c385, c422, t499).
+- **Agreement with Valhalla and OSRM fell.** LB-197's constants were tuned to those two, and neither knows typical traffic. Against TomTom, which does, agreement rose (held out: 58% to 63%).
+  For the truck trips there is no TomTom comparison in this story, so whether their new routes are better is **not known**.
+- In CI, three new hits on two of the 50 regression trips are allowlisted with their reason: both trips start or end at Northgate, a point that snaps onto the I-85 carriageway, so the route must
+  turn round at an interchange (the allowlist already had this cause). One of them, Brightleaf to Northgate, grew from 7.0 to 12.2 km. Please look at these in review.
 
 ## Cells
 
@@ -71,7 +151,15 @@ publish TomTom's route.
 
 ## Not done, and known limits
 
-@@LIMITS@@
+- **Short trips** are still about 13% too fast (under 5 km). Nothing public measures residential streets, and time to pull out and park is not modelled.
+- **Dense old cities** (New York 0.84, Chicago 0.90 in the tuning set) are too fast: one national table cannot tell Manhattan from a suburb. A city factor needs a public source per city.
+- **Evening peak**: right in the median (0.99), wide in the spread (p10 0.72, p90 1.18). The day shape is national, not local.
+- **Trucks** use the same factors; not compared with TomTom.
+- **Weekends and nights** have factors from the same public sources but were not compared with TomTom.
+- **Other countries**: the factors are the US ones whatever `METADATA.country` says. Pass other `IntersectionParams` for a non-US graph.
+- **US cells against a whole graph**: only the NC gate was run. WW-20's whole graphs of state pairs are no longer on disk.
+- **US-14 (learned speeds as the default, keyed by edge)** is not done here; this is a class, place and hour table. US-13's 1,000-trip set with truck trips is also open.
+- **#199's morning run and #201's real drive** were not touched.
 
 ## Reproduce
 

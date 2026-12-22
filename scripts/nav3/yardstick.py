@@ -94,7 +94,8 @@ def serve(name, max_calls):
     stop, bad = False, 0
     for i, t in enumerate(trips):
         try:
-            r = c.route((t["origin"]["lat"], t["origin"]["lon"]), (t["destination"]["lat"], t["destination"]["lon"]), traffic=False, depart_at=t["depart"])
+            r = c.route((t["origin"]["lat"], t["origin"]["lon"]), (t["destination"]["lat"], t["destination"]["lon"]), traffic=False, depart_at=t["depart"],
+                        truck=t.get("truck"))
         except tomtom.BudgetExhausted:
             stop = True
             break
