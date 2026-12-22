@@ -91,7 +91,9 @@ final class CoreFlowTests: LowbridgeUITestCase {
         waitStatus(["route=1", "navigating=0"], timeout: 120)
         app.buttons["Start"].tap()
         waitStatus(["navigating=1"], timeout: 30)
-        XCTAssertTrue(app.buttons["Unmute voice prompts"].waitForExistence(timeout: 10), "the card shows voice is muted")
+        // The location does not move, so the card may still say it waits for a fix; either way the guidance panel is up.
+        let card = app.buttons["Unmute voice prompts"].exists || app.staticTexts["Waiting for your location…"].exists
+        XCTAssertTrue(card || app.buttons["Unmute voice prompts"].waitForExistence(timeout: 10), "guidance card")
         XCTAssertTrue(app.buttons["End"].exists)
         app.buttons["End"].tap()
         waitStatus(["navigating=0"], timeout: 15)
@@ -116,6 +118,7 @@ final class DriveTests: LowbridgeUITestCase {
         launch(["-route", Self.drive, "-simDrive", "1", "-simSpeed", "8"])
         waitStatus(["navigating=1", "sim=1"], timeout: 120)
         XCTAssertTrue(app.staticTexts["Simulated drive"].waitForExistence(timeout: 10), "simulated-drive badge")
+        XCTAssertTrue(app.buttons["Unmute voice prompts"].waitForExistence(timeout: 30), "guidance card, voice muted (the button offers to unmute)")
         waitStatus(["arrived=1"], timeout: 240)
         XCTAssertTrue(app.staticTexts["You have arrived"].exists, "arrival card")
         XCTAssertTrue(status.value is String && !(status.value as! String).contains("reroutes=1"), "a clean drive does not reroute")
