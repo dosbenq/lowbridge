@@ -12,7 +12,14 @@ import os
 final class CellSource: CellFetcher, @unchecked Sendable {
     /// The published set this build reads: `<bucket>/cells/<version>/`. The 50 states and DC, cell format v1, from OSM data of 2026-12-15.
     static let defaultVersion = "us-20261215-v1"
-    static var version: String { UserDefaults.standard.string(forKey: "cellversion") ?? defaultVersion }
+    /// NAV-8: `-cellversion` (debug), else the version the manifest names (`world.json`, last fetched copy), else the one built in. The
+    /// bundled graph-connectivity table (`cell-components.json`) belongs to the built-in version; a refresh ships both together.
+    static var version: String {
+        UserDefaults.standard.string(forKey: "cellversion") ?? manifestVersion ?? defaultVersion
+    }
+    static var manifestVersion: String? {
+        (try? Data(contentsOf: TileSource.manifestURL)).flatMap { try? WorldManifest.decode($0) }?.cells?.version
+    }
     static var baseURL: URL { UserDefaults.standard.string(forKey: "cellbase").flatMap { URL(string: $0) } ?? TileSource.baseURL }
     /// Its own folder: the map's cache drops everything that is not the basemap's version when the basemap changes.
     /// One instance for the whole app (NAV-5): routing, the saved areas and the settings screen share its index, so what one

@@ -1,5 +1,6 @@
 import LowbridgeEngine
 import LowbridgeGuidance
+import LowbridgeRegions
 import LowbridgeSearch
 import SwiftUI
 
@@ -201,6 +202,15 @@ struct DataLicensesView: View {
     }
 }
 
+/// NAV-8: the data set the app is using, from the last manifest it fetched (or the built-in default).
+enum DataVersion {
+    static var line: String {
+        let m = (try? Data(contentsOf: TileSource.manifestURL)).flatMap { try? WorldManifest.decode($0) }
+        let cells = m?.cells?.version ?? CellSource.defaultVersion
+        return "\(m?.dataVersion ?? cells) · map \(m?.version ?? "not fetched yet")"
+    }
+}
+
 struct AboutView: View {
     @State private var confirmClear = false
     @AppStorage("streamtiles") private var streamTiles = false  // WW-0 debug setting, off by default
@@ -226,6 +236,7 @@ struct AboutView: View {
                 }
                 Section("Map data") {
                     NavigationLink("Offline maps") { OfflineMapsView() }  // NAV-5
+                    LabeledContent("Data version", value: DataVersion.line)  // NAV-8: what a tester has
                     NavigationLink("Regions") { RegionsView() }
                 }
                 TileCacheSection()  // WW-2

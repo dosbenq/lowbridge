@@ -55,11 +55,14 @@ STATES = """alabama alaska arizona arkansas california colorado connecticut dela
 illinois indiana iowa kansas kentucky louisiana maine maryland massachusetts michigan minnesota mississippi missouri montana nebraska
 nevada new-hampshire new-jersey new-mexico new-york north-carolina north-dakota ohio oklahoma oregon pennsylvania rhode-island
 south-carolina south-dakota tennessee texas utah vermont virginia washington west-virginia wisconsin wyoming""".split()
-ISLAND_STATES = ("alaska", "hawaii")
+# NAV-8: territories are not in the default 51 (`--states` names them). Each is a set of islands or a separate landmass, so, like Alaska and
+# Hawaii, they keep every component of MIN_ISLAND nodes or more. Geofabrik serves both under north-america/us/ with the state URL pattern.
+TERRITORIES = ("puerto-rico", "us-virgin-islands")
+ISLAND_STATES = ("alaska", "hawaii") + TERRITORIES
 MIN_ISLAND = 200  # nodes
 BLOCK_Z = 6
 MARGIN = 0.05  # degrees around a block's tile
-MIN_FREE_GB = 25.0
+MIN_FREE_GB = float(os.environ.get("LB_MIN_FREE_GB", "25"))  # NAV-8: lowered by the caller for small runs on a full disk
 ZONE_FALLBACK = "America/New_York"
 
 # Way tags engine.build reads (osm.py): everything else is dropped from the filtered extracts.
