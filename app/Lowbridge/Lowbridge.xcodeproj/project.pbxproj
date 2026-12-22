@@ -55,6 +55,10 @@
 		CB7400000000000000000101 /* Landmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7400000000000000000201 /* Landmarks.swift */; };
 		CB4000000000000000000101 /* SpeedLimitBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4000000000000000000201 /* SpeedLimitBadge.swift */; };
 		CB4600000000000000000101 /* FreeDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4600000000000000000201 /* FreeDrive.swift */; };
+		CB1700000000000000000101 /* CellFreeDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1700000000000000000201 /* CellFreeDrive.swift */; };
+		CB1700000000000000000102 /* Positioning.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1700000000000000000202 /* Positioning.swift */; };
+		CB1700000000000000000103 /* GPXDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1700000000000000000203 /* GPXDrive.swift */; };
+		CB1700000000000000000104 /* ApproxPosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1700000000000000000204 /* ApproxPosition.swift */; };
 		CB6800000000000000000101 /* LaneStageLayers.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB6800000000000000000201 /* LaneStageLayers.swift */; };
 		CB7500000000000000000101 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7500000000000000000201 /* Theme.swift */; };
 		AB0000000000000000000109 /* RoutePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000209 /* RoutePanel.swift */; };
@@ -152,6 +156,10 @@
 		CB7400000000000000000201 /* Landmarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Landmarks.swift; sourceTree = "<group>"; };
 		CB4000000000000000000201 /* SpeedLimitBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedLimitBadge.swift; sourceTree = "<group>"; };
 		CB4600000000000000000201 /* FreeDrive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreeDrive.swift; sourceTree = "<group>"; };
+		CB1700000000000000000201 /* CellFreeDrive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CellFreeDrive.swift; sourceTree = "<group>"; };
+		CB1700000000000000000202 /* Positioning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Positioning.swift; sourceTree = "<group>"; };
+		CB1700000000000000000203 /* GPXDrive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPXDrive.swift; sourceTree = "<group>"; };
+		CB1700000000000000000204 /* ApproxPosition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApproxPosition.swift; sourceTree = "<group>"; };
 		CB6800000000000000000201 /* LaneStageLayers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaneStageLayers.swift; sourceTree = "<group>"; };
 		CB7500000000000000000201 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		AB0000000000000000000209 /* RoutePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePanel.swift; sourceTree = "<group>"; };
@@ -287,6 +295,10 @@
 				CB7400000000000000000201 /* Landmarks.swift */,
 				CB4000000000000000000201 /* SpeedLimitBadge.swift */,
 				CB4600000000000000000201 /* FreeDrive.swift */,
+				CB1700000000000000000201 /* CellFreeDrive.swift */,
+				CB1700000000000000000202 /* Positioning.swift */,
+				CB1700000000000000000203 /* GPXDrive.swift */,
+				CB1700000000000000000204 /* ApproxPosition.swift */,
 				CB6800000000000000000201 /* LaneStageLayers.swift */,
 				CB7500000000000000000201 /* Theme.swift */,
 				CB8000000000000000000200 /* VoicePlanner.swift */,
@@ -537,6 +549,10 @@
 				CB7400000000000000000101 /* Landmarks.swift in Sources */,
 				CB4000000000000000000101 /* SpeedLimitBadge.swift in Sources */,
 				CB4600000000000000000101 /* FreeDrive.swift in Sources */,
+				CB1700000000000000000101 /* CellFreeDrive.swift in Sources */,
+				CB1700000000000000000102 /* Positioning.swift in Sources */,
+				CB1700000000000000000103 /* GPXDrive.swift in Sources */,
+				CB1700000000000000000104 /* ApproxPosition.swift in Sources */,
 				CB6800000000000000000101 /* LaneStageLayers.swift in Sources */,
 				CB7500000000000000000101 /* Theme.swift in Sources */,
 				AB0000000000000000000109 /* RoutePanel.swift in Sources */,

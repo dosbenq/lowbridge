@@ -28,12 +28,13 @@ extension RouteModel {
         let now = Date.now.timeIntervalSinceReferenceDate, speed = loc.speed >= 0 ? loc.speed : location.derivedSpeed(loc, now: now)
         if FreeDriveSettings.auto || freeDrive { freeTrigger.update(speed_mps: speed, now: now, routeActive: false) }
         if freeTrigger.active != freeDrive { freeTrigger.active ? beginFreeDrive() : endFreeDrive(routeStarted: false) }
-        guard freeDrive, let matcher else { return }
-        let g = matcher.graph, gps = GPSFix(loc)
-        let road = matcher.update(gps)
-        let a = ahead ?? AheadGuidance(graph: g)
-        ahead = a
-        a.update(route: nil, routeID: Self.freeRouteID, vehicle: vehicle.request, fix: gps, road: road, history: DrivingHistoryStore.shared.history)
+        guard freeDrive else { return }
+        let gps = GPSFix(loc)
+        guard let src = freeSource(gps) else { return }
+        let g = src.graph, road = src.road, a = src.ahead
+        if !positioning.approximate, let r = road { positioning.lastRoad = (r, src.matcher) }
+        a.update(route: nil, routeID: Self.freeRouteID, vehicle: vehicle.request, fix: gps, road: road,
+                 history: src.matcher === matcher ? DrivingHistoryStore.shared.history : nil)  // the learned turns are keyed to the region graph
         publishBadge(loc, graph: g)
         let country = g.metadata["country"] as? String ?? "US", v = speed ?? -1
         let sel = FreeDriveAlerts.selection(a.state, speed_mps: v, vehicle: vehicle.request,
@@ -47,6 +48,25 @@ extension RouteModel {
         if alert != freeAlert { freeAlert = alert }  // the distance moves in steps of 5 m: a fix that shows the same draws nothing
         voice.announceFree(sel, speed_mps: v >= 0 ? v : a.state.speedLimit?.limit_mps ?? 0, enabled: RoadWarningSettings.spoken, metric: !RoadWarningSettings.imperial(country))
     }
+
+    /// NAV-17: the matcher under the car in free drive: the region graph's while it has a road for the fix, else the cell window's
+    /// (no region installed, or the car is past its edge: a few fixes in a row with no road, so a car park does not fetch cells).
+    func freeSource(_ gps: GPSFix) -> CellFreeDrive.Source? {
+        if let matcher {
+            let road = matcher.update(gps)
+            regionMisses = road == nil ? regionMisses + 1 : 0
+            if road != nil || regionMisses < 3 || !CellDirections.enabled {
+                let a = ahead ?? AheadGuidance(graph: matcher.graph)
+                ahead = a
+                return .init(graph: matcher.graph, road: road, ahead: a, matcher: matcher)
+            }
+        }
+        guard CellDirections.enabled else { return nil }
+        return cellFree.fix(gps, vehicle: vehicle.request)
+    }
+
+    /// The approximate-position state changed (dead reckoning began or ended).
+    func positionChanged() { approximatePosition = positioning.approximate ? positioning.estimate : nil }
 
     /// Main-thread cost of one free-drive fix (match, horizon, chip, voice), logged every 30 fixes: `FREE_DRIVE_COST`.
     func logFreeCost(_ ms: Double) {
@@ -83,6 +103,8 @@ extension RouteModel {
         guard freeDrive else { return }
         freeTimer?.cancel(); freeTimer = nil
         freeDrive = false; NavBackground.shared.sync(navigating: navigating, freeDrive: false); freeAlert = nil; freeSigns = []; freeSignal = nil; speedBadge = nil
+        cellFree.release()  // NAV-17: the cell window's memory goes with free drive
+        if !navigating { positioning.stop() }
         if !routeStarted { voice.endFree() }
         NSLog("FREE_DRIVE off (%@)", routeStarted ? "route started" : "stopped")
     }
