@@ -4,19 +4,19 @@ Sources: `results/nav/NAV-9.md` (background guidance), `NAV-5.md` (offline), `NA
 shown in the simulator. Tick each line; write the result next to it ("ok", or what you saw). If a step fails, note the time and
 the Console lines (filter `NAVBG`, `NAVAUDIO`, `VOICE`).
 
-## FIRST PASS (do these 10 first; only a real phone can answer them, and they matter most)
-- Step 6-7: onboarding and the location prompt (first launch).
-- Step 11-12: lock-screen drive, 20+ min, spoken prompts with the screen off.
-- Step 13: reroute while locked.
-- Step 16-17: phone call and Siri interruption.
-- Step 20-22: offline trip with Airplane Mode halfway, guidance and reroute continue.
-- Step 25: battery and heat, 1 hour of locked guidance.
+## FIRST PASS (no car needed: desk or a short walk; movement comes from the in-app simulated drive)
+In the app: About > Simulated drive (set speed 1x or 2x) drives the planned route with fake fixes. It cannot show a real GPS indicator, so the walk (step 12b) covers real location.
+- Steps 6-7: onboarding and the location prompt (first launch).
+- Steps 11-12: lock-screen test: plan a 20+ min route, start navigation, start **Simulated drive**, lock the phone (side button), leave it on the desk, voice **unmuted**. Unlock after 20 min: the puck and next turn are right, and you heard prompts with the screen off.
+- Step 12b (walk): turn on **Free drive** and walk 10 minutes with the phone locked in your pocket: the blue location indicator shows and guidance does not stop.
+- Step 13: reroute while locked (Simulated drive, use the "miss turn" control, then lock).
+- Steps 15-17: music ducking, a call (have someone call you) and Siri during the simulated drive.
+- Steps 20-22: save a trip on Wi-Fi, then Airplane Mode (Wi-Fi off too), start navigation with the simulated drive; guidance and a missed-turn reroute continue.
+- Steps 9-10: offline maps screens tapped through, save a trip.
+- Step 25: battery and heat: 1 hour of locked simulated drive, not charging, note % and temperature.
 - Step 36: PinchBench `-bench`, NAV-11 branch vs main (no stall over 250 ms, z16 to z8).
-- Step 37: one real drive judging guidance wording and the EST. speed badge.
-- Step 9-10: offline maps screens tapped through, save a trip.
-- Step 15: music ducking and podcast pause during prompts.
 
-Everything else below is **Optional** (do it if the first pass goes well): steps 1-5 are prep for the first pass, 8, 14, 18-19, 23-24, 26-35 are optional.
+Everything else is **Optional**: steps 1-5 are prep, and 8, 14, 18-19, 23-24, 26-35 are optional. Step 37 (real-drive guidance wording and the EST. badge) and any step that needs a moving vehicle (real-drive versions of 11-13, 22) are **Optional, only if you happen to be in a car**.
 
 ## A. Before you leave the desk (15 min)
 1. Install a **Release or Debug build** on the iPhone (`scripts/release/archive.sh --team <your team>` for Release, or run from Xcode).
