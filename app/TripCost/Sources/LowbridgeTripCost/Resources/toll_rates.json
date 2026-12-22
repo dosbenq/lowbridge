@@ -121,6 +121,16 @@
    "year": 2026,
    "source": "https://www.wsdot.wa.gov/Tolling/520/default.htm",
    "note": "SR 520, Good To Go overnight to Pay By Mail peak"
+  },
+  {
+   "match": [
+    "New England Thruway"
+   ],
+   "low": null,
+   "high": null,
+   "year": null,
+   "source": null,
+   "note": "I-95 in Westchester County: plaza tolls, not the Thruway ticket system's per-mile rate; no published figure read, so left unpriced"
   }
  ],
  "states": {

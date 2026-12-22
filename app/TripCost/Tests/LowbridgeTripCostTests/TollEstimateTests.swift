@@ -24,10 +24,15 @@ final class TollEstimateTests: XCTestCase {
         XCTAssertEqual(e.low, 0.90); XCTAssertEqual(e.high, 2.00)
     }
 
+    func testFacilityWithoutAFigureStaysUnpriced() {
+        let e = TollEstimator.estimate([TollStretch(name: "New England Thruway", kind: "road", lengthMetres: 6400, lat: 40.9, lon: -73.78)])
+        XCTAssertEqual(e.unpriced.count, 1); XCTAssertEqual(e.low, 0)
+    }
+
     func testUnknownStateIsUnpricedNotZero() {
         let e = TollEstimator.estimate([TollStretch(name: "toll road", kind: "road", lengthMetres: 5000, lat: 39.0, lon: -76.7)])  // MD: only stale data, not in the table
         XCTAssertFalse(e.isComplete); XCTAssertEqual(e.unpriced.count, 1); XCTAssertEqual(e.low, 0)
-        XCTAssertTrue(RouteCostLine.make(distanceMetres: 100_000, tolls: [TollStretch(name: "x", kind: "road", lengthMetres: 5000, lat: 39.0, lon: -76.7)]).text.contains("no estimate"))
+        XCTAssertTrue(RouteCostLine.make(distanceMetres: 100_000, tolls: [TollStretch(name: "x", kind: "road", lengthMetres: 5000, lat: 39.0, lon: -76.7)]).text.contains("no rate"))
     }
 
     func testCostLine() {
@@ -41,5 +46,22 @@ final class TollEstimateTests: XCTestCase {
     func testEveryRateSourceIsListedWithAYear() {
         for (st, r) in TollEstimator.table.states { XCTAssertNotNil(r.note, st) }
         XCTAssertFalse(TollEstimator.table.facilities.isEmpty)
+    }
+
+    /// The three NAV-12 trips as the engine returned them from the US cells (data/nav12, 2026-12-22): lengths in miles, start points.
+    func testTheThreeTripsFromTheCells() {
+        func line(_ miles: Double, _ s: [(String, String, Double, Double, Double)]) -> RouteCostLine {
+            RouteCostLine.make(distanceMetres: miles * 1609.344, tolls: s.map { TollStretch(name: $0.0, kind: $0.1, lengthMetres: $0.2 * 1609.344, lat: $0.3, lon: $0.4) })
+        }
+        let dr = line(150.2, [("Downtown Expressway", "bridge", 0.6, 37.530114, -77.429709)])
+        XCTAssertEqual(dr.text, "Fuel about $21 · tolls $0.90–$2.00")
+        let nb = line(211.4, [("Robert F. Kennedy Bridge", "bridge", 1.0, 40.797273, -73.929158), ("New England Thruway", "road", 4.0, 40.914789, -73.782902),
+                              ("Massachusetts Turnpike", "road", 12.9, 42.117343, -72.07372), ("Massachusetts Turnpike", "road", 39.3, 42.220091, -71.759331)])
+        XCTAssertEqual(nb.tolls?.low ?? 0, 7.46, accuracy: 0.001); XCTAssertEqual(nb.tolls?.high ?? 0, 12.03, accuracy: 0.001)
+        XCTAssertEqual(nb.tolls?.unpriced.count, 3)
+        XCTAssertEqual(nb.tolls?.stretches.map(\.state), ["NY", "NY", "MA", "MA"])
+        let cm = line(92.1, [("Tri-State Tollway", "road", 20.2, 42.140407, -87.790096), ("Tri-State Tollway", "road", 8.3, 42.370551, -87.942175)])
+        XCTAssertEqual(cm.tolls?.low ?? 0, 28.5 * 0.07, accuracy: 0.001); XCTAssertEqual(cm.tolls?.high ?? 0, 28.5 * 0.14, accuracy: 0.001)
+        XCTAssertTrue(cm.tolls?.isComplete == true)
     }
 }

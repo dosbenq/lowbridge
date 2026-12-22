@@ -35,7 +35,7 @@ public struct TollEstimate: Equatable {
 
 public enum TollEstimator {
     struct Rate: Decodable { var perMileLow: Double?, perMileHigh: Double?, crossingLow: Double?, crossingHigh: Double?, note: String? }
-    struct Facility: Decodable { var match: [String]; var low: Double, high: Double; var note: String? }
+    struct Facility: Decodable { var match: [String]; var low: Double?, high: Double?; var note: String? }
     struct File: Decodable { var schema: String; var facilities: [Facility]; var states: [String: Rate] }
     static let table: File = {
         guard let u = Bundle.module.url(forResource: "toll_rates", withExtension: "json"), let d = try? Data(contentsOf: u),
@@ -54,7 +54,7 @@ public enum TollEstimator {
             let miles = s.lengthMetres / FuelEconomy.metresPerMile
             var e = TollStretchEstimate(stretch: s, state: st, low: nil, high: nil, note: "no published rate in the table")
             if let f = table.facilities.first(where: { f in f.match.contains { s.name.localizedCaseInsensitiveContains($0) } }) {
-                e.low = f.low; e.high = f.high; e.note = "flat rate, " + (f.note ?? "named facility")
+                e.low = f.low; e.high = f.high; e.note = f.low == nil ? "unpriced: " + (f.note ?? "no figure") : "flat rate, " + (f.note ?? "named facility")
             } else if let r {
                 if s.kind != "road", let a = r.crossingLow, let b = r.crossingHigh {
                     e.low = a; e.high = b; e.note = "flat crossing rate"
@@ -92,8 +92,8 @@ public struct RouteCostLine: Equatable {
         var parts = ["Fuel about \(Self.usd(fuelUSD))"]
         if let t = tolls {
             if t.stretches.isEmpty { parts.append("no tolls") }
-            else if t.low == 0 && t.high == 0 && !t.isComplete { parts.append("tolls (no estimate for this road)") }
-            else { parts.append("tolls \(Self.range(t.low, t.high))" + (t.isComplete ? "" : " + unpriced")) }
+            else if t.low == 0 && t.high == 0 && !t.isComplete { parts.append("tolls (no rate for this road)") }
+            else { parts.append("tolls \(Self.range(t.low, t.high))" + (t.isComplete ? "" : " + toll roads with no rate")) }
         }
         return parts.joined(separator: " · ")
     }
