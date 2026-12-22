@@ -15,8 +15,8 @@ state-170,car,new-england,state,0,0.993,,89.0,85.2,ok,0.962,1.002,89.6,85.0,rout
 state-171,car,new-england,state,0,0.938,,22.2,22.5,ok,0.59,0.971,23.6,23.2,route
 state-227,car,new-england,state,0,1.039,,6.2,9.1,ok,0.67,1.013,6.0,9.0,route
 state-228,car,new-england,state,0,0.996,,65.6,60.4,ok,0.991,0.972,65.8,62.1,route
-state-229,car,new-england,state,,,crash,,,error,,,,,route
-state-230,car,new-england,state,,,crash,,,error,,,,,route
+state-229,car,new-england,state,0,0.973,,167.3,111.7,ok,0.928,0.997,171.9,112.0,route
+state-230,car,new-england,state,0,0.939,,152.8,113.5,ok,0.261,0.975,162.8,116.4,route
 state-231,car,new-england,state,0,0.999,,14.6,11.1,ok,1.0,0.989,14.6,11.3,route
 state-232,car,new-england,state,0,0.965,,200.2,134.9,ok,0.918,0.998,207.4,135.2,route
 state-261,car,new-england,state,0,0.996,,11.2,8.9,ok,0.993,1.047,11.3,8.5,route
@@ -24,8 +24,8 @@ state-262,car,new-england,state,0,0.958,,67.8,61.2,ok,0.895,0.996,70.8,61.4,rout
 state-263,car,new-england,state,0,0.999,,171.4,103.8,ok,1.0,1.0,171.6,103.7,route
 state-264,car,new-england,state,0,0.996,,296.6,179.8,ok,0.845,0.994,297.8,180.9,route
 state-265,car,new-england,state,1,0.823,,19.1,19.1,ok,0.528,0.784,23.3,24.3,route
-state-266,car,new-england,state,,,crash,,,error,,,,,route
-metro-local-014,car,new-england,metro-local,,,crash,,,error,,,,,route
+state-266,car,new-england,state,0,1.078,,370.9,222.7,ok,0.243,1.005,344.2,221.5,route
+metro-local-014,car,new-england,metro-local,0,0.999,,5.5,6.2,ok,1.0,1.02,5.5,6.1,route
 metro-local-016,car,new-england,metro-local,0,1.002,,48.9,39.4,ok,0.963,1.028,48.9,38.3,route
 metro-local-028,car,new-england,metro-local,0,0.999,,6.2,7.0,ok,1.0,1.067,6.2,6.5,route
 metro-local-043,car,new-england,metro-local,0,0.771,,41.2,41.9,ok,0.03,1.007,53.4,41.6,route
