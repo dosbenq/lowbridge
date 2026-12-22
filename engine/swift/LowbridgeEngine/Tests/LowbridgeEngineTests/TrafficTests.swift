@@ -49,7 +49,7 @@ enum FakeFlowTile {
 
 final class TrafficTests: XCTestCase {
     static let durham = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../../../../tests/regression/durham.graph").standardized.path
-    static let engine: Engine = { let e = try! Engine(graphPath: durham, intersectionParams: .atTheLimit); e.prepare(); return e }()
+    static let engine: Engine = { let e = try! Engine(graphPath: durham, intersectionParams: .lb197); e.prepare(); return e }()
 
     /// A city trip across Durham (regression trip "car guess_rd to fayetteville").
     func request(_ opts: RouteOptions? = RouteOptions(intersection_costs: true)) -> RouteRequest {
@@ -227,5 +227,5 @@ final class TrafficTests: XCTestCase {
 
 extension Engine {
     /// A fresh engine on the same graph file (tests: answers from an engine that never saw an overlay).
-    convenience init(copying e: Engine) { try! self.init(graphPath: TrafficTests.durham) }
+    convenience init(copying e: Engine) { try! self.init(graphPath: TrafficTests.durham, intersectionParams: e.intersectionParams) }
 }

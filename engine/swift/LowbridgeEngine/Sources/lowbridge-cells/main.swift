@@ -149,7 +149,15 @@ case "batch":
     guard a.count >= 5 else { print("usage: lowbridge-cells batch <cells dir> <trips.json> <out.jsonl> ..."); exit(2) }
     let tj = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[3])!) as! [String: Any]
     var trips = tj["trips"] as! [[String: Any]]
-    if let s = opt("--slice") { let p = s.split(separator: "/").map { Int($0)! }; trips = trips.enumerated().filter { $0.offset % p[1] == p[0] }.map { $0.element } }
+    // Trips `x`, `x@am`, `x@pm` are one trip at several times: same slice, and routed on the roads loaded for the first.
+    func base(_ t: [String: Any]) -> String { String((t["id"] as! String).split(separator: "@")[0]) }
+    if let s = opt("--slice") {
+        let p = s.split(separator: "/").map { Int($0)! }
+        var order: [String: Int] = [:]
+        for t in trips where order[base(t)] == nil { order[base(t)] = order.count }
+        trips = trips.filter { order[base($0)]! % p[1] == p[0] }
+    }
+    var loadedFor = ""
     let sets = try (opt("--params")?.split(separator: ",").map(String.init) ?? [""]).map { p in (p, p.isEmpty ? IntersectionParams() : try IntersectionParams.load(path: p)) }
     let truck = try tj["truck_profile"].map { try JSONDecoder().decode(Vehicle.self, from: JSONSerialization.data(withJSONObject: $0)) }
     let store = try CellStore(root: URL(fileURLWithPath: a[2]))
@@ -163,12 +171,14 @@ case "batch":
             var req = RouteRequest(origin: Coordinate(lat: o["lat"]!, lon: o["lon"]!), destination: Coordinate(lat: d["lat"]!, lon: d["lon"]!))
             req.departure_time = t["depart"] as? String ?? DEPART; req.options = RouteOptions(cost_model: "base")
             if t["mode"] as? String == "truck" { req.vehicle = truck }
-            store.clearCache()
+            let again = loadedFor == base(t) && router.lastEngine != nil
+            if !again { store.clearCache() }
+            loadedFor = base(t)
             for (i, s) in sets.enumerated() {
                 var row: [String: Any] = ["id": t["id"]!, "params": s.0]
                 do {
                     if i > 0 && router.lastEngine == nil { continue }
-                    let resp = try i == 0 ? router.route(req).response : { router.lastEngine!.intersectionParams = s.1; return router.lastEngine!.route(req) }()
+                    let resp = try i == 0 && !again ? router.route(req).response : { router.lastEngine!.intersectionParams = s.1; return router.lastEngine!.route(req) }()
                     if let r = resp.route, let eng = router.lastEngine {
                         row["s"] = r.duration_s; row["km"] = r.distance_m / 1000; row["line"] = r.geometry.coordinates; row["trace"] = eng.intersections.trace(r)
                     } else { row["error"] = resp.error?.code ?? "error" }

@@ -88,4 +88,10 @@ extension IntersectionParams {
         p.urban_time_factor = [:]; p.rural_time_factor = [:]; p.day_profile = [:]; p.traffic_signals_s = 2
         return p
     }()
+    /// LB-197's constants, the defaults before NAV-3: the same time all day, slower town streets.
+    static let lb197: IntersectionParams = {
+        var p = atTheLimit
+        p.urban_time_factor = ["tertiary": 1.15, "unclassified": 1.15, "residential": 1.25, "living_street": 1.25, "service": 1.25]; p.urban_junctions_per_km2 = 25
+        return p
+    }()
 }
