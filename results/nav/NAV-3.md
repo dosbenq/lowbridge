@@ -4,7 +4,8 @@
 
 - The done-when bar (median error within 10%) is met overall, for metro and highway trips, at midday. It is just missed in the morning peak (10.1%), and **not** met on trips under 5 km (15.4%),
   in New York (16.3%), or in the evening peak (13.0%).
-- Long highway trips were already good and got slightly worse: 3.3% to 5.1%, now 5% slow instead of 2% slow.
+- **Long trips got worse.** US highway trips: 3.3% to 5.1%, now 5% slow instead of 2%. North Carolina cross-state trips: 4.6% to 10.0%, now 10% slow instead of 4%. Over all 225 held-out
+  North Carolina trips the median error went from 6.8% to 7.8%, although city trips there halved (18.3% to 9.3%).
 - Routes stay on TomTom's roads at least as often: 58% of trips before, 63% after.
 
 ## What changed
@@ -35,7 +36,7 @@ Town: 15 or more junctions per km2 (was 25). Against midday, both streets and fr
 - **TomTom's part.** No shipped number is computed from a TomTom answer. Its aggregates over the tuning trips did inform two choices, made before any held-out result was seen: the signal
   delay (2, 5, 8, 12 and 15 s were compared; 12 s is inside the Highway Capacity Manual's 10 to 20 s for level of service B, 15 s scored slightly better) and splitting New York's
   freeways into dense and suburban halves after urban freeways came out 7 to 8% slow. Whether that much use fits their terms (LB-196, clause 11.4) is the owner's call.
-- **Calls:** 1,236 of the 1,500 budget (434 tuning, 545 held out, 227 North Carolina, 28 regression trips, 2 for the compare page). Answers stayed in the memory of
+- **Calls:** 1,286 of the 1,500 budget (434 tuning, 545 held out, 227 North Carolina cars, 50 trucks, 28 regression trips, 2 for the compare page). Answers stayed in the memory of
   `scripts/nav3/yardstick.py`; only aggregates over 8 or more trips were written.
 - **"Before"** on the held-out sets is LB-197's constants routed inside the cells the new model loaded.
 - The Mac was heavily loaded throughout (load average 100 to 1,000), so nothing here is a timing result.
@@ -83,7 +84,29 @@ Ratio is our time over TomTom's typical time: median (p10 to p90). Error is the 
 
 ## Held out: North Carolina, 225 trips
 
-@@NC@@
+The old constants were tuned on this state, so there was less to gain, and **overall it got slightly worse** (6.8% to 7.8%). City and suburban trips improve; long trips lose. Cross-state trips were 4% slow and
+are now 10% slow. The groups point at freeways in built-up areas (1.03 to 1.10 on the same roads): North Carolina's suburban freeways run closer to their limit at midday than the national factor of 1.08
+says. The model was not adjusted after seeing this, because these trips are the held-out set.
+
+| Group | n | ratio before | ratio after | median error before | after | within 10% before | after | within 20% after | same roads before | after |
+|---|---|---|---|---|---|---|---|---|---|---|
+| all | 225 | 0.97 (0.79 to 1.08) | 1.05 (0.92 to 1.14) | 6.8% | 7.8% | 65% | 63% | 93% | 68% | 64% |
+| stratum / nc_city | 56 | 0.83 (0.71 to 1.10) | 0.98 (0.81 to 1.22) | 18.3% | 9.3% | 23% | 54% | 77% | 80% | 77% |
+| stratum / nc_cross_state | 56 | 1.04 (0.98 to 1.08) | 1.10 (1.03 to 1.13) | 4.6% | 10.0% | 98% | 52% | 100% | 66% | 59% |
+| stratum / nc_highway | 56 | 1.00 (0.91 to 1.07) | 1.05 (0.98 to 1.13) | 4.7% | 6.3% | 88% | 75% | 100% | 62% | 59% |
+| stratum / nc_suburban | 57 | 0.92 (0.82 to 1.06) | 1.04 (0.93 to 1.14) | 9.7% | 6.2% | 53% | 70% | 95% | 61% | 61% |
+| length / 0-5 km | 25 / 26 | 0.83 (0.71 to 1.16) | 1.01 (0.89 to 1.22) | 18.2% | 8.5% | 23% | 56% | 76% | 88% | 96% |
+| length / 15-40 km | 50 / 49 | 0.94 (0.85 to 1.06) | 1.05 (0.94 to 1.14) | 8.2% | 5.8% | 59% | 74% | 96% | 61% | 60% |
+| length / 40-120 km | 43 / 44 | 0.99 (0.90 to 1.07) | 1.05 (0.98 to 1.13) | 4.4% | 6.4% | 89% | 72% | 100% | 61% | 63% |
+| length / 5-15 km | 42 | 0.83 (0.71 to 1.08) | 0.99 (0.80 to 1.16) | 17.6% | 9.3% | 24% | 52% | 81% | 71% | 62% |
+| length / over 120 km | 65 / 64 | 1.04 (0.96 to 1.08) | 1.09 (1.02 to 1.13) | 4.6% | 9.2% | 98% | 57% | 100% | 66% | 57% |
+| mostly / freeway urban | 41 / 37 | 1.03 (0.90 to 1.07) | 1.10 (1.03 to 1.14) | 4.9% | 10.5% | 89% | 46% | 100% | 78% | 76% |
+| same roads, freeway urban | 27 / 22 | 1.03 (0.95 to 1.06) | 1.10 (1.05 to 1.13) | 4.2% | 10.5% | 96% | 48% | 100% | 100% | 100% |
+| mostly / mixed | 132 / 131 | 0.97 (0.82 to 1.07) | 1.05 (0.93 to 1.13) | 5.6% | 6.7% | 73% | 71% | 97% | 64% | 58% |
+| same roads, mixed | 63 / 66 | 0.97 (0.82 to 1.07) | 1.05 (0.92 to 1.12) | 6.3% | 7.7% | 65% | 70% | 97% | 100% | 100% |
+| mostly / secondary rural | 8 / 9 | 0.93 (0.81 to 1.10) | 0.99 (0.82 to 1.17) | 11.0% | 8.6% | 44% | 62% | 75% | 67% | 62% |
+| mostly / tertiary urban | 9 | 0.83 (0.72 to 1.14) | 1.01 (0.91 to 1.22) | 21.9% | 8.1% | 11% | 56% | 78% | 100% | 100% |
+| same roads, tertiary urban | 9 / 8 | 0.81 (0.71 to 1.15) | 1.01 (0.91 to 1.22) | 22.4% | 8.1% | 12% | 56% | 78% | 100% | 100% |
 
 ## Tuning trips
 
@@ -129,13 +152,15 @@ Weird-route detectors (LB-193) and overlap on the 500 NC trips (`scripts/nav3/nc
 
 - The total is unchanged but the trips are not the same: 7 lost a hit and 7 gained one (gained: c172, c296, c368, c378, c385, c422, t499).
 - **Agreement with Valhalla and OSRM fell.** LB-197's constants were tuned to those two, and neither knows typical traffic. Against TomTom, which does, agreement rose (held out: 58% to 63%).
-  For the truck trips there is no TomTom comparison in this story, so whether their new routes are better is **not known**.
+- **Trucks** (the 50 LB-192 tractor-trailer trips against TomTom's truck routing, midday): median error 10.1% before, 6.7% after; median ratio 0.90, then 0.95. Routes on TomTom's roads: 36%
+  before, 32% after (2 trips fewer), low both times. The times are better; the truck routes are not, and why they differ this much from TomTom's was not looked into.
 - In CI, three new hits on two of the 50 regression trips are allowlisted with their reason: both trips start or end at Northgate, a point that snaps onto the I-85 carriageway, so the route must
   turn round at an interchange (the allowlist already had this cause). One of them, Brightleaf to Northgate, grew from 7.0 to 12.2 km. Please look at these in review.
 
 ## Cells
 
-@@CELLS@@
+`lowbridge-cells gate` on the NC cells (`data/ww6`) against the whole NC graph, with the app's rule `auto,end4,pop30`: **424 of 424 trips identical** (same edges, time, distance, geometry, maneuvers and
+warnings). That is 408 car trips (all city, suburban and highway trips and 70 of 112 cross-state) and 16 of the 50 truck trips; the other 76 were not run, to free the shared Mac.
 
 ## Regression suite (#198)
 
@@ -151,10 +176,12 @@ publish TomTom's route.
 
 ## Not done, and known limits
 
+- **Freeways in built-up areas are too slow at midday**, by 2% on the US held-out trips and 10% on the North Carolina ones. This is the most useful next fix, and it needs a public source of midday freeway speeds: FHWA
+  publishes only the two peaks, and the shape between them comes from New York.
 - **Short trips** are still about 13% too fast (under 5 km). Nothing public measures residential streets, and time to pull out and park is not modelled.
 - **Dense old cities** (New York 0.84, Chicago 0.90 in the tuning set) are too fast: one national table cannot tell Manhattan from a suburb. A city factor needs a public source per city.
 - **Evening peak**: right in the median (0.99), wide in the spread (p10 0.72, p90 1.18). The day shape is national, not local.
-- **Trucks** use the same factors; not compared with TomTom.
+- **Trucks** use the car factors. Suburban truck trips are still 14% too fast (10 trips).
 - **Weekends and nights** have factors from the same public sources but were not compared with TomTom.
 - **Other countries**: the factors are the US ones whatever `METADATA.country` says. Pass other `IntersectionParams` for a non-US graph.
 - **US cells against a whole graph**: only the NC gate was run. WW-20's whole graphs of state pairs are no longer on disk.
