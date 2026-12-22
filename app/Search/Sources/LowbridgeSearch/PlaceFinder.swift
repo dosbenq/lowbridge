@@ -67,9 +67,11 @@ public final class PlaceFinder: @unchecked Sendable {
             // looked for farther away once it is found. An area that is on the phone is always searched whole.
             let close = plan.homeKeys(keys(near: plan.focus, km: Self.nearKm))
             homeKeys = close
-            if plan.near == nil, q.bbox == nil, all.contains(where: { archive?.cached($0) == nil }) { try await load(close) }
-            let found = homeKeys.count < all.count ? try await answer(plan, q, words, limit, home: homeKeys, far: [], complete: complete, fetched: fetched) : nil
-            if let found, fetched > 0, isAnswered(found.results, q, words, limit) { return found }
+            if plan.near == nil, q.bbox == nil, close.count < all.count, all.contains(where: { archive?.cached($0) == nil }) {
+                try await load(close)
+                let found = try await answer(plan, q, words, limit, home: close, far: [], complete: complete, fetched: fetched)
+                if isAnswered(found.results, q, words, limit) { return found }
+            }
             homeKeys = all
             try await load(all)
         }

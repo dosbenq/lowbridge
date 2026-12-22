@@ -141,6 +141,18 @@ final class PlaceFinderTests: XCTestCase {
         XCTAssertEqual(s.reads, before)
     }
 
+    func testWhatWasFoundCloseByIsNotLookedForFartherAway() async throws {
+        let a = archive(Server(pack)), f = PlaceFinder(archive: a)
+        for _ in 0..<2 {   // the second time too: the area is still not on the phone as a whole
+            let r = try await f.search(SearchQuery(text: "space needle", focus: seattle, limit: 6))
+            XCTAssertEqual(r.results.first?.name, "Space Needle")
+            XCTAssertTrue(r.isComplete)
+        }
+        XCTAssertEqual(a.stats.network, 2)   // the manifest and one of the two shards within 25 km
+        _ = try await f.search(SearchQuery(text: "starbucks", focus: seattle, limit: 6))   // only in the other one
+        XCTAssertEqual(a.stats.network, 3)
+    }
+
     func testOfflineWithoutShardsStillGivesTheTownAndSaysSo() async throws {
         let s = Server(pack)
         let a = archive(s)

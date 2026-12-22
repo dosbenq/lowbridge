@@ -6,12 +6,28 @@ import LowbridgeSearch
 /// PACK_DIR is the output of `us_search.py pack` (`search.pmtiles`, `manifest.json`). Environment: SHARD_CACHE (cache folder, kept between
 /// runs; default a new one), INSTALLED (a region's index file). `ms` is the wall time with the shards on disk (warm), `first_ms` with whatever
 /// the cache held before, unpacking included but no network.
+/// PACK_DIR may also be the https address of a published set (`<bucket>/search/<version>`): range reads, as the app does.
 enum USBench {
+    struct HTTPSource: ByteSource {
+        let url: URL
+        func read(offset: UInt64, length: Int) async throws -> Data {
+            var r = URLRequest(url: url)
+            r.setValue("bytes=\(offset)-\(offset + UInt64(length) - 1)", forHTTPHeaderField: "Range")
+            r.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+            let (d, resp) = try await URLSession.shared.data(for: r)
+            guard (resp as? HTTPURLResponse)?.statusCode == 206 else { throw URLError(.badServerResponse) }
+            return d
+        }
+    }
+
     static func finder(_ pack: String) -> PlaceFinder {
         let env = ProcessInfo.processInfo.environment
         let dir = env["SHARD_CACHE"].map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory.appending(path: "shards-\(UUID().uuidString)")
         let cache = TileDiskCache(directory: dir, limitBytes: Int64(env["SHARD_CACHE_MB"].flatMap { Int64($0) } ?? 4000) << 20)
-        return PlaceFinder(archive: ShardArchive(version: "bench", cache: cache) { FileByteSource(url: URL(fileURLWithPath: pack).appending(path: $0)) })
+        return PlaceFinder(archive: ShardArchive(version: "bench", cache: cache) { name -> ByteSource in
+            if pack.hasPrefix("https://"), let u = URL(string: pack) { return HTTPSource(url: u.appending(path: name)) }
+            return FileByteSource(url: URL(fileURLWithPath: pack).appending(path: name))
+        })
     }
 
     static func eval(_ pack: String, cases: String, out path: String, limit: Int) async throws {
