@@ -114,7 +114,7 @@ def main():
                 lb_time, lb_km = r["duration_s"], r["distance_m"] / 1000
                 row.update(lb_min=round(lb_time / 60, 1), val_min=round(v["time_s"] / 60, 1), time_ratio=round(lb_time / v["time_s"], 3),
                            lb_km=round(lb_km, 1), val_km=round(v["km"], 1), dist_ratio=round(lb_km / v["km"], 3),
-                           overlap=round(float(C.overlap(C.LineString(r["geometry"]), C.LineString(v["line"]))), 3))
+                           overlap=round(float(C.overlap(r["geometry"], v["line"])), 3))
                 row["differs"] = int(row["overlap"] < .6 and abs(row["time_ratio"] - 1) > .2)
             rows_out.append(row)
             print(row, flush=True)

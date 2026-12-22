@@ -591,8 +591,10 @@ def cmd_run(a):
     if not BIN.exists():
         raise SystemExit("build first: (cd engine/swift/LowbridgeEngine && swift build -c release --product lowbridge-cells)")
     order = random.Random(1).sample(range(len(trips)), len(trips))   # strata interleaved, so a stopped run is already a sample
-    run_set(a.work, [trips[i] for i in order], a.config, a.jobs, "app")
-    seams = [reverse(t) for t in trips if t["stratum"] in ("tile-seam", "border")]
+    if not a.rev_only:
+        run_set(a.work, [trips[i] for i in order], a.config, a.jobs, "app")
+    done = read_rows(Path(a.work) / "results/app.jsonl")
+    seams = [reverse(t) for t in trips if t["stratum"] in ("tile-seam", "border") and done.get(t["id"], {}).get("status") == "ok"]
     run_set(a.work, seams, a.config, a.jobs, "app-rev")
     retry_timeouts(a)
 
@@ -604,7 +606,7 @@ def retry_timeouts(a):
     for name in ("app", "app-rev"):
         rows = read_rows(work / "results" / f"{name}.jsonl")
         late = [t for tid, r in rows.items() if r.get("error") == "timeout" and (t := trips.get(tid.removesuffix("-rev")))]
-        late = [reverse(t) if name.endswith("rev") else t for t in late]
+        late = [reverse(t) if name.endswith("rev") else t for t in late][:a.retry_max]
         for t in late:
             out = work / "results" / f"{name}-retry.jsonl"
             if t["id"] in read_rows(out):
@@ -725,8 +727,8 @@ def cmd_check(a):
         if f:
             flags[tid] = f
     # triage by rerun with a wide corridor: a faster or successful route there is a corridor artifact
-    triage_kinds = {"no_route", "not_converged", "detour", "asymmetric", "one_way_only", "slow_average", "u_turn", "repeated_edge", "timeout"}
-    retry = [trips[tid] for tid, f in flags.items() if any(x["kind"] in triage_kinds for x in f)]
+    triage_kinds = {"no_route", "not_converged", "detour", "asymmetric", "one_way_only", "slow_average", "u_turn", "repeated_edge"}
+    retry = [trips[tid] for tid, f in flags.items() if any(x["kind"] in triage_kinds for x in f)][:a.triage_max]
     if a.triage and retry:
         wide = run_set(a.work, retry, WIDE_CONFIG, a.jobs, "wide")
         for tid, f in flags.items():
@@ -798,6 +800,9 @@ def main():
     p.add_argument("--jobs", type=int, default=3)
     p.add_argument("--config", default=APP_CONFIG)
     p.add_argument("--limit", type=int, default=0, help="route only about this many trips, spread over the set (a pilot)")
+    p.add_argument("--retry-max", type=int, default=12, help="timeouts routed again alone (the rest stay counted as load timeouts)")
+    p.add_argument("--triage-max", type=int, default=60)
+    p.add_argument("--rev-only", action="store_true", help="skip the forward run: route the reverse of the seam and border trips already done")
     p.add_argument("--trucks", type=int, default=100)
     p.add_argument("--no-triage", dest="triage", action="store_false")
     a = p.parse_args()
