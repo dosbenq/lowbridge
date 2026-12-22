@@ -90,10 +90,10 @@ public final class Gazetteer: @unchecked Sendable {
         var w = words
         if let n = w.indices.last, n >= 1, w[n] == "c", w[n - 1] == "d" { w.replaceSubrange((n - 1)...n, with: ["dc"]) }   // D.C.
         var zip: Town?
-        if let l = w.last, l.count == 5, l.allSatisfy(\.isNumber), let z = towns([l]).first(where: { $0.kind == .zip }) {
-            if w.count == 1 { return ([z], true, nil) }
-            zip = z
-            w.removeLast()
+        if let l = w.last, l.count == 5, l.allSatisfy(\.isNumber) {
+            zip = towns([l]).first { $0.kind == .zip }
+            if w.count == 1 { return (zip.map { [$0] } ?? [], zip != nil, nil) }
+            w.removeLast()   // a ZIP the list does not have must not hide the town before it
         }
         // with the state read as a state first ("seattle washington"), then as a town ("coffee washington")
         var forms: [(state: String?, words: [String])] = []

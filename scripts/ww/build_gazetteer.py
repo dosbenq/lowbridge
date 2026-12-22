@@ -26,7 +26,7 @@ from us_search import STATES  # noqa: E402
 
 KIND = {"state": 0, "city": 1, "town": 2, "village": 3, "hamlet": 4, "suburb": 5, "zip": 6, "postal": 7}
 MIN_SIZE = {"city": 0, "town": 0, "village": 0, "hamlet": 25, "suburb": 200}    # smaller ones stay findable in their shard
-MIN_ZIP, MIN_POSTAL = 5, 200
+MIN_AREA, MIN_POSTAL = 500, 200    # a ZIP counts, however few its addresses, when its first three digits are common in the state (not a typing error)
 HIGH = bytes(range(128, 256))
 SHORT = {"saint": "st", "mount": "mt", "fort": "ft"}    # as Gazetteer.key in Swift
 
@@ -115,8 +115,11 @@ def rows_for(slug, path):
         if n >= MIN_POSTAL and k not in by_key and not k.replace(" ", "").isdigit():
             la, lo = middle(city[k])
             out.append((k, k.title(), code, KIND["postal"], la, lo, n, spread(city[k], la, lo)))
+    area = Counter()
     for z, n in n_zip.items():
-        if n >= MIN_ZIP:
+        area[z[:3]] += n
+    for z, n in n_zip.items():
+        if area[z[:3]] >= min(MIN_AREA, 0.01 * sum(area.values())):
             la, lo = middle(zips[z])
             town = zip_city[z].most_common(1)
             out.append((z, town[0][0] if town else "", code, KIND["zip"], la, lo, n, spread(zips[z], la, lo)))

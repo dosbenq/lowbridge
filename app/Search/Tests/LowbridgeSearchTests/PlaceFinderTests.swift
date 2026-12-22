@@ -44,7 +44,8 @@ final class PlaceFinderTests: XCTestCase {
     func testAddressInAnotherCity() async throws {
         let f = finder()
         for q in ["1600 Pennsylvania Ave Washington DC", "1600 Pennsylvania Ave, Washington, DC", "1600 pennsylvania ave nw washington d.c.", "1600 Pennsylvania Avenue NW, Washington, DC 20500",
-                  "1600 pennsylvania ave 20500"] {
+                  "1600 pennsylvania ave 20500",
+                  "1600 Pennsylvania Ave, Washington, DC 20599"] {
             let r = try await f.search(SearchQuery(text: q, focus: seattle, limit: 6)).results.first
             XCTAssertEqual(r?.name, "1600 Pennsylvania Avenue Northwest", q)
             XCTAssertEqual(r?.distanceM ?? 0, 3_740_000, accuracy: 60_000, q)   // from the user, not from the town
@@ -55,7 +56,8 @@ final class PlaceFinderTests: XCTestCase {
         let f = finder()
         for q in ["coffee in austin", "coffee in austin tx", "coffee austin", "coffee near Austin, Texas"] {
             let a = try await f.search(SearchQuery(text: q, focus: seattle, limit: 6))
-            XCTAssertEqual(a.results.prefix(3).map(\.name), ["Lone Star Roasters", "Bat Bridge Coffee", "Starbucks"], q)
+            XCTAssertEqual(Set(a.results.prefix(2).map(\.name)), ["Lone Star Roasters", "Bat Bridge Coffee"], q)   // both downtown
+            XCTAssertEqual(a.results.dropFirst(2).first?.name, "Starbucks", q)
             XCTAssertEqual(a.results.first?.category, "coffee", q)
         }
     }
