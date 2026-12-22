@@ -31,8 +31,8 @@ enum VoiceCatalog {
 /// About > Voice: voice, volume, alerts only, units, and what happens during calls. Saved at once.
 struct VoiceSettingsSection: View {
     @State private var voice = RouteModel.shared.voice
-    @State private var voices = VoiceCatalog.choices()
-    @State private var output = VoiceCatalog.output()
+    @State private var voices: [VoiceChoice] = []  // loaded once, off the main thread: listing the phone's voices is slow
+    @State private var output = ""
 
     var body: some View {
         Section {
@@ -61,6 +61,7 @@ struct VoiceSettingsSection: View {
         } header: { Text("Voice") } footer: {
             Text("Prompts play on whatever the phone is connected to: Bluetooth or CarPlay when connected, else the speaker. Music is lowered while a prompt plays.")
         }
-        .onAppear { output = VoiceCatalog.output(); voices = VoiceCatalog.choices() }
+        .onAppear { output = VoiceCatalog.output() }
+        .task { if voices.isEmpty { voices = await Task.detached { VoiceCatalog.choices() }.value } }
     }
 }
