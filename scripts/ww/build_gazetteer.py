@@ -4,7 +4,7 @@
 
 Built from the per-state fragments of scripts/ww/us_search.py (`states`), so it holds the same OSM and address data as the shards and adds
 no source: settlements are OSM places; ZIPs, and how big a place is, come from the address rows (OSM addresses and the public domain address points).
-`size` is the number of addresses whose postal city is the place; it stands in for population, which most OSM places do not have.
+`size` is the number of addresses whose postal city is the place, with a floor for cities; it stands in for population, which most OSM places do not have.
 Format and use: docs/interfaces/search.md, "Shards".
 """
 import json
@@ -29,6 +29,8 @@ MIN_SIZE = {"city": 0, "town": 0, "village": 0, "hamlet": 25, "suburb": 200}    
 MIN_AREA, MIN_POSTAL = 500, 200    # a ZIP counts, however few its addresses, when its first three digits are common in the state (not a typing error)
 FEDERAL = {"202", "203", "204", "205"}    # ZIPs of one agency or building each: 20500 is the White House
 HIGH = bytes(range(128, 256))
+# Some states publish few addresses we may use, so a big city there would count as small: the builder's rank 95 is a city of over 100,000 people
+FLOOR = {("city", 95): 40_000, ("city", 90): 5_000}
 SHORT = {"saint": "st", "mount": "mt", "fort": "ft"}    # as Gazetteer.key in Swift
 
 
@@ -107,9 +109,9 @@ def rows_for(slug, path):
             continue
         # the addresses of a postal city belong to the most important settlement of that name; its namesakes in the state count as small
         same.sort(key=lambda t: (-t[4], t[0]))
-        for i, (name, kind, la, lo, _) in enumerate(same):
+        for i, (name, kind, la, lo, rank) in enumerate(same):
             pts = [p for p in city.get(k, []) if metres(la, lo, *p) < 60_000] if i == 0 else []
-            size = n_city[k] if pts else 0
+            size = max(n_city[k] if pts else 0, FLOOR.get((kind, rank), 0))
             if size >= MIN_SIZE[kind]:
                 out.append((k, name, code, KIND[kind], la, lo, size, spread(pts, la, lo) if pts else 3))
     for k, n in n_city.items():      # postal cities that are no OSM settlement

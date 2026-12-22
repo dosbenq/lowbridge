@@ -1,6 +1,6 @@
 """The search quality evaluation outside North Carolina, in the format of make_eval.py, scored by score_eval.py over the packed US set.
 
-    uv run python -I scripts/searchq/make_us_eval.py SPOT_CASES.jsonl OUT.jsonl
+    uv run python -I scripts/searchq/make_us_eval.py SPOT_CASES.jsonl OUT.jsonl [nohand]
 
 SPOT_CASES is the output of scripts/ww/us_search_cases.py for seven cities (100 businesses each; the user stands 2 to 12 km away):
 street addresses and names of open businesses from Overture places. The address cases test coverage, because the address points come from other
@@ -10,15 +10,15 @@ sources; the name cases mostly say "can be found", because the places in the ind
   typo, typing   the name with one wrong letter, or half typed, near the user
   city*, zip, category_city, landmark   cities, ZIPs and sights whose positions are written below by hand, not read from any of our data
 
-Deterministic. All cases are "held": no ranking rule was tuned on the split.
+Deterministic. The seven cities of the first draw (Austin, Columbus, Seattle, Brooklyn, Fresno, Denver, Tampa) are the development set: bugs they
+showed were fixed. The clean number is a second draw from other cities, named before it was run (results/nav/NAV-4.md). "nohand" as a third
+argument leaves out the cities, ZIPs and sights, which do not change between draws.
 """
 import json
 import random
 import re
 import sys
 
-STATE = {"austin-tx": ("Austin", "TX"), "columbus-oh": ("Columbus", "OH"), "seattle-wa": ("Seattle", "WA"), "brooklyn-ny": ("Brooklyn", "NY"),
-         "fresno-ca": ("Fresno", "CA"), "denver-co": ("Denver", "CO"), "tampa-fl": ("Tampa", "FL")}
 SEATTLE, DURHAM = [47.6062, -122.3321], [35.994, -78.8986]
 CITIES = """Austin,TX,30.267,-97.743|Chicago,IL,41.878,-87.630|Houston,TX,29.760,-95.370|Phoenix,AZ,33.448,-112.074|Philadelphia,PA,39.953,-75.165
 Boston,MA,42.360,-71.058|Miami,FL,25.762,-80.192|Denver,CO,39.739,-104.990|Atlanta,GA,33.749,-84.388|Nashville,TN,36.163,-86.781|Detroit,MI,42.331,-83.046
@@ -51,14 +51,16 @@ def typo(text, r):
     return text[:m.start()] + w + text[m.end():] if w != m.group() else None
 
 
-def main(spot, out):
+def main(spot, out, extra=""):
     cases = [json.loads(line) for line in open(spot)]
     rng = random.Random(20261222)
     seen = {}
     for c in list(cases):
         label, kind = c["cls"].split(":")
         c["cls"] = kind
-        city, state = STATE[label]
+        if kind.startswith("name"):
+            c["truth"]["any_branch"] = True    # "Starbucks": the one drawn is not the only right answer
+        city, state = label.rsplit("-", 1)[0].replace("-", " ").title(), label[-2:].upper()    # "austin-tx"
         n = seen[(label, kind)] = seen.get((label, kind), 0) + 1
 
         def add(cls, q, focus):
@@ -78,7 +80,7 @@ def main(spot, out):
         nonlocal i
         i += 1
         cases.append({"id": f"own:{i}", "cls": cls, "q": q, "focus": focus, "split": "held", "truth": truth})
-    for row in CITIES:
+    for row in CITIES if extra != "nohand" else []:
         name, st, lat, lon = row.split(",")
         t = {"kind": "town", "name": name.replace("St. ", "Saint "), "lat": float(lat), "lon": float(lon)}
         for q in (name.lower(), f"{name}, {st}", f"{name.lower()} {st.lower()}"):
@@ -86,10 +88,10 @@ def main(spot, out):
         own("city_nofocus", name, None, t)
         words, cat = CATEGORIES[i % len(CATEGORIES)]
         own("category_city", f"{words} in {name.lower()}", SEATTLE if st != "WA" else DURHAM, {"kind": "category", "category": cat, "lat": float(lat), "lon": float(lon)})
-    for row in ZIPS:
+    for row in ZIPS if extra != "nohand" else []:
         z, lat, lon = row.split(",")
         own("zip", z, SEATTLE, {"kind": "town", "name": z, "lat": float(lat), "lon": float(lon)})
-    for row in LANDMARKS:
+    for row in LANDMARKS if extra != "nohand" else []:
         name, lat, lon = row.split(",")
         lat, lon = float(lat), float(lon)
         own("landmark", name, [round(lat + 0.03, 4), round(lon + 0.04, 4)], {"kind": "landmark", "name": name, "lat": lat, "lon": lon})
@@ -99,4 +101,4 @@ def main(spot, out):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])

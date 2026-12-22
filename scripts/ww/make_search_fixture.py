@@ -27,7 +27,9 @@ POI = [   # state, name, context, detail, lat, lon, rank, (amenity, shop, cuisin
 ]
 TOWNS = [("washington", "Seattle", 47.6038, -122.3301), ("washington", "Bellevue", 47.6144, -122.1923),
          ("texas", "Austin", 30.2711, -97.7437), ("district-of-columbia", "Washington", 38.8950, -77.0365)]
-STREETS = [("washington", "Pine Street", "Seattle 98101", [(500, 4761200, -12233600), (510, 4761210, -12233580)]),
+DOORS = [("washington", "700 Harrison Street", "98109", 47.6219, -122.3410)]    # an OSM address row that knows its ZIP but not its city
+STREETS = [("washington", "Harrison Street", "Bothell 98011", [(700, 4776000, -12220500)]),
+           ("washington", "Pine Street", "Seattle 98101", [(500, 4761200, -12233600), (510, 4761210, -12233580)]),
            ("texas", "Pine Street", "Austin 78702", [(20, 3026500, -9772000)]),
            ("district-of-columbia", "Pennsylvania Avenue Northwest", "Washington 20500", [(1500, 3889800, -7703400), (1600, 3889767, -7703655)]),
            ("maryland", "Pennsylvania Avenue", "Upper Marlboro 20772", [(1600, 3882000, -7675000)])]
@@ -43,6 +45,9 @@ def main(dest):
     for st, name, lat, lon in TOWNS:
         n += 1
         tiles[us.tile(lat, lon, 9)][0].append((st, (2, name, "", "city", round(lat * E7), round(lon * E7), 95, "n", n, "osm", *[None] * 10)))
+    for st, name, ctx, lat, lon in DOORS:
+        n += 1
+        tiles[us.tile(lat, lon, 9)][0].append((st, (0, name, ctx, "", round(lat * E7), round(lon * E7), 10, "n", n, "osm", *[None] * 10)))
     for st, name, ctx, pts in STREETS:
         tiles[us.tile(pts[0][1] / 1e5, pts[0][2] / 1e5, 9)][1].append((st, name, ctx, "", pts))
     meta = defaultdict(lambda: {"osm_timestamp": "2026-12-15T00:00:00Z", "address_sources": "fixture"})

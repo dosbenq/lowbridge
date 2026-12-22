@@ -42,6 +42,10 @@ extension SearchIndex {
            let r = Range(m.range, in: t), t[..<r.lowerBound].split(separator: " ").count >= 2 {
             t.removeSubrange(r)
         }
+        if t.first?.isNumber == true, t.split(separator: " ").count >= 3 {   // "801 Broadway 5th Floor", "1134 E Fletcher Ave A1"
+            drop(#"[,\s]+\d+(st|nd|rd|th)\s+(floor|fl)\.?\s*$"#)
+            if t.split(separator: " ").count >= 4 { drop(#"\s+[a-z]\d{1,3}\s*$"#) }
+        }
         // "addr, Durham, NC 27705": the unit may sit before the town
         if t.first?.isNumber == true, t.contains(",") {
             drop(#"\s+(ste|suite|unit|apt)\.?\s*#?\s*[a-z]?-?\d[\w-]*(?=\s*,)"#)
@@ -183,8 +187,36 @@ extension SearchIndex {
             out.sort { ($1.score, $0.name.count, $0.id) < ($0.score, $1.name.count, $1.id) }
             out = Array(out.prefix(limit))
         }
+        if out.isEmpty, number == nil, !wide { out = try withFewerWords(q0, words, limit) }
         return out
     }
+
+    /// Nothing has all the words: the name may be shorter or a little different in the data ("popeyes louisiana kitchen", "the squeeze").
+    /// Without the words no name has, then without one word, the first word kept as long as possible: it names more than the last one does.
+    private func withFewerWords(_ q: SearchQuery, _ words: QueryWords, _ limit: Int) throws -> [SearchResult] {
+        let ws = words.words.map(Self.strip)
+        guard (2...8).contains(ws.count) else { return [] }
+        let counts = termCounts(Set(ws))
+        func search(_ w: [String]) throws -> [SearchResult] {
+            guard w.joined().count >= 4, w.contains(where: { !Self.fillers.contains($0) && !Self.streetWords.contains($0) }) else { return [] }
+            var s = q
+            s.text = w.joined(separator: " ") + " "
+            return try textResults(s, limit: limit, expand: false).map { var r = $0; r.score *= Self.relaxedWeight; return r }
+        }
+        var keep = words.words.filter { !Self.fillers.contains(Self.strip($0)) && counts[Self.strip($0)] != nil }
+        if keep.isEmpty { return [] }
+        if keep.count < ws.count { let r = try search(keep); if !r.isEmpty { return r } }
+        for i in stride(from: keep.count - 1, through: 1, by: -1) where keep.count > 2 {
+            var w = keep; w.remove(at: i)
+            let r = try search(w)
+            if !r.isEmpty { return r }
+        }
+        // the first word alone only when it is a name, not a word half the shops share
+        if keep.count > 1, let n = counts[Self.strip(keep[0])], n < 500, StopCategories.resolve(keep[0]) == nil { let r = try search([keep[0]]); if !r.isEmpty { return r } }
+        keep.removeFirst()
+        return keep.count > 1 ? try search(keep) : []
+    }
+    private static let fillers: Set<String> = ["the", "of", "and", "at", "by", "a", "an", "for", "inc", "llc", "co", "corp", "ltd"]
 
     static let streetWords: Set<String> = Set(abbreviations.keys).union(abbreviations.values.flatMap { $0 }).union(["way", "n", "s", "e", "w"])
 

@@ -207,7 +207,7 @@ public final class SearchIndex {
     /// ... unless the words as typed match at least this many places.
     private static let fewMatches = 20
     /// Text score factor of a reading that leaves out typed words, so a place matching every word stays first.
-    private static let relaxedWeight = 0.6
+    static let relaxedWeight = 0.6
     /// Words that describe a place rather than name it, besides category words: left out of "chipotle mexican grill".
     static let descriptorWords: Set<String> = ["grill", "kitchen", "express", "restaurant", "restaurants", "cafe", "eatery", "company", "co"]
 
@@ -502,7 +502,9 @@ public final class SearchIndex {
         "ne": ["northeast"], "nw": ["northwest"], "se": ["southeast"], "sw": ["southwest"],
         "xing": ["crossing"], "cv": ["cove"], "pt": ["point"], "trce": ["trace"], "sq": ["square"], "expy": ["expressway"],
         "fwy": ["freeway"], "ext": ["extension"], "hts": ["heights"], "rdg": ["ridge"], "crk": ["creek"], "wds": ["woods"],
-        "byp": ["bypass"], "mt": ["mount"], "ft": ["fort"],
+        "byp": ["bypass"], "mt": ["mount"], "ft": ["fort"], "wy": ["way"], "gtwy": ["gateway"], "gtway": ["gateway"], "plz": ["plaza"], "aly": ["alley"],
+        "vw": ["view"], "vlg": ["village"], "spgs": ["springs"], "cswy": ["causeway"], "jct": ["junction"], "hls": ["hills"], "lk": ["lake"],
+        "tpke": ["turnpike"], "rte": ["route"], "mdw": ["meadow"], "mdws": ["meadows"], "lndg": ["landing"], "hbr": ["harbor"],
     ]
 
     /// The typed text as words, lowercased and without diacritics. Apostrophes stay inside a word ("mcdonald's"; curly ones are

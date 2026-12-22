@@ -209,6 +209,11 @@ public final class PlaceFinder: @unchecked Sendable {
         try await onQueue { [self] in
             let homeIndex = p.searchesHome ? homeIndex(p, home) : SearchIndex(parts: [])
             var out = homeIndex.parts.isEmpty ? [] : try homeIndex.search(q).results
+            // "326 livingston st brooklyn": some address rows have no town, so the words can match only doors in the next one. The named town decides.
+            if let n = p.near, n.isAddress, !homeIndex.parts.isEmpty, !(out.first.map { isDoor($0, n) } ?? false) {
+                let there = try farResults(n, q, words, limit, homeIndex)
+                if there.answered { let have = Set(there.results.map(\.id)); out = there.results + out.filter { !have.contains($0.id) } }
+            }
             var shards = p.homeInstalled ? 0 : homeIndex.parts.count
             if let f = p.far, useFar ?? (f.strong || !far.isEmpty) {
                 let i = p.farInstalled ? installed ?? SearchIndex(parts: []) : index(far)
@@ -233,9 +238,23 @@ public final class PlaceFinder: @unchecked Sendable {
                 if n == 0 && clear { lead.append(place(t, q.focus)) } else if t.size >= 500 { last.append(place(t, q.focus)) }
             }
             for t in p.typed.prefix(1) where !isListed(t) { last.append(place(t, q.focus)) }
+            // one door can be in the data twice (two sources, or two map objects)
+            var doors: [SearchResult] = []
+            out = out.filter { r in
+                guard r.kind == .address else { return true }
+                if doors.contains(where: { $0.name.lowercased() == r.name.lowercased() && SearchIndex.haversine($0.location, r.location) < 100 }) { return false }
+                doors.append(r)
+                return true
+            }
             let room = max(limit - lead.count - last.count, 1)
             return Answer(results: Array((lead + out.prefix(room) + last).prefix(limit)), isComplete: complete, shards: shards, fetched: fetched)
         }
+    }
+
+    /// A door with the number asked for, in the named town or just outside it.
+    private func isDoor(_ r: SearchResult, _ f: Gazetteer.Reading) -> Bool {
+        r.kind == .address && SearchIndex.houseNumber(SearchIndex.tokens(r.name).first ?? "") == SearchIndex.houseNumber(f.what[0])
+            && SearchIndex.haversine(r.location, f.town.location) <= max(15_000, f.town.radiusKm * 1500)
     }
 
     /// The search around a town elsewhere, as if the user were there. `answered`: it holds what was asked for, not only something like it.
@@ -251,7 +270,7 @@ public final class PlaceFinder: @unchecked Sendable {
             if !r.isEmpty { return (moved(r), true) }
         }
         func isIt(_ r: SearchResult) -> Bool {
-            if f.isAddress { return r.kind == .address && SearchIndex.houseNumber(SearchIndex.tokens(r.name).first ?? "") == SearchIndex.houseNumber(f.what[0]) }
+            if f.isAddress { return isDoor(r, f) }
             return SearchIndex.isComplete(name: r.name, what) || SearchIndex.isComplete(name: r.name, words)
         }
         var there = q

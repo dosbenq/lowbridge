@@ -87,6 +87,16 @@ final class PlaceFinderTests: XCTestCase {
         XCTAssertEqual(there.first?.context, "Austin 78702")
     }
 
+    func testTheNamedTownDecidesBetweenDoors() async throws {
+        let f = finder()
+        for q in ["700 harrison st seattle", "700 Harrison St, Seattle, WA", "700 harrison st"] {
+            let r = try await f.search(SearchQuery(text: q, focus: seattle, limit: 6)).results.first
+            XCTAssertEqual(r?.context, "98109", q)   // its row has no town; the door in Bothell must not win
+        }
+        let b = try await f.search(SearchQuery(text: "700 harrison st bothell", focus: seattle, limit: 6)).results.first
+        XCTAssertEqual(b?.context, "Bothell 98011")
+    }
+
     // MARK: the bundled place list
 
     func testTownsNeedNoShards() async throws {

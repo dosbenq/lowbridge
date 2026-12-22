@@ -105,7 +105,7 @@ public final class Gazetteer: @unchecked Sendable {
         var whole: [Town] = [], exactly = false, reading: Reading?
         for (state, ws) in forms {
             for n in stride(from: min(5, ws.count), through: 1, by: -1) {
-                let found = ranked(towns(Array(ws.suffix(n)), state: state).filter { $0.kind != .zip }, focus)
+                let found = ranked(towns(Array(ws.suffix(n)), state: state).filter { $0.kind != .zip }, focus, here: n < ws.count ? 3 : 1.5)
                 if n == ws.count { if !found.isEmpty { whole = found; exactly = state != nil }; continue }
                 guard reading == nil, let best = found.first(where: { $0.kind != .state }) else { continue }
                 var what = Array(ws.dropLast(n)), said = state != nil || zip != nil
@@ -131,17 +131,17 @@ public final class Gazetteer: @unchecked Sendable {
     static let wellKnown = 3000
     private static let codes = Set(SearchIndex.stateCodes.values)
 
-    /// Largest first, but a namesake close to the user before one ten times its size far away.
-    private func ranked(_ t: [Town], _ focus: Coordinate?) -> [Town] {
+    /// Largest first, but a namesake close to the user before a larger one far away: up to 10^`here` times larger.
+    private func ranked(_ t: [Town], _ focus: Coordinate?, here: Double) -> [Town] {
         func score(_ s: Town) -> Double {
             // "new york" is the city: a state comes after a city of its own name in it
             if s.kind == .state, t.contains(where: { $0.kind == .city && $0.state == s.state }) { return 0 }
-            return self.score(s, focus)
+            return self.score(s, focus, here)
         }
         return t.map { (score($0), $0) }.sorted { ($1.0, $0.1.id) < ($0.0, $1.1.id) }.map(\.1)
     }
 
-    private func score(_ t: Town, _ focus: Coordinate?) -> Double {
-        log10(Double(t.size) + 10) + (focus.map { 1.5 / (1 + SearchIndex.haversine($0, t.location) / 100_000) } ?? 0) + (t.kind == .state ? 0.5 : 0)
+    private func score(_ t: Town, _ focus: Coordinate?, _ here: Double) -> Double {
+        log10(Double(t.size) + 10) + (focus.map { here / (1 + SearchIndex.haversine($0, t.location) / 100_000) } ?? 0) + (t.kind == .state ? 0.5 : 0)
     }
 }
