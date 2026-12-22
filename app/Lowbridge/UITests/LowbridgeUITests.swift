@@ -184,11 +184,17 @@ final class ResumeAndVoiceTests: LowbridgeUITestCase {
         XCTAssertFalse(app.buttons["Resume navigation"].exists, "nothing to resume after End")
     }
 
+    /// `openAbout` with a long wait: the About list builds slowly on a loaded Mac (60 s seen).
+    func openAboutSlowly() {
+        app.buttons["info.circle"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 180), "About did not open")
+    }
+
     /// 9. About > Voice: "Alerts only" is switched on, saved, and still on after a relaunch (then put back).
     func testVoiceSettingPersistsAfterRelaunch() {
         launch()
         XCTAssertTrue(app.buttons["info.circle"].firstMatch.waitForExistence(timeout: 60), "map up")
-        openAbout()
+        openAboutSlowly()
         let toggle = app.switches["Alerts only"]
         var tries = 0
         while !toggle.exists && tries < 8 { app.swipeUp(); tries += 1 }
@@ -199,7 +205,7 @@ final class ResumeAndVoiceTests: LowbridgeUITestCase {
         app.terminate()
         launch()
         XCTAssertTrue(app.buttons["info.circle"].firstMatch.waitForExistence(timeout: 60), "map up")
-        openAbout()
+        openAboutSlowly()
         let again = app.switches["Alerts only"]
         tries = 0
         while !again.exists && tries < 8 { app.swipeUp(); tries += 1 }
