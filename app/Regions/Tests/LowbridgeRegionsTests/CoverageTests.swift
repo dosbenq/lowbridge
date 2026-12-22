@@ -61,6 +61,33 @@ final class CoverageTests: XCTestCase {
         XCTAssertTrue(m.coverage.contains(lat: 35, lon: -75))
     }
 
+    func testManifestWithCellsAndSearch() throws {
+        // NAV-8: what refresh_us.py writes. The old manifest (above) has none of these keys and still decodes; unknown keys are ignored.
+        let json = """
+        {"schema":1,"version":"20261215","planet_build":"20261215","data_version":"us-20270115-v1","released_at":"2027-01-15T00:00:00Z","future_key":{"a":1},
+         "cells":{"version":"us-20270115-v1","cells":10350,"osm_date":"261215","files":[]},
+         "search":{"version":"us-20261217-v1","index":"search/us-20261217-v1/shards.json","shards":2414,"bytes":2055126532},
+         "previous":{"version":"us-20261215-v1"},
+         "basemaps":[{"id":"us","coverage":{"type":"MultiPolygon","coordinates":[[[[-80,30],[-70,30],[-70,40],[-80,40],[-80,30]]]]}}]}
+        """
+        let m = try WorldManifest.decode(Data(json.utf8))
+        XCTAssertEqual(m.cells?.version, "us-20270115-v1")
+        XCTAssertEqual(m.dataVersion, "us-20270115-v1")
+        XCTAssertEqual(m.search?.shards, 2414)
+        XCTAssertNil(try WorldManifest.decode(Data(#"{"schema":1,"version":"x","basemaps":[]}"#.utf8)).cells)
+    }
+
+    func testLandmassNotes() {
+        XCTAssertEqual(Landmass.of(lat: 21.3, lon: -157.85), .hawaii)
+        XCTAssertEqual(Landmass.of(lat: 61.2, lon: -149.9), .alaska)
+        XCTAssertEqual(Landmass.of(lat: 35.7, lon: -78.6), .lower48)
+        XCTAssertEqual(Landmass.of(lat: 18.4, lon: -66.1), .puertoRico)
+        XCTAssertNil(Landmass.of(lat: 51.5, lon: -0.1))
+        XCTAssertNotNil(Landmass.noRoadNote(from: (61.2, -149.9), to: (47.6, -122.3)))
+        XCTAssertNotNil(Landmass.noRoadNote(from: (21.3, -157.85), to: (35.7, -78.6)))
+        XCTAssertNil(Landmass.noRoadNote(from: (35.7, -78.6), to: (36.0, -79.0)))
+    }
+
     func testEmptyCoverageContainsNothing() {
         XCTAssertTrue(Coverage([]).isEmpty)
         XCTAssertFalse(Coverage([]).contains(lat: 35, lon: -78))

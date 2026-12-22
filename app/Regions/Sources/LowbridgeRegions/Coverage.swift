@@ -9,6 +9,33 @@ public struct WorldManifest: Codable, Equatable, Sendable {
     public var schema: Int
     public var version: String
     public var basemaps: [Basemap]
+    /// NAV-8: the data set this manifest describes (`scripts/ww/refresh_us.py`). All optional: a manifest written before it, and an app
+    /// that predates it, read each other safely (unknown keys are ignored, absent ones are nil).
+    public var dataVersion: String?
+    public var releasedAt: String?
+    public var cells: Cells?
+    public var search: Search?
+
+    private enum CodingKeys: String, CodingKey {
+        case schema, version, basemaps, cells, search
+        case dataVersion = "data_version", releasedAt = "released_at"
+    }
+
+    /// The graph cells under `cells/<version>/` (docs/interfaces/graph_cells.md).
+    public struct Cells: Codable, Equatable, Sendable {
+        public var version: String
+        public var cells: Int?
+        public var osmDate: String?
+        private enum CodingKeys: String, CodingKey { case version, cells, osmDate = "osm_date" }
+    }
+
+    /// The sharded search set: `index` is the key of its `shards.json` under the bucket root.
+    public struct Search: Codable, Equatable, Sendable {
+        public var version: String
+        public var index: String?
+        public var shards: Int?
+        public var bytes: Int64?
+    }
 
     public struct Basemap: Codable, Equatable, Sendable {
         public var id: String

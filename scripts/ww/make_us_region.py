@@ -10,7 +10,11 @@ import json, sys
 from shapely.geometry import shape, mapping, MultiPolygon, box
 from shapely.ops import unary_union
 
+import os
 src, out = sys.argv[1], sys.argv[2]
+# NAV-8: TERRITORIES=1 adds Puerto Rico and the US Virgin Islands (Natural Earth lists them as their own admin-0 features). Guam, the
+# Northern Marianas and American Samoa stay out: see docs/data-refresh.md.
+INCLUDE = ("Puerto Rico", "United States Virgin Islands") if os.environ.get("TERRITORIES") == "1" else ()
 feats = json.load(open(src))["features"]
 us = [f for f in feats if f["properties"].get("ADMIN") == "United States of America"]
 assert len(us) == 1, len(us)
@@ -18,6 +22,10 @@ geom = shape(us[0]["geometry"])
 polys = list(geom.geoms) if isinstance(geom, MultiPolygon) else [geom]
 # Keep the 50 states: drop small far-off islands (Guam-like pieces are separate features in NE; keep what is in the box below).
 keep = [p for p in polys if box(-180, 17, 180, 72).contains(p.representative_point())]
+for f in feats:
+    if f["properties"].get("ADMIN") in INCLUDE:
+        g = shape(f["geometry"])
+        keep += list(g.geoms) if isinstance(g, MultiPolygon) else [g]
 us50 = unary_union(keep)
 
 def write(name, g):
