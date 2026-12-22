@@ -78,6 +78,19 @@ enum Theme {
     static let startDot = Token(light: "#FFFFFF", dark: "#FFFFFF")
     static let startDotRing = Token(light: "#0891B2", dark: "#0891B2")
 
+    /// Map points of interest (NAV-11, US-20): one tint per category, drawn as SDF glyphs from the sprite (`icon-color`), with the
+    /// palette's halo around them. Nature is green because the map's parks already are; in the app chrome green stays signs-only.
+    static let poiFood = Token(light: "#C2570C", dark: "#FFA05C")
+    static let poiShop = Token(light: "#2F63C8", dark: "#82AAFF")
+    static let poiAuto = Token(light: "#475569", dark: "#A9B8CB")
+    static let poiHealth = Token(light: "#CF2F6A", dark: "#FF8DB6")
+    static let poiLearn = Token(light: "#5B52D1", dark: "#AEA8FF")
+    static let poiNature = Token(light: "#2F7A4F", dark: "#7BD9A0")
+    static let poiCulture = Token(light: "#8B3FA8", dark: "#DCA0F0")
+    static let poiTransit = Token(light: "#0E7490", dark: "#67D4EC")
+    static let poiLodging = Token(light: "#8A5A2B", dark: "#E0AC72")
+    static let poiCivic = Token(light: "#5F6B7A", dark: "#A3AEBC")
+
     /// Road warning signs (LB-041). A sign keeps its own colors in both appearances, like the green exit badge: MUTCD
     /// warning yellow, regulatory red, school yellow-green, and the blue of European information signs.
     static let warnYellow = Token(light: "#FFC20E", dark: "#FFC20E")
