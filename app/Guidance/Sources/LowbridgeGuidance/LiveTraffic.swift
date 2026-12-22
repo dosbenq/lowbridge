@@ -31,9 +31,9 @@ public actor LiveTraffic {
 
     /// The overlay for `route` (computed at typical speeds), or nil: no key, nothing fetched, or nothing matched.
     /// `fetched` tiles and their age go into the overlay; the engine's matcher runs on the caller's task.
-    public func overlay(for route: Route, engine: Engine, key: String?) async -> (overlay: TrafficOverlay, tiles: Int)? {
+    public func overlay(for route: Route, engine: Engine, key: String?, from_m: Double = 0) async -> (overlay: TrafficOverlay, tiles: Int)? {
         guard let key, !key.isEmpty else { return nil }
-        let ids = Array(Engine.corridorTiles(route: route, horizon_s: Self.horizon_s, margin_m: Self.margin_m).prefix(Self.maxTiles))
+        let ids = Array(Engine.corridorTiles(route: route, horizon_s: Self.horizon_s, margin_m: Self.margin_m, from_m: from_m).prefix(Self.maxTiles))
         let got = await tiles(ids, key: key)
         guard !got.isEmpty, got.count == ids.count || got.count * 2 >= ids.count else { return nil }  // mostly failed: typical speeds
         let now = clock(), oldest = got.map(\.fetched).min() ?? now

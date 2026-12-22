@@ -9,7 +9,16 @@
 // The search, its turn restrictions and the vehicle filter are unchanged: only `SearchOptions.costs` differs.
 import Foundation
 
-let maxStretch = 1.3, maxShare = 0.7, penalty = 1.4
+/// The acceptance rules above. `localStretch` is the stretch allowed for one detour from the best route (and, for routes over
+/// `longRouteS`, `longLocalStretch`): a long trip's other way round is rarely within 1.3 times the best route's time over the
+/// whole stretch where the two differ (NAV-2: no alternative was found between Chicago and Milwaukee at 1.3).
+public struct AlternativeRules {
+    public var maxStretch = 1.3, maxShare = 0.7, penalty = 1.4, localStretch = 1.3
+    public var longRouteS = 1800.0, longLocalStretch = 1.6, longMaxShare = 0.85  // NAV-2: measured on Chicago to Milwaukee (results/nav/NAV-2.md)
+    public init() {}
+}
+extension Engine { nonisolated(unsafe) public static var alternativeRules = AlternativeRules() }
+let maxStretch = 1.3
 let maxAltSearches = 8  // searches beyond the best route, accepted or not
 
 extension Engine {
@@ -17,7 +26,7 @@ extension Engine {
     /// and last edges and any start-heading penalty); `run`: the search; `finish`: turns a result into a Route.
     func alternatives(_ n: Int, best: SearchResult, bestDuration: Double, _ o: SearchOptions, fs: [(Int, Int64)], bs: [(Int, Int64)],
                       run: (SearchOptions) -> SearchResult?, finish: (SearchResult) -> Route) throws -> [Route] {
-        let g = graph
+        let g = graph, rules = Engine.alternativeRules, maxStretch = rules.maxStretch, penalty = rules.penalty
         guard best.edges.count > 1 else { return [] }
         let sc = o.searchCosts ?? o.costs, w = sc?.wt ?? g.wt  // what the search minimises: travel time plus any avoid penalty
         let first = Dictionary(fs, uniquingKeysWith: min), last = Dictionary(bs, uniquingKeysWith: min)
@@ -28,6 +37,8 @@ extension Engine {
         }
         func length(_ p: [Int]) -> Double { p.reduce(0) { $0 + g.lengthM($1) } }
         let bestCost = costs(best.edges), bestTotal = bestCost.reduce(0, +)
+        let maxShare = Double(bestTotal) > rules.longRouteS * 1000 ? rules.longMaxShare : rules.maxShare  // the two ends of a long trip are shared
+        let localStretch = Double(bestTotal) > rules.longRouteS * 1000 ? rules.longLocalStretch : rules.localStretch
         var at: [Int: Int64] = [g.source(best.edges[0]): 0], sum: Int64 = 0  // best route: cost from the start to each node
         for (e, c) in zip(best.edges, bestCost) { sum += c; at[g.target(e)] = at[g.target(e)] ?? sum }
         let onBest = Set(best.edges)
@@ -48,7 +59,7 @@ extension Engine {
                 var j = i, dev: Int64 = 0
                 while j < p.count && !onBest.contains(p[j]) { dev += c[j]; j += 1 }
                 let a: Int64? = i == 0 ? 0 : at[g.source(p[i])], b = j == p.count ? bestTotal : at[g.target(p[j - 1])]
-                guard let a, let b, b > a, Double(dev) < maxStretch * Double(b - a) else { return false }
+                guard let a, let b, b > a, Double(dev) < localStretch * Double(b - a) else { return false }
                 i = j
             }
             return true

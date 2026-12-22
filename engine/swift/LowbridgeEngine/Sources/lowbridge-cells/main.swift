@@ -216,6 +216,8 @@ case "compare":
         csv += line + "\n"
         try csv.write(toFile: a[4], atomically: true, encoding: .utf8)
     }
+case "nav2":
+    try nav2(cells: a[2], out: a[3], trips: Array(a.dropFirst(4)), config: config)
 default:
     print("unknown command \(a[1])"); exit(2)
 }
