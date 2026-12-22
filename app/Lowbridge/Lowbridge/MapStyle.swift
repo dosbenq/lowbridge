@@ -237,7 +237,7 @@ enum MapStyle {
             let hex = { (poi: Poi) -> Any in poi.token.hex(dark: dark) }
             let icon: Any = match({ $0.icon }, here, fallback: "poi-dot")
             let color: Any = match(hex, here, fallback: Theme.poiCivic.hex(dark: dark))
-            out.append(layer("pois_z\(Int(start))", "symbol", "pois", filter: kinds(here.map { $0.1 }), minzoom: start,
+            out.append(layer("pois_z\(Int(start))", "symbol", "pois", filter: ["all", kinds(here.map { $0.1 }), ["has", "name"]], minzoom: start,
                              layout: ["icon-image": icon, "icon-size": ["interpolate", ["linear"], ["zoom"], 14, 0.85, 18, 1.1],
                                       "icon-padding": 3, "text-field": name, "text-font": ["NotoSansRegular"],
                                       "text-size": ["interpolate", ["linear"], ["zoom"], 14, 10, 18, 12],
