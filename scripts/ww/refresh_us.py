@@ -143,7 +143,8 @@ class Ctx:
         self.a = a
         self.work = Path(a.work)
         self.rel_root = self.work / "releases"
-        self.tool = self.work / "tool"          # us_cells.py's own work folder (filt, index, scc, cells, ...)
+        # us_cells.py's own work folder (filt, index, scc, cells, ...); --tool-dir adopts one built earlier (WW-20's data/ww20)
+        self.tool = Path(a.tool_dir) if a.tool_dir else self.work / "tool"
         self.marks = None  # set once the version is known
         states = list(STATES) if a.states in (None, "all") else a.states.split(",")
         if a.territories:
@@ -178,7 +179,7 @@ class Ctx:
             raise SystemExit(f"{f} was made for other states or another date; use a new --work folder")
 
     def done(self, stage):
-        return (self.marks / f"{stage}.json").exists()
+        return stage in self.a.skip.split(",") or (self.marks / f"{stage}.json").exists()
 
     def mark(self, stage, seconds):
         self.marks.mkdir(parents=True, exist_ok=True)
@@ -272,10 +273,9 @@ def stage_manifest(ctx, cache):
     for line in (Path(ctx.a.remote_listing).read_text().splitlines() if ctx.a.remote_listing else []):
         k, b, h = line.split("\t")
         remote[k] = (int(b), h)
-    if not prev and not ctx.a.remote_listing:  # nothing says what the bucket holds: the basemap is live (it is what the app reads); search only if the caller says so
-        for o in objs:
-            if o["path"] is None or (ctx.a.search_in_bucket and o["key"].startswith("search/")):
-                remote[o["key"]] = (o["bytes"], o["sha256"])
+    for o in objs:  # the basemap is live (it is what the app reads today); search only if the caller says it is uploaded
+        if o["key"] not in remote and (o["path"] is None or (ctx.a.search_in_bucket and o["key"].startswith("search/"))):
+            remote[o["key"]] = (o["bytes"], o["sha256"])
     objs, new_bytes = plan_upload(objs, remote)
     bucket_now = ctx.a.bucket_bytes if ctx.a.bucket_bytes is not None else (prev or {}).get("bucket_bytes_after", 0)
     ok, text = size_guard(bucket_now, new_bytes, ctx.a.max_bucket_gb)
@@ -446,6 +446,8 @@ def main():
     p.add_argument("--states", help="comma list, or all (default all)")
     p.add_argument("--territories", action="store_true", help="add Puerto Rico and the US Virgin Islands")
     p.add_argument("--jobs", type=int, default=2)
+    p.add_argument("--tool-dir", help="adopt an existing us_cells.py work folder instead of <work>/tool")
+    p.add_argument("--skip", default="", help="comma list of stages to treat as done (with --tool-dir, for data built before this script)")
     p.add_argument("--version")
     p.add_argument("--search-dir", default="data/ussearch/out-us")
     p.add_argument("--search-version", default="us-20261217-v1")
