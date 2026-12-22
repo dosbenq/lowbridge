@@ -23,9 +23,10 @@ enum OfflineStorage {
 enum NetCut {
     static let flag = UserDefaults.standard.string(forKey: "cellNetCutFile")
     static var isCut: Bool { flag.map { FileManager.default.fileExists(atPath: $0) } ?? false }
-    private static let count = OSAllocatedUnfairLock(initialState: 0)
-    static func blocked() { count.withLock { $0 += 1 } }
-    static var blockedReads: Int { count.withLock { $0 } }
+    private static let count = OSAllocatedUnfairLock(initialState: [String: Int]())
+    static func blocked(_ what: String = "read") { count.withLock { $0[what, default: 0] += 1 } }
+    static var blockedReads: Int { count.withLock { $0.values.reduce(0, +) } }
+    static var blockedBy: [String: Int] { count.withLock { $0 } }
 }
 
 /// Online or not, and whether the connection is a metered one. `-forceCellular YES` makes every connection count as cellular (the
@@ -399,6 +400,21 @@ enum OfflineBench {
             r["save_s"] = Date().timeIntervalSince(t0)
             r["pinned_tile_mb"] = Double(saver.tileCache.pinnedBytes) / 1e6; r["pinned_cell_mb"] = Double(saver.cellCache.pinnedBytes) / 1e6
             r["pinned_added_mb"] = Double(saver.savedBytes - before) / 1e6
+        } else if mode == "guard", let t = tile {
+            // WW-9: the cellular guard. Route, empty the road cache (saved areas stay), then prefetch with "Wi-Fi only" on and every connection counted as cellular.
+            r["trip"] = t.name; r["wifiOnly"] = OfflineSettings.wifiOnly; r["forceCellular"] = NetState.forceCellular
+            let (oc, resp) = outcome(await CellDirections.shared.route(request(t.o, t.d), cancel: nil))
+            r["route"] = oc
+            guard let resp, let route = resp.route else { write(r); return }
+            CellDirections.shared.release(); CellSource.sharedCache.clear()
+            let line = lineOf(resp)
+            let t0 = Date()
+            CorridorPrefetcher.shared.start(along: line)
+            while case .loading = CorridorPrefetcher.shared.state { try? await Task.sleep(for: .milliseconds(200)) }
+            r["route_km"] = route.distance_m / 1000; r["prefetch_s"] = Date().timeIntervalSince(t0)
+            r["prefetch_state"] = "\(CorridorPrefetcher.shared.state)"; r["prefetch_message"] = CorridorPrefetcher.shared.message ?? ""
+            r["prefetch_plan_mb"] = Double(CorridorPrefetcher.shared.lastPlanBytes) / 1e6; r["prefetch_fetched_mb"] = Double(CorridorPrefetcher.shared.lastFetchedBytes) / 1e6
+            r["prefetch_cells"] = CorridorPrefetcher.shared.lastCells
         } else if mode == "save", let m = metro {
             r["area"] = m.name
             let t0 = Date()
@@ -455,6 +471,7 @@ enum OfflineBench {
             checks.append(["what": "draw saved tiles", "asked": keys.count, "pinned": st.pinned, "empty": st.empty, "network": st.network, "failed": st.failed, "cache": st.cache])
             r["checks"] = checks
             r["blocked_network_reads"] = NetCut.blockedReads - blockedBefore
+            r["blocked_by"] = NetCut.blockedBy
         }
         r["finished"] = true
         write(r)

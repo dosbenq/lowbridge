@@ -41,7 +41,7 @@ final class CellSource: CellFetcher, @unchecked Sendable {
     private struct CuttableSource: ByteSource {
         let inner: ByteSource
         func read(offset: UInt64, length: Int) async throws -> Data {
-            if NetCut.isCut { NetCut.blocked(); throw URLError(.notConnectedToInternet) }
+            if NetCut.isCut { NetCut.blocked("cells"); throw URLError(.notConnectedToInternet) }
             return try await inner.read(offset: offset, length: length)
         }
     }

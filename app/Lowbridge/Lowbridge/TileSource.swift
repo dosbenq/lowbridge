@@ -167,7 +167,7 @@ final class HTTPByteSource: ByteSource, @unchecked Sendable {
     init(url: URL, version: String) { self.url = url; self.version = version }
 
     func read(offset: UInt64, length: Int) async throws -> Data {
-        if NetCut.isCut { NetCut.blocked(); throw URLError(.notConnectedToInternet) }  // NAV-5: `-cellNetCutFile` cuts the map too
+        if NetCut.isCut { NetCut.blocked(url.lastPathComponent); throw URLError(.notConnectedToInternet) }  // NAV-5: `-cellNetCutFile` cuts the map too
         var req = URLRequest(url: url)
         req.setValue("bytes=\(offset)-\(offset + UInt64(length) - 1)", forHTTPHeaderField: "Range")
         req.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
