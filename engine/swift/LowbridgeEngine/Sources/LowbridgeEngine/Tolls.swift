@@ -24,31 +24,36 @@ extension Engine {
     /// `pieces`: the route's edges with the part of each that is driven, as `build` has them.
     func tollInfo(_ pieces: [(e: Int, pts: [LL], part: Double)]) -> RouteTolls {
         let g = graph
-        var out: [TollSegment] = [], bridge = 0.0, tunnel = 0.0, driven = 0.0
-        var open = false, key = ""
+        // A run is toll edges with less than `joinGapM` of other road between them (a ramp or a plaza approach is one toll road);
+        // it is named after the named road with most toll length in it.
+        let joinGapM = 400.0
+        struct Run { var from = 0.0, to = 0.0, bridge = 0.0, tunnel = 0.0, len = 0.0; var first: LL, last: LL; var way: UInt64; var names: [String: Double] = [:], refs: [String: Double] = [:] }
+        var runs: [Run] = [], driven = 0.0
         func C(_ p: LL) -> Coordinate { Coordinate(lat: (p.lat * 1e6).rounded() / 1e6, lon: (p.lon * 1e6).rounded() / 1e6) }
-        func close() {
-            guard open, !out.isEmpty else { return }
-            out[out.count - 1].kind = bridge * 2 > out[out.count - 1].length_m ? "bridge" : tunnel * 2 > out[out.count - 1].length_m ? "tunnel" : "road"
-            open = false; bridge = 0; tunnel = 0
-        }
         for p in pieces {
             let len = g.lengthM(p.e) * p.part
             defer { driven += len }
-            guard g.flags(p.e) & EdgeFlag.toll != 0, p.part > 0, let first = p.pts.first, let last = p.pts.last else { close(); continue }
-            let l = g.label(p.e), name = l.name.isEmpty ? l.ref : l.name, k = name.isEmpty ? "way \(g.wayId(p.e))" : name
-            if open && k == key {
-                out[out.count - 1].length_m += len; out[out.count - 1].end_location = C(last)
+            guard g.flags(p.e) & EdgeFlag.toll != 0, p.part > 0, let first = p.pts.first, let last = p.pts.last else { continue }
+            let l = g.label(p.e)
+            if var r = runs.last, driven - r.to < joinGapM {
+                r.to = driven + len; r.len += len; r.last = last
+                runs[runs.count - 1] = r
             } else {
-                close()
-                out.append(TollSegment(name: name.isEmpty ? "toll road" : name, ref: l.ref, kind: "road", from_m: driven, length_m: len,
-                                       location: C(first), end_location: C(last), osm_way_id: g.wayId(p.e)))
-                open = true; key = k
+                runs.append(Run(from: driven, to: driven + len, len: len, first: first, last: last, way: g.wayId(p.e)))
             }
-            if g.flags(p.e) & (1 << 6) != 0 { bridge += len }
-            if g.flags(p.e) & (1 << 5) != 0 { tunnel += len }
+            let i = runs.count - 1
+            if !l.name.isEmpty { runs[i].names[l.name, default: 0] += len }
+            if !l.ref.isEmpty { runs[i].refs[l.ref, default: 0] += len }
+            if g.flags(p.e) & (1 << 6) != 0 { runs[i].bridge += len }
+            if g.flags(p.e) & (1 << 5) != 0 { runs[i].tunnel += len }
         }
-        close()
+        var out = runs.map { r -> TollSegment in
+            let name = r.names.max { $0.value < $1.value }?.key, ref = r.refs.max { $0.value < $1.value }?.key ?? ""
+            let span = r.to - r.from
+            return TollSegment(name: name ?? (ref.isEmpty ? "toll road" : ref), ref: ref,
+                               kind: r.bridge * 2 > r.len ? "bridge" : r.tunnel * 2 > r.len ? "tunnel" : "road",
+                               from_m: r.from, length_m: min(r.len, span), location: C(r.first), end_location: C(r.last), osm_way_id: r.way)
+        }
         for i in out.indices { out[i].from_m = (out[i].from_m * 10).rounded() / 10; out[i].length_m = (out[i].length_m * 10).rounded() / 10 }
         return RouteTolls(has_toll: !out.isEmpty, length_m: (out.reduce(0) { $0 + $1.length_m } * 10).rounded() / 10, segments: out)
     }
