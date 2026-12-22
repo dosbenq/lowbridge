@@ -67,7 +67,7 @@ extension RouteModel {
         let traveled = max((route?.distance_m ?? 0) - p.remaining_m, 0)
         voice.announce(s, traveled_m: traveled, route: routeID, step: p.step, type: ms[p.step].type, instruction: ms[p.step].instruction, toStep_m: p.toStep_m,
                        legSpeed: legSpeed, speed_mps: speed_mps >= 0 ? speed_mps : legSpeed,
-                       enabled: RoadWarningSettings.spoken, metric: !RoadWarningSettings.imperial(country))
+                       enabled: RoadWarningSettings.spoken, metric: voice.settings.metric(imperialCountry: RoadWarningSettings.imperial(country)))
     }
 }
 

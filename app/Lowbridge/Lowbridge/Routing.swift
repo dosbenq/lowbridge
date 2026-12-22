@@ -307,6 +307,7 @@ final class RouteModel {
         feedLanes(loc, p)
         refreshLaneStage()
         onProgress?(p)
+        TripResume.shared.note(self, loc: loc, cells: cellEngine != nil, stopsReached: stopsReached)  // NAV-14: saved for a kill or crash
         announceRoadWarning(speed_mps: loc.speed)  // LB-041: spoken road warnings, never over a turn prompt
         if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
             ahead = ahead ?? AheadGuidance(graph: g)
@@ -499,10 +500,12 @@ final class RouteModel {
         laneFeed?.reset(); laneEstimate = nil
         if cellEngine != nil { CorridorPrefetcher.shared.start(along: line) }  // NAV-5 / WW-9
         NavBackground.shared.sync(navigating: true, freeDrive: false)  // NAV-9: fixes, indicator and voice continue when locked
+        TripResume.shared.note(self, loc: nil, cells: cellEngine != nil, stopsReached: stopsReached)  // NAV-14
     }
 
     func stopNavigation() {
         CorridorPrefetcher.shared.stop()
+        TripResume.shared.clear()  // NAV-14: ended on purpose, nothing to resume
         DrivingHistoryStore.shared.endTrip()
         navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); overlayVersion += 1
         laneMotion.stop(); laneFeed?.reset(); laneEstimate = nil
@@ -610,6 +613,20 @@ final class RouteModel {
         destination = d; destinationName = name; nextPressIsStart = true; overlayVersion += 1
         await compute()
         if startNow, route != nil, error == nil, !navigating { startNavigation() }
+    }
+
+    /// NAV-14 (US-28): puts a saved trip back and starts guidance. `restoreRoute`: the saved route as it was (same edge ids, so the
+    /// region graph must be the one it was planned on), else the trip is calculated again from the current position.
+    func resumeTrip(_ t: SavedTrip, restoreRoute: Bool) async {
+        if navigating { return }
+        start = nil; addingStop = false; nextPressIsStart = true
+        stops = t.stops.map { Stop(coord: .init(latitude: $0.lat, longitude: $0.lon), name: $0.name) }; stopsReached = t.stopsReached
+        destination = .init(latitude: t.destLat, longitude: t.destLon); destinationName = t.destinationName
+        if restoreRoute && cellEngine == nil {
+            seq += 1; routes = [t.route]; selected = 0; error = nil; busy = false
+            setRoute(t.route)
+        } else { await compute() }
+        if route != nil, error == nil, !navigating { startNavigation() }
     }
 
     func moveStops(from: IndexSet, to: Int) { stops.move(fromOffsets: from, toOffset: to); stopsChanged() }
