@@ -626,7 +626,7 @@ final class RouteModel {
             seq += 1; routes = [t.route]; selected = 0; error = nil; busy = false
             setRoute(t.route)
         } else { await compute() }
-        if route != nil, error == nil, !navigating { startNavigation() }
+        if route != nil, error == nil, !navigating { startNavigation(); tracker?.seekOnFirstFix = true }  // the car is somewhere along the saved route
     }
 
     func moveStops(from: IndexSet, to: Int) { stops.move(fromOffsets: from, toOffset: to); stopsChanged() }

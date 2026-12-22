@@ -82,4 +82,23 @@ final class TripResumeTests: XCTestCase {
         XCTAssertTrue(t.due(now: 100)); XCTAssertFalse(t.due(now: 103)); XCTAssertTrue(t.due(now: 105.1))
         XCTAssertTrue(t.due(now: 106, force: true))
     }
+
+    func testSeekPlacesAResumedTripMidRoute() throws {
+        let r = try Self.route()
+        let line = r.geometry.coordinates.map { GeoPoint(latitude: $0[1], longitude: $0[0]) }
+        let mid = line[line.count / 2]
+        var fresh = RouteTracker(route: r, line: line)
+        let wrong = try XCTUnwrap(fresh.update(mid))
+        XCTAssertGreaterThan(wrong.offset_m, 1_000)  // a new tracker only looks near the start: off the route
+        var seeded = RouteTracker(route: r, line: line)
+        seeded.seek(near: mid)
+        let p = try XCTUnwrap(seeded.update(mid))
+        XCTAssertLessThan(p.offset_m, 1)
+        XCTAssertEqual(p.remaining_m, r.distance_m / 2, accuracy: r.distance_m * 0.25)
+        XCTAssertGreaterThan(p.step, 1)
+        var m = MatchedRouteTracker(route: r, line: line, matcher: nil)
+        m.seekOnFirstFix = true
+        let q = try XCTUnwrap(m.update(GPSFix(lat: mid.latitude, lon: mid.longitude, course_deg: nil, speed_mps: 20, time_s: 0)))
+        XCTAssertLessThan(q.progress.offset_m, 1); XCTAssertFalse(m.seekOnFirstFix)
+    }
 }

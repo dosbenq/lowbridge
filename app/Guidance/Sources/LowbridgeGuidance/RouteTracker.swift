@@ -41,6 +41,23 @@ public struct RouteTracker {
         along = d
     }
 
+    /// NAV-14 (US-28): puts the search at the segment nearest `fix` anywhere on the line, for a trip resumed mid-route (a new
+    /// tracker starts at the route's beginning and only looks 600 m ahead). Not for use while driving: that is what the window is for.
+    public mutating func seek(near fix: GeoPoint) {
+        guard line.count > 1 else { return }
+        let k = cos(fix.latitude * .pi / 180) * 111_195
+        var best = (d: Double.infinity, i: 0)
+        for i in 0..<(line.count - 1) {
+            let ax = (line[i].longitude - fix.longitude) * k, ay = (line[i].latitude - fix.latitude) * 111_195
+            let bx = (line[i + 1].longitude - fix.longitude) * k, by = (line[i + 1].latitude - fix.latitude) * 111_195
+            let dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy
+            let t = len2 > 0 ? min(max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
+            let d = hypot(ax + t * dx, ay + t * dy)
+            if d < best.d { best = (d, i) }
+        }
+        seg = best.i
+    }
+
     public mutating func update(_ fix: GeoPoint) -> GuidanceProgress? {
         guard line.count > 1, !route.maneuvers.isEmpty else { return nil }
         let k = cos(fix.latitude * .pi / 180) * 111_195
