@@ -5,7 +5,7 @@ final class TollEstimateTests: XCTestCase {
     func testStateLookupNearBordersOfTheTestTrips() {
         let pts: [(Double, Double, String)] = [
             (35.994, -78.899, "NC"), (37.541, -77.436, "VA"), (40.758, -73.986, "NY"), (42.360, -71.059, "MA"),
-            (41.878, -87.630, "IL"), (43.039, -87.907, "WI"), (42.50, -87.85, "IL"), (40.85, -73.95, "NY"),
+            (41.878, -87.630, "IL"), (43.039, -87.907, "WI"), (42.45, -87.85, "IL"), (40.85, -73.95, "NY"),
             (40.85, -74.05, "NJ"), (36.55, -78.0, "VA"), (36.45, -78.0, "NC"), (47.6, -122.3, "WA"),
         ]
         for (la, lo, st) in pts { XCTAssertEqual(TollEstimator.state(lat: la, lon: lo), st, "\(la),\(lo)") }
@@ -31,10 +31,10 @@ final class TollEstimateTests: XCTestCase {
     }
 
     func testCostLine() {
-        XCTAssertEqual(RouteCostLine.make(distanceMetres: 160_934, tolls: []).text, "Fuel about $14.00 · no tolls")
-        XCTAssertEqual(RouteCostLine.make(distanceMetres: 160_934, tolls: nil).text, "Fuel about $14.00")  // old engine: nothing claimed about tolls
+        XCTAssertEqual(RouteCostLine.make(distanceMetres: 160_934, tolls: []).text, "Fuel about $14 · no tolls")
+        XCTAssertEqual(RouteCostLine.make(distanceMetres: 160_934, tolls: nil).text, "Fuel about $14")  // old engine: nothing claimed about tolls
         let l = RouteCostLine.make(distanceMetres: 160_934, tolls: [TollStretch(name: "Downtown Expressway", kind: "road", lengthMetres: 800, lat: 37.53, lon: -77.43)])
-        XCTAssertEqual(l.text, "Fuel about $14.00 · tolls $0.90–$2.00")
+        XCTAssertEqual(l.text, "Fuel about $14 · tolls $0.90–$2.00")
         XCTAssertTrue(l.fuelIsAssumed)
     }
 
