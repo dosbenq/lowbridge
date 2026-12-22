@@ -126,7 +126,7 @@ final class SmartSearchTests: XCTestCase {
     }
 
     func testCleanText() {
-        func clean(_ s: String) -> String { SearchIndex.cleanText(s, region: "north-carolina") }
+        func clean(_ s: String) -> String { SearchIndex.cleanText(s, states: ["north-carolina"]) }
         XCTAssertEqual(clean("Cary, NC"), "Cary")
         XCTAssertEqual(clean("Cary, N.C."), "Cary")
         XCTAssertEqual(clean("1 Main St, Cary, NC 27511-1234"), "1 Main St, Cary 27511-1234".replacingOccurrences(of: "-1234", with: ""))
@@ -135,7 +135,7 @@ final class SmartSearchTests: XCTestCase {
         XCTAssertEqual(clean("Unit 2 Brewing"), "Unit 2 Brewing")
         XCTAssertEqual(clean("University of North Carolina"), "University of North Carolina")
         XCTAssertEqual(clean("usa"), "usa")
-        XCTAssertEqual(SearchIndex.cleanText("Cary, NC", region: "test"), "Cary, NC")
+        XCTAssertEqual(SearchIndex.cleanText("Cary, NC", states: ["test"]), "Cary, NC")
     }
 
     func testTownNameFirst() throws {

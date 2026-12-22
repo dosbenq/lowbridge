@@ -64,6 +64,24 @@ public final class TileDiskCache: @unchecked Sendable {
         return d
     }
 
+    /// Where the entry is on disk, for readers that open the file themselves (search shards), or nil. Counts as a use. The cache may evict
+    /// the file later: a handle opened before that stays valid.
+    public func url(_ key: String) -> URL? {
+        let u = file(key)
+        return lock.withLock {
+            load()
+            guard var e = index![key] else { return nil }
+            guard FileManager.default.fileExists(atPath: u.path) else { index![key] = nil; total -= e.size; return nil }
+            clock += 1; e.used = clock
+            if Date().timeIntervalSince(e.written) > 600 {
+                e.written = Date()
+                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: u.path)
+            }
+            index![key] = e
+            return u
+        }
+    }
+
     public func put(_ key: String, _ data: Data) {
         guard Int64(data.count) <= max(limitBytes, 1) else { return }
         let url = file(key)

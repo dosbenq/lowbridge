@@ -8,6 +8,8 @@ that is not in the top 5 is searched again with limit 50 and looked up in the in
   rank  the right row is in the first 50 results, but not in the first 5
   match the right row is in the index, but not in the first 50 results
   data  the index has no such row
+INDEX may also be the folder of the packed US set (scripts/ww/us_search.py pack): then the search is the app's `PlaceFinder` over shards, the
+times are wall times with the shards on the phone, and a miss is only told apart as rank (in the first 50) or match (not found).
 OUT.json holds the per-class summary and the failing cases. split: dev, held, or all (default).
 
 What counts as right (fixed before the first run):
@@ -21,6 +23,7 @@ What counts as right (fixed before the first run):
 import difflib
 import json
 import math
+import os
 import re
 import sqlite3
 import struct
@@ -111,11 +114,13 @@ def run(cases, limit):
         return {x["id"]: x for x in map(json.loads, open(o.name))}
 
 
-db = sqlite3.connect(f"file:{index}?mode=ro", uri=True)
+packed = os.path.isdir(index)
+db = sqlite3.connect(":memory:" if packed else f"file:{index}?mode=ro", uri=True)
 tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master")}
-db.execute("PRAGMA temp_store=MEMORY")
-db.execute("CREATE TEMP TABLE near AS SELECT id, lat_e7, lon_e7 FROM place")
-db.execute("CREATE INDEX temp.near_lat ON near(lat_e7)")
+if not packed:
+    db.execute("PRAGMA temp_store=MEMORY")
+    db.execute("CREATE TEMP TABLE near AS SELECT id, lat_e7, lon_e7 FROM place")
+    db.execute("CREATE INDEX temp.near_lat ON near(lat_e7)")
 
 
 def rows_near(lat, lon, m):
@@ -154,6 +159,8 @@ def has_address_point(t):
 
 
 def in_index(c):
+    if packed:
+        return True
     t = c["truth"]
     k = t["kind"]
     if k == "brand":

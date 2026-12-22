@@ -24,6 +24,12 @@ let a = CommandLine.arguments
 guard a.count >= 3 else { print("usage: search-bench INDEX QUERIES.json [repeats]"); exit(2) }
 // search-bench INDEX --eval CASES.jsonl OUT.jsonl [limit]: one search per line of CASES ({"id", "q", "focus": [lat, lon] or null}), with the
 // app's limit of 6 unless given; writes {"id", "ms", "results"} per case. Scored by scripts/searchq/score_eval.py.
+var isPack: ObjCBool = false
+if FileManager.default.fileExists(atPath: a[1], isDirectory: &isPack), isPack.boolValue {   // the US set (USBench.swift)
+    if a[2] == "--eval", a.count >= 5 { try await USBench.eval(a[1], cases: a[3], out: a[4], limit: a.count > 5 ? Int(a[5]) ?? 6 : 6); exit(0) }
+    if a[2] == "--ask", a.count >= 5 { try await USBench.ask(a[1], a[3], Array(a[4...])); exit(0) }
+    print("usage: search-bench PACK_DIR --eval CASES.jsonl OUT.jsonl [limit] | --ask LAT,LON QUERY..."); exit(2)
+}
 if a[2] == "--eval" {
     guard a.count >= 5 else { print("usage: search-bench INDEX --eval CASES.jsonl OUT.jsonl [limit]"); exit(2) }
     let limit = a.count > 5 ? Int(a[5]) ?? 6 : 6
