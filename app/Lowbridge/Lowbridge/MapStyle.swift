@@ -151,7 +151,7 @@ enum MapStyle {
         let aero = tint("#e3e0ea", "#242732"), hosp = tint("#f1dfe0", "#2c2328"), campus = tint("#e9e4d3", "#26261f")
         let shop = tint("#ece2d6", "#22252c"), school = tint("#ebe6d6", "#25251f")
         return [
-            layer("landuse_shop", "fill", "landuse", filter: kind("retail", "commercial"), minzoom: 12,
+            layer("landuse_shop", "fill", "landuse", filter: kind("retail"), minzoom: 12,
                   paint: ["fill-color": shop, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 12, 0, 14, 1]]),
             layer("landuse_campus", "fill", "landuse", filter: kind("university", "college"), minzoom: 10,
                   paint: ["fill-color": campus]),
