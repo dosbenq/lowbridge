@@ -57,12 +57,12 @@ def build_tiles(work, name, pbf):
     sp = Path(valhalla.__file__).parent
     if not cfg.exists():
         d.mkdir(parents=True, exist_ok=True)
-        text = subprocess.run([sys.executable, "-m", "valhalla", "valhalla_build_config", "--mjolnir-tile-dir", str(d / "tiles"),
+        text = subprocess.run([sys.executable, "-m", "valhalla.valhalla_build_config", "--mjolnir-tile-dir", str(d / "tiles"),
                                "--mjolnir-timezone", str(d / "tz.sqlite"), "--mjolnir-admin", str(d / "admin.sqlite"),
                                "--mjolnir-transit-dir", str(d / "transit"), "--mjolnir-include-bicycle", "false",
                                "--mjolnir-include-pedestrian", "false", "--mjolnir-data-processing-use-admin-db", "false"],
                               capture_output=True, text=True, check=True).stdout
-        cfg.write_text(text)
+        cfg.write_text(text.replace("\"color\": true", "\"color\": false"))
     if not (d / "tiles" / "2").exists():
         subprocess.run([str(sp / "bin" / "valhalla_build_tiles"), "-c", str(cfg), str(pbf)], check=True)
     return cfg

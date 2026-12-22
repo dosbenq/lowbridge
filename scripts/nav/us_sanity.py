@@ -84,6 +84,13 @@ def hav_m(a, b):
     return 12742000 * math.asin(min(1, math.sqrt(h)))
 
 
+def hav_np(lat, lon, c):
+    import numpy as np
+    p, q = np.radians(lat), math.radians(c[0])
+    h = np.sin((q - p) / 2) ** 2 + np.cos(p) * math.cos(q) * np.sin(np.radians(c[1] - lon) / 2) ** 2
+    return 12742000 * np.arcsin(np.minimum(1, np.sqrt(h)))
+
+
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
 
@@ -323,8 +330,8 @@ def load_pool(work):
     return pools
 
 
-def pt(p, state):
-    return {"lat": round(p[1], 6), "lon": round(p[2], 6), "state": state, "comp": p[-1] if len(p) > 3 else 0}
+def pt(p, state, cls=None):
+    return {"lat": round(p[1], 6), "lon": round(p[2], 6), "state": state, "comp": p[-1] if len(p) > 3 else 0, "cls": cls}
 
 
 def make_trips(pools, seed=SEED, truck_n=100):
@@ -341,7 +348,7 @@ def make_trips(pools, seed=SEED, truck_n=100):
                       "origin_state": o["state"], "dest_state": d["state"], "expect": exp, **extra})
         return True
 
-    allpts = {s: [pt(p, s) for b in ("major", "mid", "minor") for p in pools[s]["samples"][b]] for s in pools}
+    allpts = {s: [pt(p, s, b) for b in ("major", "mid", "minor") for p in pools[s]["samples"][b]] for s in pools}
     flat = [p for s in sorted(allpts) for p in allpts[s]]
     main = [p for p in flat if p["comp"] == 0]
 
@@ -367,23 +374,28 @@ def make_trips(pools, seed=SEED, truck_n=100):
             if d:
                 add("state", o, d)
     # metro-to-metro and inside a metro
-    mp_ = {m: [p for p in main if hav_m((p["lat"], p["lon"]), c) < 25000] for m, c in NAMED_METROS.items()}
+    import numpy as np
+    mlat, mlon = np.array([p["lat"] for p in main]), np.array([p["lon"] for p in main])
+    mp_ = {m: [main[i] for i in np.nonzero(hav_np(mlat, mlon, c) < 25000)[0]] for m, c in NAMED_METROS.items()}
+    near_metro = np.zeros(len(main), bool)
+    for c in NAMED_METROS.values():
+        near_metro |= hav_np(mlat, mlon, c) < 60000
     names = [m for m in mp_ if len(mp_[m]) >= 20]
     for _ in range(80 if names else 0):
         m = rng.choice(names)
         o, d = rng.sample(mp_[m], 2)
         add("metro-local", o, d)
-    for _ in range(130 if len(names) > 1 else 0):
+    made = 0
+    for _ in range(2000 if len(names) > 1 else 0):
         m, n = rng.sample(names, 2)
-        if hav_m(NAMED_METROS[m], NAMED_METROS[n]) < 1_300_000:
-            add("metro-to-metro", rng.choice(mp_[m]), rng.choice(mp_[n]))
+        if made < 130 and hav_m(NAMED_METROS[m], NAMED_METROS[n]) < 1_300_000:
+            made += add("metro-to-metro", rng.choice(mp_[m]), rng.choice(mp_[n]))
     for m, n in TOLL_CORRIDORS:
         if m in mp_ and n in mp_ and len(mp_[m]) >= 20 and len(mp_[n]) >= 20:
             for _ in range(5):
                 add("toll-corridor", rng.choice(mp_[m]), rng.choice(mp_[n]))
     # rural: roads of the minor and mid buckets away from every metro
-    rural = [p for s in sorted(pools) for b in ("mid", "minor") for p in map(lambda x, s=s: pt(x, s), pools[s]["samples"][b])
-             if p["comp"] == 0 and all(hav_m((p["lat"], p["lon"]), c) > 60000 for c in NAMED_METROS.values())]
+    rural = [main[i] for i in np.nonzero(~near_metro)[0]]
     for _ in range(140 if rural else 0):
         o = rng.choice(rural)
         d = pick(rural, o, 15, 220)
@@ -396,11 +408,17 @@ def make_trips(pools, seed=SEED, truck_n=100):
         if d:
             add("cross-state", o, d)
     # border towns: a pair of points on both sides of a state line, close together
-    for _ in range(140):
-        o = rng.choice(main)
-        d = pick([p for p in main if p["state"] != o["state"]], o, 1.5, 30, 600)
-        if d:
-            add("border", o, d)
+    mstate = np.array([p["state"] for p in main])
+    made = 0
+    for _ in range(3000):
+        if made >= 140:
+            break
+        i = rng.randrange(len(main))
+        o = main[i]
+        dd = hav_np(mlat, mlon, (o["lat"], o["lon"]))
+        cand = np.nonzero((dd > 1500) & (dd < 30000) & (mstate != o["state"]))[0]
+        if len(cand):
+            made += add("border", o, main[int(rng.choice(list(cand)))])
     # zoom-6 tile seams (the build blocks): both ends within 3 km of a tile edge, in neighbouring tiles
     edges = [dict(pt(p, s), tile=(p[3], p[4])) for s in sorted(pools) for p in pools[s]["edge"] if p[-1] == 0]
     for _ in range(100 if edges else 0):
@@ -458,11 +476,13 @@ def make_trips(pools, seed=SEED, truck_n=100):
                 lows.append((s, w, v))
     rng.shuffle(lows)
     made = 0
+    heavy = [i for i, p in enumerate(main) if p["cls"] in ("major", "mid")]   # a truck is not sampled onto a weight-limited residential street
     for s, w, v in lows:
         if made >= int(truck_n * .7):
             break
         c = {"lat": w[3], "lon": w[4]}
-        ring = [p for p in main if near(c, p, 5, 25)]
+        dd = hav_np(mlat, mlon, (c["lat"], c["lon"]))
+        ring = [main[i] for i in np.nonzero((dd > 5000) & (dd < 25000))[0] if main[i]["cls"] in ("major", "mid")]
         if len(ring) < 6:
             continue
         o = rng.choice(ring)
@@ -476,8 +496,8 @@ def make_trips(pools, seed=SEED, truck_n=100):
             if made % 3 == 0:
                 add("truck-lowbridge-car", o, d, mode="car", restricted_way=w[0], limit=v[0])
     for _ in range(truck_n - made):
-        o = rng.choice(main)
-        d = pick(main, o, 80, 600, 400)
+        o = main[rng.choice(heavy)]
+        d = pick([main[i] for i in heavy], o, 80, 600, 400)
         if d:
             add("truck-highway", o, d, mode="truck")
     return trips
@@ -570,9 +590,29 @@ def cmd_run(a):
         trips = trips[::max(1, len(trips) // a.limit)][:a.limit]
     if not BIN.exists():
         raise SystemExit("build first: (cd engine/swift/LowbridgeEngine && swift build -c release --product lowbridge-cells)")
-    run_set(a.work, trips, a.config, a.jobs, "app")
+    order = random.Random(1).sample(range(len(trips)), len(trips))   # strata interleaved, so a stopped run is already a sample
+    run_set(a.work, [trips[i] for i in order], a.config, a.jobs, "app")
     seams = [reverse(t) for t in trips if t["stratum"] in ("tile-seam", "border")]
     run_set(a.work, seams, a.config, a.jobs, "app-rev")
+    retry_timeouts(a)
+
+
+def retry_timeouts(a):
+    """A trip that hit the 7 minute limit on a loaded Mac is routed again, alone, with 30 minutes: timing is not a route failure."""
+    work = Path(a.work)
+    trips = {t["id"]: t for t in json.loads(TRIPS_FILE.read_text())["trips"]}
+    for name in ("app", "app-rev"):
+        rows = read_rows(work / "results" / f"{name}.jsonl")
+        late = [t for tid, r in rows.items() if r.get("error") == "timeout" and (t := trips.get(tid.removesuffix("-rev")))]
+        late = [reverse(t) if name.endswith("rev") else t for t in late]
+        for t in late:
+            out = work / "results" / f"{name}-retry.jsonl"
+            if t["id"] in read_rows(out):
+                continue
+            log(f"retry {t['id']} alone, 30 min limit")
+            row = route_one(work, t, a.config, timeout=1800)
+            with open(out, "a") as fh:
+                fh.write(json.dumps(row, separators=(",", ":")) + "\n")
 
 
 # ------------------------------------------------------------------------------------------------------------------------ check
@@ -667,7 +707,9 @@ def cmd_check(a):
     tj = json.loads(TRIPS_FILE.read_text())
     trips = {t["id"]: t for t in tj["trips"]}
     rows = read_rows(work / "results/app.jsonl")
+    rows.update(read_rows(work / "results/app-retry.jsonl"))
     rev = read_rows(work / "results/app-rev.jsonl")
+    rev.update(read_rows(work / "results/app-rev-retry.jsonl"))
     table = load_table(work)
     flags = {}
     for tid, row in rows.items():
