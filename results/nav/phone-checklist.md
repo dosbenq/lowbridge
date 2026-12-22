@@ -53,5 +53,9 @@ the Console lines (filter `NAVBG`, `NAVAUDIO`, `VOICE`).
 34. Decide whether the Debug-only controls (fps button, Debug and Simulated drive sections) stay in Release.
 35. App Store listing: screenshots, description, keywords, support URL, age rating, category.
 
+## H. Owed from other PRs (concise)
+36. **Pinch performance (PR 337, NAV-11):** on the iPhone 15 Pro run `-bench` (PinchBench) on the NAV-11 map-style branch and on main. Gate: no stall over 250 ms on a pinch from z16 to z8 (about 25 new layers). Record the worst stall for each build.
+37. **Speed badge and wording (PR 335, NAV-6):** on a real drive confirm by eye and ear that the speed badge shows the "EST." look when the limit is estimated, and that prompts are worded right ("Bear right", "California 110").
+
 ## What to send back
 Per step: ok / not ok and one line. For steps 12, 13, 21, 22 and 25 also the time, and for 25 the percent per hour.
