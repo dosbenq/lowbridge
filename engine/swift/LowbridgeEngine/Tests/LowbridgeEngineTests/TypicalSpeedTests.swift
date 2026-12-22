@@ -80,3 +80,12 @@ final class TypicalSpeedTests: XCTestCase {
         for (c, v) in p.urban_time_factor { XCTAssertGreaterThanOrEqual(v, p.rural_time_factor[c] ?? 0, "\(c): faster in town than outside") }
     }
 }
+
+extension IntersectionParams {
+    /// Speed limits as travel speeds, all day (the model before NAV-3): for tests whose expected times are about something else.
+    static let atTheLimit: IntersectionParams = {
+        var p = IntersectionParams()
+        p.urban_time_factor = [:]; p.rural_time_factor = [:]; p.day_profile = [:]; p.traffic_signals_s = 2
+        return p
+    }()
+}

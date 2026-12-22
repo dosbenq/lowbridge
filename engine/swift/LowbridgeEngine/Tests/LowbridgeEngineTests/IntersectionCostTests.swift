@@ -62,7 +62,7 @@ final class IntersectionCostTests: XCTestCase {
                       (e["E0"]!, 1.0, 1, 0, ""), (e["W0"]!, 1.0, 1, 0, ""), (e["N0"]!, 1.0, 1, 0, ""),  // untagged stop at the junction
                       (e["0N"]!, 0.2, 2, 0, ""), (e["0E"]!, 0.8, 2, 0, "")]  // untagged give-way inside an edge: near which end?
         var p = IntersectionParams()
-        p.traffic_signals_s = 9; p.stop_s = 6; p.give_way_s = 3
+        p.traffic_signals_s = 9; p.stop_s = 6; p.give_way_s = 3; p.rural_time_factor = [:]
         let id = f.ids, (m, _) = try model(f, p), w = m.baseCosts().wt
         func s(_ k: String) -> Double { Double(w[id[e[k]!]]) / 1000 }
         XCTAssertEqual(s("S0"), 19)  // tagged forward: northbound pays

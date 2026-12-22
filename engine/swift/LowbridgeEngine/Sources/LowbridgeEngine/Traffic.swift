@@ -69,8 +69,8 @@ extension Engine {
         age_s <= trafficFreshS ? 1 : max(0, (trafficDropS - age_s) / (trafficDropS - trafficFreshS))
     }
 
-    /// Typical time x this factor for an edge at `pct` percent of free flow and the given freshness.
-    static func trafficFactor(pct: Int, fresh: Double) -> Double { 1 + (100 / Double(min(max(pct, 1), 100)) - 1) * fresh }
+    /// Free-flow time x this factor for an edge at `pct` percent of free flow.
+    static func trafficFactor(pct: Int) -> Double { 100 / Double(min(max(pct, 1), 100)) }
 
     /// Puts the overlay into `o.costs` (and `o.searchCosts` for closures and avoid penalties). Called by `searchSetup` after the
     /// cost model and avoid penalties are chosen.
@@ -99,10 +99,11 @@ extension Engine {
         for p in t.edges where p.count >= 2 && p[0] >= 0 && p[0] < m { speed[p[0]] = p[1] }
         for e in speed.keys.sorted() {
             let old = base.wt[e], d = min(base.endDelayMs[e] ?? 0, old)
-            let f = Self.trafficFactor(pct: speed[e]!, fresh: fresh)
+            let f = Self.trafficFactor(pct: speed[e]!)
             // The live speed is a share of free flow; the typical time may already hold the usual slowdown of this hour (NAV-3), which must not count twice.
-            let free = min(base.freeMs?(e) ?? Double(old - d), Double(old - d))
-            let new = UInt32(min((free * f).rounded() + Double(d), Double(UInt32.max / 4)))
+            // Data that ages fades to the typical time.
+            let typical = Double(old - d), live = min(base.freeMs?(e) ?? typical, typical) * f
+            let new = UInt32(min((typical + max(live - typical, 0) * fresh).rounded() + Double(d), Double(UInt32.max / 4)))
             guard new > old else { continue }
             wt[e] = new; setRev(e, new, &revW)
             if sWt != nil {  // avoid penalties scale with the edge: the search keeps the same preference
