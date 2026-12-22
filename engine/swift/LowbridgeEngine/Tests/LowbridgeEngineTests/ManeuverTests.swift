@@ -17,6 +17,30 @@ final class ManeuverTests: XCTestCase {
         XCTAssertEqual(signList("Apex; Holly Springs"), "Apex / Holly Springs")
     }
 
+    /// NAV-6: a sign over a split lists both directions of a road; the instruction names the one the route takes.
+    func testSignDirectionsAndExitRefs() {
+        let both = ["I-105 E", "I-105 W", "US-101 S"]
+        XCTAssertEqual(chooseDirections(both, prefer: ["Merge onto I-105 W", "I-105 W"]), ["I-105 W", "US-101 S"])
+        XCTAssertEqual(chooseDirections(both, prefer: []), ["I-105", "US-101 S"])  // not known: the road once, no direction
+        XCTAssertEqual(firstExitRef("1E;1"), "1E")
+        XCTAssertEqual(firstExitRef("22A-E"), "22A-E")
+    }
+
+    /// NAV-6: a route over a toll road says so once, by the road's ref, and says nothing when there is none.
+    func testTollRoadWarning() throws {
+        var f = Fixture(); f.signs = true
+        f.nodes = [(35.90, -78.90), (35.90, -78.89), (35.90, -78.88)]
+        var e = FxEdge(u: 0, v: 1, w: 30_000, lenDm: 9_000, flags: 1 << 10 | EdgeFlag.toll, roadClass: 0, ref: "I 294")
+        f.edges.append(e); e.u = 1; e.v = 2; f.edges.append(e)
+        let r = try route(f, (35.90, -78.895), (35.90, -78.882))
+        XCTAssertEqual(r.warnings.filter { $0.code == "toll_road" }.map(\.message), ["This route uses the toll road I-294"])
+        var g = Fixture(); g.signs = true
+        g.nodes = f.nodes
+        var n = FxEdge(u: 0, v: 1, w: 30_000, lenDm: 9_000, flags: 1 << 10, roadClass: 0, ref: "I 40")
+        g.edges.append(n); n.u = 1; n.v = 2; g.edges.append(n)
+        XCTAssertTrue(try route(g, (35.90, -78.895), (35.90, -78.882)).warnings.filter { $0.code == "toll_road" }.isEmpty)
+    }
+
     /// Motorway with a numbered, signed exit ramp that merges onto a second motorway; staying on is silent.
     func testExitAndMergeWithSigns() throws {
         var f = Fixture(); f.signs = true

@@ -1,3 +1,4 @@
+import LowbridgeEngine
 import XCTest
 @testable import LowbridgeGuidance
 
@@ -6,6 +7,47 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertEqual(VoicePrompt.speakable("Merge onto I-40 E"), "Merge onto I 40 east")
         XCTAssertEqual(VoicePrompt.speakable("Take exit 4A toward NC-147 / US-15 W"), "Take exit 4A toward N C 147 / U S 15 west")
         XCTAssertEqual(VoicePrompt.speakable("Turn left onto West Chapel Hill Street"), "Turn left onto West Chapel Hill Street")
+    }
+
+    /// NAV-6: how US routes are read out.
+    func testSpeakableUSRoutes() {
+        XCTAssertEqual(VoicePrompt.speakable("Take exit 168B for SR-520 toward Bellevue"), "Take exit 168B for State Route 520 toward Bellevue")
+        XCTAssertEqual(VoicePrompt.speakable("Keep left onto TX-183 TEXpress"), "Keep left onto Texas 183 TEXpress")
+        XCTAssertEqual(VoicePrompt.speakable("Merge onto CA-110 S"), "Merge onto California 110 south")
+        XCTAssertEqual(VoicePrompt.speakable("Take exit 22A-E for I-678"), "Take exit 22 A through E for I 678")
+        XCTAssertEqual(VoicePrompt.speakable("Take exit 1-1E for NY-878 E"), "Take exit 1-1E for New York 878 east")
+    }
+
+    private func man(_ type: String, _ text: String, dist: Double) -> Maneuver {
+        let j: [String: Any] = ["type": type, "location": ["lat": 0, "lon": 0], "geometry_index": 0, "bearing_before_deg": 0, "bearing_after_deg": 0, "distance_m": dist,
+                                "duration_s": 0, "street_name": "", "ref": "", "destination": "", "destination_ref": "", "exit_ref": "", "instruction": text, "road": "", "distance_before_m": 0]
+        return try! JSONDecoder().decode(Maneuver.self, from: JSONSerialization.data(withJSONObject: j))
+    }
+
+    func testChainedManeuvers() {
+        let a = man("turn", "Turn right onto Main Street", dist: 120), b = man("turn", "Turn left onto 2nd Avenue", dist: 900)
+        XCTAssertEqual(VoicePrompt.chained(a, next: b, legSpeed: 8), "Turn right onto Main Street, then turn left onto 2nd Avenue")
+        XCTAssertEqual(VoicePrompt.chained(man("turn", "Turn right", dist: 400), next: b, legSpeed: 8), "Turn right")  // far apart
+        XCTAssertEqual(VoicePrompt.chained(man("keep", "Keep left for I-35E", dist: 250), next: b, legSpeed: 28), "Keep left for I-35E, then turn left onto 2nd Avenue")  // 250 m is 9 s at 28 m/s
+        XCTAssertEqual(VoicePrompt.chained(a, next: man("arrive", "You have arrived", dist: 0), legSpeed: 8), a.instruction)  // the arrival says itself
+    }
+
+    func testLongLegRoadIsTheRefWhenThereIsOne() {
+        var m = man("turn", "Turn left onto West Park Street", dist: 85_000)
+        m.road = "West Park Street"; m.ref = "US 89;MT 56"
+        XCTAssertEqual(VoicePrompt.legRoad(m), "US-89")
+        m.ref = ""
+        XCTAssertEqual(VoicePrompt.legRoad(m), "West Park Street")
+    }
+
+    func testLongLegReassurance() {
+        XCTAssertEqual(VoicePrompt.reassurance(road: "I-90 W", remaining_m: 40_234), "Continue on I-90 W for 25 miles")
+        XCTAssertNil(VoicePrompt.reassurance(road: "I-90 W", remaining_m: 5_000))
+        XCTAssertNil(VoicePrompt.reassurance(road: "", remaining_m: 40_000))
+        var p = VoicePrompter()
+        XCTAssertEqual(p.reassure(route: 1, step: 2, road: "I-90 W", toStep_m: 39_800, legLength_m: 40_234)?.text, "Continue on I 90 west for 25 miles")
+        XCTAssertNil(p.reassure(route: 1, step: 2, road: "I-90 W", toStep_m: 39_000, legLength_m: 40_234))  // once
+        XCTAssertNil(p.reassure(route: 1, step: 3, road: "I-90 W", toStep_m: 20_000, legLength_m: 40_234))  // first sighted well into the leg: not now
     }
 
     func testDistanceWording() {

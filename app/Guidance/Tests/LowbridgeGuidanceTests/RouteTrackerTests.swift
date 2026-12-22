@@ -152,4 +152,22 @@ final class RouteTrackerTests: XCTestCase {
         XCTAssertFalse(d.record(offset_m: 300, at: fix(0, east_m: 330), speed_mps: 8, accuracy_m: 10))
         XCTAssertTrue(d.record(offset_m: 300, at: fix(0, east_m: 340), speed_mps: 8, accuracy_m: 10))
     }
+
+    /// NAV-6: out 5 vertices and back along the same street (a U-turn at vertex 5): after the turn the car is on the way back, never on the way out again.
+    func testUTurnOnTheSameStreetDoesNotStepBack() throws {
+        let out = (0...5).map { [Self.lon, Self.lat0 + Double($0) * Self.step] }, coords = out + out.dropLast().reversed()
+        func m(_ type: String, _ idx: Int) -> [String: Any] {
+            ["type": type, "location": ["lat": coords[idx][1], "lon": Self.lon], "geometry_index": idx, "bearing_before_deg": 0, "bearing_after_deg": 0, "distance_m": 0, "duration_s": 10,
+             "street_name": "", "ref": "", "destination": "", "destination_ref": "", "exit_ref": "", "instruction": type, "road": "", "distance_before_m": 0]
+        }
+        let json: [String: Any] = ["distance_m": 1112, "duration_s": 100, "geometry": ["type": "LineString", "coordinates": coords],
+                                   "snapped_origin": ["lat": Self.lat0, "lon": Self.lon], "snapped_destination": ["lat": Self.lat0, "lon": Self.lon],
+                                   "maneuvers": [m("depart", 0), m("u_turn", 5), m("arrive", 10)], "warnings": []]
+        let route = try JSONDecoder().decode(Route.self, from: JSONSerialization.data(withJSONObject: json))
+        var t = RouteTracker(route: route, line: coords.map { GeoPoint(latitude: $0[1], longitude: $0[0]) })
+        var steps: [Int] = []
+        for north in [1.0, 3, 4.9, 4.95, 5, 4.95, 4.6, 4.0, 3, 1] { steps.append(try XCTUnwrap(t.update(fix(north, east_m: 2))).step) }
+        XCTAssertEqual(steps, steps.sorted(), "\(steps)")
+        XCTAssertEqual(steps.last, 2)
+    }
 }

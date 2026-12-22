@@ -391,7 +391,7 @@ final class RouteModel {
     private func publishBadge(_ loc: CLLocation, graph g: Graph) {
         let l = ahead?.state.speedLimit, country = g.metadata["country"] as? String ?? "US"
         let b = SpeedBadge.make(value: l?.value, unit: l?.unit, conditional: l?.conditional ?? false, country: country,
-                                speed_mps: loc.speed, margin: SpeedBadge.margin)
+                                speed_mps: loc.speed, margin: SpeedBadge.margin, inferred: l?.inferred ?? false)
         if b != speedBadge { speedBadge = b }  // published on change only: no redraw for a fix that shows the same
     }
 
@@ -483,8 +483,10 @@ final class RouteModel {
     private func speak(_ p: GuidanceProgress) {
         guard let ms = route?.maneuvers, p.step > 0, p.step < ms.count, !p.arrived else { return }
         let m = ms[p.step], prev = ms[p.step - 1]
-        voice.update(route: routeID, step: p.step, type: m.type, instruction: m.instruction,
-                     legSpeed: prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0, toStep_m: p.toStep_m, at: p.snappedPoint)
+        let legSpeed = prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0
+        voice.reassure(route: routeID, step: p.step, road: VoicePrompt.legRoad(prev), toStep_m: p.toStep_m, legLength_m: prev.distance_m)
+        voice.update(route: routeID, step: p.step, type: m.type, instruction: VoicePrompt.chained(m, next: p.step + 1 < ms.count ? ms[p.step + 1] : nil, legSpeed: legSpeed),
+                     legSpeed: legSpeed, toStep_m: p.toStep_m, at: p.snappedPoint)
     }
 
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.

@@ -29,7 +29,8 @@ public struct RouteTracker {
     public let line: [GeoPoint]
     private let along: [Double]  // distance along the line to each vertex, m
     private var seg = 0          // segment (line[seg] to line[seg + 1]) of the last snap
-    static let window_m = 600.0, nearAhead_m = 150.0, nearAccept_m = 40.0
+    private var lastAt = 0.0, lastT = 0.0  // distance along the line of the last snap, and the fraction of its segment
+    static let window_m = 600.0, nearAhead_m = 150.0, nearAccept_m = 40.0, tie_m = 0.1, jitter_m = 15.0
 
 
     public init(route: Route, line: [GeoPoint]) {
@@ -57,16 +58,23 @@ public struct RouteTracker {
                 let (dx, dy) = (bx - ax, by - ay), len2 = dx * dx + dy * dy
                 let t = len2 > 0 ? min(max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
                 let d = hypot(ax + t * dx, ay + t * dy)
-                if d < best.d { best = (d, i, t) }
+                // NAV-6: where the route doubles back on the same street (a U-turn) both legs are equally near; the later one is where the car is after the turn
+                if d < best.d - Self.tie_m || (d <= best.d + Self.tie_m && i > best.i) { best = (d, i, t) }
                 i += 1
             }
             return best
         }
         var best = nearest(Self.nearAhead_m)
         if best.d > Self.nearAccept_m { best = nearest(Self.window_m) }
-        seg = best.i
+        // NAV-6: GPS jitter must not step the car back over a maneuver it has just passed (found at U-turns and close junctions: one fix back, the next forward)
+        if best.i < seg || (best.i == seg && best.t < lastT) {
+            let back = lastAt - (along[best.i] + best.t * (along[best.i + 1] - along[best.i]))
+            if back > 0 && back <= Self.jitter_m, best.d <= Self.nearAccept_m { best = (best.d, seg, lastT) }
+        }
+        seg = best.i; lastT = best.t
         let (a, b) = (line[seg], line[seg + 1])
         let at = along[seg] + best.t * (along[seg + 1] - along[seg])
+        lastAt = at
         let snapped = GeoPoint(latitude: a.latitude + best.t * (b.latitude - a.latitude),
                                longitude: a.longitude + best.t * (b.longitude - a.longitude))
         // Upcoming maneuver: the first whose point lies ahead of the snap (the last one, `arrive`, at worst).

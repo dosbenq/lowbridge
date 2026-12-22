@@ -19,6 +19,8 @@ public struct SpeedLimitAhead: Equatable {
     public var limit_mps: Double?
     public var conditional: Bool      // a maxspeed:conditional rule is in force
     public var next: Change?          // the next change of the limit within `features_m`
+    /// NAV-6: no sign is mapped on this stretch, so this is the last posted limit of the same road, carried forward (a limit holds until the next sign). `value` stays what it was.
+    public var inferred = false
 }
 public struct FeatureAhead: Equatable {  // horizon `road_feature`: stop, give_way, traffic_signals, level_crossing, traffic_calming, hazard, speed_camera
     public var type: String, applies_to: String, detail: String
@@ -62,6 +64,8 @@ public struct AheadState: Equatable {
 /// before the extend and update messages of its fix).
 public struct AheadFeed {
     public var config = AheadConfig()
+    /// How far past the last posted limit it is carried over an unsigned stretch of the same road.
+    static let carryLimit_m = 5000.0
     public private(set) var store = HorizonStore()
     public private(set) var state = AheadState()
     public init() {}
@@ -73,6 +77,15 @@ public struct AheadFeed {
         return state
     }
 
+    /// NAV-6 (US-15): the limit to show where the spot in force (`cur`) has none: the last posted one, when the road at `at` is the road it was posted
+    /// on (same display name and class) and it was posted at most `carryLimit_m` back. A posted limit holds until the next sign.
+    static func carried(from cur: SpeedSpot, at: Double, speeds: [SpeedSpot], roads: [RoadSpot]) -> SpeedSpot? {
+        guard let prior = speeds.last(where: { $0.at_m < cur.at_m && $0.value != nil }), at - prior.at_m <= carryLimit_m else { return nil }
+        func road(_ x: Double) -> RoadSpot? { roads.last { $0.at_m <= x } }
+        guard let a = road(prior.at_m), let b = road(at), a.road_class == b.road_class, !b.road.isEmpty, a.road == b.road else { return nil }
+        return prior
+    }
+
     public static func state(_ store: HorizonStore, _ c: AheadConfig = .init()) -> AheadState {
         var s = AheadState()
         s.mode = store.meta?.mode ?? "free"
@@ -81,10 +94,12 @@ public struct AheadFeed {
 
         /// The step profile's spot in force at `x`.
         func limit(_ x: Double) -> SpeedSpot? { pr.speed_limit?.spots.last { $0.at_m <= x } }
-        if let cur = limit(at) {
+        if var cur = limit(at) {
+            var inferred = false
+            if cur.value == nil, let prior = Self.carried(from: cur, at: at, speeds: pr.speed_limit?.spots ?? [], roads: pr.road?.spots ?? []) { cur = prior; inferred = true }
             let next = pr.speed_limit?.spots.first { $0.at_m > at && $0.at_m - at <= c.features_m && ($0.value, $0.unit) != (cur.value, cur.unit) }
             s.speedLimit = SpeedLimitAhead(value: cur.value, unit: cur.unit, limit_mps: cur.limit_mps, conditional: cur.source == "maxspeed:conditional",
-                                           next: next.map { .init(value: $0.value, distance_m: $0.at_m - at) })
+                                           next: next.map { .init(value: $0.value, distance_m: $0.at_m - at) }, inferred: inferred)
         }
         s.features = (pr.road_feature?.spots ?? []).filter { $0.at_m >= at && $0.at_m - at <= c.features_m }
             .map { FeatureAhead(type: $0.type, applies_to: $0.applies_to, detail: $0.detail, distance_m: $0.at_m - at, location: $0.location) }
