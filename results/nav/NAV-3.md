@@ -167,7 +167,53 @@ warnings). That is 408 car trips (all city, suburban and highway trips and 70 of
 Re-recorded on purpose. 45 of the 50 trips are routed (5 have no legal route); their times rise, and 22 take other roads. On the 28 car trips against TomTom's typical time:
 median ratio 0.80 before, 1.01 after; median error 19.7% before, 7.9% after; trips on TomTom's roads 57% both times.
 
-@@REG@@
+| Trip | s before | s after | Valhalla s | km before | km after | same road as Valhalla before | after |
+|---|---|---|---|---|---|---|---|
+| car guess_rd to fayetteville | 774 | 1015 | 708 | 11.1 | 11.1 | 100% | 100% |
+| car southpoint_n to alston | 279 | 337 | 239 | 3.1 | 3.1 | 100% | 100% |
+| car station to nccu | 337 | 445 | 376 | 3.2 | 4.6 | 94% | 7% |
+| car i85_n to brightleaf | 524 | 777 | 541 | 7.0 | 7.0 | 94% | 94% |
+| car lakewood to roxboro | 681 | 1021 | 864 | 9.2 | 15.4 | 37% | 79% |
+| car nccu to ninth | 493 | 670 | 571 | 5.0 | 5.0 | 22% | 22% |
+| car erwin to roxboro | 548 | 718 | 554 | 8.9 | 10.4 | 62% | 100% |
+| car hillandale to nccu | 683 | 821 | 635 | 11.3 | 11.3 | 99% | 99% |
+| car fayetteville to club | 669 | 767 | 649 | 13.5 | 13.5 | 100% | 100% |
+| car brightleaf to duke_hosp | 171 | 202 | 247 | 2.7 | 2.7 | 100% | 100% |
+| car station to southpoint_n | 609 | 764 | 563 | 8.2 | 8.9 | 42% | 26% |
+| car southpoint_n to roxboro | 909 | 1137 | 768 | 12.5 | 15.9 | 27% | 34% |
+| car nccu to brightleaf | 331 | 445 | 479 | 4.2 | 4.2 | 16% | 16% |
+| car hope_valley to i85_n | 936 | 1231 | 983 | 13.2 | 18.9 | 39% | 91% |
+| car bulls to duke_chapel | 410 | 552 | 375 | 5.6 | 5.6 | 100% | 100% |
+| car club to cole_mill | 461 | 500 | 687 | 11.7 | 11.7 | 99% | 99% |
+| car cole_mill to fayetteville | 773 | 888 | 961 | 14.8 | 14.8 | 99% | 99% |
+| car duke_chapel to brightleaf | 356 | 470 | 450 | 4.7 | 4.7 | 38% | 38% |
+| car i85_n to lakewood | 771 | 1127 | 867 | 10.3 | 16.0 | 37% | 100% |
+| car brightleaf to northgate | 465 | 573 | 441 | 7.0 | 12.2 | 24% | 14% |
+| car cole_mill to hope_valley | 531 | 646 | 749 | 10.1 | 9.5 | 99% | 80% |
+| car roxboro to cole_mill | 564 | 666 | 805 | 11.9 | 11.9 | 99% | 99% |
+| car club to nccu | 492 | 731 | 449 | 6.1 | 6.1 | 100% | 32% |
+| car duke_hosp to i85_n | 611 | 825 | 625 | 7.6 | 11.4 | 24% | 100% |
+| car roxboro to hillandale | 451 | 552 | 490 | 8.2 | 8.2 | 100% | 100% |
+| car hillandale to bulls | 536 | 675 | 501 | 9.1 | 9.1 | 98% | 98% |
+| car cole_mill to lakewood | 487 | 573 | 723 | 7.1 | 7.1 | 42% | 42% |
+| car duke_hosp to fayetteville | 550 | 657 | 519 | 9.0 | 9.0 | 100% | 100% |
+| box truck 13 ft: i85_n to hope_valley | 985 | 1200 |  | 19.0 | 18.4 |  |  |
+| tractor-trailer 4.15 m: club to brightleaf | 389 | 568 |  | 5.7 | 5.7 |  |  |
+| box truck 13 ft: hope_valley to guess_rd | 827 | 1012 |  | 15.2 | 14.6 |  |  |
+| tractor-trailer 4.15 m: cole_mill to alston | 823 | 950 |  | 14.3 | 14.3 |  |  |
+| tall truck 4.4 m: roxboro to brightleaf | 582 | 786 |  | 7.9 | 13.1 |  |  |
+| tractor-trailer 4.15 m: hillandale to cole_mill | 470 | 585 |  | 5.7 | 8.1 |  |  |
+| box truck 13 ft: guess_rd to brightleaf | 440 | 620 |  | 5.3 | 5.3 |  |  |
+| tall truck 4.4 m: lakewood to hillandale | 657 | 792 |  | 11.4 | 11.2 |  |  |
+| tractor-trailer 4.15 m: bulls to roxboro | 503 | 730 |  | 6.5 | 6.5 |  |  |
+| box truck 13 ft: nccu to cole_mill | 758 | 933 |  | 12.0 | 12.0 |  |  |
+| tractor-trailer 4.15 m: i85_n to bulls | 623 | 891 |  | 9.0 | 8.8 |  |  |
+| tall truck 4.4 m: brightleaf to cole_mill | 466 | 527 |  | 8.1 | 8.1 |  |  |
+| tractor-trailer 4.15 m: northgate to roxboro | 440 | 553 |  | 6.5 | 7.6 |  |  |
+| box truck 13 ft: cole_mill to guess_rd | 595 | 745 |  | 8.7 | 8.7 |  |  |
+| tall truck 4.4 m: duke_chapel to guess_rd | 542 | 732 |  | 6.6 | 7.6 |  |  |
+| tractor-trailer 4.15 m: northgate to lakewood | 683 | 818 |  | 12.1 | 12.7 |  |  |
+| box truck 13 ft: guess_rd to erwin | 482 | 637 |  | 7.3 | 8.7 |  |  |
 
 ## Compare page (#194)
 
