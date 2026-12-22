@@ -9,8 +9,16 @@ public final class EdgeCosts {
     /// Delays (ms) included in `wt` that sit at the end of the edge (junction controls, TurnCosts.swift): a partial first or
     /// last edge pays them in full only when it reaches the end, instead of pro rata.
     let endDelayMs: [Int: UInt32]
-    init(wt: [UInt32], revW: [UInt32], band: String, tripConstantS: Double, endDelayMs: [Int: UInt32] = [:]) {
-        self.wt = wt; self.revW = revW; self.band = band; self.tripConstantS = tripConstantS; self.endDelayMs = endDelayMs
+    /// Driving time (ms, without end delays) of an edge on an empty road, where the model knows it: what live speeds, given as a share of free
+    /// flow, are applied to (Traffic.swift). nil: the weights themselves are free flow.
+    let freeMs: ((Int) -> Double)?
+    /// Names this table in caches. (An object's address is reused once it is gone, so it cannot.)
+    let id: Int
+    private static let lock = NSLock()
+    private static var last = 0
+    init(wt: [UInt32], revW: [UInt32], band: String, tripConstantS: Double, endDelayMs: [Int: UInt32] = [:], freeMs: ((Int) -> Double)? = nil) {
+        self.wt = wt; self.revW = revW; self.band = band; self.tripConstantS = tripConstantS; self.endDelayMs = endDelayMs; self.freeMs = freeMs
+        id = Self.lock.withLock { Self.last += 1; return Self.last }
     }
     /// Time of the part [a, b] of edge e (fractions of its length). A point within 0.1% of the end (a snap onto the junction)
     /// reaches the end.

@@ -18,11 +18,12 @@ struct Avoid {
 extension Engine {
     /// Search weights with the penalty added, on top of `base` (learned costs) or the graph weights.
     func avoidCosts(_ a: Avoid, base: EdgeCosts?) -> EdgeCosts {
-        let k = a.key + (base.map { "\(ObjectIdentifier($0).hashValue)" } ?? "")
+        let k = a.key + (base.map { "\($0.id)" } ?? "")
         if let c = avoidCache[k] { return c }
         let g = graph, w = base?.wt ?? g.wt
         var wt = w
         for e in 0..<g.edgeCount where a.hits(g, e) { wt[e] = UInt32(min(Int(w[e]) * 10 + 60_000, Avoid.capMs)) }
+        if avoidCache.count >= 4 { avoidCache.removeAll() }  // tables of other times of day
         let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: base?.band ?? "base", tripConstantS: base?.tripConstantS ?? 0,
                           endDelayMs: base?.endDelayMs ?? [:])
         avoidCache[k] = c

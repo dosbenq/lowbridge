@@ -1,6 +1,6 @@
 # Route request / response
 
-**Status: v1.12** (1.12 adds the `traffic` request overlay, LB-199; 1.11 makes `options.intersection_costs` default `true`, LB-198; 1.10 adds `options.lane_corridors` and `route.lane_corridors`, LB-066; 1.9 adds `options.intersection_costs` and `meta.intersection_costs`, LB-197; 1.8 adds `route.lane_moments` and lookahead `preferred` lanes, LB-067; 1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
+**Status: v1.13** (1.13 makes travel times depend on road class, place and the hour of `departure_time`, NAV-3, [costs.md](costs.md); no field changes; 1.12 adds the `traffic` request overlay, LB-199; 1.11 makes `options.intersection_costs` default `true`, LB-198; 1.10 adds `options.lane_corridors` and `route.lane_corridors`, LB-066; 1.9 adds `options.intersection_costs` and `meta.intersection_costs`, LB-197; 1.8 adds `route.lane_moments` and lookahead `preferred` lanes, LB-067; 1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
 `route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051; 1.5 adds `options.alternatives` and `routes`, LB-050; 1.6 adds `route.edge_ids` and `route.start_offset_m`, LB-047; 1.7 adds `waypoints[i].number` and the `waypoint_index`, `waypoint_number`, `waypoint_label` response fields, #121). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
@@ -24,7 +24,7 @@ Renaming or removing a field, or changing a unit, needs `2.0`.
 | `origin` | coordinate | yes | snapped to the nearest routable edge |
 | `start_heading_deg` | number | no | direction of travel at the origin, degrees clockwise from true north, 0-360 (else `invalid_request`). For rerouting after a missed turn: a starting edge whose direction at the snapped point is more than 90 degrees off the heading gets a 6 hour penalty, so the route continues forward and turns round later; it U-turns at the start only when nothing else reaches the destination. The penalty is not part of `duration_s`. Omitted: no preference. `origin.heading_deg` is accepted as an alias (`start_heading_deg` wins). |
 | `destination` | coordinate | yes | |
-| `departure_time` | string | no | ISO 8601 with offset, e.g. `2026-12-15T07:30:00-05:00`. Default: now. Conditional restrictions are evaluated at this time for the whole route (v1); with `waypoints`, each later leg uses this time plus the durations of the legs before it. |
+| `departure_time` | string | no | ISO 8601 with offset, e.g. `2026-12-15T07:30:00-05:00`. Default: now for restrictions, and a weekday midday for travel times (1.13: send the time to get the speeds of that hour). Conditional restrictions are evaluated at this time for the whole route (v1); with `waypoints`, each later leg uses this time plus the durations of the legs before it. |
 | `vehicle` | object | no | omitted: an ordinary car, no size limits checked |
 | `vehicle.height_m` | number | no | |
 | `vehicle.width_m` | number | no | |

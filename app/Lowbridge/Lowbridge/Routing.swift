@@ -62,6 +62,7 @@ final class RouteService: @unchecked Sendable {
         req.start_heading_deg = heading
         req.waypoints = via.isEmpty ? nil : via
         req.options = options ?? RouteOptions(); req.options?.lane_corridors = true
+        req.departure_time = ISO8601DateFormatter().string(from: Date())  // NAV-3: typical speeds at this hour
         return req
     }
 
@@ -77,6 +78,7 @@ final class RouteService: @unchecked Sendable {
             req.start_heading_deg = heading
             req.waypoints = via.isEmpty ? nil : via
             req.traffic = traffic  // LB-199: live speeds for this request only
+            req.departure_time = ISO8601DateFormatter().string(from: Date())  // NAV-3: typical speeds at this hour
             var o = options  // the avoid options, with the learned cost model on top when it is enabled
             if let l = learned { if o == nil { o = l } else { o!.cost_model = l.cost_model } }
             req.options = o
@@ -201,7 +203,7 @@ final class RouteModel {
     var alongRoute: (route: Route, request: RouteRequest, from_m: Double)? {
         guard let r = route, r.edge_ids != nil, let a = r.geometry.coordinates.first, let b = r.geometry.coordinates.last else { return nil }
         var req = RouteRequest(origin: Coordinate(lat: a[1], lon: a[0]), destination: Coordinate(lat: b[1], lon: b[0]))
-        req.vehicle = vehicle.request; req.options = avoid.request
+        req.vehicle = vehicle.request; req.options = avoid.request; req.departure_time = ISO8601DateFormatter().string(from: Date())
         let done = navigating ? progress.map { max(r.distance_m - $0.remaining_m, 0) } ?? 0 : 0
         return (r, req, min(done, max(r.distance_m - 100, 0)))
     }

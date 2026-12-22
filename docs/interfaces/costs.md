@@ -1,6 +1,6 @@
 # Turn and intersection costs (`options.intersection_costs`)
 
-**Status: v1** (LB-197). The base cost model's time lost at turns, traffic signals, stop and give-way signs and on town
+**Status: v2** (LB-197; NAV-3 added typical speeds by road class, place and hour). The base cost model's time lost at turns, traffic signals, stop and give-way signs and on town
 streets, on top of the graph's speed-limit `weight_ms` ([graph.md](graph.md)). On by default
 since route.md 1.11 (LB-198, the regression suite is recorded under it); `options.intersection_costs: false` turns it off
 ([route.md](route.md) 1.9). `Engine.prepare()` builds the model (about 1 s on the NC graph) so the first request does not. Code: `engine/swift/LowbridgeEngine/Sources/LowbridgeEngine/TurnCosts.swift`
@@ -10,7 +10,7 @@ already (`FEATURES`, `NODE_FLAGS`, `EDGES`, `METADATA.country`).
 ## Model
 
 ```
-edge_ms  = weight_ms x urban_factor[class]          (urban edges only, else x 1)
+edge_ms  = weight_ms x typical[class, town or country, hour]
          + traffic_signals_s                         (a signal on this approach)
          + stop_s | all_way_stop_s | give_way_s      (a sign on this approach; the largest if several)
 turn_ms  = angle cost(bearing change, side of road)  (at a junction: 3 or more neighbouring nodes)
@@ -45,8 +45,24 @@ ends at `u_turn_s` plus the angle cost.
   important roads (`minorApproach`). OSRM uses the same "a stop sign is near the junction it controls" heuristic.
 - Level crossings, traffic calming and hazards are not costed.
 
-**Urban slowdown.** An edge is urban when the 0.01 degree cell (about 1 km2) of its start node has at least
-`urban_junctions_per_km2` junctions per km2; its time is multiplied by `urban_time_factor` of its class.
+**Typical speeds (NAV-3).** An edge is urban when the 0.01 degree cell (about 1 km2) of its start node has at least
+`urban_junctions_per_km2` junctions per km2. Its speed-limit time is multiplied by `urban_time_factor[class]` and by the hour's
+multiplier in `day_profile`; any other edge by `rural_time_factor[class]`, the same all day. Ramps (link roads) are the class `link`.
+An urban edge is never cheaper than a rural one of its class at any hour. The cell router depends on that: where the `local`
+cell is not loaded yet, junctions are missing and a town looks like country, so its roads look faster, never slower, and the loop
+fetches the cell if a route wants to go there.
+
+- **Source.** The numbers are computed by `ml/typical/typical_speeds.py` from public measurements: FHWA's national median speeds
+  on the National Highway System (level) and the open data of Austin, Chicago and New York (shape of the day). They ship as the
+  defaults of `IntersectionParams`; nothing is looked up at run time and no key is needed. `ml/typical/README.md` has the method,
+  the licences and how to refresh them. TomTom is only the yardstick they are measured against (`results/nav/NAV-3.md`).
+- **Hour.** The local time at the origin at `departure_time`: `METADATA.timezones`, and in a graph joined from cells of several zones the
+  one whose standard time fits the longitude of the origin. The multiplier is the mean of the profile over the time the trip
+  takes (straight line at 70 km/h), so a long drive that starts in a peak is not priced as if the peak lasted all day. It is
+  rounded to steps of 3% so that nearby departures share one weight table; the last two tables are kept.
+- **No `departure_time`:** midday. The engine does not read the clock for this, so a request without a time has one answer.
+- **Live traffic** is a share of free flow, so it is applied to the time at the profile's emptiest hour and used where it is slower than
+  the typical time; the usual slowdown of the hour does not count twice.
 
 ## Constants
 

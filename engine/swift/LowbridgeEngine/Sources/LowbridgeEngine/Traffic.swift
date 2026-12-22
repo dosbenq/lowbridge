@@ -100,7 +100,9 @@ extension Engine {
         for e in speed.keys.sorted() {
             let old = base.wt[e], d = min(base.endDelayMs[e] ?? 0, old)
             let f = Self.trafficFactor(pct: speed[e]!, fresh: fresh)
-            let new = UInt32(min((Double(old - d) * f).rounded() + Double(d), Double(UInt32.max / 4)))
+            // The live speed is a share of free flow; the typical time may already hold the usual slowdown of this hour (NAV-3), which must not count twice.
+            let free = min(base.freeMs?(e) ?? Double(old - d), Double(old - d))
+            let new = UInt32(min((free * f).rounded() + Double(d), Double(UInt32.max / 4)))
             guard new > old else { continue }
             wt[e] = new; setRev(e, new, &revW)
             if sWt != nil {  // avoid penalties scale with the edge: the search keeps the same preference
@@ -124,8 +126,8 @@ extension Engine {
         // The A* bound of the turn search (SearchTurns.swift) is cached by weight-table identity. Live speeds only slow edges, so
         // the typical table's bound holds; seeding it here also replaces any stale entry left at a reused address.
         if let tm = o.turns, let c = o.costs {
-            if let prev = ctx.traffic?.live { tm.vmaxCache[ObjectIdentifier(prev)] = nil }  // an earlier leg of a trip with stops
-            tm.vmaxCache[ObjectIdentifier(live)] = tm.vmax(c)
+            if let prev = ctx.traffic?.live { tm.vmaxCache[prev.id] = nil }  // an earlier leg of a trip with stops
+            tm.vmaxCache[live.id] = tm.vmax(c)
         }
         o.costs = live
         applied.typical = base; applied.live = live; applied.covered = Set(speed.keys)
@@ -136,7 +138,7 @@ extension Engine {
     func annotateTraffic(_ resp: inout RouteResponse, _ ctx: RequestContext) {
         guard let t = ctx.traffic else { return }
         resp.meta.traffic = t.status
-        if let tm = intersectionModel, let l = t.live { tm.vmaxCache[ObjectIdentifier(l)] = nil }
+        if let tm = intersectionModel, let l = t.live { tm.vmaxCache[l.id] = nil }
         func annotate(_ r: inout Route) {
             if let w = t.warning { r.warnings.append(w); return }
             guard let typ = t.typical, let live = t.live, let ids = r.edge_ids, !ids.isEmpty else { return }

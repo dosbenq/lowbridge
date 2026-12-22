@@ -142,6 +142,42 @@ case "gate":
                                   "peak_rss_mb": peakRSSMB(), "warm": warm]
     try json(summary).write(toFile: out + "/summary.json", atomically: true, encoding: .utf8)
     print(json(summary))
+case "batch":
+    // lowbridge-cells batch <cells dir> <trips.json> <out.jsonl> [--params a.json,b.json] [--slice i/n]: route every trip from cells and write, per
+    // trip and parameter file, time, km, geometry and the per-edge trace (NAV-3, scripts/nav3). The corridor is the first parameter
+    // set's; the others are routed on the same joined graph (good for comparing, not for a final answer: run them alone for that).
+    guard a.count >= 5 else { print("usage: lowbridge-cells batch <cells dir> <trips.json> <out.jsonl> ..."); exit(2) }
+    let tj = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[3])!) as! [String: Any]
+    var trips = tj["trips"] as! [[String: Any]]
+    if let s = opt("--slice") { let p = s.split(separator: "/").map { Int($0)! }; trips = trips.enumerated().filter { $0.offset % p[1] == p[0] }.map { $0.element } }
+    let sets = try (opt("--params")?.split(separator: ",").map(String.init) ?? [""]).map { p in (p, p.isEmpty ? IntersectionParams() : try IntersectionParams.load(path: p)) }
+    let truck = try tj["truck_profile"].map { try JSONDecoder().decode(Vehicle.self, from: JSONSerialization.data(withJSONObject: $0)) }
+    let store = try CellStore(root: URL(fileURLWithPath: a[2]))
+    let router = CellRouter(store: store, config: config)
+    router.intersectionParams = sets[0].1
+    FileManager.default.createFile(atPath: a[4], contents: nil)
+    let fh = FileHandle(forWritingAtPath: a[4])!
+    for (n, t) in trips.enumerated() {
+        autoreleasepool {
+            let o = t["origin"] as! [String: Double], d = t["destination"] as! [String: Double]
+            var req = RouteRequest(origin: Coordinate(lat: o["lat"]!, lon: o["lon"]!), destination: Coordinate(lat: d["lat"]!, lon: d["lon"]!))
+            req.departure_time = t["depart"] as? String ?? DEPART; req.options = RouteOptions(cost_model: "base")
+            if t["mode"] as? String == "truck" { req.vehicle = truck }
+            store.clearCache()
+            for (i, s) in sets.enumerated() {
+                var row: [String: Any] = ["id": t["id"]!, "params": s.0]
+                do {
+                    if i > 0 && router.lastEngine == nil { continue }
+                    let resp = try i == 0 ? router.route(req).response : { router.lastEngine!.intersectionParams = s.1; return router.lastEngine!.route(req) }()
+                    if let r = resp.route, let eng = router.lastEngine {
+                        row["s"] = r.duration_s; row["km"] = r.distance_m / 1000; row["line"] = r.geometry.coordinates; row["trace"] = eng.intersections.trace(r)
+                    } else { row["error"] = resp.error?.code ?? "error" }
+                } catch { row["error"] = "\(error)" }
+                fh.write(Data((json(row) + "\n").utf8))
+            }
+        }
+        if n % 10 == 9 { print("\(n + 1)/\(trips.count)"); fflush(stdout) }
+    }
 case "compare":
     // lowbridge-cells compare <cells dir> <trips.json> <out.csv> --config a --against b: each trip routed from cells twice, with two
     // corridor rules, for trips no whole graph in memory can answer (the reference is the other rule's route).

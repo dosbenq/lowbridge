@@ -242,7 +242,8 @@ public final class Engine {
         if opt?.intersection_costs != false {  // default on (#198); TurnCosts.swift: edge delays in the weights, turn costs in the search
             let t = intersections
             o.turns = t
-            o.costs = o.costs.map { t.learnedCosts($0) } ?? t.baseCosts()
+            o.costs = o.costs.map { t.learnedCosts($0) } ?? t.baseCosts(req.departure_time == nil ? .midday  // no departure time: a midday trip, whatever the clock says
+                : t.timeOfDay(override ?? departure, lon: req.origin.lon, km: dist((req.origin.lat, req.origin.lon), (req.destination.lat, req.destination.lon)) / 1000))
             ctx.intersections = true
         }
         o.hgv = req.vehicle?.hgv ?? false
