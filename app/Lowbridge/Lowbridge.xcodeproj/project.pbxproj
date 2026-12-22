@@ -77,6 +77,8 @@
 		NV1000000000000000000101 /* Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = NV1000000000000000000201 /* Onboarding.swift */; };
 		NV1000000000000000000102 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = NV1000000000000000000202 /* Assets.xcassets */; };
 		NV1000000000000000000103 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = NV1000000000000000000203 /* PrivacyInfo.xcprivacy */; };
+		CB7700000000000000000B01 /* OfflineMaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7700000000000000000A01 /* OfflineMaps.swift */; };
+		CB7700000000000000000B02 /* OfflineMapsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7700000000000000000A02 /* OfflineMapsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -140,6 +142,8 @@
 		NV1000000000000000000201 /* Onboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Onboarding.swift; sourceTree = "<group>"; };
 		NV1000000000000000000202 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		NV1000000000000000000203 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		CB7700000000000000000A01 /* OfflineMaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineMaps.swift; sourceTree = "<group>"; };
+		CB7700000000000000000A02 /* OfflineMapsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineMapsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -209,6 +213,8 @@
 				CB7400000000000000000202 /* LandmarkBench.swift */,
 				CB7700000000000000000202 /* CellBench.swift */,
 				CB7700000000000000000203 /* CellSource.swift */,
+				CB7700000000000000000A02 /* OfflineMapsView.swift */,
+				CB7700000000000000000A01 /* OfflineMaps.swift */,
 				CB7800000000000000000203 /* CellDirections.swift */,
 				CB7400000000000000000201 /* Landmarks.swift */,
 				CB4000000000000000000201 /* SpeedLimitBadge.swift */,
@@ -394,6 +400,8 @@
 				CB7400000000000000000102 /* LandmarkBench.swift in Sources */,
 				CB7700000000000000000102 /* CellBench.swift in Sources */,
 				CB7700000000000000000103 /* CellSource.swift in Sources */,
+				CB7700000000000000000B02 /* OfflineMapsView.swift in Sources */,
+				CB7700000000000000000B01 /* OfflineMaps.swift in Sources */,
 				CB7800000000000000000103 /* CellDirections.swift in Sources */,
 				CB7400000000000000000101 /* Landmarks.swift in Sources */,
 				CB4000000000000000000101 /* SpeedLimitBadge.swift in Sources */,

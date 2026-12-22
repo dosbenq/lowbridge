@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         RegionManager.shared.reconnect()
         StreamBench.setUp()  // WW-0: network meter when tiles stream or the bench runs
+        OfflineBench.runIfRequested()  // NAV-5: only with -offlineBench save|check
         CellBench.runIfRequested()  // WW-7: only with -cellBench YES
         SearchBench.runIfRequested()  // only with -searchBench YES
         Task { @MainActor in SimDrive.shared.launch() }  // LB-092: only with -simDrive 1
@@ -105,6 +106,7 @@ struct MapScreen: View {
                 }
                 .overlay(alignment: .bottom) {
                     VStack(alignment: .trailing, spacing: 6) {
+                        OfflineBanner()  // NAV-5
                         if world.viewOutside { OutsideCoverageBanner().frame(maxWidth: .infinity) }  // WW-19: view-only outside the coverage
                         if !model.navigating { SketchPenPanel(pen: pen) }  // PL-1
                         if voice.isActive && !model.navigating { VoicePlanCard(planner: voice).padding(.horizontal, 8) }  // LB-065
@@ -218,7 +220,7 @@ struct AboutView: View {
         NavigationStack {
             List {
                 Section {
-                    Text("Lowbridge is an offline map and navigation app. Routes respect your vehicle's height, weight and limits, and are best effort: obey road signs and use your own judgement. Not for emergency use.")
+                    Text("Lowbridge is a map of the United States that keeps working without a connection: save an area or a trip and it draws, searches and routes offline. Routes that respect vehicle height, weight and time limits come in later versions.")
                     LabeledContent("Version", value: AppInfo.version)
                     Button("Show the welcome screens again") { Onboarding.reset() }  // NAV-10: shown on the next launch
                 }
@@ -236,6 +238,7 @@ struct AboutView: View {
                     NavigationLink("Licences and credits") { LegalView() }  // NAV-10
                 }
                 Section("Map data") {
+                    NavigationLink("Offline maps") { OfflineMapsView() }  // NAV-5
                     LabeledContent("Data version", value: DataVersion.line)  // NAV-8: what a tester has
                     NavigationLink("Regions") { RegionsView() }
                 }
@@ -256,7 +259,7 @@ struct AboutView: View {
                 Section {
                     Toggle("Stream map tiles from URL", isOn: $streamTiles)
                 } header: { Text("Debug") } footer: {
-                    Text("Reads the North Carolina map from a test copy on the internet instead of this iPhone. Applies the next time the app starts.")
+                    Text("Reads the map from a test copy on the internet instead of this iPhone. Applies the next time the app starts.")
                 }
                 Section("Driving history") {
                     Text("The turns you take are counted on this device to predict your usual way. Never sent anywhere.")
