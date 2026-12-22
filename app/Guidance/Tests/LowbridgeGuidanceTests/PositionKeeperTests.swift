@@ -95,7 +95,7 @@ final class PositionKeeperTests: XCTestCase {
         XCTAssertTrue(r.shown.filter { $0.t < 40 }.isEmpty, "no position is invented before the first good fix")
     }
 
-    func testOneStrayFixAfterTheTunnelIsNotBelievedThreeAgreeingOnesAre() {
+    func testOneStrayFixAfterTheTunnelIsNotBelievedFourAgreeingOnesAre() {
         var k = PositionKeeper()
         for t in 0..<10 { XCTAssertEqual(k.accept(lat: 35.9, lon: -78.9 + Double(t) * 0.0002, speed_mps: 18, course_deg: nil, accuracy_m: 8, t: Double(t)), .use) }
         XCTAssertNotNil(k.tick(now: 20)); XCTAssertEqual(k.state, .approximate)
@@ -103,7 +103,8 @@ final class PositionKeeperTests: XCTestCase {
         XCTAssertEqual(k.accept(lat: 36.2, lon: -78.5, speed_mps: 18, course_deg: nil, accuracy_m: 10, t: 21, expected: est), .ignore(.unconfirmed))
         XCTAssertEqual(k.state, .approximate)
         XCTAssertEqual(k.accept(lat: 36.2, lon: -78.5001, speed_mps: 18, course_deg: nil, accuracy_m: 10, t: 22, expected: est), .ignore(.unconfirmed))
-        XCTAssertEqual(k.accept(lat: 36.2, lon: -78.5002, speed_mps: 18, course_deg: nil, accuracy_m: 10, t: 23, expected: est), .use)  // it really is there
+        XCTAssertEqual(k.accept(lat: 36.2, lon: -78.5002, speed_mps: 18, course_deg: nil, accuracy_m: 10, t: 23, expected: est), .ignore(.unconfirmed))
+        XCTAssertEqual(k.accept(lat: 36.2, lon: -78.5003, speed_mps: 18, course_deg: nil, accuracy_m: 10, t: 24, expected: est), .use)  // it really is there
         XCTAssertEqual(k.state, .live)
     }
 

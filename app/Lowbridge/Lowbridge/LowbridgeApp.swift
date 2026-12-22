@@ -169,10 +169,10 @@ extension MapScreen {
         .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
               signs: model.mapSigns, country: model.country, next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress,
               followUser: model.freeDrive && !model.navigating && !GPXDrive.shared.active,
-              marker: model.positionMarker,
               lanes: model.laneStageOverlay, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
               onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
               onLocation: { NavBackground.shared.deliver($0, into: model) },  // LB-092: dropped while a simulated drive runs
+              marker: model.positionMarker,
               pen: pen.overlay)
     }
 }

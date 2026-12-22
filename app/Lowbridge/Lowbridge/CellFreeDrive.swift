@@ -28,6 +28,7 @@ final class CellFreeDrive {
 
     private(set) var window: Window?
     private var recent: [GPSFix] = []
+    private var vehicleKey = ""  // the profile the window's matcher was last given
     private let worker = Worker()
     /// For the results: windows built, and the worst time from the request to the swap.
     private(set) var builds = 0
@@ -38,9 +39,10 @@ final class CellFreeDrive {
     /// (the first cell is fetched, joined and indexed in the background: a few seconds on a cold start, none when it is cached).
     func fix(_ fix: GPSFix, vehicle: Vehicle?) -> Source? {
         recent.append(fix); if recent.count > 8 { recent.removeFirst() }
-        worker.request(lat: fix.lat, lon: fix.lon, course: fix.course_deg, speed: fix.speed_mps, held: window?.graph.tiles ?? [])
+        worker.request(lat: fix.lat, lon: fix.lon, course: fix.course_deg ?? -1, speed: fix.speed_mps ?? -1, held: window?.graph.tiles ?? [])
         guard let w = window else { return nil }
-        if w.matcher.vehicle != vehicle { w.matcher.vehicle = vehicle }
+        let key = String(describing: vehicle)
+        if key != vehicleKey { vehicleKey = key; w.matcher.vehicle = vehicle }
         return Source(graph: w.matcher.graph, road: w.matcher.update(fix), ahead: w.ahead, matcher: w.matcher)
     }
 
@@ -54,7 +56,7 @@ final class CellFreeDrive {
     private func install(_ g: CellWindowGraph, _ m: MapMatcher, _ gen: Int) {
         guard worker.isCurrent(gen) else { return }  // released while it was being built
         for f in recent { _ = m.update(f) }  // the new matcher starts where the car has been, not cold
-        window = Window(graph: g, matcher: m, ahead: AheadGuidance(graph: g.engine.graph))
+        window = Window(graph: g, matcher: m, ahead: AheadGuidance(graph: g.engine.graph)); vehicleKey = ""
         builds += 1
     }
 
@@ -62,7 +64,7 @@ final class CellFreeDrive {
 
     private final class Worker: @unchecked Sendable {
         var deliver: (@Sendable (CellWindowGraph, MapMatcher, Int) -> Void)?
-        private let queue = DispatchQueue(label: "app.lowbridge.cellfree", qos: .utility)
+        private let queue = DispatchQueue(label: "app.lowbridge.cellfree", qos: .userInitiated)  // as CellDirections: .utility starved on a loaded Mac
         private let lock = NSLock()
         private var latest: (lat: Double, lon: Double, course: Double?, speed: Double?, held: Set<CellTile>)?
         private var running = false, generation = 0, retryAt = 0.0
@@ -81,6 +83,7 @@ final class CellFreeDrive {
                                                                                     speed_mps: speed >= 0 ? speed : nil, held: held), held: held) { return }
             running = true
             let gen = generation
+            NSLog("CELL_FREE requested at %.4f,%.4f (window %@)", lat, lon, win == nil ? "none" : "held")
             queue.async { [self] in loop(gen) }
         }
 
@@ -93,6 +96,7 @@ final class CellFreeDrive {
         func isCurrent(_ gen: Int) -> Bool { lock.lock(); defer { lock.unlock() }; return gen == generation }
 
         private func loop(_ gen: Int) {
+            NSLog("CELL_FREE worker started")
             defer { lock.lock(); running = false; lock.unlock() }
             for _ in 0..<6 {
                 lock.lock(); let req = latest, ok = gen == generation; lock.unlock()

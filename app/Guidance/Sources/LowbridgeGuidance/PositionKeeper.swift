@@ -20,7 +20,7 @@ public struct PositionKeeper: Equatable {
         /// A fix this far beyond what the speed allows is not plausible (m), and recovery fixes within this of the estimate are taken at once.
         public var slack_m = 120.0
         /// Fixes in a row that agree with each other (within `agree_m`) are believed even when they are far from where the car should be.
-        public var confirm = 3, agree_m = 60.0
+        public var confirm = 4, agree_m = 40.0
         public init() {}
     }
     public enum State: Equatable { case live, approximate, lost }
@@ -37,7 +37,7 @@ public struct PositionKeeper: Equatable {
     public var config = Config()
     public private(set) var state = State.live
     public private(set) var last: (t: Double, lat: Double, lon: Double, speed: Double, course: Double?)?
-    private var candidate: (lat: Double, lon: Double, n: Int)?
+    private var candidate: (lat: Double, lon: Double, n: Int, t: Double)?
     private var speeds: [Double] = []
     /// The most recent estimate's distance since the last used fix (to hold position when lost).
     public private(set) var driven_m = 0.0
@@ -58,14 +58,15 @@ public struct PositionKeeper: Equatable {
             let dt = max(t - l.t, 0.001), d = MapMatcher.meters(l.lat, l.lon, lat, lon)
             let near: Bool
             if state == .live { near = d <= max(l.speed, v ?? 0, 5) * dt * 1.3 + config.slack_m + 2 * a }
-            else if let e = expected { near = MapMatcher.meters(e.lat, e.lon, lat, lon) <= config.slack_m + 2 * a + 0.1 * driven_m }
-            else { near = true }
+            else if state == .approximate, let e = expected { near = MapMatcher.meters(e.lat, e.lon, lat, lon) <= config.slack_m + 2 * a + 0.1 * driven_m }
+            else { near = true }  // lost: nothing says where the car should be, the first good fix is believed
             if !near {
                 // far from where the car should be: believed only when the fixes agree with each other
-                if let c = candidate, MapMatcher.meters(c.lat, c.lon, lat, lon) <= config.agree_m {
-                    candidate = (lat, lon, c.n + 1)
+                // (a car moves between fixes: they agree within the distance it covers, not just a fixed radius)
+                if let c = candidate, MapMatcher.meters(c.lat, c.lon, lat, lon) <= max(config.agree_m, 1.5 * max(l.speed, v ?? 0) * max(t - c.t, 0.5)) {
+                    candidate = (lat, lon, c.n + 1, t)
                     if c.n + 1 < config.confirm { return .ignore(.unconfirmed) }
-                } else { candidate = (lat, lon, 1); return .ignore(state == .live ? .implausible : .unconfirmed) }
+                } else { candidate = (lat, lon, 1, t); return .ignore(state == .live ? .implausible : .unconfirmed) }
             }
         }
         candidate = nil
