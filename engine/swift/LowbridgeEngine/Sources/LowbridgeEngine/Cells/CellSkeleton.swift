@@ -9,6 +9,10 @@ public struct CellSkeleton {
     public let graphNodes: Int, graphEdges: Int
     let lat: [Float], lon: [Float]
     let first: [UInt32], tgt: [UInt32], ds: [UInt32], bits: [UInt8]  // forward CSR; time in 0.1 s
+    /// How much of the edge's time is in towns, in 255ths, rounded down.
+    let town: [UInt8]
+    /// The towns of the whole set, for bounds over highways whose side streets are not loaded. nil in a file of version 1.
+    public let towns: TownSquares?
     let revFirst: [UInt32], revEdge: [UInt32], src: [UInt32]
     public var nodeCount: Int { lat.count }
     public var edgeCount: Int { tgt.count }
@@ -17,7 +21,8 @@ public struct CellSkeleton {
         (index.graph["nodes"] as? NSNumber)?.intValue == graphNodes && (index.graph["edges"] as? NSNumber)?.intValue == graphEdges
     }
 
-    private init(nodes: Int, edges: Int, lat: [Float], lon: [Float], first: [UInt32], tgt: [UInt32], ds: [UInt32], bits: [UInt8]) {
+    private init(nodes: Int, edges: Int, lat: [Float], lon: [Float], first: [UInt32], tgt: [UInt32], ds: [UInt32], bits: [UInt8], town: [UInt8], towns: TownSquares?) {
+        self.town = town; self.towns = towns
         graphNodes = nodes; graphEdges = edges
         self.lat = lat; self.lon = lon; self.first = first; self.tgt = tgt; self.ds = ds; self.bits = bits
         let n = lat.count, m = tgt.count
@@ -32,12 +37,13 @@ public struct CellSkeleton {
     // MARK: file
 
     /// "LBSK", then LEB128 varints: version, graph nodes, graph edges, n, m; per node (lat, lon in 1e-4 degrees as zigzag differences,
-    /// out-degree); per edge (target minus source, zigzag; time in 0.1 s; bits). Stored xz-compressed or as is.
+    /// out-degree); per edge (target minus source, zigzag; time in 0.1 s; bits; from version 2 its share in towns); from version 2 the town squares
+    /// (TownSquares.swift). Stored xz-compressed or as is.
     public func encoded() -> Data {
         var d = Data("LBSK".utf8)
         func put(_ v: Int) { var z = UInt64(v); while z >= 0x80 { d.append(UInt8(z & 0x7F) | 0x80); z >>= 7 }; d.append(UInt8(z)) }
         func zig(_ v: Int) { put((v << 1) ^ (v >> 63)) }
-        for v in [1, graphNodes, graphEdges, nodeCount, edgeCount] { put(v) }
+        for v in [towns == nil ? 1 : 2, graphNodes, graphEdges, nodeCount, edgeCount] { put(v) }
         var la = 0, lo = 0
         for i in 0..<nodeCount {
             let a = Int((Double(lat[i]) * 1e4).rounded()), b = Int((Double(lon[i]) * 1e4).rounded())
@@ -47,6 +53,7 @@ public struct CellSkeleton {
         for e in 0..<edgeCount { zig(Int(tgt[e]) - Int(src[e])) }
         for e in 0..<edgeCount { put(Int(ds[e])) }
         d.append(contentsOf: bits)
+        if let towns { d.append(contentsOf: town); d.append(towns.encoded()) }
         return d
     }
 
@@ -65,7 +72,8 @@ public struct CellSkeleton {
             }
         }
         func zig() throws -> Int { let z = try get(); return (z >> 1) ^ -(z & 1) }
-        guard try get() == 1 else { throw CellError.corrupt("highway skeleton version") }
+        let version = try get()
+        guard version == 1 || version == 2 else { throw CellError.corrupt("highway skeleton version") }
         let gn = try get(), ge = try get(), n = try get(), m = try get()
         guard n <= b.count, m <= b.count else { throw CellError.truncated }
         var lat = [Float](), lon = [Float](), first: [UInt32] = [0], la = 0, lo = 0
@@ -83,15 +91,18 @@ public struct CellSkeleton {
             tgt[e] = UInt32(t)
         } }
         for e in 0..<m { ds[e] = UInt32(truncatingIfNeeded: try get()) }
-        guard p + m == b.count else { throw CellError.truncated }
-        self.init(nodes: gn, edges: ge, lat: lat, lon: lon, first: first, tgt: tgt, ds: ds, bits: Array(b[p...]))
+        guard version == 1 ? p + m == b.count : p + 2 * m < b.count else { throw CellError.truncated }
+        let bits = Array(b[p..<(p + m)]), town = version == 1 ? [UInt8](repeating: 0, count: m) : Array(b[(p + m)..<(p + 2 * m)])
+        self.init(nodes: gn, edges: ge, lat: lat, lon: lon, first: first, tgt: tgt, ds: ds, bits: bits, town: town,
+                  towns: version == 1 ? nil : try TownSquares(encoded: Data(b[(p + 2 * m)...])))
     }
 
     // MARK: build
 
     /// From the `hw` cells of a set. `maxStepKm`: a chain keeps a node at least this often, so the straight lines stay near the roads.
     public init(cells store: CellStore, level: String = "hw", maxStepKm: Double = 5) throws {
-        var id: [UInt64: UInt32] = [:], ll: [Int32] = []
+        let towns = try TownSquares(cells: store)
+        var id: [UInt64: UInt32] = [:], ll: [Int32] = [], et0: [Bool] = []
         var es: [UInt32] = [], ew: [UInt32] = [], eb: [UInt8] = [], tk: [UInt64] = []
         for r in store.index.allRows.filter({ $0.level == level }).sorted(by: { ($0.x, $0.y) < ($1.x, $1.y) }) {
             guard let c = try store.cell(level, r.x, r.y) else { continue }
@@ -101,9 +112,10 @@ public struct CellSkeleton {
                 let g = UInt32(ll.count / 2)
                 id[a.osm[u]] = g
                 ll.append(a.latlon[2 * u]); ll.append(a.latlon[2 * u + 1])
+                let inTown = towns.contains((Double(a.latlon[2 * u]) * 1e-7, Double(a.latlon[2 * u + 1]) * 1e-7))
                 for j in Int(a.first[u])..<Int(a.first[u + 1]) {
                     if a.tgt[j] == NONE { while Int(a.bEdge[k]) < j { k += 1 }; tk.append(a.bOsm[k]) } else { tk.append(a.osm[Int(a.tgt[j])]) }
-                    es.append(g); ew.append(a.w[j])
+                    es.append(g); ew.append(a.w[j]); et0.append(inTown)
                     eb.append((a.eflags[j] & EdgeFlag.toll != 0 ? Self.toll : 0) | (a.eflags[j] & EdgeFlag.ferry != 0 ? Self.ferry : 0) | (a.rc[j] == 0 ? Self.motorway : 0))
                 }
             }
@@ -160,28 +172,28 @@ public struct CellSkeleton {
         }
         var new = [UInt32](repeating: NONE, count: n)
         for (i, u) in order.enumerated() { new[u] = UInt32(i) }
-        var first: [UInt32] = [0], tgt: [UInt32] = [], ds: [UInt32] = [], bits: [UInt8] = []
+        var first: [UInt32] = [0], tgt: [UInt32] = [], ds: [UInt32] = [], bits: [UInt8] = [], town: [UInt8] = []
         for u in order {
-            var best: [UInt32: (UInt64, UInt8)] = [:]
+            var best: [UInt32: (UInt64, UInt8, UInt64)] = [:]
             for i in ff[u]..<ff[u + 1] {
-                var e = Int(fe[i]), prev = u, w: UInt64 = 0, b: UInt8 = 0, steps = 0
+                var e = Int(fe[i]), prev = u, w: UInt64 = 0, b: UInt8 = 0, inTown: UInt64 = 0, steps = 0
                 while !gone[Int(et[e])] {
-                    w += UInt64(ew[e]); b |= eb[e]; steps += 1
+                    w += UInt64(ew[e]); b |= eb[e]; if et0[e] { inTown += UInt64(ew[e]) }; steps += 1
                     let v = Int(et[e])
-                    if kept[v] { if v != u, w < best[new[v]]?.0 ?? .max { best[new[v]] = (w, b) }; break }
+                    if kept[v] { if v != u, w < best[new[v]]?.0 ?? .max { best[new[v]] = (w, b, inTown) }; break }
                     var next = -1
                     for q in ff[v]..<ff[v + 1] { let c = Int(fe[q]); if Int(et[c]) != prev, !gone[Int(et[c])], next < 0 || ew[c] < ew[next] { next = c } }
                     if next < 0 || steps > 1_000_000 { break }  // a one-way that nothing leaves
                     prev = v; e = next
                 }
             }
-            for (t, x) in best.sorted(by: { $0.key < $1.key }) { tgt.append(t); ds.append(UInt32(min(x.0 / 100, 0xFFFF_FFFF))); bits.append(x.1) }
+            for (t, x) in best.sorted(by: { $0.key < $1.key }) { tgt.append(t); ds.append(UInt32(min(x.0 / 100, 0xFFFF_FFFF))); bits.append(x.1); town.append(x.0 == 0 ? 0 : UInt8(x.2 * 255 / x.0)) }
             first.append(UInt32(tgt.count))
         }
         let g = store.index.graph
         self.init(nodes: (g["nodes"] as? NSNumber)?.intValue ?? 0, edges: (g["edges"] as? NSNumber)?.intValue ?? 0,
                   lat: order.map { Float(Double(ll[2 * $0]) * 1e-7) }, lon: order.map { Float(Double(ll[2 * $0 + 1]) * 1e-7) },
-                  first: first, tgt: tgt, ds: ds, bits: bits)
+                  first: first, tgt: tgt, ds: ds, bits: bits, town: town, towns: towns)
     }
 
     // MARK: search
@@ -227,8 +239,11 @@ public struct CellSkeleton {
     func trip(_ o: Coordinate, _ d: Coordinate, avoid: (tolls: Bool, highways: Bool, ferries: Bool) = (false, false, false), floor: SearchFloor = SearchFloor(plain: true)) -> Trip? {
         var w = ds
         // A chain (5 km or so) that is a motorway only in part counts as one: at most a few seconds too many where the class changes.
-        if floor.motorway != 1 || floor.otherHighway != 1 {
-            for e in 0..<w.count where bits[e] & Self.ferry == 0 { w[e] = UInt32(Double(w[e]) * (bits[e] & Self.motorway != 0 ? floor.motorway : floor.otherHighway)) }
+        if floor.hasTowns || floor.motorway != 1 || floor.otherHighway != 1 {
+            for e in 0..<w.count where bits[e] & Self.ferry == 0 {
+                let m = bits[e] & Self.motorway != 0, out = m ? floor.motorway : floor.otherHighway, t = Double(town[e]) / 255
+                w[e] = UInt32(Double(w[e]) * (out + t * ((m ? floor.motorwayInTown : floor.otherHighwayInTown) - out)))
+            }
         }
         let mask = (avoid.tolls ? Self.toll : 0) | (avoid.highways ? Self.motorway : 0) | (avoid.ferries ? Self.ferry : 0)
         if mask != 0 { for e in 0..<w.count where bits[e] & mask != 0 { w[e] = UInt32(min(UInt64(w[e]) * 10 + 600, 500_000)) } }  // as Avoid.swift

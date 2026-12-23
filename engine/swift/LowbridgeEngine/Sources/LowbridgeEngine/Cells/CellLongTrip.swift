@@ -92,7 +92,7 @@ extension CellRouter {
             trace?("round \(it + 1): \(local.count) local and \(hw.count) hw cells, \(js.nodes) nodes, \(js.edges) edges joined")
             let r0 = DispatchTime.now().uptimeNanoseconds
             var engine: Engine? = Engine(graph: g!, intersectionParams: intersectionParams)
-            engine!.partlyLoaded = js.partlyLoaded
+            engine!.partlyLoaded = js.partlyLoaded; engine!.towns = sk.towns
             var resp = engine!.route(req, cancel: cancel)
             stats.routeSeconds += Double(DispatchTime.now().uptimeNanoseconds - r0) / 1e9
             trace?("round \(it + 1): \(resp.route.map { "\($0.duration_s) s" } ?? resp.error?.code ?? "")")
@@ -172,7 +172,7 @@ extension CellRouter {
         while true {
             defer { release() }
             let read = try files(local, hw, cancel)
-            let g = try BoundGraph(read, avoid: away, floor: floor)
+            let g = try BoundGraph(read, avoid: away, floor: floor, towns: skeleton?.towns)
             var keep = [Bool](repeating: false, count: g.tgt.count), more = Set<CellTile>()
             for (i, ab) in zip(stops, stops.dropFirst()).enumerated() {
                 if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
