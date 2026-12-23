@@ -176,8 +176,10 @@ final class ParkedSpotTests: XCTestCase {
         XCTAssertEqual(s.load(), ParkedSpot(point: GeoPoint(latitude: 36.1, longitude: -79.1), savedAt: when, note: "Ballpark"))
         s.save(ParkedSpot(point: GeoPoint(latitude: 36.2, longitude: -79.2), savedAt: when, note: ""))  // one spot: the newer replaces
         XCTAssertEqual(s.load()?.latitude, 36.2)
+        #if canImport(Darwin)  // Linux has no backup flag
         let backup = try? s.url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup
         XCTAssertEqual(backup, true)  // like the saved places: not copied off the device
+        #endif
         s.clear()
         XCTAssertNil(s.load())
         s.clear()  // nothing there: no trouble
