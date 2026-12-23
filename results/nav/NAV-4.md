@@ -99,11 +99,24 @@ does not have still finds the place, more street abbreviations and floors, and b
 | Now, from the shards, nothing installed | 89.2 | 89.5 |
 
 From the shards a name typed without its town has the whole country as candidates, so places far away in the state are found less often (79.5 against 91.0 for that class) and
-a small town can lose to a larger namesake (91.3 against 100). Misspelled towns were 4.9 against 95.1; @@TYPO@@
+a small town can lose to a larger namesake (91.3 against 100). Misspelled towns were 4.9 against 95.1; the place list now corrects one wrong letter, which gives 69.2 for that class. The table is from before that change
 
 Before the ranking fixes, the search over several files gave the very same results as the old code for all 5,957 queries on one file.
 
-@@LATENCY@@
+## Latency
+
+`search-bench <pack> --ask`, Seattle user, 20 warm runs of each query, wall time on the Mac (M-series, 10 cores) with the CPUs 72% idle before and after. First run: the shards are
+read from the local pack and unpacked, no network.
+
+| Query | First run | Warm, median | Warm, slowest |
+|---|--:|--:|--:|
+| Space Needle | 126 ms | 3 ms | 5 ms |
+| 1600 Pennsylvania Ave Washington DC | 144 ms | 2 ms | 2 ms |
+| coffee in austin | 132 ms | 2 ms | 2 ms |
+| 801 Broadway Seattle | 236 ms | 6 ms | 9 ms |
+| starbucks | 7 ms | 4 ms | 6 ms |
+
+The target is 300 ms warm. With the Mac loaded by other jobs the same medians were up to 557 ms. Over the public address with an empty cache, on the loaded Mac, the three queries of the story took 2.4 to 2.7 s.
 
 ## Address licences for the next data version
 
@@ -121,7 +134,7 @@ on 22 December 2026, on the publishers' own pages where they opened. This is wha
 | Miami-Dade FL | county memo: portal data is public domain unless noted | item 2b91577ca9fb44a289b6d74ec884fd5b | in |
 | Carson City NV | use with credit, a disclaimer and a notice when modified | item 9664c726767d4c16a86c919477c996c8 | in, with notices |
 | Hillsborough FL (Tampa), DeKalb GA, Clarke GA | CC BY 4.0, confirmed | items 7ad3f1a08f634f859d649b59b3304d93, 4e2dcd52f44945ba8ee47bdd49a25391, 63ac622f811944588fb87371542e2979 | out: not confirmed that it combines with OSM data |
-| Other Florida counties sampled (Broward, Pinellas, Lee, Orange, Palm Beach, Duval, Sarasota, Leon, Volusia) | a disclaimer or nothing. The public domain tag rests on a court ruling ([Microdecisions v. Skinner](https://caselaw.findlaw.com/fl-district-court-of-appeal/1081203.html)), not on the county's terms | county items | **owner's decision** |
+| Other Florida counties sampled (Broward, Pinellas, Lee, Orange, Palm Beach, Duval, Sarasota, Leon, Volusia) | a disclaimer or nothing. The public domain tag rests on a court ruling ([Microdecisions v. Skinner](https://caselaw.findlaw.com/fl-district-court-of-appeal/1081203.html)), not on the county's terms | county items | **in, by the owner's decision of 22 December 2026**, each county separable and credited |
 | Muskegon MI | limited, revocable; altering the data is reserved to the county | [agreement](https://maps.muskegoncountygis.com/open_data/documents/MCGIS_Data_Download_Use_Agreement.pdf) | out |
 | Ada County ID | tagged CC BY, but the publisher forbids redistribution | item 6cc3944bf0e64947b9c7e13cce0a5a91 | out |
 | Manatee FL | tagged CC BY, the publisher's licence field is empty | item eafda1066bb34b99a341a6dc535e8433 | out |
@@ -131,11 +144,19 @@ on 22 December 2026, on the publishers' own pages where they opened. This is wha
 On CC BY 4.0: the OpenStreetMap Foundation calls it [incompatible without a waiver](https://osmfoundation.org/wiki/Licence/Licence_Compatibility), for attribution and
 for technical restrictions. That guidance is about adding data to OSM. It does not say what holds for a database of our own, so the point is open. Written permission from the three counties would settle it.
 
-So the next version can add Massachusetts, Oregon, Minnesota, Mississippi, Oakland County, Miami-Dade and Carson City. It does not help Tampa, Denver, Hawaii or New Hampshire.
+So the next version can add Florida (without Hillsborough and Manatee), Massachusetts, Oregon, Minnesota, Mississippi, Oakland County and Carson City. It does not help
+Tampa, Denver, Hawaii or New Hampshire. It will be a layer of files of its own, one source at a time removable, and is not part of this change.
 
 ## Tests
 
-@@TESTS@@
+Run on the commit of the pull request, after the rebase onto main (`e009dbf`):
+
+| | |
+|---|---|
+| App, Release, iOS Simulator | builds |
+| `app/Search` | 69 pass, with the real-index query and timing tests |
+| `app/Regions`, `app/AlongRoute`, `app/TripPlanner` | pass (TripPlanner: 1 skipped, needs a file named by hand) |
+| `pytest` | 208 pass, 2 skipped |
 
 ## Published
 
@@ -156,6 +177,7 @@ gas stations in Cary and Raleigh (distances are then from the map's centre).
 ## Not done
 
 - The 85% target: 83.7%, for want of addresses. The next version can add the lists marked "in" above.
+- A message of its own when the search data is not published or not reachable: today it reads like a missing connection. It comes with the layer manifest (NAV-8).
 - No measurement on an iPhone or over a cellular network, so the 1.5 s cold target of US-17 is not shown.
 - "Open now" in the results (US-17): the data has no opening hours.
 - A sight in another city typed without the city ("space needle" from Durham) is not found; "space needle seattle" is.
