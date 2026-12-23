@@ -155,3 +155,67 @@ def test_search_pack_layer_from_its_manifest(tmp_path):
     (d / "search.pmtiles").write_bytes(b"y" * 100)  # same size, other content
     with pytest.raises(SystemExit):
         R.stage_pack_layer(a, str(d), "search/v1/", None)
+
+
+# ---- NAV-12b: the town table check stops the update
+
+GOOD = "roads: 5540000 town and 4000000 country in both, 122 town only in the engine, 0 only in the table"
+BAD = "roads: 5540000 town and 4000000 country in both, 122 town only in the engine, 7 only in the table"
+
+
+def test_towns_problem_decides():
+    assert R.towns_problem(0, GOOD) is None  # a town the table lacks is harmless
+    assert "7 roads" in R.towns_problem(0, BAD)  # country called a town can lose the best route
+    assert "exit 1" in R.towns_problem(1, "no town squares in this file")
+    assert "nothing readable" in R.towns_problem(0, "")
+
+
+def test_towns_stage_is_in_the_pipeline_after_highways():
+    assert R.STAGES.index("towns") == R.STAGES.index("highways") + 1 < R.STAGES.index("pack")
+
+
+def _towns_ctx(tmp_path):
+    import lzma
+    tool, rel = tmp_path / "tool", tmp_path / "rel"
+    tool.mkdir(); rel.mkdir()
+    (rel / "us-highways.lbsk.xz").write_bytes(lzma.compress(b"skeleton"))
+    return SimpleNamespace(tool=tool, release=rel, a=SimpleNamespace(towns_inside=None))
+
+
+def _fake_run(towns_out, towns_rc=0):
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        if len(calls) == 1:
+            return SimpleNamespace(returncode=0)  # the whole graph
+        return SimpleNamespace(returncode=towns_rc, stdout=towns_out, stderr="")
+    return run, calls
+
+
+def test_failing_town_table_stops_the_update(tmp_path, monkeypatch):
+    monkeypatch.setenv("LB_CELLS_TOOL", "/fake/lowbridge-cells")
+    ctx = _towns_ctx(tmp_path)
+    run, calls = _fake_run(BAD)
+    monkeypatch.setattr(R.subprocess, "run", run)
+    with pytest.raises(SystemExit) as e:
+        R.stage_towns(ctx, {})
+    assert "update stopped" in str(e.value) and "7 roads" in str(e.value)
+    assert calls[1][:2] == ["/fake/lowbridge-cells", "towns"]
+    assert not (ctx.tool / "towns-skeleton.lbsk").exists()  # the temporary files are removed
+
+
+def test_nonzero_exit_of_the_check_stops_the_update(tmp_path, monkeypatch):
+    monkeypatch.setenv("LB_CELLS_TOOL", "/fake/lowbridge-cells")
+    run, _ = _fake_run("no town squares in this file", towns_rc=1)
+    monkeypatch.setattr(R.subprocess, "run", run)
+    with pytest.raises(SystemExit) as e:
+        R.stage_towns(_towns_ctx(tmp_path), {})
+    assert "update stopped" in str(e.value)
+
+
+def test_passing_town_table_lets_the_update_go_on(tmp_path, monkeypatch):
+    monkeypatch.setenv("LB_CELLS_TOOL", "/fake/lowbridge-cells")
+    run, _ = _fake_run(GOOD)
+    monkeypatch.setattr(R.subprocess, "run", run)
+    R.stage_towns(_towns_ctx(tmp_path), {})  # no exception
