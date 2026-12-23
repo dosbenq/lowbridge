@@ -41,7 +41,7 @@ final class TripResume {
     /// Once per fix while guiding (and when guidance starts, `loc` nil). `cells`: the route is on joined graph cells.
     func note(_ model: RouteModel, loc: CLLocation?, cells: Bool, stopsReached: Int) {
         guard model.navigating, let route = model.route, let d = model.destination else { return }
-        if let p = model.progress, p.arrived { clear(); return }
+        if let p = model.progress, p.arrived, model.stretch == nil { clear(); return }
         if model.routeID != savedRouteID {  // a new route (start, reroute): the trip file again
             let t = SavedTrip(savedAt: Self.now, destLat: d.latitude, destLon: d.longitude, destinationName: model.destinationName,
                               stops: model.stops.map { SavedStop(lat: $0.coord.latitude, lon: $0.coord.longitude, name: $0.name) },

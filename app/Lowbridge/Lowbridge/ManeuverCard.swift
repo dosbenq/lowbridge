@@ -1,4 +1,5 @@
 import LowbridgeEngine
+import LowbridgeGuidance
 import SwiftUI
 
 /// Guidance card at the top of the map (LB-072, canvas 2): the upcoming maneuver with the distance to it, its instruction
@@ -13,7 +14,7 @@ struct ManeuverCard: View {
             if let r = model.route, let p = model.progress {
                 let m = r.maneuvers[min(p.step, r.maneuvers.count - 1)]
                 let heads = model.laneHeadsUp
-                let arrived = p.arrived && model.stretch == nil  // the end of a first stretch is not the end of the trip (NAV-1b)
+                let arrived = (p.arrived || model.arrivalSession.latched) && model.stretch == nil  // NAV-24: stays once reached; NAV-1b: the end of a first stretch is not the end of the trip
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 14) {
                         Image(systemName: arrived || p.stopArrival != nil ? "flag.checkered" : m.symbol).font(.system(size: 40, weight: .semibold)).frame(width: 52, height: 52)
@@ -21,6 +22,10 @@ struct ManeuverCard: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(arrived ? "Arrived" : p.stopArrival.map { "Stop \($0)" } ?? RoutePanel.distance(p.toStep_m)).font(Theme.Text.distance)
                             Text(arrived ? "You have arrived" : m.instruction).font(Theme.Text.instruction).fixedSize(horizontal: false, vertical: true)
+                            if arrived, let s = model.arrivalSession.side {
+                                Label(ArrivalSide.sentence(s), systemImage: s == .right ? "arrow.turn.up.right" : "arrow.turn.up.left").font(Theme.Text.instruction)
+                                    .accessibilityElement(children: .ignore).accessibilityLabel(ArrivalSide.sentence(s)).accessibilityIdentifier("arrival-side")  // NAV-24 (US-27)
+                            }
                             if !m.road.isEmpty && !arrived { Text(m.road).font(Theme.Text.secondary).foregroundStyle(.secondary) }
                         }
                         Spacer(minLength: 0)
