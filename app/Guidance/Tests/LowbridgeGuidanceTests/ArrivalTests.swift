@@ -194,3 +194,45 @@ final class ParkedSpotTests: XCTestCase {
         XCTAssertEqual(spot.age(now: t.addingTimeInterval(4 * 86400)), "Parked 4 days ago")
     }
 }
+
+final class ArrivalLatchTests: XCTestCase {
+    func testOneBadFixDoesNotLatch() {
+        var l = ArrivalLatch()
+        XCTAssertFalse(l.latches(arrived: true, accuracy_m: 40))   // a dead-reckoned estimate or a canyon fix
+        XCTAssertFalse(l.latches(arrived: false, accuracy_m: 5))   // the car is not there after all
+        XCTAssertFalse(l.latches(arrived: true, accuracy_m: 40))   // the streak was broken: again one
+    }
+
+    func testInvalidOrVeryBadAccuracyNeverLatches() {
+        var l = ArrivalLatch()
+        for _ in 0..<5 { XCTAssertFalse(l.latches(arrived: true, accuracy_m: -1)) }
+        for _ in 0..<5 { XCTAssertFalse(l.latches(arrived: true, accuracy_m: 100)) }
+    }
+
+    func testTwoGoodFixesLatch() {
+        var l = ArrivalLatch()
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: 5))
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: 5))
+    }
+
+    func testAGoodFixAfterABadOneLatches() {
+        var l = ArrivalLatch()
+        XCTAssertFalse(l.latches(arrived: true, accuracy_m: 50))
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: 8))
+    }
+
+    func testTwoConsecutiveMediocreFixesLatch() {
+        var l = ArrivalLatch()
+        XCTAssertFalse(l.latches(arrived: true, accuracy_m: 40))
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: 40))
+    }
+
+    func testBoundaryAndReset() {
+        var l = ArrivalLatch()
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: 25))
+        XCTAssertFalse(l.latches(arrived: true, accuracy_m: 25.1))
+        l.reset()
+        XCTAssertFalse(l.latches(arrived: true, accuracy_m: 65))
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: 65))
+    }
+}
