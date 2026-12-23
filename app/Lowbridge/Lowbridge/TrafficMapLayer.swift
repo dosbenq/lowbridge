@@ -136,13 +136,14 @@ enum TrafficMapLayer {
             guard let a, let b else { return a != nil || b != nil }
             return CLLocation(latitude: a.latitude, longitude: a.longitude).distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude)) >= m
         }
-        // Active (the only time anything is asked for): the driver touched the map in the last two minutes, or the car is moving (GPS speed
+        // Active (the only time anything is asked for): the driver touched the map in the last two minutes, or a route is active and the car has not been
+        // still for 10 minutes (a jam), or the car is moving (GPS speed
         // of 0.8 m/s or more, or the map's centre or the position moved 8 m since the last pass, 5 s ago). Parked and untouched: nothing is
         // requested and the lines run out at their max-age.
         let speed = map.userLocation?.location?.speed ?? -1
         let moving = speed >= 0.8 || previous.map { far($0.center, c, 8) || far($0.user, u, 8) } ?? false
         previous = (c, u)
-        let active = moving || Date().timeIntervalSince(lastTouch) < 120
+        let active = moving || RouteModel.shared.trafficActive || Date().timeIntervalSince(lastTouch) < 120  // an active route that has not been still for 10 min counts as moving (NAV-23b)
         if let fx = TrafficFeed.fixture, fx.spec.map, view.zoom >= 12 {
             let area = TrafficMapFixture.pieces(map)
             if area.isEmpty { return }  // the roads have not drawn yet: wait, or the first tiles would be served empty

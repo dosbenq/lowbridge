@@ -21,6 +21,7 @@ final class ArrivalSession {
     private(set) var destinationName: String?
     @ObservationIgnored private(set) var destination: CLLocationCoordinate2D?
     @ObservationIgnored private var odometer = TripOdometer()
+    @ObservationIgnored private var gate = ArrivalLatch()  // NAV-24b: one bad fix near the end does not latch
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var routeID = -1
 
@@ -30,7 +31,7 @@ final class ArrivalSession {
     /// Guidance ended or the route was cleared.
     func reset() {
         task?.cancel(); task = nil
-        latched = false; reading = nil; cached = nil; summary = nil; parking = .searching; destinationName = nil; destination = nil
+        gate.reset(); latched = false; reading = nil; cached = nil; summary = nil; parking = .searching; destinationName = nil; destination = nil
         odometer.reset()
     }
 
@@ -42,8 +43,8 @@ final class ArrivalSession {
     }
 
     /// Every fix's progress. The first one that has arrived latches; the side is read from the route as it ended.
-    func progress(_ p: GuidanceProgress, model: RouteModel, at: Date) {
-        guard p.arrived, !latched, model.route != nil, let d = model.destination else { return }
+    func progress(_ p: GuidanceProgress, model: RouteModel, at: Date, accuracy_m: Double) {
+        guard !latched, gate.latches(arrived: p.arrived, accuracy_m: accuracy_m), model.route != nil, let d = model.destination else { return }
         latched = true
         destination = d; destinationName = model.destinationName
         reading = sideOfStreet(model: model)

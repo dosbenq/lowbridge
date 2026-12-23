@@ -194,3 +194,66 @@ final class ParkedSpotTests: XCTestCase {
         XCTAssertEqual(spot.age(now: t.addingTimeInterval(4 * 86400)), "Parked 4 days ago")
     }
 }
+
+final class ArrivalLatchTests: XCTestCase {
+    func testOneBadFixDoesNotLatch() {
+        var l = ArrivalLatch()
+        XCTAssertFalse(l.latches(arrived: true, accuracy_m: 40))   // a dead-reckoned estimate or a canyon fix
+        XCTAssertFalse(l.latches(arrived: false, accuracy_m: 5))   // the car is not there after all
+        XCTAssertFalse(l.latches(arrived: true, accuracy_m: 40))   // the streak was broken: again one
+    }
+
+    func testInvalidOrVeryBadAccuracyNeverLatches() {
+        var l = ArrivalLatch()
+        for _ in 0..<5 { XCTAssertFalse(l.latches(arrived: true, accuracy_m: -1)) }
+        for _ in 0..<5 { XCTAssertFalse(l.latches(arrived: true, accuracy_m: 100)) }
+    }
+
+    func testTwoGoodFixesLatch() {
+        var l = ArrivalLatch()
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: 5))
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: 5))
+    }
+
+    func testAGoodFixAfterABadOneLatches() {
+        var l = ArrivalLatch()
+        XCTAssertFalse(l.latches(arrived: true, accuracy_m: 50))
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: 8))
+    }
+
+    func testTwoConsecutiveMediocreFixesLatch() {
+        var l = ArrivalLatch()
+        XCTAssertFalse(l.latches(arrived: true, accuracy_m: 40))
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: 40))
+    }
+
+    func testBoundaryAndReset() {
+        var l = ArrivalLatch()
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: 25))
+        XCTAssertFalse(l.latches(arrived: true, accuracy_m: 25.1))
+        l.reset()
+        XCTAssertFalse(l.latches(arrived: true, accuracy_m: 65))
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: 65))
+    }
+
+    /// Routing.swift passes accuracy -1 while the position is only estimated (dead reckoning): arrived fixes then never latch, however many come,
+    /// and they reset a streak a real mediocre fix had started; the first real fix near the end latches.
+    func testAccuracyFedToTheLatchIsMinusOneWhenEstimated() {
+        XCTAssertEqual(ArrivalLatch.accuracy(approximate: true, horizontalAccuracy: 5), -1)
+        XCTAssertEqual(ArrivalLatch.accuracy(approximate: false, horizontalAccuracy: 5), 5)
+        var l = ArrivalLatch()
+        XCTAssertFalse(l.latches(arrived: true, accuracy_m: ArrivalLatch.accuracy(approximate: true, horizontalAccuracy: 5)))
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: ArrivalLatch.accuracy(approximate: false, horizontalAccuracy: 5)))
+    }
+
+    func testEstimatedPositionNeverLatchesAndARealFixThenDoes() {
+        var l = ArrivalLatch()
+        for _ in 0..<10 { XCTAssertFalse(l.latches(arrived: true, accuracy_m: -1)) }
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: 5))
+        var m = ArrivalLatch()
+        XCTAssertFalse(m.latches(arrived: true, accuracy_m: 40))   // first mediocre real fix
+        XCTAssertFalse(m.latches(arrived: true, accuracy_m: -1))   // an estimate in between resets the streak
+        XCTAssertFalse(m.latches(arrived: true, accuracy_m: 40))   // so this is the first again
+        XCTAssertTrue(m.latches(arrived: true, accuracy_m: 40))
+    }
+}
