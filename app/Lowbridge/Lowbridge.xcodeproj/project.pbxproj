@@ -109,6 +109,8 @@
 		AB2100000000000000000B1 /* MapTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2100000000000000000B2 /* MapTap.swift */; };
 		AB1600000000000000005A1 /* RouteModel+Trip.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000005A2 /* RouteModel+Trip.swift */; };
 		AB1600000000000000006A1 /* RouteModel+Alternatives.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000006A2 /* RouteModel+Alternatives.swift */; };
+		AB2501000000000000000001 /* AlongRouteSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2501000000000000000002 /* AlongRouteSheet.swift */; };
+		AB2502000000000000000001 /* TripStopsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2502000000000000000002 /* TripStopsSheet.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -214,6 +216,8 @@
 		AB2100000000000000000B2 /* MapTap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MapTap.swift"; sourceTree = "<group>"; };
 		AB1600000000000000005A2 /* RouteModel+Trip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Trip.swift"; sourceTree = "<group>"; };
 		AB1600000000000000006A2 /* RouteModel+Alternatives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Alternatives.swift"; sourceTree = "<group>"; };
+		AB2501000000000000000002 /* AlongRouteSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlongRouteSheet.swift; sourceTree = "<group>"; };
+		AB2502000000000000000002 /* TripStopsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripStopsSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -313,6 +317,8 @@
 				AB000000000000000000562C /* PrivacyView.swift */,
 				AB000000000000000000312B /* VehicleProfileView.swift */,
 				AB0000000000000000000208 /* SearchBar.swift */,
+				AB2501000000000000000002 /* AlongRouteSheet.swift */,
+				AB2502000000000000000002 /* TripStopsSheet.swift */,
 				CB7200000000000000000201 /* DriveStyle.swift */,
 				CB7200000000000000000202 /* LaneMomentViews.swift */,
 				CB2900000000000000000201 /* LaneStrip.swift */,
@@ -582,6 +588,8 @@
 				AB000000000000000000561C /* PrivacyView.swift in Sources */,
 				AB000000000000000000311B /* VehicleProfileView.swift in Sources */,
 				AB0000000000000000000108 /* SearchBar.swift in Sources */,
+				AB2501000000000000000001 /* AlongRouteSheet.swift in Sources */,
+				AB2502000000000000000001 /* TripStopsSheet.swift in Sources */,
 				CB2900000000000000000101 /* LaneStrip.swift in Sources */,
 				CB7400000000000000000102 /* LandmarkBench.swift in Sources */,
 				CB7700000000000000000102 /* CellBench.swift in Sources */,

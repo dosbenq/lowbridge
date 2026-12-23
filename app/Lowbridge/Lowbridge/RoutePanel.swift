@@ -6,6 +6,7 @@ import SwiftUI
 struct RoutePanel: View {
     var model: RouteModel
     @State private var expanded = false  // the turn list; the lane moments (when there are any) come first
+    @State private var alongOpen = false  // NAV-25: the "Along your route" sheet
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -53,6 +54,8 @@ struct RoutePanel: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .drivePanel()
+        .sheet(isPresented: $alongOpen) { AlongRouteSheet(model: model, first: UserDefaults.standard.string(forKey: "alongSheet")) }
+        .onChange(of: model.route != nil) { _, has in if has, UserDefaults.standard.string(forKey: "alongSheet") != nil { alongOpen = true } }  // -alongSheet gas|coffee|...: screenshots and tests
         .background(GeometryReader { g in Color.clear.onAppear { model.panelHeightChanged(g.size.height) }.onChange(of: g.size.height) { _, h in model.panelHeightChanged(h) } })  // NAV-22: the map fits the route above the panel
     }
 
@@ -72,30 +75,24 @@ struct RoutePanel: View {
         }
     }
 
-    /// Stops in driving order (LB-051): drag the handles to reorder, tap the red circle to remove; the leg time is to that stop.
+    /// Stops in driving order (LB-051) and the deadline, summed up in one row that opens the trip sheet (NAV-25); add a stop.
     @ViewBuilder private func stopList(_ r: Route) -> some View {
-        if !model.stops.isEmpty {
-            List {
-                ForEach(Array(model.stops.enumerated()), id: \.element.id) { i, s in
-                    HStack {
-                        Text("\(i + 1)").font(.caption.bold()).frame(width: 20, height: 20).background(Theme.act.color, in: .circle).foregroundStyle(Theme.signText.color)
-                        Text(s.name).lineLimit(1)
-                        Spacer()
-                        if let l = r.legs?[safe: i] { Text(Self.duration(l.duration_s)).font(.caption).foregroundStyle(.secondary) }
-                    }
-                    .listRowBackground(Color.clear)
-                }
-                .onMove { model.moveStops(from: $0, to: $1) }
-                .onDelete { model.removeStops(at: $0) }
-            }
-            .listStyle(.plain).scrollContentBackground(.hidden).scrollDisabled(true)
-            .environment(\.editMode, .constant(.active))
-            .frame(height: CGFloat(model.stops.count) * 44)
+        if !model.stops.isEmpty || { if case .arriveBy = model.tripTime { return true }; return false }() {
+            TripStopsSummary(model: model)  // NAV-25 (US-33): the stops, times and deadline open as a sheet with drag to reorder
         }
-        Button { model.addingStop.toggle() } label: {
-            Label(model.addingStop ? "Search or long-press the map for a stop (tap to cancel)" : "Add stop", systemImage: "plus.circle")
+        HStack(spacing: 16) {
+            Button { model.addingStop.toggle() } label: {
+                Label(model.addingStop ? "Search or long-press the map for a stop (tap to cancel)" : "Add stop", systemImage: "plus.circle")
+            }
+            if !model.addingStop { Button { alongOpen = true } label: { Label("Along the route", systemImage: "fuelpump") }.accessibilityIdentifier("along-route-button") }
         }
         .font(.subheadline)
+    }
+
+    /// While navigating: a round button for the same sheet (add a gas or coffee stop without leaving the drive).
+    private var alongButton: some View {
+        Button { alongOpen = true } label: { Image(systemName: "fuelpump.fill").font(.title3).minTap() }
+            .buttonStyle(.plain).accessibilityLabel("Stops along the route").accessibilityIdentifier("along-route-button")
     }
 
     /// While navigating: time and distance left, arrival time, and End.
@@ -111,6 +108,7 @@ struct RoutePanel: View {
                 }
             }
             Spacer()
+            alongButton
             Button("End") { model.stopNavigation() }.buttonStyle(DriveButtonStyle(fill: Theme.stopFill))
         }
     }

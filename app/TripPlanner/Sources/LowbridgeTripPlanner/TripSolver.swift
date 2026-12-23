@@ -51,6 +51,10 @@ public struct SolverConfig {
     public var bufferMinMin = 5.0, bufferShare = 0.1, bufferMaxMin = 15.0
     /// Along-route search: stops within this many added minutes; when none, the best within `wideDetourMin` is used with a conflict.
     public var maxDetourMin = 10.0, wideDetourMin = 30.0
+    /// The arrive-by buffer in seconds for a drive of `driveS` seconds (shared with the trip screen's deadline check, `TripSchedule`).
+    public func bufferS(driveS: Double) -> Double {
+        min(max(driveS * bufferShare, bufferMinMin * 60), bufferMaxMin * 60).rounded(.up)
+    }
     /// "near_destination" radius when the driver gave none, miles; when none is inside, the nearest within `nearDestinationMaxMi` is used with a conflict.
     public var nearDestinationMi = 2.0, nearDestinationMaxMi = 10.0
     /// A category or brand destination: route to this many of the nearest and take the fastest.
@@ -428,9 +432,7 @@ public final class TripSolver {
 
     // MARK: pieces
 
-    func bufferS(driveS: Double) -> Double {
-        min(max(driveS * config.bufferShare, config.bufferMinMin * 60), config.bufferMaxMin * 60).rounded(.up)
-    }
+    func bufferS(driveS: Double) -> Double { config.bufferS(driveS: driveS) }
 
     func routeRequest(_ req: TripRequest, ctx: SolveContext, from: EngineCoordinate, to: EngineCoordinate, depart: Date, clock: Clock) -> RouteRequest {
         var r = RouteRequest(origin: EngineCoordinate(lat: from.lat, lon: from.lon), destination: EngineCoordinate(lat: to.lat, lon: to.lon))
