@@ -13,10 +13,11 @@ final class CellDirections: @unchecked Sendable {
     static var enabled: Bool { !UserDefaults.standard.bool(forKey: "nocells") }
     /// The rule gated on the US cells against whole-graph references. Highway cells of long trips come from the whole box between the two
     /// ends: the corridor option (`hwcor`) lost faster routes when measured and is off.
-    static let config = "auto,end4,pop30"
-    /// Longest trip planned from cells, as the crow flies through the stops. A route's memory grows with its length (measurements in
-    /// PR 315); past this it can be more than iOS gives the app. Trips the installed region graph answers never come here.
-    static let maxTripKm = 400.0
+    /// Trips of 100 km and more are routed on a thinned graph (`long100`, results/nav/NAV-1.md): it needs `skeleton`.
+    static let config = "auto,end4,pop30,long100"
+    /// Longest trip planned from cells without the highway skeleton, as the crow flies through the stops: every road along the way is then held
+    /// in memory (measurements in PR 315). With the skeleton there is no limit. Trips the installed region graph answers never come here.
+    static let maxTripKmWithoutSkeleton = 400.0
 
     enum Outcome {
         /// A route, and the engine over the graph its `edge_ids` belong to.
@@ -43,7 +44,9 @@ final class CellDirections: @unchecked Sendable {
         store.maxCached = 48
         store.scratchDirectory = FileManager.default.temporaryDirectory
         let r = CellRouter(store: store, config: CorridorConfig(parsing: Self.config))
-        r.maxTripKm = Self.maxTripKm
+        if let u = Bundle.main.url(forResource: "us-highways.lbsk", withExtension: "xz", subdirectory: "MapAssets"),
+           let k = try? CellSkeleton(data: Data(contentsOf: u)) { r.skeleton = k }
+        r.maxTripKm = r.skeleton == nil ? Self.maxTripKmWithoutSkeleton : nil
         if let u = Bundle.main.url(forResource: "cell-components", withExtension: "json", subdirectory: "MapAssets"),
            let t = try? CellConnectivity(json: Data(contentsOf: u)) { r.connectivity = t }
         router = r

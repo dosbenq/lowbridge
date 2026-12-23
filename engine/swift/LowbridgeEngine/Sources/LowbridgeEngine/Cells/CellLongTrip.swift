@@ -1,0 +1,203 @@
+// Long trips from graph cells (docs/interfaces/graph_cells.md, "Long trips"; measurements in results/nav/NAV-1.md). The ordinary corridor loop holds every
+// road of every cell a trip touches, which is gigabytes for a trip across the country. Here:
+//   - the highway skeleton (CellSkeleton) says which highway cells a route no slower than the best one found can use;
+//   - once there is a first route, only roads that can be on a route as fast are joined (CellBound), and every road close to the stops and the route.
+// Roads left out can only make the rest look cheaper (fewer junction costs), so the loop is: route, take in full what the route touches, route again,
+// until the bound holds and the route lies wholly on ground that was read in full.
+import Foundation
+
+#if !canImport(Darwin)
+@inline(__always) func autoreleasepool<T>(invoking body: () throws -> T) rethrows -> T { try body() }  // Linux has no autorelease pools
+#endif
+
+public struct LongTripConfig {
+    /// Trips at least this long (straight lines through the stops) go this way, when the router has a skeleton.
+    public var fromKm = 100.0
+    /// Roads up to this class are joined away from the stops in the first round (graph.md `road_class`: 3 is secondary).
+    public var firstClass: UInt8 = 3
+    /// Every road is kept within this distance of a stop.
+    public var stopKm = 10.0
+    public init() {}
+}
+
+extension CellRouter {
+    func crowKm(_ stops: [Coordinate]) -> Double {
+        var km = 0.0
+        for (a, b) in zip(stops, stops.dropFirst()) {
+            let (p, q) = (a.lat * .pi / 180, b.lat * .pi / 180), dl = (b.lon - a.lon) * .pi / 180
+            let h = sin((q - p) / 2) * sin((q - p) / 2) + cos(p) * cos(q) * sin(dl / 2) * sin(dl / 2)
+            km += 12742 * asin(min(1, h.squareRoot()))
+        }
+        return km
+    }
+
+    /// nil when this trip is not one for the long-trip loop: too short, no skeleton, or no highway between its stops.
+    func routeLong(_ req: RouteRequest, _ long: LongTripConfig, cancel: CancelToken?) throws -> (response: RouteResponse, stats: CellRouteStats)? {
+        let stops = [req.origin] + (req.waypoints ?? []) + [req.destination]
+        guard let sk = skeleton, crowKm(stops) >= long.fromKm,
+              let zl = store.index.levels["local"]?.zoom, let zh = store.index.levels["hw"]?.zoom, zl >= zh else { return nil }
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        let avoid = (tolls: req.options?.avoid_tolls ?? false, highways: req.options?.avoid_highways ?? false, ferries: req.options?.avoid_ferries ?? false)
+        var trips: [CellSkeleton.Trip] = []
+        for (a, b) in zip(stops, stops.dropFirst()) {
+            guard let t = sk.trip(a, b, avoid: avoid) else { return nil }
+            trips.append(t)
+        }
+        lastGraph = nil; lastEngine = nil; routedLocal = []; routedFull = nil
+        store.resetCounters()
+        store.holding = true
+        defer { store.holding = false }
+        var stats = CellRouteStats()
+        stats.hwLevel = "hw"
+        let ends = stops.map { (lat: $0.lat, lon: $0.lon) }
+        /// Highway time each leg may take. Grows to the time of the route found, so no highway a faster route could use stays out.
+        /// A skeleton made from another version of the set has nearly the same highways: 5 % more time is allowed for what changed.
+        let margin = sk.describes(store.index) ? 1.0 : 1.05
+        var limit = trips.map { ($0.seconds * 1.02 + 300) * margin }
+        func corridor() -> TileSet {
+            var out = TileSet(zoom: zl)
+            for (t, s) in zip(trips, limit) { out.tiles.formUnion(t.corridor(within: s, zoom: zl).tiles) }
+            for p in ends { out.insert(around: p, km: 40) }
+            return out
+        }
+        var filter = RoadFilter()
+        filter.maxClass = long.firstClass
+        filter.highway = corridor()
+        for p in ends { filter.full.insert(around: p, km: long.stopKm) }
+        var local = tilesNear(ends, zoom: zl, level: "local", config.end)
+        for t in trips { for p in Self.densify(t.path.map { [$0.lon, $0.lat] }, step: 2) { local.insert(cellTile(lat: p.lat, lon: p.lon, zoom: zl)) } }
+        local = local.filter { exists("local", $0) }
+        var widened = 0
+        let away = Avoid(tolls: avoid.tolls, highways: avoid.highways, ferries: avoid.ferries)
+        /// The longest time (ms, avoided roads at the search's price) of each leg that `filter.possible` was made for.
+        var bounded = trips.map { _ in UInt64(0) }
+        for it in 0..<config.maxIterations {
+            stats.iterations = it + 1
+            if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
+            lastGraph = nil; lastEngine = nil  // the last round's roads go before this round's are read
+            var hw = highwayCells(filter.highway!, zh)
+            var made: (graph: Graph, stats: JoinStats)? = try joined(local: local, hw: hw, filter: filter, cancel: cancel)
+            let js = made!.stats
+            var g: Graph? = made!.graph
+            made = nil  // `g` alone keeps the graph, so that it can go
+            stats.joinSeconds += js.seconds
+            stats.nodes = js.nodes; stats.edges = js.edges; stats.unknownRestrictions = js.unknownRestrictions
+            stats.unresolvedRestrictions = js.unresolvedRestrictions; stats.droppedBorder = js.droppedBorder
+            trace?("round \(it + 1): \(local.count) local and \(hw.count) hw cells, \(js.nodes) nodes, \(js.edges) edges joined")
+            let r0 = DispatchTime.now().uptimeNanoseconds
+            var engine: Engine? = Engine(graph: g!)
+            let resp = engine!.route(req, cancel: cancel)
+            stats.routeSeconds += Double(DispatchTime.now().uptimeNanoseconds - r0) / 1e9
+            trace?("round \(it + 1): \(resp.route.map { "\($0.duration_s) s" } ?? resp.error?.code ?? "")")
+            if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
+            var done = false
+            if resp.status == "ok", let route = resp.route {
+                // all roads around the route, and every cell that ground or a side road of the route's junctions lies in
+                var band = TileSet(zoom: filter.full.zoom)
+                Self.surround(route, on: g!, with: &band)
+                let tiles = filter.full.tiles.count, ids = route.edge_ids ?? [], on = Set(ids.map { UInt32(g!.source($0)) } + ids.map { UInt32(g!.target($0)) })
+                filter.full.tiles.formUnion(band.tiles)
+                let around = band.tiles.map { CellTile($0.x >> (band.zoom - zl), $0.y >> (band.zoom - zl)) } + js.frontier.filter { on.contains($0.node) }.map(\.tile)
+                let new = Set(around).filter { exists("local", $0) }.subtracting(local)
+                // what the search paid for each leg: its time, and the price of the avoided roads (of the whole trip: a leg does not know its share)
+                let legs = route.legs?.map(\.duration_s) ?? [route.duration_s]
+                let price = away.any ? engine!.price(of: away, on: route.edge_ids ?? []) : 0
+                let paid = trips.indices.map { UInt64(((legs.count == trips.count ? legs[$0] : route.duration_s) * 1000).rounded(.up)) + price }
+                let holds = filter.possible != nil && zip(paid, bounded).allSatisfy { $0 <= $1 }
+                done = holds && new.isEmpty && filter.full.tiles.count == tiles
+                trace?("round \(it + 1): \(new.count) new cells, \(filter.full.tiles.count - tiles) new full tiles, bound \(holds ? "holds" : "grows")")
+                if !done {
+                    local.formUnion(new)
+                    if !holds || !new.isEmpty {
+                        engine = nil; g = nil  // room for the times
+                        release()
+                        for i in paid.indices { bounded[i] = max(bounded[i], paid[i] + 10_000); limit[i] = max(limit[i], Double(bounded[i]) / 1000 * margin) }
+                        filter.highway!.tiles.formUnion(corridor().tiles)
+                        hw = highwayCells(filter.highway!, zh)
+                        filter.possible = try possibleRoads(stops, &local, hw, bounded, away, scale: req.traffic == nil ? 1 : 0.7,
+                                                                  delays: req.options?.intersection_costs != false && req.traffic == nil, cancel: cancel)
+                    }
+                }
+            } else {
+                // nothing found on these roads: more of the highways, one more ring of cells and all their roads, a few times, then the engine's answer stands
+                widened += 1
+                if widened > 3 { done = true } else {
+                    for i in limit.indices { limit[i] *= 1.15 }
+                    filter.highway!.tiles.formUnion(corridor().tiles)
+                    filter.maxClass = 255; filter.possible = nil
+                    for t in local { for dx in -1...1 { for dy in -1...1 where exists("local", CellTile(t.x + dx, t.y + dy)) && ends.contains(where: {
+                        let c = cellTile(lat: $0.lat, lon: $0.lon, zoom: zl); return abs(c.x - t.x) <= widened + 1 && abs(c.y - t.y) <= widened + 1
+                    }) { local.insert(CellTile(t.x + dx, t.y + dy)) } } }
+                }
+            }
+            if !done { continue }
+            lastGraph = g; lastEngine = engine
+            if resp.status == "ok" { routedLocal = local; routedFull = filter.full }
+            stats.localCells = local.count; stats.hwCells = hw.count
+            stats.fetchedBytes = store.fetchedBytes; stats.fetchedFiles = store.fetchedFiles; stats.decodedBytes = store.decodedBytes
+            stats.fetchSeconds = store.fetchSeconds; stats.decodeSeconds = store.decodeSeconds
+            stats.loaded = Set(local.compactMap { store.index.row("local", $0.x, $0.y)?.key } + hw.compactMap { store.index.row("hw", $0.x, $0.y)?.key })
+            stats.totalSeconds = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e9
+            return (resp, stats)
+        }
+        throw RouteError(code: "not_converged", message: "the route kept needing more cells after \(config.maxIterations) rounds")
+    }
+
+    /// Hands memory that was let go back to the system, where memory is short.
+    private func release() {
+        #if canImport(Darwin)
+        if store.scratchDirectory != nil { malloc_zone_pressure_relief(nil, 0) }
+        #endif
+    }
+
+    private func highwayCells(_ s: TileSet, _ zoom: Int) -> Set<CellTile> {
+        Set(s.tiles.map { CellTile($0.x >> (s.zoom - zoom), $0.y >> (s.zoom - zoom)) }).filter { exists("hw", $0) }
+    }
+
+    /// The roads that can be on a route of at most `limit` ms a leg. Adds to `local` the cells such a route could pass through, until there are none.
+    private func possibleRoads(_ stops: [Coordinate], _ local: inout Set<CellTile>, _ hw: Set<CellTile>, _ limit: [UInt64], _ away: Avoid, scale: Double, delays: Bool,
+                               cancel: CancelToken?) throws -> [String: [Bool]] {
+        while true {
+            defer { release() }
+            let g = try BoundGraph(try files(local, hw, cancel), avoid: away, scale: scale, delays: delays ? IntersectionParams() : nil)
+            var keep = [Bool](repeating: false, count: g.tgt.count), more = Set<CellTile>()
+            for (i, ab) in zip(stops, stops.dropFirst()).enumerated() {
+                if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
+                more.formUnion(g.mark(ab.0, ab.1, limit: limit[i], into: &keep, zoom: store.index.levels["local"]!.zoom) { exists("local", $0) })
+            }
+            trace?("bound: \(keep.reduce(0) { $0 + ($1 ? 1 : 0) }) of \(keep.count) roads possible, \(more.count) more cells")
+            if more.isEmpty { return Dictionary(uniqueKeysWithValues: g.cells.map { ("\($0.local ? "local" : "hw")/\($0.key.x)/\($0.key.y)", Array(keep[$0.edges])) }) }
+            local.formUnion(more)
+        }
+    }
+
+    /// Adds the ground a route's cost depends on: the junctions it passes, and for tertiary and smaller roads the junction density around them
+    /// (0.01 degree cells, TurnCosts.swift), which needs a wider band. Tiles at zoom 15 are 0.011 degrees wide, about 0.9 km.
+    static func surround(_ route: Route, on g: Graph, with full: inout TileSet) {
+        guard let ids = route.edge_ids else { full.insert(densify(route.geometry.coordinates, step: 0.25), ring: 2); return }
+        for e in ids { full.insert(densify(g.shape(e).map { [$0.lon, $0.lat] }, step: 0.25), ring: g.roadClass(e) <= 3 ? 1 : 2) }
+    }
+
+    /// Fetches the cells and joins what `filter` keeps of them.
+    private func joined(local: Set<CellTile>, hw: Set<CellTile>, filter: RoadFilter, cancel: CancelToken?) throws -> (graph: Graph, stats: JoinStats) {
+        let r = try CellJoin.join(try files(local, hw, cancel), scratch: store.scratchDirectory, filter: filter)
+        release()
+        return r
+    }
+
+    private func files(_ local: Set<CellTile>, _ hw: Set<CellTile>, _ cancel: CancelToken?) throws -> [CellFile] {
+        // a few cells at a time: a fetcher holds what it was asked for until it is read, and a round can be hundreds of megabytes
+        let all = local.sorted().map { (level: "local", tile: $0) } + hw.sorted().map { (level: "hw", tile: $0) }
+        var files: [CellFile] = []
+        for at in stride(from: 0, to: all.count, by: 12) {
+            if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
+            files += try store.cells(Array(all[at..<min(at + 12, all.count)]), cancel: cancel)
+        }
+        trace?("cells read")
+        if files.isEmpty { throw RouteError(code: "no_cells", message: "no cells for this trip") }
+        #if canImport(Darwin)
+        if store.scratchDirectory != nil { malloc_zone_pressure_relief(nil, 0) }
+        #endif
+        return files
+    }
+}

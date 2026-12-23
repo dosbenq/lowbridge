@@ -67,6 +67,26 @@ public struct FileCellFetcher: CellFetcher {
     }
 }
 
+/// `n` results made on up to `width` threads: more would hold that many decoded cells in memory at once.
+func parallelMap<T>(_ n: Int, width: Int = 4, _ make: (Int) throws -> T) throws -> [T] {
+    var out = [T?](repeating: nil, count: n), next = 0, failed: Error?
+    let lock = NSLock()
+    withoutActuallyEscaping(make) { make in
+        DispatchQueue.concurrentPerform(iterations: min(width, n)) { _ in
+            while true {
+                let i = lock.withLock { () -> Int in defer { next += 1 }; return failed == nil ? next : n }
+                if i >= n { return }
+                do {
+                    let v = try autoreleasepool(invoking: { try make(i) })
+                    lock.withLock { out[i] = v }
+                } catch { lock.withLock { failed = failed ?? error } }
+            }
+        }
+    }
+    if let e = failed { throw e }
+    return out.map { $0! }
+}
+
 public final class CellStore {
     public let index: CellIndex
     let fetcher: CellFetcher
@@ -105,6 +125,29 @@ public final class CellStore {
         try fetcher.prefetch(paths, cancel: cancel)
     }
 
+    /// The cells of `want` that exist, in that order. What is not decoded yet is fetched in one round and decoded on a few threads at once.
+    public func cells(_ want: [(level: String, tile: CellTile)], cancel: CancelToken? = nil) throws -> [CellFile] {
+        try prefetch(want, cancel: cancel)
+        let new = want.compactMap { index.row($0.level, $0.tile.x, $0.tile.y) }.filter { cache[$0.key] == nil }
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        let stored = try new.map { try fetcher.fetch($0.key + ".cell.xz") }
+        let t1 = DispatchTime.now().uptimeNanoseconds
+        let made = try parallelMap(new.count) { i -> (CellFile, Int) in
+            let raw = try decode(stored[i])
+            return (try CellFile(scratchDirectory.map { try Self.mapped(raw, in: $0) } ?? raw), raw.count)
+        }
+        let t2 = DispatchTime.now().uptimeNanoseconds
+        fetchSeconds += Double(t1 - t0) / 1e9; decodeSeconds += Double(t2 - t1) / 1e9
+        var out: [String: CellFile] = [:]
+        for (i, r) in new.enumerated() {
+            fetchedBytes += stored[i].count; fetchedFiles += 1; decodedBytes += made[i].1
+            cache[r.key] = made[i].0; order.append(r.key); out[r.key] = made[i].0
+        }
+        let files = want.compactMap { w in index.row(w.level, w.tile.x, w.tile.y).flatMap { out[$0.key] ?? cache[$0.key] } }
+        if !holding { trim() }
+        return files
+    }
+
     /// The cell of `level` at tile x/y, fetched and decoded on first use; nil when no file exists for it.
     public func cell(_ level: String, _ x: Int, _ y: Int) throws -> CellFile? {
         guard let row = index.row(level, x, y) else { return nil }
@@ -118,8 +161,16 @@ public final class CellStore {
         fetchedBytes += stored.count; fetchedFiles += 1; decodedBytes += raw.count
         fetchSeconds += Double(t1 - t0) / 1e9; decodeSeconds += Double(t2 - t1) / 1e9
         cache[row.key] = c; order.append(row.key)
-        if let m = maxCached, order.count > m { let old = order.removeFirst(); cache[old] = nil }
+        if !holding { trim() }
         return c
+    }
+
+    /// While true, `maxCached` waits: the rounds of one long trip read the same cells again and again.
+    var holding = false { didSet { if !holding { trim() } } }
+    private func trim() {
+        guard let m = maxCached, order.count > m else { return }
+        for k in order.prefix(order.count - m) { cache[k] = nil }
+        order.removeFirst(order.count - m)
     }
 
     /// `bytes` as a memory-mapped file that has no name any more: the mapping keeps it alive, and nothing is left behind after a crash.

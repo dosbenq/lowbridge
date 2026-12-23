@@ -1,0 +1,163 @@
+import Foundation
+import XCTest
+@testable import LowbridgeEngine
+
+/// Long trips (CellLongTrip.swift, CellThin.swift, CellSkeleton.swift) on the Durham cells, with the distances scaled down to the fixture.
+/// The gate on real long trips is results/nav/NAV-1.md.
+final class CellLongTripTests: XCTestCase {
+    func store() throws -> CellStore { try CellStore(root: CellTests.root) }
+
+    func router(_ s: CellStore) throws -> CellRouter {
+        var cfg = CorridorConfig(parsing: "hw,end1,pop,long1")
+        cfg.long!.stopKm = 0.3
+        let r = CellRouter(store: s, config: cfg)
+        r.skeleton = try CellSkeleton(cells: s)
+        return r
+    }
+
+    func same(_ a: RouteResponse, _ b: RouteResponse, _ what: String) {
+        XCTAssertEqual(a.status, b.status, what)
+        guard let x = a.route, let y = b.route else { return }
+        XCTAssertEqual(x.duration_s, y.duration_s, accuracy: 1e-9, what)
+        XCTAssertEqual(x.geometry.coordinates, y.geometry.coordinates, what)
+        XCTAssertEqual(x.maneuvers.map { "\($0.type) \($0.instruction) \($0.lane_guidance?.lanes.count ?? -1)" }, y.maneuvers.map { "\($0.type) \($0.instruction) \($0.lane_guidance?.lanes.count ?? -1)" }, what)
+        XCTAssertEqual(x.road_features?.count, y.road_features?.count, what)
+        XCTAssertEqual(x.speed_limits?.count, y.speed_limits?.count, what)
+    }
+
+    func testAThinnedGraphRoutesLikeTheWholeOneOnFewerRoads() throws {
+        let r = try router(try store())
+        var thinned = 0, long = 0
+        for (i, req) in CellTests.trips.enumerated() where r.crowKm([req.origin, req.destination]) >= 3 {
+            let w = CellTests.whole.route(req), (resp, st) = try r.route(req)
+            long += 1
+            let all = r.routedLocal.reduce(0) { $0 + (r.store.index.row("local", $1.x, $1.y)?.edges ?? 0) }
+            if st.edges < all { thinned += 1 }
+            same(w, resp, "trip \(i)")
+        }
+        XCTAssertGreaterThan(long, 10)
+        XCTAssertGreaterThan(thinned, long / 2, "on the shortest trips the ground around the route is all there is")
+    }
+
+    /// The bound itself: no road of the whole graph's route is ever ruled out, at the time of that route.
+    func testTheBoundKeepsEveryRoadOfTheBestRoute() throws {
+        let s = try store(), files = s.index.allRows.filter { $0.level != "mid" }.sorted { $0.key < $1.key }.map { try! s.cell($0.level, $0.x, $0.y)! }
+        let g = try BoundGraph(files, avoid: Avoid(), scale: 1, delays: IntersectionParams())
+        XCTAssertTrue(g.frontier.isEmpty, "every local cell is loaded")
+        var way: [UInt64] = []
+        for c in g.cells { way += try s.cell(c.local ? "local" : "hw", c.key.x, c.key.y)!.array("e_way", as: UInt64.self) }
+        var some = 0
+        for (i, req) in CellTests.trips.enumerated() {
+            guard let r = CellTests.whole.route(req).route, let ids = r.edge_ids else { continue }
+            var keep = [Bool](repeating: false, count: g.tgt.count)
+            let more = g.mark(req.origin, req.destination, limit: UInt64(r.duration_s * 1000) + 1, into: &keep, zoom: 13) { _ in true }
+            XCTAssertTrue(more.isEmpty)
+            let kept = Set(keep.indices.filter { keep[$0] }.map { way[$0] })
+            // the first and last road are driven in part, so their whole time does not count against the route's
+            for e in ids.dropFirst().dropLast() { XCTAssertTrue(kept.contains(CellTests.whole.graph.wayId(e)), "trip \(i)") }
+            if kept.count < Set(way).count / 2 { some += 1 }
+        }
+        XCTAssertGreaterThan(some, 0, "and on some trips it rules out most roads")
+    }
+
+    func testThinningKeepsWholeRowsForTheRoadsItKeeps() throws {
+        let s = try store(), row = s.index.allRows.filter { $0.level == "local" }.max { $0.edges < $1.edges }!
+        let c = try XCTUnwrap(try s.cell("local", row.x, row.y))
+        var f = RoadFilter()
+        f.maxClass = 4
+        let (g, st) = try CellJoin.join([c], scratch: nil, filter: f), (whole, _) = try CellJoin.join([c])
+        XCTAssertGreaterThan(st.edges, 0); XCTAssertLessThan(g.edgeCount, whole.edgeCount)
+        func key(_ g: Graph, _ e: Int) -> String { "\(g.wayId(e)) \(g.nodeOsmId(g.source(e))!) \(g.nodeOsmId(g.target(e))!) \(g.lengthM(e))" }
+        var of: [String: Int] = [:]
+        for e in 0..<whole.edgeCount { of[key(whole, e)] = e }
+        XCTAssertEqual(g.edgeCount, (0..<whole.edgeCount).filter { whole.roadClass($0) <= 4 || whole.flags($0) & EdgeFlag.ferry != 0 }.count)
+        for e in 0..<g.edgeCount {
+            let w = try XCTUnwrap(of[key(g, e)])
+            XCTAssertEqual(g.roadClass(e), whole.roadClass(w)); XCTAssertEqual(g.weightMs(e), whole.weightMs(w)); XCTAssertEqual(g.flags(e), whole.flags(w))
+            XCTAssertEqual(g.shape(e).map(\.lat), whole.shape(w).map(\.lat)); XCTAssertEqual(g.shape(e).map(\.lon), whole.shape(w).map(\.lon))
+            XCTAssertTrue(g.label(e) == whole.label(w)); XCTAssertTrue(g.signs(e) == whole.signs(w)); XCTAssertEqual(g.turnLanes(e), whole.turnLanes(w))
+            XCTAssertEqual(g.features(e).map(\.detail), whole.features(w).map(\.detail)); XCTAssertEqual(g.features(e).map(\.frac), whole.features(w).map(\.frac))
+        }
+        // with the whole tile in the full zone nothing is left out
+        f.full.tiles = Set((0..<4).flatMap { dx in (0..<4).map { CellTile(4 * row.x + dx, 4 * row.y + $0) } })
+        XCTAssertEqual(try CellJoin.join([c], scratch: nil, filter: f).graph.edgeCount, whole.edgeCount)
+    }
+
+    func testTheSkeletonReadsBackAndBoundsTheTrip() throws {
+        let s = try store(), sk = try CellSkeleton(cells: s), back = try CellSkeleton(data: sk.encoded())
+        XCTAssertGreaterThan(sk.edgeCount, 50)
+        XCTAssertLessThan(sk.nodeCount, s.index.allRows.filter { $0.level == "hw" }.reduce(0) { $0 + $1.nodes } / 2)
+        XCTAssertTrue(back.describes(s.index))
+        XCTAssertEqual(back.tgt, sk.tgt); XCTAssertEqual(back.ds, sk.ds); XCTAssertEqual(back.bits, sk.bits); XCTAssertEqual(back.first, sk.first)
+        XCTAssertThrowsError(try CellSkeleton(data: sk.encoded().dropLast(5)))
+        XCTAssertThrowsError(try CellSkeleton(data: Data("nothing".utf8)))
+        for req in CellTests.trips.prefix(20) {
+            guard let route = CellTests.whole.route(req).route, let t = back.trip(req.origin, req.destination) else { continue }
+            XCTAssertLessThan(t.seconds, route.duration_s, "never more than the real drive")
+            XCTAssertEqual(t.corridor(within: t.seconds - 1, zoom: 13).tiles.count, 0, "no highway makes the trip faster than the least time")
+            let some = t.corridor(within: t.seconds + 300, zoom: 13).tiles, more = t.corridor(within: t.seconds + 1200, zoom: 13).tiles
+            XCTAssertTrue(some.isSubset(of: more)); XCTAssertGreaterThan(more.count, 0)
+        }
+    }
+
+    func testShortTripsAndARouterWithoutASkeletonUseTheOrdinaryLoop() throws {
+        let r = try router(try store()), req = CellTests.trips[0]
+        r.config.long!.fromKm = 1000
+        XCTAssertNil(try r.routeLong(req, r.config.long!, cancel: nil))
+        r.config.long!.fromKm = 0
+        r.skeleton = nil
+        XCTAssertNil(try r.routeLong(req, r.config.long!, cancel: nil))
+        same(CellTests.whole.route(req), try r.route(req).response, "without a skeleton")
+    }
+
+    func testARerouteBesideALongRouteUsesTheLoadedRoads() throws {
+        let r = try router(try store())
+        let req = try XCTUnwrap(CellTests.trips.first { r.crowKm([$0.origin, $0.destination]) >= 4 })
+        let first = try r.route(req).response
+        XCTAssertNotNil(r.routedFull)
+        same(first, try XCTUnwrap(try r.reroute(req)).response, "same request")
+        // far from the route the side streets were left out, so the loaded roads do not answer
+        var away = req
+        let t = try XCTUnwrap(r.routedLocal.first { t in !r.routedFull!.tiles.contains(CellTile(4 * t.x, 4 * t.y)) })
+        let n = Double(1 << 13)
+        away.origin = Coordinate(lat: atan(sinh(.pi * (1 - 2 * (Double(t.y) + 0.125) / n))) * 180 / .pi, lon: (Double(t.x) + 0.125) / n * 360 - 180)
+        XCTAssertNil(try r.reroute(away))
+    }
+
+    /// The distance to the route is measured at the point's own latitude: 30 km is 30 km at both ends of Miami to Seattle.
+    func testNearnessDoesNotDependOnWhereTheRouteStarts() {
+        let miami = (lat: 25.76, lon: -80.19), seattle = (lat: 47.61, lon: -122.33)
+        for pts in [[miami, seattle], [seattle, miami]] {
+            let near = Near(pts, km: 30)
+            for p in [miami, seattle] {
+                let deg = 1 / (111.32 * cos(p.lat * .pi / 180))
+                XCTAssertTrue(near.contains(p.lat, p.lon + 28 * deg)); XCTAssertTrue(near.contains(p.lat, p.lon - 28 * deg))
+                XCTAssertFalse(near.contains(p.lat, p.lon + 32 * deg)); XCTAssertFalse(near.contains(p.lat + 32 / 110.574, p.lon))
+            }
+        }
+    }
+}
+
+#if canImport(Compression)
+/// The committed skeleton of the US set (MapAssets/us-highways.lbsk.xz), as the app reads it.
+final class USHighwaySkeletonTests: XCTestCase {
+    static let sk = try! CellSkeleton(data: Data(contentsOf: CellTests.dir.appending(path: "../../../../../app/Lowbridge/Lowbridge/MapAssets/us-highways.lbsk.xz").standardized))
+    static func p(_ lat: Double, _ lon: Double) -> Coordinate { Coordinate(lat: lat, lon: lon) }
+    let seattle = p(47.6062, -122.3321), miami = p(25.7617, -80.1918), newYork = p(40.7580, -73.9855), la = p(34.0522, -118.2437)
+
+    func testItIsForTheSetTheAppReads() {
+        XCTAssertEqual(Self.sk.graphNodes, CellConnectivityTests.table.nodes)
+        XCTAssertEqual(Self.sk.graphEdges, CellConnectivityTests.table.edges)
+    }
+
+    /// The least highway time is just under the time of the routes in results/nav/NAV-1.md.
+    func testLeastTimesOfTwoKnownTrips() throws {
+        for (a, b, s) in [(seattle, miami, 169024.7), (newYork, la, 143084.2)] {
+            let t = try XCTUnwrap(Self.sk.trip(a, b))
+            XCTAssertLessThan(t.seconds, s); XCTAssertGreaterThan(t.seconds, 0.97 * s)
+        }
+    }
+
+    func testNoHighwayToHawaii() { XCTAssertNil(Self.sk.trip(Self.p(21.3069, -157.8583), la)) }
+}
+#endif

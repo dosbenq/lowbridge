@@ -34,6 +34,8 @@ public struct CorridorConfig {
     /// `hwBoxDetour` times the straight line.
     public var hwCorridorKm: Double?
     public var hwBoxDetour = 1.3, hwBoxSmall = 8
+    /// Trips long enough for it are routed on a thinned graph (CellLongTrip.swift), when the router has a `skeleton`. nil: never.
+    public var long: LongTripConfig?
     public init() {}
 
     /// `auto,end4,buf3` / `hw,1,1` (rings) / `mid,ring2`: the same spelling as scripts/ww/cells_v1.py.
@@ -48,6 +50,7 @@ public struct CorridorConfig {
             else if r.hasPrefix("ring"), let v = Int(r.dropFirst(4)) { route = .ring(v) }
             else if r.hasPrefix("bord"), let v = Double(r.dropFirst(4)) { route = .border(v) }
             else if r.hasPrefix("hwcor"), let v = Double(r.dropFirst(5)) { hwCorridorKm = v }
+            else if r.hasPrefix("long"), let v = Double(r.dropFirst(4)) { var l = long ?? .init(); l.fromKm = v; long = l }
             else if r == "pop" { route = .pop(.infinity) }
             else if r.hasPrefix("pop"), let v = Double(r.dropFirst(3)) { route = .pop(v) }
         }
@@ -55,6 +58,7 @@ public struct CorridorConfig {
     public var description: String {
         func d(_ r: Reach) -> String { switch r { case .ring(let n): return "ring\(n)"; case .km(let k): return "\(k)km"; case .border(let k): return "border \(k)km"; case .pop(let k): return k.isFinite ? "search pops within \(k)km" : "search pops" } }
         return "\(hw),end \(d(end)),route \(d(route))" + (hwCorridorKm.map { ",hw within \($0)km" } ?? "")
+            + (long.map { ",thinned from \($0.fromKm)km" } ?? "")
     }
 }
 
@@ -70,16 +74,18 @@ public struct CellRouteStats {
 
 /// "Is this point within `km` of the route?", with the route's points in a grid of km-sized buckets.
 struct Near {
-    let pts: [(lat: Double, lon: Double)], km: Double, dy: Double, dx: Double, cosLat: Double
+    let pts: [(lat: Double, lon: Double)], km: Double, dy: Double, dx: Double
     var grid: [Int64: [Int]] = [:]
     init(_ pts: [(lat: Double, lon: Double)], km: Double) {
         self.pts = pts; self.km = km
-        cosLat = cos((pts.first?.lat ?? 35) * .pi / 180); dy = km / 110.574; dx = km / (111.32 * cosLat)
+        // buckets as wide as `km` is in degrees at the route's highest latitude, so that a neighbour bucket always reaches far enough
+        dy = km / 110.574; dx = km / (111.32 * cos((pts.map { abs($0.lat) }.max() ?? 35) * .pi / 180))
         for (i, p) in pts.enumerated() { grid[Self.key(Int64(floor(p.lat / dy)), Int64(floor(p.lon / dx))), default: []].append(i) }
     }
     static func key(_ a: Int64, _ b: Int64) -> Int64 { a << 32 | Int64(Int32(truncatingIfNeeded: b)) & 0xFFFF_FFFF }
     func contains(_ lat: Double, _ lon: Double) -> Bool {
         let gy = Int64(floor(lat / dy)), gx = Int64(floor(lon / dx))
+        let cosLat = cos(lat * .pi / 180)
         for a in (gy - 1)...(gy + 1) { for b in (gx - 1)...(gx + 1) {
             for i in grid[Self.key(a, b)] ?? [] where hypot((pts[i].lat - lat) * 110.574, (pts[i].lon - lon) * 111.32 * cosLat) <= km { return true }
         } }
@@ -99,18 +105,17 @@ public final class CellRouter {
     func checkLength(_ req: RouteRequest) throws {
         guard let max = maxTripKm else { return }
         let points = [req.origin] + (req.waypoints ?? []) + [req.destination]
-        var km = 0.0
-        for (a, b) in zip(points, points.dropFirst()) {
-            let (p, q) = (a.lat * .pi / 180, b.lat * .pi / 180), dl = (b.lon - a.lon) * .pi / 180
-            let h = sin((q - p) / 2) * sin((q - p) / 2) + cos(p) * cos(q) * sin(dl / 2) * sin(dl / 2)
-            km += 12742 * asin(min(1, h.squareRoot()))
-        }
+        let km = crowKm(points)
         if km > max { throw RouteError(code: "trip_too_long", message: "the trip is \(Int(km)) km as the crow flies; the limit is \(Int(max)) km") }
     }
     public internal(set) var lastGraph: Graph?
     public internal(set) var lastEngine: Engine?
     /// NAV-2: the wider join `routeWithAlternatives` made, until the caller commits it (CellRouterLoaded.swift).
     var wideEngine: Engine?, wideGraph: Graph?
+    /// The highway network of the whole set, for long trips (`CorridorConfig.long`).
+    public var skeleton: CellSkeleton?
+    /// Told what each step of a long trip did, for measuring.
+    public var trace: ((String) -> Void)?
 
     public init(store: CellStore, config: CorridorConfig = .init()) { self.store = store; self.config = config }
 
@@ -156,16 +161,14 @@ public final class CellRouter {
     /// Where each loaded cell's border edges start and which cell they lead to, kept so the loop does not decode them again.
     /// The local cells joined into `lastGraph`, when the last request ended with a route inside them.
     var routedLocal: Set<CellTile> = []
+    /// After a long trip: the ground on which every road was joined. nil after an ordinary one, whose cells are joined whole.
+    var routedFull: TileSet?
 
     var borderCache: [String: [(lat: Double, lon: Double, tile: CellTile)]] = [:]
 
     /// The cells named by border edges that start within `km` of the route points.
     func borderNeighbours(_ route: [(lat: Double, lon: Double)], km: Double, cells: [CellFile], zoom: Int) throws -> Set<CellTile> {
-        // route points in a grid of ~km-sized buckets, so the test per border edge looks at a few points
-        let cosLat = cos((route.first?.lat ?? 35) * .pi / 180), dy = km / 110.574, dx = km / (111.32 * cosLat)
-        var grid: [Int64: [Int]] = [:]
-        func key(_ la: Double, _ lo: Double) -> Int64 { Int64(floor(la / dy)) << 32 | Int64(Int32(truncatingIfNeeded: Int(floor(lo / dx)))) & 0xFFFF_FFFF }
-        for (i, p) in route.enumerated() { grid[key(p.lat, p.lon), default: []].append(i) }
+        let near = Near(route, km: km)
         var out = Set<CellTile>()
         for c in cells {
             let ck = "\(c.level)/\(c.x)/\(c.y)"
@@ -180,17 +183,7 @@ public final class CellRouter {
                 }
                 borderCache[ck] = rows
             }
-            for r in borderCache[ck]! {
-                let gy = Int64(floor(r.lat / dy)), gx = Int64(floor(r.lon / dx))
-                var near = false
-                search: for a in (gy - 1)...(gy + 1) { for b in (gx - 1)...(gx + 1) {
-                    for i in grid[a << 32 | Int64(Int32(truncatingIfNeeded: Int(b))) & 0xFFFF_FFFF] ?? [] {
-                        let p = route[i]
-                        if hypot((p.lat - r.lat) * 110.574, (p.lon - r.lon) * 111.32 * cosLat) <= km { near = true; break search }
-                    }
-                } }
-                if near { out.insert(r.tile) }
-            }
+            for r in borderCache[ck]! where !out.contains(r.tile) && near.contains(r.lat, r.lon) { out.insert(r.tile) }
         }
         return out
     }
@@ -212,11 +205,14 @@ public final class CellRouter {
         guard let engine = lastEngine, !routedLocal.isEmpty, let zl = store.index.levels["local"]?.zoom else { return nil }
         let t0 = DispatchTime.now().uptimeNanoseconds
         let points = ([req.origin] + (req.waypoints ?? []) + [req.destination]).map { (lat: $0.lat, lon: $0.lon) }
-        guard tilesNear(points, zoom: zl, level: "local", config.end).isSubset(of: routedLocal) else { return nil }
+        if let full = routedFull { guard points.allSatisfy({ full.contains(lat: $0.lat, lon: $0.lon) }) else { return nil } }
+        else { guard tilesNear(points, zoom: zl, level: "local", config.end).isSubset(of: routedLocal) else { return nil } }
         let resp = engine.route(req, cancel: cancel)
         if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
         guard let route = resp.route else { return nil }
-        for p in Self.densify(route.geometry.coordinates, step: 0.25) where !routedLocal.contains(cellTile(lat: p.lat, lon: p.lon, zoom: zl)) { return nil }
+        for p in Self.densify(route.geometry.coordinates, step: 0.25) {
+            if !routedLocal.contains(cellTile(lat: p.lat, lon: p.lon, zoom: zl)) || routedFull?.contains(lat: p.lat, lon: p.lon) == false { return nil }
+        }
         var stats = CellRouteStats()
         stats.localCells = routedLocal.count
         stats.totalSeconds = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e9
@@ -235,7 +231,8 @@ public final class CellRouter {
             }
         }
         try checkLength(req)
-        lastGraph = nil; lastEngine = nil; routedLocal = []; wideEngine = nil; wideGraph = nil  // the previous trip's graph and engine are not needed any more
+        if let long = config.long, let r = try routeLong(req, long, cancel: cancel) { return r }
+        lastGraph = nil; lastEngine = nil; routedLocal = []; routedFull = nil; wideEngine = nil; wideGraph = nil  // the previous trip's graph and engine are not needed any more
         store.resetCounters()
         var stats = CellRouteStats()
         guard let zl = store.index.levels["local"]?.zoom else { throw CellError.corrupt("no local level in cells.json") }
@@ -258,10 +255,7 @@ public final class CellRouter {
             stats.iterations = it + 1
             if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
             last = nil  // release the last round's graph and engine before this round's cells are decoded and joined
-            try store.prefetch(local.sorted().map { ("local", $0) } + hw.sorted().map { (hwLevel, $0) }, cancel: cancel)
-            var files: [CellFile] = []
-            for t in local.sorted() { if let c = try store.cell("local", t.x, t.y) { files.append(c) } }
-            for t in hw.sorted() { if let c = try store.cell(hwLevel, t.x, t.y) { files.append(c) } }
+            var files = try store.cells(local.sorted().map { ("local", $0) } + hw.sorted().map { (hwLevel, $0) }, cancel: cancel)
             if files.isEmpty { throw RouteError(code: "no_cells", message: "no cells for this trip") }
             #if canImport(Darwin)
             if store.scratchDirectory != nil { malloc_zone_pressure_relief(nil, 0) }  // the decoder's buffers
