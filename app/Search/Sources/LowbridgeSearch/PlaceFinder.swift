@@ -23,7 +23,7 @@ public final class PlaceFinder: @unchecked Sendable {
     public static let homeKm = 25.0
     static let nearKm = 8.0, wideKm = 60.0, townKm = 6.0, sameAreaM = 40_000.0, parallel = 6, openLimit = 96
     /// How many shards each step of a search fetches, nearest first.
-    static let steps = [1, 1, 2, 3, 6]
+    static let steps = [1, 1, 2, 4, 8]
 
     public let archive: ShardArchive?, addresses: AddressLayers?
     private let set: ShardSet?
@@ -97,8 +97,18 @@ public final class PlaceFinder: @unchecked Sendable {
             // one place of that name will do, but of a chain, or for a single word, a few
             return named.count >= (what.words.count > 1 && !named.contains { $0.poi?.brand != nil } ? 1 : 3)
         }
+        /// Not what was typed to the letter, but close enough not to read a whole city for something better: the street without that house
+        /// number, or a name that starts with the same word.
+        func nearlyFound(_ r: [SearchResult], _ what: SearchIndex.QueryWords) -> Bool {
+            let w = what.words.map(SearchIndex.strip)
+            guard let first = r.first(where: { $0.kind != .place }), !w.isEmpty else { return false }
+            let name = SearchIndex.tokens(first.name)
+            if isStreet { return first.kind == .street && SearchIndex.isComplete(name: first.name, SearchIndex.QueryWords(words: Array(w.dropFirst()), prefixLast: what.prefixLast)) }
+            return first.kind == .poi && name.first.map { $0.count >= 4 && $0 == w[0] } ?? false
+        }
         func homeIsSettled(_ a: Answer, _ edge: Double) -> Bool {
             if q.bbox != nil { return false }
+            if edge >= Self.nearKm, nearlyFound(a.results, plan.near.map { SearchIndex.QueryWords(words: $0.what, prefixLast: false) } ?? words) { return true }
             if let n = plan.near, n.isAddress { return a.results.first.map { isDoor($0, n) } ?? false }
             if isStreet {
                 return a.results.first.map { $0.kind == .address && inside($0, q.focus, edge)
@@ -113,7 +123,8 @@ public final class PlaceFinder: @unchecked Sendable {
         }
         let farWhat = plan.far.map { SearchIndex.QueryWords(words: $0.what, prefixLast: false) }
         func farIsSettled(_ a: Answer, _ edge: Double) -> Bool {
-            guard let f = plan.far, let what = farWhat, a.farAnswered else { return false }
+            guard let f = plan.far, let what = farWhat else { return false }
+            guard a.farAnswered else { return edge >= Self.nearKm && nearlyFound(a.results, what) }
             return f.isAddress || edge >= min(f.town.radiusKm, Self.townKm) || found(a.results, what, around: f.town.location, within: edge)
         }
 
@@ -128,7 +139,7 @@ public final class PlaceFinder: @unchecked Sendable {
         if let far = plan.far, isElsewhere || !out.results.prefix(3).contains(where: { SearchIndex.isComplete(name: $0.name, words) }) {
             let there = plan.farInstalled ? [] : pieces(around: [far.town.location], km: min(max(far.town.radiusKm, 15), Self.homeKm), addresses: isStreet)
             out = try await outwards(there, far: true, settled: farIsSettled)
-            if !out.farAnswered, plan.searchesHome {   // not there: around the user after all
+            if !out.farAnswered, plan.searchesHome, !nearlyFound(out.results, farWhat ?? words) {   // not there: around the user after all
                 _ = try await outwards(home, far: false, settled: homeIsSettled)
                 out = try await answer(plan, q, words, limit, home: homeKeys, far: farKeys, complete: complete, fetched: fetched, useFar: true)
             }
