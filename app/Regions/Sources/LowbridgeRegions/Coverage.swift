@@ -15,10 +15,54 @@ public struct WorldManifest: Codable, Equatable, Sendable {
     public var releasedAt: String?
     public var cells: Cells?
     public var search: Search?
+    /// NAV-8b (schema 2): the core data set, and the optional layers on top of it. Absent in a schema 1 manifest; `LayerAvailability`
+    /// treats the old top-level `search` entry as the search layer then.
+    public var core: Core?
+    public var layers: [Layer]?
 
     private enum CodingKeys: String, CodingKey {
-        case schema, version, basemaps, cells, search
+        case schema, version, basemaps, cells, search, core, layers
         case dataVersion = "data_version", releasedAt = "released_at"
+    }
+
+    /// What navigating needs and nothing else: the basemap, the routing cells and a small place list. `bytes` is their total.
+    public struct Core: Codable, Equatable, Sendable {
+        public var version: String
+        public var bytes: Int64?
+        public var cellsVersion: String?
+        public var places: PlaceList?
+        private enum CodingKeys: String, CodingKey { case version, bytes, places, cellsVersion = "cells_version" }
+    }
+
+    /// States, cities and ZIP codes, a few MB: enough to find a town or ZIP with no search layer.
+    public struct PlaceList: Codable, Equatable, Sendable {
+        public var file: String
+        public var bytes: Int64?
+        public var sha256: String?
+    }
+
+    /// An optional data layer: its own files, version and credits; a layer can be added or removed without touching the core.
+    public struct Layer: Codable, Equatable, Sendable {
+        public struct File: Codable, Equatable, Sendable {
+            public var file: String
+            public var bytes: Int64?
+            public var sha256: String?
+        }
+        public var id: String
+        public var title: String?
+        public var version: String
+        public var kind: String?          // "search", "addresses", "speeds", "cells", ...
+        public var base: String?          // folder under the bucket root
+        public var bytes: Int64?          // all files of the layer, members of an index included
+        public var files: [File]?
+        public var required: Bool?        // false for every layer today
+        public var minApp: String?        // oldest app build that reads this layer
+        public var credits: [String]?     // what the About screen must credit while the layer is on
+        public var dependsOn: [String]?
+        private enum CodingKeys: String, CodingKey {
+            case id, title, version, kind, base, bytes, files, required, credits
+            case minApp = "min_app", dependsOn = "depends_on"
+        }
     }
 
     /// The graph cells under `cells/<version>/` (docs/interfaces/graph_cells.md).
