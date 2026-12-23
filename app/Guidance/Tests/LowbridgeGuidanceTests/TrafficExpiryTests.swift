@@ -14,10 +14,9 @@ final class TrafficExpiryTests: XCTestCase {
     }
 
     func testTheDelayInTheArrivalTimeEndsWithMaxAge() throws {
-        let t = LiveTrafficTests()
         let g = LiveTrafficTests.engine.graph, midLat = (36.0255 + 35.9785) / 2
         let north = (0..<g.edgeCount).filter { g.coord(node: g.source($0)).lat > midLat }.map { [$0, 50] }
-        let r = t.route(TrafficOverlay(edges: north, age_s: 0))
+        let r = LiveTrafficTests.makeRoute(TrafficOverlay(edges: north, age_s: 0))
         let typical = r.maneuvers.reduce(0) { $0 + $1.duration_s }
         let d = try XCTUnwrap(TrafficDelay(route: r, requestedAt: 1000, expiresAt: 1060))
         final class Now: @unchecked Sendable { var t = 1000.0 }
@@ -30,8 +29,7 @@ final class TrafficExpiryTests: XCTestCase {
 
     func testOverlayReportsWhenTheFirstTileExpires() async throws {
         let c = Clock(), fx = FixtureTraffic(FixtureTraffic.Spec("jam=0.2:0.6:35")!, clock: c.now)
-        let t = LiveTrafficTests()
-        let route = t.route()
+        let route = LiveTrafficTests.makeRoute()
         fx.arm(route: route)
         let lt = LiveTraffic(transport: { id, k in
             let (d, _) = try await fx.transport(id, k); return (d, "public, max-age=60")
