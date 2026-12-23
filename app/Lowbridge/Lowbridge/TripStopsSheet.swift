@@ -82,11 +82,14 @@ struct TripStopsSheet: View {
             list(sched, text, now)
             HStack(spacing: 12) {
                 pill("Add stop", "plus", id: "trip-add-stop") { dismiss(); model.addingStop = true }
-                pill("Along the route", "fuelpump", id: "trip-along") { along = true }
+                pill("Along route", "fuelpump", id: "trip-along") { along = true }
                 pill(deadlineChip, "clock", id: "trip-arrive-chip", on: isArriveBy) { picking = true }
             }
-            Button { dismiss(); model.startNavigation() } label: { Text("Start").frame(maxWidth: .infinity) }
-                .buttonStyle(DriveButtonStyle()).disabled(model.route == nil).accessibilityIdentifier("trip-start")
+            Button { dismiss(); model.startNavigation() } label: {
+                Text("Start").font(Theme.Text.cue).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: Theme.Size.driveButton)
+                    .background(Theme.goFill.color, in: .capsule)
+            }
+            .buttonStyle(.plain).disabled(model.route == nil).accessibilityIdentifier("trip-start")
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
         .accessibilityIdentifier("trip-sheet")
@@ -134,7 +137,7 @@ struct TripStopsSheet: View {
                 icon("location.fill", Theme.go.color)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Current location").font(.body.weight(.semibold))
-                    if let s { Text("Leave \(text.clock(s.departure, now: now))").font(Theme.Text.minimum).foregroundStyle(.secondary) }
+                    if let s { Text("Leave \(text.clock(s.departure, now: s.departure))").font(Theme.Text.minimum).foregroundStyle(.secondary) }
                 }
             }
             .listRowBackground(Color.clear).moveDisabled(true).deleteDisabled(true)
@@ -144,7 +147,7 @@ struct TripStopsSheet: View {
                     icon(st.symbol ?? "mappin.circle.fill", Theme.act.color)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(st.name).font(.body.weight(.semibold)).lineLimit(1)
-                        if let r { Text("Arrive \(text.clock(r.arrive, now: now)) · stop 5 min").font(Theme.Text.minimum).foregroundStyle(.secondary) }
+                        if let r { Text("Arrive \(text.clock(r.arrive, now: s?.departure ?? now)) · stop 5 min").font(Theme.Text.minimum).foregroundStyle(.secondary) }
                     }
                     Spacer()
                     if let m = st.addedMin { Text(m < 0.5 ? "on route" : "+\(Int(m.rounded())) min").font(Theme.Text.cue).monospacedDigit() }
@@ -164,7 +167,7 @@ struct TripStopsSheet: View {
                         Text(Self.leg(d)).font(Theme.Text.minimum).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text(text.clock(d.arrive, now: now)).font(Theme.Text.cue).monospacedDigit()
+                    Text(text.clock(d.arrive, now: s?.departure ?? now)).font(Theme.Text.cue).monospacedDigit()
                 }
                 .listRowBackground(Color.clear).moveDisabled(true).deleteDisabled(true).accessibilityIdentifier("trip-destination")
             }
