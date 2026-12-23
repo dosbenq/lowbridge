@@ -144,12 +144,18 @@ final class CellLongTripTests: XCTestCase {
         let first = try r.route(req).response
         XCTAssertNotNil(r.routedFull)
         same(first, try XCTUnwrap(try r.routeLoaded(req)).response, "on the thinned roads, over the ordinary limit")
-        XCTAssertNil(try r.routeWithAlternatives(req), "every road of every cell: not over the limit")
+        // over the limit the wide join takes main roads only, and the ground read in full stays what it was
+        let main = try XCTUnwrap(try r.routeWithAlternatives(req))
+        XCTAssertEqual(try XCTUnwrap(main.response.route).duration_s, try XCTUnwrap(first.route).duration_s, accuracy: 30)
+        XCTAssertLessThan(main.stats.edges, r.routedLocal.reduce(0) { $0 + (r.store.index.row("local", $1.x, $1.y)?.edges ?? 0) })
+        XCTAssertTrue(r.commitWide(main.engine)); XCTAssertNotNil(r.routedFull)
+        _ = try r.route(req)
         var alts = req
         alts.options = alts.options ?? RouteOptions(); alts.options!.alternatives = 3
         let got = try XCTUnwrap(try r.routeLoaded(alts))
         for a in got.response.routes ?? [] { for p in CellRouter.densify(a.geometry.coordinates, step: 0.25) { XCTAssertTrue(r.routedFull!.contains(lat: p.lat, lon: p.lon)) } }
         r.maxTripKm = nil
+        _ = try r.route(req)
         let wide = try XCTUnwrap(try r.routeWithAlternatives(req))
         XCTAssertEqual(try XCTUnwrap(wide.response.route).duration_s, try XCTUnwrap(first.route).duration_s, accuracy: 1e-9)
         XCTAssertTrue(r.commitWide(wide.engine))

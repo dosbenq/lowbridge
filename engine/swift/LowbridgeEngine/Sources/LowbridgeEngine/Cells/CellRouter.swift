@@ -113,6 +113,7 @@ public final class CellRouter {
     public internal(set) var lastEngine: Engine?
     /// NAV-2: the wider join `routeWithAlternatives` made, until the caller commits it (CellRouterLoaded.swift).
     var wideEngine: Engine?, wideGraph: Graph?
+    var wideThinned = false  // that join is `longAlternatives`' and holds main roads only away from the best route
     /// The highway network of the whole set, for long trips (`CorridorConfig.long`).
     public var skeleton: CellSkeleton?
     /// Told how much of a long trip's cells is read, on the thread `route` runs on.
