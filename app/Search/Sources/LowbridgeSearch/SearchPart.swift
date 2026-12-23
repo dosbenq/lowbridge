@@ -7,6 +7,8 @@ public final class SearchPart: @unchecked Sendable {
     public let path: String, region: String, osmTimestamp: String
     /// Every state with rows in the file (region ids, "north-carolina"), the one with the most rows first.
     public let states: [String]
+    /// The credit line of an address layer's source, shown with its addresses; nil for a region or a search shard.
+    public let credit: String?
     let db: OpaquePointer?
     let hasPoiTags: Bool, hasBrandIndex: Bool, hasTourism: Bool, hasSource: Bool, hasOvertureTable: Bool, hasAddressPoints: Bool
 
@@ -30,6 +32,7 @@ public final class SearchPart: @unchecked Sendable {
         db = h; self.path = path
         region = meta["region"] ?? ""; osmTimestamp = meta["osm_timestamp"] ?? ""
         states = meta["states"].map { $0.split(separator: ",").map(String.init) } ?? [region]
+        credit = meta["address_source"] == nil ? nil : meta["attribution"]
         let tables = Set(Self.strings(h, "SELECT name FROM sqlite_master WHERE type IN ('table')"))
         hasPoiTags = tables.contains("poi_tag"); hasBrandIndex = tables.contains("brand_fts")
         hasTourism = hasPoiTags && Self.strings(h, "SELECT name FROM pragma_table_info('poi_tag')").contains("tourism")

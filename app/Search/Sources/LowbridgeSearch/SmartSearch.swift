@@ -303,7 +303,7 @@ extension SearchIndex {
 
     // MARK: house numbers
 
-    private struct AddressStreet { var id: Int, name: String, context: String, lat0: Int, lon0: Int, points: [UInt8] }
+    private struct AddressStreet { var id: Int, name: String, context: String, lat0: Int, lon0: Int, points: [UInt8], credit: String? }
 
     /// House-number matches from the address points: the doors with that number, and streets of that name without it.
     struct AddressHits { var exact: [SearchResult] = [], nearest: [SearchResult] = [], rest: [String] = [] }
@@ -358,7 +358,7 @@ extension SearchIndex {
                 var r = SearchResult(id: (1 << 50) | (s.id << 24) | (isExact ? n & 0xFFFFFF : 0), kind: isExact ? .address : .street,
                                      name: isExact ? "\(number) \(s.name)" : s.name, context: s.context, location: loc, distanceM: d,
                                      score: 0, osm: "a\(s.id)" + (isExact ? "/\(number)" : ""))
-                r.rank = 10
+                r.rank = 10; r.attribution = s.credit
                 r.score = 0.5 + 0.3 * (d.map { 1 / (1 + $0 / 10_000) } ?? 0.5) + (isExact ? 0.02 : 0)
                 if isExact { if kinds.isEmpty || kinds.contains(.address) { exact.append(r) } }
                 else if kinds.isEmpty || kinds.contains(.street) { nearest.append((r, abs(p.number - n))) }
@@ -382,9 +382,10 @@ extension SearchIndex {
         guard !rest.isEmpty else { return text }
         // an index row with the number is this address only if the street is too ("115 S Columbia St" is not 115 South Elm Street, Columbia)
         let key = rest.map(Self.strip).first { !Self.directions.contains($0) } ?? Self.strip(rest[0])
+        let keys = [key] + (Self.abbreviations[key] ?? []) + (key == "st" ? ["saint"] : key == "saint" ? ["st"] : [])   // "100 st clair st" is 100 Saint Clair Street
         func exactInText(_ r: SearchResult) -> Bool {
             let t = Self.tokens(r.name)
-            return r.kind == .address && Self.houseNumber(t.first ?? "") == number && (t.dropFirst().first { !Self.directions.contains($0) }.map { $0.hasPrefix(key) || Self.editDistance($0, key) <= 1 } ?? false)
+            return r.kind == .address && Self.houseNumber(t.first ?? "") == number && (t.dropFirst().first { !Self.directions.contains($0) }.map { w in w.hasPrefix(key) || keys.contains(w) || Self.editDistance(w, key) <= 1 } ?? false)
         }
         // OSM's own address rows with that number; one row per door when both sources have it
         let osm = text.filter(exactInText)
@@ -432,7 +433,7 @@ extension SearchIndex {
                 let len = Int(sqlite3_column_bytes(st, 5))
                 let bytes = sqlite3_column_blob(st, 5).map { Array(UnsafeRawBufferPointer(start: $0, count: len)) } ?? []
                 return AddressStreet(id: Int(sqlite3_column_int64(st, 0)), name: Self.text(st, 1), context: Self.text(st, 2),
-                                     lat0: Int(sqlite3_column_int64(st, 3)), lon0: Int(sqlite3_column_int64(st, 4)), points: bytes)
+                                     lat0: Int(sqlite3_column_int64(st, 3)), lon0: Int(sqlite3_column_int64(st, 4)), points: bytes, credit: p.credit)
             }
         }
         if parts.count > 1, out.count > 400 {

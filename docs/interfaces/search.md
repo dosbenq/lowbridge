@@ -162,9 +162,9 @@ CREATE TABLE town(key TEXT NOT NULL, n INTEGER NOT NULL,  -- key: lowercase word
 
 | Call | Gives |
 |---|---|
-| `PlaceFinder(archive:gazetteer:)` | thread-safe; `archive` is a `ShardArchive` (`LowbridgeRegions`: version, disk cache, byte source) or nil |
+| `PlaceFinder(archive:addresses:gazetteer:)` | thread-safe; `addresses` is below; `archive` is a `ShardArchive` (`LowbridgeRegions`: version, disk cache, byte source) or nil |
 | `setInstalled(path:)` | the installed region's whole index: used where the user is in that region, with nothing fetched. nil closes it |
-| `search(_ q:update:) -> Answer` | `results`, `isComplete` (false: some shards could not be fetched), `shards`, `fetched`. `update` gets what the phone already has while the rest is fetched |
+| `search(_ q:update:) -> Answer` | `results`, `isComplete` (false: some shards could not be fetched), `isLayerMissing` (the server has no search data: only the place list and an installed region were searched), `shards`, `fetched`. `update` gets what the phone already has while the rest is fetched |
 | `address(at:withinM:) -> SearchResult?` | reverse lookup: the nearest door (150 m by default) |
 | `index(around:km:maxShards:) -> SearchIndex` | an index over the shards around some points, for along-route stops and the trip planner |
 | `places(in:focus:) -> [Coordinate]` | the towns named in some texts |
@@ -178,6 +178,21 @@ if the user were there; `distance_m` stays measured from `focus`. A town is not 
 user. A query that is a town, a state or a ZIP puts it first, from the bundled list, with no connection.
 
 Results from the place list have `kind` `place`, `osm` `"g<n>"`, an `id` with bit 60 set, and the state's name (or "State") as `context`.
+
+## Address layers (NAV-4)
+
+House numbers from sources that are not in the search shards. **Each source is a file of its own**, looked up next to the shards and never merged into them, so
+one can be dropped without rebuilding or publishing anything else. Search works the same without them, with fewer doors.
+
+- The catalogue is `address-sources.json` in the package: per source `n`, `id` (Overture's dataset name), `slug`, `name`, `state`, `credit`, `licence`, `link`, `notice`,
+  and `left_out` with a reason for each source that is not used. The files and the app's licence screen are both made from it. `n` fixes the source's ids
+  (`addr_street.id` from 6,000,000 + `n` * 600,000), so new sources go at the end. A published id must stay under 2^26.
+- `scripts/ww/address_layers.py` makes `<slug>-<first 8 of the sha256>.pmtiles`: shards as above that hold only `addr_street` rows. Their `meta` has `address_source`, `attribution`, `license`, `license_url` and `notice`.
+- Published under `<bucket>/addresses/<version>/`: the files, `LICENSES.txt`, and `manifest.json` (`format` `lowbridge-address-layers`, `format_major` 1, `sources`: the catalogue's
+  fields and `file`, `size`, `sha256`, `address_points`, `shards` as in the search manifest).
+- To drop a source: set `"off": true` in the catalogue, run `manifest`, publish the manifest (and the other files) under a new version. On one phone: the setting `addressSourcesOff`, a list of slugs.
+- An address from a layer has `attribution`, its source's credit line.
+- Swift: `AddressLayers(version:cache:off:source:)` in `LowbridgeRegions`, given to `PlaceFinder(archive:addresses:)`; `AddressSource.all` for the licence screen.
 
 ## Query
 
