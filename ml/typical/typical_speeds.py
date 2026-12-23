@@ -24,6 +24,8 @@ CLASSES = "motorway trunk primary secondary tertiary unclassified residential".s
 SYSTEMS = {"motorway": {"1": .7, "2": .3}, "trunk": {"2": .5, "3": .5}, "primary": {"3": 1}, "secondary": {"4": 1}}
 MIDDAY = range(10, 14)
 NIGHT = (22, 23, 0, 1, 2, 3, 4, 5)
+SUBURBAN = 0.7  # weight of suburban Staten Island against the dense boroughs in the freeway day shape: the mix whose own PM to AM ratio is the national
+# one FHWA measured (exponent 1.00), so nothing has to be rescaled. It only moves midday and night; the peaks stay at the measured speeds.
 SIGNAL_S = 12.0  # average delay per signal passed: inside the Highway Capacity Manual range of level of service B (10 to 20 s of control delay)
 
 
@@ -31,13 +33,14 @@ def gmean(v):
     return math.exp(sum(math.log(x) for x in v) / len(v))
 
 
-def shape(hourly, names, day, pm_over_am):
+def shape(hourly, names, day, pm_over_am, weights=None):
     """24 travel-time multipliers relative to weekday midday, smoothed over neighbouring hours, with the national PM/AM ratio; and the exponent used."""
     per = []
     for n in names:
         ref = gmean([hourly[f"{n}_weekday"][str(h)] for h in MIDDAY])
         per.append([{d: [ref / hourly[f"{n}_{d}"][str(h)] for h in range(24)] for d in ("weekday", "weekend")}][0])
-    mean = {d: [gmean([p[d][h] for p in per]) for h in range(24)] for d in ("weekday", "weekend")}
+    w = weights or [1 / len(per)] * len(per)
+    mean = {d: [math.exp(sum(x * math.log(p[d][h]) for x, p in zip(w, per))) for h in range(24)] for d in ("weekday", "weekend")}
     a = math.log(pm_over_am) / math.log(mean["weekday"][16] / mean["weekday"][7])
     m = [x ** a for x in mean[day]]
     night = gmean([m[h] for h in NIGHT])  # few vehicles are measured then: one value for the night
@@ -45,14 +48,14 @@ def shape(hourly, names, day, pm_over_am):
     return [round(.25 * m[h - 1] + .5 * m[h] + .25 * m[(h + 1) % 24], 3) for h in range(24)], a, mean["weekday"][7] ** a, mean["weekday"][16] ** a
 
 
-def main(signal_s=None, out_path=HERE / "us_typical_speeds.json"):
+def main(signal_s=None, out_path=HERE / "us_typical_speeds.json", suburban=SUBURBAN):
     src, net = json.loads((HERE / "sources.json").read_text()), json.loads((HERE / "network.json").read_text())
     f, hourly, signal_s = src["fhwa_mph"], src["hourly_mph"], signal_s or SIGNAL_S
     ratio = lambda keys: gmean([f[k]["AM"] / f[k]["PM"] for k in keys])  # noqa: E731  travel time PM / AM
     prof, am, pm = {"weekday": {}, "weekend": {}}, {}, {}
     for kind, names, keys in (("street", ["austin", "chicago"], ["3 Urban", "4 Urban"]), ("freeway", ["nyc_dense", "nyc_suburban"], ["1 Urban", "2 Urban"])):
         for day in prof:
-            prof[day][kind], a, am[kind], pm[kind] = shape(hourly, names, day, ratio(keys))
+            prof[day][kind], a, am[kind], pm[kind] = shape(hourly, names, day, ratio(keys), [1 - suburban, suburban] if kind == "freeway" else None)
         print(f"{kind}: exponent {a:.2f}, travel time vs midday AM {am[kind]:.2f}, PM {pm[kind]:.2f}")
     out = {"rural": {}, "urban": {}}
     for c, sys_ in SYSTEMS.items():

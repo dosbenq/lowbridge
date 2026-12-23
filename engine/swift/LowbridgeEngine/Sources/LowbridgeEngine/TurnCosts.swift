@@ -30,7 +30,7 @@ public struct IntersectionParams: Codable, Equatable {
     /// Midday travel time over speed-limit time by graph road class name, for urban edges and for all others (missing classes: 1). Ramps (link roads)
     /// use the class `link`. An urban edge is never faster than the same class outside towns.
     /// Computed from public speed measurements by ml/typical/typical_speeds.py (NAV-3); `TypicalSpeedTests` compares them with its output.
-    public var urban_time_factor: [String: Double] = ["motorway": 1.08, "trunk": 1.06, "primary": 1.21, "secondary": 1.38, "tertiary": 1.38, "unclassified": 1.38, "residential": 1.25, "living_street": 1.25, "service": 1.25]
+    public var urban_time_factor: [String: Double] = ["motorway": 1.02, "trunk": 1.0, "primary": 1.21, "secondary": 1.38, "tertiary": 1.38, "unclassified": 1.38, "residential": 1.25, "living_street": 1.25, "service": 1.25]
     public var rural_time_factor: [String: Double] = ["motorway": 0.97, "trunk": 0.96, "primary": 0.9, "secondary": 1.03, "tertiary": 1.03, "unclassified": 1.03]
     /// Travel time by hour relative to midday on urban edges, `weekday` and `weekend` (TypicalSpeeds.swift); empty: the same all day.
     public var day_profile: [String: DayProfile] = DayProfile.us

@@ -27,6 +27,12 @@ def runset(name):
         d = json.loads((ROOT / "tests/rq/trips500.json").read_text())
         return [{**t, "tz": "America/New_York", "place": "North Carolina", "stratum": "truck_" + t["stratum"], "band": "midday", "truck": d["truck_profile"],
                  "depart": depart("America/New_York", "midday")} for t in d["trips"] if t["mode"] == "truck"]
+    if name in ("freeway_tune", "freeway_check"):  # long car trips: NC cross-state (even ids to tune, odd to check) and the US highway trips of the set
+        d, even = json.loads((ROOT / "tests/rq/trips500.json").read_text()), name == "freeway_tune"
+        nc = [{**t, "id": "nc" + t["id"], "tz": "America/New_York", "place": "North Carolina", "stratum": "nc_cross_state"} for t in d["trips"]
+              if t["mode"] == "car" and t["stratum"] == "cross_state" and (int(t["id"][1:]) % 2 == 0) == even]
+        us = [t for t in json.loads((ROOT / f"tests/rq/{'us_tune' if even else 'us_heldout'}.json").read_text())["trips"] if t["stratum"] == "highway"]
+        return [{**t, "band": "midday", "depart": depart(t["tz"], "midday")} for t in nc + us]
     if name == "regression":  # the car trips of tests/regression, for a re-record
         d = json.loads((ROOT / "tests/regression/trips.json").read_text())
         return [{**t["request"], "id": t["name"], "stratum": "regression", "place": "Durham", "tz": "America/New_York", "mode": "car", "band": "midday", "straight_km": 5,
