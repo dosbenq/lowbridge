@@ -16,10 +16,14 @@ public final class PlaceFinder: @unchecked Sendable {
         /// True when the server answered but has no search data (the search layer is not published): only the place list, and an installed
         /// region if there is one, were searched. False without a connection.
         public var isLayerMissing = false
+        /// Whether the town named in the text has what was asked for.
+        var farAnswered = false
     }
 
     public static let homeKm = 25.0
     static let nearKm = 8.0, wideKm = 60.0, townKm = 6.0, sameAreaM = 40_000.0, parallel = 6, openLimit = 96
+    /// How many shards each step of a search fetches, nearest first.
+    static let steps = [1, 1, 2, 3, 6]
 
     public let archive: ShardArchive?, addresses: AddressLayers?
     private let set: ShardSet?
@@ -45,80 +49,100 @@ public final class PlaceFinder: @unchecked Sendable {
         await onQueue { self.installed = path.flatMap { try? SearchIndex(path: $0) } }
     }
 
+    /// Where the shards are kept on this device.
+    public var cacheDirectory: URL? { archive?.cacheDirectory }
+
     // MARK: search
 
-    /// `update` gets what the data already on the phone gives, when something has to be fetched first; the returned answer is the final one.
+    /// `update` gets what the data already on the phone gives, and what each step of fetching adds; the returned answer is the final one.
     /// `q.focus` is the user's location or the map centre: results are around it unless the text names another place.
+    ///
+    /// Shards are fetched nearest first, a few at a time, and only until the answer cannot change by going farther out: what was asked for
+    /// has been found closer than the nearest shard not read yet (NAV-4b.md, "Bytes"). What is on the phone already is always used.
     public func search(_ q: SearchQuery, update: @Sendable (Answer) -> Void = { _ in }) async throws -> Answer {
         let words = SearchIndex.queryWords(SearchIndex.cleanText(q.text, states: []))
         guard q.category != nil || !words.words.isEmpty else { return Answer(results: [], isComplete: true) }
-        let limit = q.limit ?? 10
+        let limit = q.limit ?? 10, isStreet = q.category == nil && words.words.count > 1 && SearchIndex.houseNumber(SearchIndex.strip(words.words[0])) != nil
         let plan = await onQueue { self.plan(q, words) }
-        let ready = await manifestReady { if let a = try? await self.answer(plan, q, words, limit, home: plan.homeKeys([]), far: [], complete: false) { update(a) } }
+        let ready = await manifestReady { if let a = try? await self.answer(plan, q, words, limit, home: [], far: [], complete: false) { update(a) } }
+        var fetched = 0, complete = ready || plan.onlyInstalled, homeKeys: [ShardSet.Ref] = [], farKeys: [ShardSet.Ref] = []
 
-        // 1. around the user, unless the text says that it means somewhere else
-        var fetched = 0, homeKeys: [ShardSet.Ref] = [], farKeys: [ShardSet.Ref] = []
-        var complete = ready || plan.onlyInstalled
-        func load(_ keys: [ShardSet.Ref]) async throws {
-            guard let set else { return }
-            let missing = keys.filter { set.cached($0) == nil }
-            guard !missing.isEmpty else { return }
-            update(try await answer(plan, q, words, limit, home: homeKeys, far: farKeys, complete: false))
-            let got = await fetch(missing)
-            try Task.checkCancellation()
-            fetched += got
-            if got < missing.count { complete = false }
-        }
-        if plan.searchesHome {
-            let all = plan.homeKeys(keys(near: plan.focus, km: Self.homeKm) + (plan.near.map { keys(near: $0.town.location, km: min($0.town.radiusKm, Self.townKm)) } ?? []))
-            // With the area not on the phone yet, the few closest shards first: they usually have the answer, and what was named is not
-            // looked for farther away once it is found. An area that is on the phone is always searched whole.
-            let close = plan.homeKeys(keys(near: plan.focus, km: Self.nearKm))
-            homeKeys = close
-            if plan.near == nil, q.bbox == nil, close.count < all.count, all.contains(where: { set?.cached($0) == nil }) {
-                try await load(close)
-                let found = try await answer(plan, q, words, limit, home: close, far: [], complete: complete, fetched: fetched)
-                if isAnswered(found.results, q, words, limit) { return found }
+        /// Reads `pieces` from the nearest outwards until `settled`, which gets the answer so far and how far away the nearest unread piece is.
+        func outwards(_ pieces: [ShardSet.Piece], far: Bool, settled: (Answer, Double) -> Bool) async throws -> Answer {
+            var missing = pieces.filter { set?.cached($0.ref) == nil }, step = 0
+            while true {
+                let left = Set(missing.map(\.ref)), have = pieces.map(\.ref).filter { !left.contains($0) }
+                if far { farKeys = have } else { homeKeys = have }
+                let a = try await answer(plan, q, words, limit, home: homeKeys, far: farKeys, complete: complete, fetched: fetched, useFar: far ? true : nil)
+                guard let edge = missing.first?.km, have.isEmpty || !settled(a, edge) else { return a }
+                var part = a
+                part.isComplete = false
+                update(part)
+                let batch = missing.prefix(Self.steps[min(step, Self.steps.count - 1)]).map(\.ref)
+                let got = await fetch(batch)
+                try Task.checkCancellation()
+                fetched += got
+                step += 1
+                missing.removeFirst(batch.count)
+                if got < batch.count { complete = false }
+                if got == 0 { missing = [] }   // no connection: do not wait for every other piece to fail too
             }
-            homeKeys = all
-            try await load(all)
         }
-        var out = try await answer(plan, q, words, limit, home: homeKeys, far: farKeys, complete: complete, fetched: fetched)
-        // nothing at all around the user: look farther out before giving up
-        if out.results.isEmpty, plan.searchesHome, !plan.homeInstalled, words.words.joined().count >= 4 || q.category != nil {
-            homeKeys = keys(near: plan.focus, km: Self.wideKm)
-            try await load(homeKeys)
-            out = try await answer(plan, q, words, limit, home: homeKeys, far: farKeys, complete: complete, fetched: fetched)
+        func inside(_ r: SearchResult, _ c: Coordinate?, _ km: Double) -> Bool { c.map { SearchIndex.haversine($0, r.location) <= km * 1000 } ?? false }
+        /// Enough of what was asked for within `km` of `c`, so that nothing farther out belongs before it.
+        func found(_ r: [SearchResult], _ what: SearchIndex.QueryWords, around c: Coordinate?, within km: Double) -> Bool {
+            let near = r.filter { inside($0, c, km) }
+            if near.filter({ $0.category != nil }).count >= min(limit, 5) { return true }
+            let named = near.filter { SearchIndex.isComplete(name: $0.name, what) || SearchIndex.isComplete(name: $0.name, words) }
+            // one place of that name will do, but of a chain, or for a single word, a few
+            return named.count >= (what.words.count > 1 && !named.contains { $0.poi?.brand != nil } ? 1 : 3)
         }
-        // 2. around the town the text names; its outskirts only when the centre does not have it
-        if let far = plan.far, far.strong || far.isAddress || !out.results.prefix(3).contains(where: { SearchIndex.isComplete(name: $0.name, words) }) {
-            if !plan.farInstalled {
-                farKeys = keys(near: far.town.location, km: min(far.town.radiusKm, Self.townKm))
-                try await load(farKeys)
-                let wide = keys(near: far.town.location, km: min(max(far.town.radiusKm, 15), Self.homeKm))
-                if wide.count > farKeys.count, !(try await onQueue({ try self.farResults(far, q, words, limit, self.index(farKeys)).answered })) {
-                    try await load(wide)
-                    farKeys = wide
-                }
+        func homeIsSettled(_ a: Answer, _ edge: Double) -> Bool {
+            if q.bbox != nil { return false }
+            if let n = plan.near, n.isAddress { return a.results.first.map { isDoor($0, n) } ?? false }
+            if isStreet {
+                return a.results.first.map { $0.kind == .address && inside($0, q.focus, edge)
+                    && SearchIndex.houseNumber(SearchIndex.tokens($0.name).first ?? "") == SearchIndex.houseNumber(SearchIndex.strip(words.words[0])) } ?? false
             }
-            out = try await answer(plan, q, words, limit, home: homeKeys, far: farKeys, complete: complete, fetched: fetched, useFar: true)
+            if edge > 0, let t = plan.whole.first, t.size >= Gazetteer.wellKnown { return true }   // the text is a city: it is on the list already
+            let what = plan.near.map { SearchIndex.QueryWords(words: $0.what, prefixLast: false) } ?? words
+            if found(a.results, what, around: q.focus, within: edge) { return true }
+            if let n = plan.near, a.results.first?.category != nil, found(a.results, what, around: n.town.location, within: edge) { return true }
+            // a word still being typed: a full list from nearby will do until the next letter
+            return edge >= Self.nearKm && words.prefixLast && a.results.count >= limit
+        }
+        let farWhat = plan.far.map { SearchIndex.QueryWords(words: $0.what, prefixLast: false) }
+        func farIsSettled(_ a: Answer, _ edge: Double) -> Bool {
+            guard let f = plan.far, let what = farWhat, a.farAnswered else { return false }
+            return f.isAddress || edge >= min(f.town.radiusKm, Self.townKm) || found(a.results, what, around: f.town.location, within: edge)
+        }
+
+        let home = plan.searchesHome && !plan.homeInstalled ? pieces(around: [q.focus, plan.near?.town.location], km: Self.homeKm, addresses: isStreet) : []
+        // the text means somewhere else: a state or ZIP, a house number or a kind of place with a town after it. Then that comes first.
+        let isElsewhere = plan.far.map { $0.strong || $0.isAddress || StopCategories.resolve($0.what.joined(separator: " ")) != nil } ?? false
+        var out = Answer(results: [], isComplete: complete)
+        if !isElsewhere {
+            // a name that may be of a place in another town: only the closest shard here, before looking there
+            out = try await outwards(home, far: false) { a, edge in homeIsSettled(a, edge) || (plan.far != nil && edge > 0) }
+        }
+        if let far = plan.far, isElsewhere || !out.results.prefix(3).contains(where: { SearchIndex.isComplete(name: $0.name, words) }) {
+            let there = plan.farInstalled ? [] : pieces(around: [far.town.location], km: min(max(far.town.radiusKm, 15), Self.homeKm), addresses: isStreet)
+            out = try await outwards(there, far: true, settled: farIsSettled)
+            if !out.farAnswered, plan.searchesHome {   // not there: around the user after all
+                _ = try await outwards(home, far: false, settled: homeIsSettled)
+                out = try await answer(plan, q, words, limit, home: homeKeys, far: farKeys, complete: complete, fetched: fetched, useFar: true)
+            }
             if out.results.isEmpty || (!complete && !plan.searchesHome && !plan.farInstalled && out.results.allSatisfy { $0.kind == .place }) {
                 // that place's data cannot be had: what is around the user is better than nothing
-                let near = try await onQueue { try self.homeIndex(plan, self.keys(near: plan.focus, km: Self.homeKm)).search(q).results }
+                let here = pieces(around: [q.focus], km: Self.homeKm, addresses: isStreet).map(\.ref)
+                let near = try await onQueue { try self.homeIndex(plan, here).search(q).results }
                 out.results = Array((out.results + near).prefix(limit))
             }
+        } else if out.results.isEmpty, !home.isEmpty, words.words.joined().count >= 4 || q.category != nil {
+            // nothing at all around the user: look farther out before giving up
+            out = try await outwards(pieces(around: [q.focus], km: Self.wideKm, addresses: isStreet), far: false, settled: homeIsSettled)
         }
         return out
-    }
-
-    /// Whether shards farther out could only add places farther away: the door, enough of the category, or enough places of that name.
-    private func isAnswered(_ r: [SearchResult], _ q: SearchQuery, _ words: SearchIndex.QueryWords, _ limit: Int) -> Bool {
-        let near = r.filter { ($0.distanceM ?? .infinity) <= Self.nearKm * 1000 }
-        if let first = words.words.first, words.words.count > 1, let n = SearchIndex.houseNumber(first) {
-            return near.first.map { $0.kind == .address && SearchIndex.houseNumber(SearchIndex.tokens($0.name).first ?? "") == n } ?? false
-        }
-        if near.count >= limit, near.allSatisfy({ $0.category != nil }) { return true }
-        return near.filter { SearchIndex.isComplete(name: $0.name, words) }.count >= (words.words.count > 1 ? 1 : max(limit / 2, 1))
     }
 
     /// The address at a point (a dropped pin, the current location): the nearest door within `withinM` metres, or nil.
@@ -128,8 +152,8 @@ public final class PlaceFinder: @unchecked Sendable {
     }
 
     /// An index over the shards around some points (a route, a trip's towns), fetched as needed, nearest to the first points first and at most
-    /// `maxShards`; or the installed region's when every point is in it. It has file handles of its own: use it on any one queue.
-    public func index(around points: [Coordinate], km: Double, maxShards: Int = 40) async throws -> SearchIndex {
+    /// `maxShards`; `addresses` false leaves out the address layers, which hold no places; or the installed region's when every point is in it. It has file handles of its own: use it on any one queue.
+    public func index(around points: [Coordinate], km: Double, maxShards: Int = 40, addresses: Bool = true) async throws -> SearchIndex {
         if let path = await onQueue({ () -> String? in
             guard let i = self.installed, !points.isEmpty, points.allSatisfy({ self.isInstalled($0) }) else { return nil }
             return i.parts.first?.path
@@ -137,7 +161,7 @@ public final class PlaceFinder: @unchecked Sendable {
         guard let set, await manifestReady(waiting: {}) else { return SearchIndex(parts: []) }
         var seen = Set<ShardSet.Ref>(), keys: [ShardSet.Ref] = []
         for p in points where keys.count < maxShards {
-            for k in set.keys(lat: p.lat, lon: p.lon, km: km) where keys.count < maxShards && seen.insert(k).inserted { keys.append(k) }
+            for k in set.near(lat: p.lat, lon: p.lon, km: km, addresses: addresses).map(\.ref) where keys.count < maxShards && seen.insert(k).inserted { keys.append(k) }
         }
         _ = await fetch(keys.filter { set.cached($0) == nil })
         return SearchIndex(parts: keys.compactMap { k in set.cached(k).flatMap { try? SearchPart(path: $0.path) } })
@@ -164,10 +188,6 @@ public final class PlaceFinder: @unchecked Sendable {
         var homeInstalled = false, farInstalled = false
         var searchesHome: Bool { (focus != nil || homeInstalled) && !isTown && !(far?.strong ?? false) }
         var onlyInstalled: Bool { (homeInstalled || !searchesHome) && (far == nil || farInstalled) }
-        func homeKeys(_ k: [ShardSet.Ref]) -> [ShardSet.Ref] {
-            var seen = Set<ShardSet.Ref>()
-            return homeInstalled ? [] : k.filter { seen.insert($0).inserted }
-        }
     }
 
     private func plan(_ q: SearchQuery, _ words: SearchIndex.QueryWords) -> Plan {
@@ -230,11 +250,12 @@ public final class PlaceFinder: @unchecked Sendable {
                 let there = try farResults(n, q, words, limit, homeIndex)
                 if there.answered { let have = Set(there.results.map(\.id)); out = there.results + out.filter { !have.contains($0.id) } }
             }
-            var shards = p.homeInstalled ? 0 : homeIndex.parts.count
+            var shards = p.homeInstalled ? 0 : homeIndex.parts.count, farAnswered = false
             if let f = p.far, useFar ?? (f.strong || !far.isEmpty) {
                 let i = p.farInstalled ? installed ?? SearchIndex(parts: []) : index(far)
                 shards += p.farInstalled ? 0 : i.parts.count
                 let there = try farResults(f, q, words, limit, i)
+                farAnswered = there.answered
                 let have = Set(there.results.map(\.id))
                 let here = out.filter { !have.contains($0.id) }
                 let town = place(f.town, q.focus)
@@ -265,7 +286,7 @@ public final class PlaceFinder: @unchecked Sendable {
             }
             let room = max(limit - lead.count - last.count, 1)
             return Answer(results: Array((lead + out.prefix(room) + last).prefix(limit)), isComplete: complete, shards: shards, fetched: fetched,
-                          isLayerMissing: !complete && lock.withLock { layerMissing })
+                          isLayerMissing: !complete && lock.withLock { layerMissing }, farAnswered: farAnswered)
         }
     }
 
@@ -319,7 +340,17 @@ public final class PlaceFinder: @unchecked Sendable {
 
     // MARK: shards
 
-    private func keys(near c: Coordinate?, km: Double) -> [ShardSet.Ref] { c.flatMap { set?.keys(lat: $0.lat, lon: $0.lon, km: km) } ?? [] }
+    /// The shards within `km` of any of the points, nearest to one of them first.
+    private func pieces(around points: [Coordinate?], km: Double, addresses: Bool) -> [ShardSet.Piece] {
+        guard let set else { return [] }
+        var best: [ShardSet.Ref: Double] = [:], order: [ShardSet.Ref] = []
+        for c in points.compactMap({ $0 }) {
+            for p in set.near(lat: c.lat, lon: c.lon, km: km, addresses: addresses) {
+                if let b = best[p.ref] { best[p.ref] = min(b, p.km) } else { best[p.ref] = p.km; order.append(p.ref) }
+            }
+        }
+        return order.enumerated().sorted { (best[$0.element]!, $0.offset) < (best[$1.element]!, $1.offset) }.map { ShardSet.Piece(ref: $0.element, km: best[$0.element]!) }
+    }
 
     /// Reads the manifest if it is not known yet; a failure is not tried again for 30 s, so typing offline does not wait for it.
     private func manifestReady(waiting: () async -> Void) async -> Bool {
@@ -338,13 +369,18 @@ public final class PlaceFinder: @unchecked Sendable {
     /// How many of `keys` arrived.
     private func fetch(_ keys: [ShardSet.Ref]) async -> Int {
         guard let set, !keys.isEmpty else { return 0 }
-        return await withTaskGroup(of: Bool.self) { group in
-            var next = keys.makeIterator(), n = 0
-            func add() { if let k = next.next() { group.addTask { (try? await set.file(k)) != nil } } }
+        let (n, refused) = await withTaskGroup(of: Error?.self) { group in
+            var next = keys.makeIterator(), n = 0, refused = false
+            func add() { if let k = next.next() { group.addTask { do { _ = try await set.file(k); return nil } catch { return error } } } }
             for _ in 0..<Self.parallel { add() }
-            while let ok = await group.next() { if ok { n += 1 }; add() }
-            return n
+            while let e = await group.next() {
+                if let e { if !(e is URLError || e is CancellationError) { refused = true } } else { n += 1 }
+                add()
+            }
+            return (n, refused)
         }
+        lock.withLock { if n > 0 { layerMissing = false } else if refused { layerMissing = true } }   // the server is there, the data is not
+        return n
     }
 
     private func onQueue<T>(_ work: @escaping () throws -> T) async throws -> T {

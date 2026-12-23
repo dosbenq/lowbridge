@@ -14,7 +14,11 @@ public final class ShardArchive: @unchecked Sendable {
         public var description: String { "\(z)/\(x)/\(y)" }
     }
 
-    public struct Shard: Sendable, Equatable { public var key: Key, size: Int, rawSize: Int, sha256: String, rawSha256: String }
+    public struct Shard: Sendable, Equatable {
+        public var key: Key, size: Int, rawSize: Int, sha256: String, rawSha256: String
+        /// Where the shard is in the file, when the manifest says so (a manifest in the app does): read without the file's directory.
+        public var offset: UInt64? = nil
+    }
 
     public enum Failure: Error, Equatable, CustomStringConvertible {
         case badManifest, unknown(Key), missing(Key), wrongBytes(Key), notStored(Key)
@@ -33,22 +37,24 @@ public final class ShardArchive: @unchecked Sendable {
 
     public let version: String
     private let cache: TileDiskCache
-    private let source: @Sendable (String) -> ByteSource
+    private let source: @Sendable (String) -> ByteSource, file: String
     private let reader: PMTilesReader
     private let lock = NSLock()
     private var shards: [Key: Shard]?
     private var loading: [Key: Task<URL, Error>] = [:]
     private var counted = Stats()
+    public var cacheDirectory: URL { cache.directoryURL }
     public var stats: Stats { lock.withLock { counted } }
 
     /// `source` opens a file of this version by name (`manifest.json`, `search.pmtiles`): HTTPS range reads in the app, files in tests.
-    public convenience init(version: String, cache: TileDiskCache, source: @escaping @Sendable (String) -> ByteSource) {
-        self.init(version: version, file: "search.pmtiles", shards: nil, cache: cache, source: source)
+    /// `bundled`: this version's manifest from the app, so that it is not fetched.
+    public convenience init(version: String, cache: TileDiskCache, bundled: Data? = nil, source: @escaping @Sendable (String) -> ByteSource) {
+        self.init(version: version, file: "search.pmtiles", shards: bundled.flatMap { try? Self.parse($0) }, cache: cache, source: source)
     }
 
     /// One file whose shards are known already (an address source, listed in the manifest of `AddressLayers`).
     init(version: String, file: String, shards: [Key: Shard]?, cache: TileDiskCache, source: @escaping @Sendable (String) -> ByteSource) {
-        self.version = version; self.cache = cache; self.source = source; self.shards = shards
+        self.version = version; self.cache = cache; self.source = source; self.file = file; self.shards = shards
         reader = PMTilesReader(source: source(file), directoryCache: cache, cachePrefix: version)
     }
 
@@ -70,7 +76,10 @@ public final class ShardArchive: @unchecked Sendable {
     public var manifestIsCached: Bool { cache.url("\(version)/manifest.json") != nil }
 
     /// The shards within `km` of a point, nearest first. Empty until the manifest has been read.
-    public func keys(lat: Double, lon: Double, km: Double) -> [Key] {
+    public func keys(lat: Double, lon: Double, km: Double) -> [Key] { near(lat: lat, lon: lon, km: km).map(\.key) }
+
+    /// `keys` with the distance from the point to the nearest edge of each, in kilometres; 0 for the one that holds it.
+    public func near(lat: Double, lon: Double, km: Double) -> [(key: Key, km: Double)] {
         guard let all = lock.withLock({ shards }) else { return [] }
         let dLat = km / 111.2, dLon = km / (111.2 * max(cos(lat * .pi / 180), 0.05))
         var out: [(Key, Double)] = []
@@ -83,7 +92,7 @@ public final class ShardArchive: @unchecked Sendable {
                 if d <= km { out.append((k, d)) }
             } }
         }
-        return out.sorted { ($0.1, $0.0.z, $0.0.x, $0.0.y) < ($1.1, $1.0.z, $1.0.x, $1.0.y) }.map(\.0)
+        return out.sorted { ($0.1, $0.0.z, $0.0.x, $0.0.y) < ($1.1, $1.0.z, $1.0.x, $1.0.y) }.map { (key: $0.0, km: $0.1) }
     }
 
     /// The shards that touch a box, with the bytes a phone downloads and keeps for them. Empty until the manifest has been read.
@@ -128,7 +137,9 @@ public final class ShardArchive: @unchecked Sendable {
 
     private func fetch(_ k: Key) async throws -> URL {
         guard let want = try await manifest()[k] else { throw Failure.unknown(k) }
-        guard let d = try await reader.tile(z: k.z, x: k.x, y: k.y) else { throw Failure.missing(k) }
+        let stored: Data?
+        if let at = want.offset { stored = try await source(file).read(offset: at, length: want.size) } else { stored = try await reader.tile(z: k.z, x: k.x, y: k.y) }
+        guard let d = stored else { throw Failure.missing(k) }
         guard Self.hex(d) == want.sha256 else { throw Failure.wrongBytes(k) }
         var raw = Data(capacity: want.rawSize)
         try StreamDecoder(.xz).write(d, finish: true) { raw.append(contentsOf: $0) }
@@ -161,13 +172,13 @@ public final class ShardArchive: @unchecked Sendable {
 
     static func parse(_ d: Data) throws -> [Key: Shard] {
         struct Manifest: Decodable {
-            struct Row: Decodable { var z: Int, x: Int, y: Int, size: Int, raw: Int, sha256: String, raw_sha256: String }
+            struct Row: Decodable { var z: Int, x: Int, y: Int, size: Int, raw: Int, sha256: String, raw_sha256: String, offset: UInt64? }
             var format: String, format_major: Int, shards: [Row]
         }
         guard let m = try? JSONDecoder().decode(Manifest.self, from: d), m.format == "lowbridge-search-shards", m.format_major == 1 else { throw Failure.badManifest }
         return Dictionary(m.shards.map { r in
             let k = Key(z: r.z, x: r.x, y: r.y)
-            return (k, Shard(key: k, size: r.size, rawSize: r.raw, sha256: r.sha256, rawSha256: r.raw_sha256))
+            return (k, Shard(key: k, size: r.size, rawSize: r.raw, sha256: r.sha256, rawSha256: r.raw_sha256, offset: r.offset))
         }, uniquingKeysWith: { a, _ in a })
     }
 }

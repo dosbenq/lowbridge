@@ -26,9 +26,17 @@ final class ShardSet: @unchecked Sendable {
         do { try await layers.load() } catch { lock.withLock { layersFailed = Date() } }
     }
 
-    func keys(lat: Double, lon: Double, km: Double) -> [Ref] {
-        base.keys(lat: lat, lon: lon, km: km).map { Ref(layer: nil, key: $0) }
-            + (layers?.sources ?? []).flatMap { s in (layers?.archive(s.slug)?.keys(lat: lat, lon: lon, km: km) ?? []).map { Ref(layer: s.slug, key: $0) } }
+    /// A shard and how far its nearest edge is from the place asked about.
+    struct Piece { var ref: Ref, km: Double }
+
+    /// The shards within `km`, nearest first, the search set's before an address source's at the same distance. Address sources only when asked:
+    /// they hold nothing but house numbers, and some are large.
+    func near(lat: Double, lon: Double, km: Double, addresses: Bool) -> [Piece] {
+        var out = base.near(lat: lat, lon: lon, km: km).map { Piece(ref: Ref(layer: nil, key: $0.key), km: $0.km) }
+        if addresses, let layers {
+            for s in layers.sources { out += (layers.archive(s.slug)?.near(lat: lat, lon: lon, km: km) ?? []).map { Piece(ref: Ref(layer: s.slug, key: $0.key), km: $0.km) } }
+        }
+        return out.enumerated().sorted { ($0.element.km, $0.offset) < ($1.element.km, $1.offset) }.map(\.element)
     }
 
     private func archive(_ r: Ref) -> ShardArchive? { r.layer.map { layers?.archive($0) } ?? base }

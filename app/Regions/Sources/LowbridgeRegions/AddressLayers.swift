@@ -7,17 +7,17 @@ public final class AddressLayers: @unchecked Sendable {
         public var id: String, slug: String, name: String, state: String, credit: String, licence: String, link: String, notice: String
         public var file: String, size: Int, address_points: Int
         var shards: [Row]
-        struct Row: Sendable, Equatable, Decodable { var z: Int, x: Int, y: Int, size: Int, raw: Int, sha256: String, raw_sha256: String }
+        struct Row: Sendable, Equatable, Decodable { var z: Int, x: Int, y: Int, size: Int, raw: Int, sha256: String, raw_sha256: String, offset: UInt64? }
     }
 
     public let version: String
-    private let cache: TileDiskCache, open: @Sendable (String) -> ByteSource, off: Set<String>
+    private let cache: TileDiskCache, open: @Sendable (String) -> ByteSource, off: Set<String>, bundled: Data?
     private let lock = NSLock()
     private var loaded: [(source: Source, archive: ShardArchive)]?
 
-    /// `off`: slugs of sources not to use. `source` opens a file of the version by name (`manifest.json`, `<slug>-<hash>.pmtiles`).
-    public init(version: String, cache: TileDiskCache, off: Set<String> = [], source: @escaping @Sendable (String) -> ByteSource) {
-        self.version = version; self.cache = cache; self.off = off; open = source
+    /// `off`: slugs of sources not to use. `bundled`: this version's manifest from the app. `source` opens a file of the version by name (`manifest.json`, `<slug>-<hash>.pmtiles`).
+    public init(version: String, cache: TileDiskCache, off: Set<String> = [], bundled: Data? = nil, source: @escaping @Sendable (String) -> ByteSource) {
+        self.version = version; self.cache = cache; self.off = off; self.bundled = bundled; open = source
     }
 
     /// The sources in use, once `load` has read the manifest.
@@ -29,7 +29,7 @@ public final class AddressLayers: @unchecked Sendable {
         if isReady { return }
         let key = "\(version)/addresses.json"
         var list: [Source]
-        if let d = cache.get(key), let l = try? Self.parse(d) { list = l } else {
+        if let b = bundled, let l = try? Self.parse(b) { list = l } else if let d = cache.get(key), let l = try? Self.parse(d) { list = l } else {
             let d = try await open("manifest.json").read(offset: 0, length: 8 << 20)
             list = try Self.parse(d)
             cache.put(key, d)
@@ -38,7 +38,7 @@ public final class AddressLayers: @unchecked Sendable {
         let all = list.map { s -> (Source, ShardArchive) in
             let shards = Dictionary(s.shards.map { r in
                 let k = ShardArchive.Key(z: r.z, x: r.x, y: r.y)
-                return (k, ShardArchive.Shard(key: k, size: r.size, rawSize: r.raw, sha256: r.sha256, rawSha256: r.raw_sha256))
+                return (k, ShardArchive.Shard(key: k, size: r.size, rawSize: r.raw, sha256: r.sha256, rawSha256: r.raw_sha256, offset: r.offset))
             }, uniquingKeysWith: { a, _ in a })
             // the file's name carries its hash, so what is cached of it stays good under a later manifest
             return (s, ShardArchive(version: "addr-" + s.file.replacingOccurrences(of: ".pmtiles", with: ""), file: s.file, shards: shards, cache: cache, source: open))

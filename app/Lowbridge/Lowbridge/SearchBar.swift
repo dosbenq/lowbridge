@@ -23,12 +23,12 @@ enum SearchShards {
     static let addresses: AddressLayers = {
         let d = UserDefaults.standard, v = d.string(forKey: "addressversion") ?? defaultAddressVersion
         let root = base.appending(path: "addresses/\(v)"), off = Set((d.string(forKey: "addressSourcesOff") ?? "").split(separator: ",").map(String.init))
-        return AddressLayers(version: "addresses-\(v)", cache: cache, off: off) { HTTPByteSource(url: root.appending(path: $0), version: "addresses/\(v)") }
+        return AddressLayers(version: "addresses-\(v)", cache: cache, off: off, bundled: BundledManifests.addresses(v)) { HTTPByteSource(url: root.appending(path: $0), version: "addresses/\(v)") }
     }()
     static let archive: ShardArchive = {
         let d = UserDefaults.standard, v = d.string(forKey: "searchversion") ?? defaultVersion
         let root = base.appending(path: "search/\(v)")
-        return ShardArchive(version: v, cache: cache) { HTTPByteSource(url: root.appending(path: $0), version: "search/\(v)") }
+        return ShardArchive(version: v, cache: cache, bundled: BundledManifests.search(v)) { HTTPByteSource(url: root.appending(path: $0), version: "search/\(v)") }
     }()
 }
 
@@ -112,7 +112,7 @@ final class PlaceSearch: @unchecked Sendable {
             last = c
             if m >= next { points.append(c); next = m + 8000 }
         }
-        guard let index = try? await finder.index(around: points, km: 8), !index.parts.isEmpty else { return Hits(hits: [], isComplete: false) }
+        guard let index = try? await finder.index(around: points, km: 8, addresses: false), !index.parts.isEmpty else { return Hits(hits: [], isComplete: false) }
         return await withCheckedContinuation { c in
             queue.async {
                 let r = try? AlongRoute(engine: a.engine, index: index).stopsAlongRoute(route: a.route, query: q, n: 5, maxDetourMin: 10, request: a.request,

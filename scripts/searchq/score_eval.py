@@ -190,6 +190,7 @@ for c in cases:
     c["hit1"] = bool(rs) and right(c["truth"], rs[0], c["focus"])
     c["hit5"] = any(right(c["truth"], r, c["focus"]) for r in rs[:5])
     c["ms"] = res[c["id"]]["ms"]
+    c["bytes"], c["first_ms"] = res[c["id"]].get("bytes"), res[c["id"]].get("first_ms")
     c["empty"] = not rs
     c["top"] = [f'{r["name"]} | {r["context"]} | {r["kind"]}' for r in rs[:5]]
     if res[c["id"]].get("error"):
@@ -230,4 +231,10 @@ for s, classes in summary.items():
     for cls, x in classes.items():
         p = lambda v: f"{100 * v / x['n']:5.1f}"
         print(f"{cls:20s} {x['n']:4d} {p(x['r1'])} {p(x['r5'])} {p(x['data'])} {p(x['match'])} {p(x['rank'])} {p(x['empty'])} {x['p50']:6.0f} {x['p95']:6.0f}")
+if cases[0]["bytes"] is not None:    # the US set: what each query read (with COLD=1, from an empty cache)
+    b, t = [c["bytes"] / 1e6 for c in cases], [c["first_ms"] for c in cases]
+    print(f"MB read per query: mean {sum(b) / len(b):.2f}, p50 {pct(b, 0.5):.2f}, p95 {pct(b, 0.95):.2f}, max {max(b):.2f}; first answer p50 {pct(t, 0.5):.0f} ms, p95 {pct(t, 0.95):.0f} ms")
+    for cls in dict.fromkeys(c["cls"] for c in cases):
+        g = [c["bytes"] / 1e6 for c in cases if c["cls"] == cls]
+        print(f"  {cls:20s} mean {sum(g) / len(g):6.2f}  p50 {pct(g, 0.5):6.2f}  p95 {pct(g, 0.95):6.2f}")
 json.dump({"summary": summary, "failures": [c for c in cases if not c["hit5"]]}, open(out_path, "w"), indent=0)

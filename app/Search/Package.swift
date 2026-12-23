@@ -8,7 +8,7 @@ let package = Package(
     dependencies: [.package(path: "../Regions")],  // ShardArchive: the PMTiles reader and disk cache the map and the graph cells use
     targets: [
         // uses the system SQLite3 (import SQLite3); us-places.sqlite is made by scripts/ww/build_gazetteer.py
-        .target(name: "LowbridgeSearch", dependencies: [.product(name: "LowbridgeRegions", package: "Regions")], resources: [.copy("us-places.sqlite"), .copy("address-sources.json")]),
+        .target(name: "LowbridgeSearch", dependencies: [.product(name: "LowbridgeRegions", package: "Regions")], resources: [.copy("us-places.sqlite"), .copy("address-sources.json"), .copy("manifests")]),
         .executableTarget(name: "search-bench", dependencies: ["LowbridgeSearch"]),
         .testTarget(name: "LowbridgeSearchTests", dependencies: ["LowbridgeSearch"],
                     resources: [.copy("durham_queries.json"), .copy("stop_queries.json"),
