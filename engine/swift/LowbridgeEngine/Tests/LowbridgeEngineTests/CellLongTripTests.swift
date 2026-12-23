@@ -181,6 +181,7 @@ final class CellLongTripTests: XCTestCase {
     /// A long trip gives a first stretch from few cells: it starts like the whole route, ends on the way, and leaves the loaded roads alone.
     func testTheFirstStretchStartsLikeTheWholeRoute() throws {
         let r = try router(try store())
+        r.config.long!.reachKm = 1  // the fixture is 17 km wide
         var found = 0, alike = 0
         for (i, req) in CellTests.trips.enumerated() where r.crowKm([req.origin, req.destination]) >= 6 {
             guard let f = try r.firstStretch(req, km: 2, fromKm: 5), let s = f.response.route, let whole = CellTests.whole.route(req).route else { continue }

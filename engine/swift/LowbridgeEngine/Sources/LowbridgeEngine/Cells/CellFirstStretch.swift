@@ -30,7 +30,7 @@ extension CellRouter {
         if let c = connectivity { for (a, b) in zip(stops, stops.dropFirst()) where !c.mayConnect(a, b, store.index) { return nil } }
         let t0 = DispatchTime.now().uptimeNanoseconds
         let avoid = (tolls: req.options?.avoid_tolls ?? false, highways: req.options?.avoid_highways ?? false, ferries: req.options?.avoid_ferries ?? false)
-        guard let trip = sk.trip(stops[0], stops[1], avoid: avoid) else { return nil }
+        guard let trip = sk.trip(stops[0], stops[1], avoid: avoid, reachKm: long.reachKm) else { return nil }
         // the junction of the way that is `stretchKm` down the road, and which way the road runs there
         let way = trip.nodes.map { sk.point($0) }
         guard way.count > 3 else { return nil }
@@ -85,7 +85,7 @@ extension CellRouter {
             for (a, b) in zip(way[at...], way[(at + 1)...]) { restKm += CellSkeleton.km(a, b) }
             var rest = way[at...].map { Coordinate(lat: $0.lat, lon: $0.lon) }, seconds = Double(trip.to[trip.nodes[at]]) / 10
             for (a, b) in zip(stops.dropFirst(), stops.dropFirst(2)) {
-                guard let t = sk.trip(a, b, avoid: avoid) else { return nil }
+                guard let t = sk.trip(a, b, avoid: avoid, reachKm: long.reachKm) else { return nil }
                 seconds += t.seconds; rest += t.path.map { Coordinate(lat: $0.lat, lon: $0.lon) }
                 for (p, q) in zip(t.path, t.path.dropFirst()) { restKm += CellSkeleton.km(p, q) }
             }

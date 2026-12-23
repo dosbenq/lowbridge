@@ -17,6 +17,8 @@ public struct LongTripConfig {
     public var firstClass: UInt8 = 3
     /// Every road is kept within this distance of a stop.
     public var stopKm = 10.0
+    /// The highway junctions this close to a stop count as reached straight from it (farther ones when there are none).
+    public var reachKm = 15.0
     /// The most roads the bound may keep away from the stops and the route: the memory of a route grows with them (about 150 MB a million). Over it, the smallest
     /// classes go first, and the route, the best on the roads that are left, carries the warning `roads_left_out`. Only trips that avoid highways came near it.
     public var maxRoads = 3_500_000
@@ -45,7 +47,7 @@ extension CellRouter {
         let avoid = (tolls: req.options?.avoid_tolls ?? false, highways: req.options?.avoid_highways ?? false, ferries: req.options?.avoid_ferries ?? false)
         var trips: [CellSkeleton.Trip] = []
         for (a, b) in zip(stops, stops.dropFirst()) {
-            guard let t = sk.trip(a, b, avoid: avoid) else { return nil }
+            guard let t = sk.trip(a, b, avoid: avoid, reachKm: long.reachKm) else { return nil }
             trips.append(t)
         }
         lastGraph = nil; lastEngine = nil; routedLocal = []; routedFull = nil; wideEngine = nil; wideGraph = nil

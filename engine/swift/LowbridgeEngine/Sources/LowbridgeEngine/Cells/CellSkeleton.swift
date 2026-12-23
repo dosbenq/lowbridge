@@ -224,13 +224,13 @@ public struct CellSkeleton {
     static let accessKmh = 100.0
 
     /// nil when no highway connects the two places.
-    func trip(_ o: Coordinate, _ d: Coordinate, avoid: (tolls: Bool, highways: Bool, ferries: Bool) = (false, false, false)) -> Trip? {
+    func trip(_ o: Coordinate, _ d: Coordinate, avoid: (tolls: Bool, highways: Bool, ferries: Bool) = (false, false, false), reachKm: Double = 15) -> Trip? {
         var w = ds
         let mask = (avoid.tolls ? Self.toll : 0) | (avoid.highways ? Self.motorway : 0) | (avoid.ferries ? Self.ferry : 0)
         if mask != 0 { for e in 0..<w.count where bits[e] & mask != 0 { w[e] = UInt32(min(UInt64(w[e]) * 10 + 600, 500_000)) } }  // as Avoid.swift
         func seeds(_ c: Coordinate) -> [(Int, UInt32)] {
             let p = (lat: c.lat, lon: c.lon)
-            var r = 15.0
+            var r = reachKm
             while r <= 500 {
                 var out: [(Int, UInt32)] = []
                 let dlat = Float(r / 110.574), la = Float(c.lat)
