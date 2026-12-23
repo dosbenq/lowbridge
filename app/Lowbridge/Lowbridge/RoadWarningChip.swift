@@ -65,9 +65,14 @@ extension RouteModel {
     func announceRoadWarning(speed_mps: Double) {
         guard let s = roadWarnings, let p = progress, let ms = route?.maneuvers, p.step > 0, p.step < ms.count, !rerouting else { return }
         let traveled = max((route?.distance_m ?? 0) - p.remaining_m, 0)
-        voice.announce(s, traveled_m: traveled, route: routeID, step: p.step, type: ms[p.step].type, instruction: ms[p.step].instruction, toStep_m: p.toStep_m,
+        let m = ms[p.step]
+        let coaching: NewDriverCoach.Step? = voice.settings.level.coaches
+            ? NewDriverCoach.Step(route: routeID, step: p.step, type: m.type, modifier: m.modifier, roundaboutExit: m.roundabout_exit, at_m: traveled + p.toStep_m,
+                                  inNYC: Coaching.inNewYorkCity(latitude: m.location.lat, longitude: m.location.lon)) : nil  // ND-2
+        voice.announce(s, traveled_m: traveled, route: routeID, step: p.step, type: m.type, instruction: m.instruction, toStep_m: p.toStep_m,
                        legSpeed: legSpeed, speed_mps: speed_mps >= 0 ? speed_mps : legSpeed,
-                       enabled: RoadWarningSettings.spoken, metric: voice.settings.metric(imperialCountry: RoadWarningSettings.imperial(country)))
+                       enabled: RoadWarningSettings.spoken, metric: voice.settings.metric(imperialCountry: RoadWarningSettings.imperial(country)),
+                       coaching: coaching, warnings: coaching == nil ? [] : roadWarningList)
     }
 }
 

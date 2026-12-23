@@ -1,0 +1,144 @@
+import Foundation
+
+/// ND-1: how much coaching the driver wants (Settings). Proficient is the default and changes nothing.
+public enum DriverLevel: String, CaseIterable, Equatable {
+    case proficient, newToUS, beginner
+    public var title: String { switch self { case .proficient: "Proficient"; case .newToUS: "New to US driving"; case .beginner: "Beginner" } }
+    public var blurb: String {
+        switch self {
+        case .proficient: "No coaching."
+        case .newToUS: "I can drive, but not in the US. Short spoken reminders for US road rules."
+        case .beginner: "I am learning to drive. The same reminders, plus a look at the tricky parts before and after a drive."
+        }
+    }
+    public var coaches: Bool { self != .proficient }
+}
+
+/// ND-2: the coaching lines of docs/product/new-driver-cues.md, word for word. Pure functions of plain values.
+/// Rules every line keeps (tests check them): 8 words or fewer, never says it is safe or clear to go.
+public enum Coaching {
+    public static let maxWords = 8
+
+    /// The line for the upcoming maneuver (script situations 1, 1b, 3, 7, 8, 9), or nil when it needs no coaching.
+    /// `signal`: a traffic signal at the turn (the map knows signals). `inNYC`: the turn is in New York City.
+    public static func maneuverLine(type: String, modifier: String?, roundaboutExit: Int?, signal: Bool, inNYC: Bool) -> String? {
+        let side = modifier ?? ""
+        switch type {
+        case "roundabout", "rotary":
+            guard let n = roundaboutExit, n > 0 else { return "Roundabout. Yield to traffic inside." }
+            let ord = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"]
+            return n <= ord.count ? "Roundabout. Yield, take the \(ord[n - 1]) exit." : "Roundabout. Yield, then exit \(n)."
+        case "merge":
+            return "Merging. Match traffic speed. Signal."
+        case "off ramp":
+            return side.contains("left") ? "Exit left. Signal now." : side.contains("right") ? "Exit right. Signal now." : "Exit ahead. Signal now."
+        case "turn", "end of road":
+            if side == "right" || side == "sharp right" {
+                guard signal else { return nil }
+                return inNYC ? "New York City: no right on red." : "Right at the light. If red, stop first."
+            }
+            if side == "left" || side == "sharp left" { return "Left turn. Give way to oncoming cars." }
+            return nil
+        default:
+            return nil
+        }
+    }
+
+    /// The line for a warning (script situations 4, 5, 6, 11, 13, 14), or nil when it needs no coaching.
+    public static func warningLine(_ w: RoadWarning) -> String? {
+        switch w.kind {
+        case .stop: return w.detail == "all" ? "Four-way stop. Stop, then go in order." : "Stop sign ahead. Stop fully."
+        case .giveWay: return "Yield ahead. Slow down."
+        case .signals: return "Light ahead."
+        case .railCrossing: return "Railroad crossing. Look both ways."
+        case .schoolZone: return "School zone. Slow down."
+        case .calming: return "Speed bump ahead. Slow down."
+        default: return nil
+        }
+    }
+
+    /// A coarse outline of the five boroughs, running down the middle of the Hudson and the Arthur Kill. Right on red is
+    /// banned in New York City (NY VTL 1111) but not in its suburbs or in New Jersey. A turn within a few hundred meters of the
+    /// border can be misjudged. This is a stand-in: a person should replace it with the real city boundary before release.
+    static let nycOutline: [(lon: Double, lat: Double)] = [
+        (-74.255, 40.495), (-74.12, 40.50), (-74.04, 40.56), (-73.99, 40.565), (-73.93, 40.575), (-73.85, 40.575), (-73.76, 40.585),
+        (-73.70, 40.59), (-73.69, 40.72), (-73.72, 40.76), (-73.73, 40.79), (-73.76, 40.83), (-73.77, 40.89), (-73.82, 40.915),
+        (-73.90, 40.915), (-73.93, 40.905), (-73.945, 40.87), (-73.965, 40.83), (-73.985, 40.78), (-74.005, 40.735), (-74.03, 40.70),
+        (-74.07, 40.685), (-74.09, 40.65), (-74.15, 40.645), (-74.20, 40.645), (-74.215, 40.58),
+    ]
+
+    public static func inNewYorkCity(latitude y: Double, longitude x: Double) -> Bool {
+        var inside = false, j = nycOutline.count - 1
+        for i in nycOutline.indices {
+            let a = nycOutline[i], b = nycOutline[j]
+            if (a.lat > y) != (b.lat > y), x < (b.lon - a.lon) * (y - a.lat) / (b.lat - a.lat) + a.lon { inside.toggle() }
+            j = i
+        }
+        return inside
+    }
+}
+
+/// ND-2: what to coach, and when. One cue per maneuver, one per place for a warning, and never over, before or just after a turn
+/// instruction: a cue is spoken only after the maneuver's first turn prompt, in a gap that leaves `clearBefore_s` before the next one
+/// and `clearAfter_s` after the last. A cue that finds no such gap is dropped, never spoken late.
+public struct NewDriverCoach {
+    public var level = DriverLevel.proficient
+    public var muted = false          // consumed and logged, not audible
+    public var alertsOnly = false     // turn prompts are not spoken, so cues about turns are not either
+    private var said = Set<String>()  // maneuvers ("m:route:step") and warning places already coached
+    private var signalSaid = false    // "Light ahead." once per trip
+    public static let clearBefore_s = 11.0  // a prompt due within this is not talked into: room for the cue itself
+    public static let sameJunction_m = 40.0
+
+    public init() {}
+
+    /// The upcoming maneuver, as the app has it.
+    public struct Step {
+        public var route: Int, step: Int, type: String, modifier: String?, roundaboutExit: Int?
+        public var at_m: Double          // along the route, from its start
+        public var inNYC: Bool
+        public init(route: Int, step: Int, type: String, modifier: String?, roundaboutExit: Int?, at_m: Double, inNYC: Bool) {
+            self.route = route; self.step = step; self.type = type; self.modifier = modifier; self.roundaboutExit = roundaboutExit; self.at_m = at_m; self.inNYC = inNYC
+        }
+    }
+
+    /// Once per fix. `warnings`: every warning on the route. `traveled_m`, `toStep_m`, `legSpeed`: as `RoadWarningAnnouncer.update`.
+    /// `busy`: something is being spoken, or a turn prompt was due on this fix or just before.
+    public mutating func update(_ s: Step, warnings: [RoadWarning], traveled_m t: Double, toStep_m d: Double, legSpeed: Double, speed_mps: Double,
+                                busy: Bool) -> SpokenPrompt? {
+        guard level.coaches else { return nil }
+        let v = max(speed_mps, 3)
+        let ts = VoicePrompt.thresholds(legSpeed: legSpeed)
+        let key = "m:\(s.route):\(s.step)"
+        let junction = warnings.filter { abs($0.at_m - s.at_m) < Self.sameJunction_m }
+        let signedHere = junction.contains { $0.kind == .stop || $0.kind == .giveWay }  // a stop or yield sign takes the junction's one cue
+
+        // What could be said now.
+        var options: [(ahead: Double, key: String, line: String)] = []
+        if !said.contains(key), !signedHere, !alertsOnly, d < (ts.first ?? 0),
+           let line = Coaching.maneuverLine(type: s.type, modifier: s.modifier, roundaboutExit: s.roundaboutExit,
+                                            signal: junction.contains { $0.kind == .signals }, inNYC: s.inNYC) {
+            options.append((d, key, line))
+        }
+        for w in warnings where !said.contains(w.placeKey) && w.at_m <= s.at_m + Self.sameJunction_m {  // not past the maneuver: the road turns there
+            let ahead = w.at_m - t
+            guard ahead > 0, ahead <= RoadWarnings.lookahead_m(speed_mps: v, kind: w.kind), let line = Coaching.warningLine(w) else { continue }
+            // Rail crossings and school zones have their own spoken alert, which speaks the coaching words at a coached level.
+            if w.kind == .railCrossing || w.kind == .schoolZone { continue }
+            // A signal: beginners, once per trip, and not the one the turn's own line already covers.
+            if w.kind == .signals && (level != .beginner || signalSaid || junction.contains(where: { $0.id == w.id })) { continue }
+            options.append((ahead, w.placeKey, line))
+        }
+        // Too late to be useful: dropped, not spoken late.
+        for o in options where o.ahead / v < RoadWarningAnnouncer.latest_s { said.insert(o.key) }
+        guard !busy, RoadWarningAnnouncer.turnQuiet(toStep_m: d, legSpeed: legSpeed, speed_mps: v, clearBefore: Self.clearBefore_s),
+              let pick = options.filter({ !said.contains($0.key) }).min(by: { $0.ahead < $1.ahead }) else { return nil }
+        said.insert(pick.key)
+        if pick.line == "Light ahead." { signalSaid = true }
+        if signedHere { said.insert(key) }
+        return SpokenPrompt(text: pick.line, audible: !muted)
+    }
+
+    /// Navigation ended: forget what was said.
+    public mutating func reset() { said = []; signalSaid = false }
+}

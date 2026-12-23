@@ -8,7 +8,7 @@ import Observation
 @MainActor @Observable
 final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     var muted = UserDefaults.standard.bool(forKey: "voiceMuted") {
-        didSet { UserDefaults.standard.set(muted, forKey: "voiceMuted"); prompter.muted = muted; if muted { silence() } }
+        didSet { UserDefaults.standard.set(muted, forKey: "voiceMuted"); prompter.muted = muted; coach.muted = muted; if muted { silence() } }
     }
     @ObservationIgnored private let synth = AVSpeechSynthesizer()
     @ObservationIgnored private var prompter = VoicePrompter()  // timing, wording, once-only and mute (LowbridgeGuidance)
@@ -18,7 +18,7 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     @ObservationIgnored private var voice: AVSpeechSynthesisVoice? { VoiceCatalog.voice(settings.voiceID) }
 
     override init() {
-        super.init(); synth.delegate = self; prompter.muted = muted; applySettings()
+        super.init(); synth.delegate = self; prompter.muted = muted; coach.muted = muted; applySettings()
         NavAudio.shared.onStop = { [weak self] in self?.synth.stopSpeaking(at: .immediate) }  // NAV-9: a call or lost output cuts the prompt
     }
 
@@ -92,13 +92,18 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         synth.stopSpeaking(at: .immediate)
         prompter.stop()
         warner.reset()  // LB-041: a new drive says each warning place again
+        coach.reset()
         end()
     }
 
     private func end() { NavAudio.shared.deactivate() }
 
     // NAV-14 (US-26)
-    private func applySettings() { prompter.alertsOnly = settings.alertsOnly }
+    private func applySettings() {
+        prompter.alertsOnly = settings.alertsOnly
+        coach.level = settings.level; coach.alertsOnly = settings.alertsOnly  // ND-1: Proficient leaves guidance exactly as it was
+        warner.coaching = settings.level.coaches
+    }
     private func utterance(_ text: String) -> AVSpeechUtterance {
         let u = AVSpeechUtterance(string: text); u.voice = voice; u.volume = Float(settings.volume); return u
     }
@@ -119,17 +124,26 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     // (`RoadWarningAnnouncer`). A turn prompt that falls due while a warning plays replaces it, as any newer prompt does.
     @ObservationIgnored private var warner = RoadWarningAnnouncer()
     @ObservationIgnored private var lastTurnDue = Date.distantPast
+    /// ND-2: coaching cues for the New to US and Beginner levels. They use the same gaps as the road warnings, with more room before the next turn prompt.
+    @ObservationIgnored private var coach = NewDriverCoach()
 
     /// Once per fix, before the turn prompt of the same fix. `route`...`instruction`: the upcoming maneuver, as given to `update`.
     func announce(_ sel: RoadWarnings.Selection, traveled_m t: Double, route: Int, step: Int, type: String, instruction: String, toStep_m d: Double,
-                  legSpeed: Double, speed_mps: Double, enabled: Bool, metric: Bool) {
+                  legSpeed: Double, speed_mps: Double, enabled: Bool, metric: Bool, coaching cs: NewDriverCoach.Step? = nil, warnings: [RoadWarning] = []) {
         // Is a turn prompt due on this fix (a copy of the turn prompter, so nothing is used up)? A new step's first prompt is
         // due at once, which the thresholds alone cannot tell. Then hold for `clearAfter_s`, even while muted.
         var peek = prompter
         if peek.update(route: route, step: step, type: type, instruction: instruction, legSpeed: legSpeed, toStep_m: d) != nil { lastTurnDue = Date() }
         let busy = synth.isSpeaking || Date().timeIntervalSince(lastTurnDue) < RoadWarningAnnouncer.clearAfter_s
         warner.enabled = enabled; warner.muted = muted
-        guard let p = warner.update(sel, traveled_m: t, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: busy, metric: metric) else { return }
+        guard let p = warner.update(sel, traveled_m: t, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: busy, metric: metric) else {
+            if let cs, let c = coach.update(cs, warnings: warnings, traveled_m: t, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: busy) {
+                print(String(format: "VOICE_COACH t=%.1fs toStep=%.0f m muted=%d: %@", Date().timeIntervalSince(t0), d, c.audible ? 0 : 1, c.text))
+                fflush(stdout)
+                if c.audible, mayPlay { NavAudio.shared.activate(); synth.speak(utterance(c.text)) }
+            }
+            return
+        }
         print(String(format: "VOICE_WARN t=%.1fs toStep=%.0f m muted=%d: %@", Date().timeIntervalSince(t0), d, p.audible ? 0 : 1, p.text))
         fflush(stdout)
         guard p.audible else { return }
