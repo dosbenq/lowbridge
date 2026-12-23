@@ -191,8 +191,8 @@ public struct CellSkeleton {
         let sk: CellSkeleton, from: [UInt32], to: [UInt32], weight: [UInt32]
         /// Least highway time of the trip in seconds, driving to and from the highways included (a lower estimate).
         let seconds: Double
-        /// The best way, as points.
-        let path: [(lat: Double, lon: Double)]
+        /// The best way, as points (the two places included), and its nodes.
+        let path: [(lat: Double, lon: Double)], nodes: [Int]
 
         /// The tiles of every highway that a trip of at most `seconds` can use.
         func corridor(within seconds: Double, zoom: Int) -> TileSet {
@@ -224,17 +224,19 @@ public struct CellSkeleton {
     static let accessKmh = 100.0
 
     /// nil when no highway connects the two places.
-    func trip(_ o: Coordinate, _ d: Coordinate, avoid: (tolls: Bool, highways: Bool, ferries: Bool) = (false, false, false), floor: SearchFloor = SearchFloor(plain: true)) -> Trip? {
+    func trip(_ o: Coordinate, _ d: Coordinate, avoid: (tolls: Bool, highways: Bool, ferries: Bool) = (false, false, false), floor: SearchFloor = SearchFloor(plain: true),
+              reachKm: Double = 15, ordinary: Double = 1) -> Trip? {
         var w = ds
         // A chain (5 km or so) that is a motorway only in part counts as one: at most a few seconds too many where the class changes.
-        if floor.motorway != 1 || floor.otherHighway != 1 {
-            for e in 0..<w.count where bits[e] & Self.ferry == 0 { w[e] = UInt32(Double(w[e]) * (bits[e] & Self.motorway != 0 ? floor.motorway : floor.otherHighway)) }
+        let other = floor.otherHighway * ordinary
+        if floor.motorway != 1 || other != 1 {
+            for e in 0..<w.count where bits[e] & Self.ferry == 0 { w[e] = UInt32(Double(w[e]) * (bits[e] & Self.motorway != 0 ? floor.motorway : other)) }
         }
         let mask = (avoid.tolls ? Self.toll : 0) | (avoid.highways ? Self.motorway : 0) | (avoid.ferries ? Self.ferry : 0)
         if mask != 0 { for e in 0..<w.count where bits[e] & mask != 0 { w[e] = UInt32(min(UInt64(w[e]) * 10 + 600, 500_000)) } }  // as Avoid.swift
         func seeds(_ c: Coordinate) -> [(Int, UInt32)] {
             let p = (lat: c.lat, lon: c.lon)
-            var r = 15.0
+            var r = reachKm
             while r <= 500 {
                 var out: [(Int, UInt32)] = []
                 let dlat = Float(r / 110.574), la = Float(c.lat)
@@ -266,26 +268,29 @@ public struct CellSkeleton {
         for u in 0..<nodeCount where f[u] != .max && t[u] != .max { let c = UInt64(f[u]) + UInt64(t[u]); if c < best { best = c; at = u } }
         guard at >= 0 else { return nil }
         // walk both ways from the meeting node along edges that explain the times
+        // (a very short link can take 0.0 s, so a node is not gone through twice)
+        var on: Set<Int> = [at]
         func before(_ v: Int) -> Int? {
             for i in Int(revFirst[v])..<Int(revFirst[v + 1]) {
                 let e = Int(revEdge[i]), x = Int(src[e])
-                if f[x] != .max && w[e] > 0 && UInt64(f[x]) + UInt64(w[e]) == UInt64(f[v]) { return x }
+                if f[x] != .max && !on.contains(x) && UInt64(f[x]) + UInt64(w[e]) == UInt64(f[v]) { return x }
             }
             return nil
         }
         func after(_ v: Int) -> Int? {
             for e in Int(first[v])..<Int(first[v + 1]) {
                 let x = Int(tgt[e])
-                if t[x] != .max && w[e] > 0 && UInt64(t[x]) + UInt64(w[e]) == UInt64(t[v]) { return x }
+                if t[x] != .max && !on.contains(x) && UInt64(t[x]) + UInt64(w[e]) == UInt64(t[v]) { return x }
             }
             return nil
         }
         var back: [Int] = [], u = at
-        while let x = before(u) { back.append(x); u = x }
-        var path = back.reversed().map { point($0) }
-        path.append(point(at))
+        while let x = before(u) { back.append(x); on.insert(x); u = x }
+        var nodes = Array(back.reversed())
+        nodes.append(at)
         u = at
-        while let x = after(u) { path.append(point(x)); u = x }
-        return Trip(sk: self, from: f, to: t, weight: w, seconds: Double(best) / 10, path: [(o.lat, o.lon)] + path + [(d.lat, d.lon)])
+        while let x = after(u) { nodes.append(x); on.insert(x); u = x }
+        let path = nodes.map { point($0) }
+        return Trip(sk: self, from: f, to: t, weight: w, seconds: Double(best) / 10, path: [(o.lat, o.lon)] + path + [(d.lat, d.lon)], nodes: nodes)
     }
 }

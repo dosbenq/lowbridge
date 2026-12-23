@@ -13,15 +13,17 @@ struct RoutePanel: View {
             if model.navigating { if model.arrivalSession.latched { ArrivalPanel(model: model) } else { guidance } } else { VehicleChip(model: model) }
             if !model.navigating && model.route == nil { ParkedCarRow(model: model) }  // NAV-24: where the car is
             if model.navigating, model.route?.traffic != nil { TrafficCredit(delay_s: nil) }
-            if model.navigating, let m = CorridorPrefetcher.shared.message {  // NAV-5: roads for the rest of the trip
+            if model.navigating, model.stretch == nil, let m = CorridorPrefetcher.shared.message {  // NAV-5: roads for the rest of the trip
                 Label(m, systemImage: "arrow.down.circle").font(Theme.Text.minimum).foregroundStyle(.secondary).accessibilityIdentifier("roads-state")
             }
             if model.navigating, let n = model.trafficNote { Label(n, systemImage: "arrow.triangle.turn.up.right.diamond.fill").font(Theme.Text.secondary) }
             if let r = model.route, !model.navigating {
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Self.duration(r.duration_s)).font(Theme.Text.sheetTitle)
-                        Text("\(Self.distance(r.distance_m)) · arrive \(model.arrival(of: r).formatted(date: .omitted, time: .shortened))")
+                        let more = model.stretch  // the rest of a long trip is an estimate until it is planned
+                        let s = r.duration_s + (more?.rest_s ?? 0)
+                        Text((more == nil ? "" : "About ") + Self.duration(s)).font(Theme.Text.sheetTitle)
+                        Text("\(Self.distance(r.distance_m + (more?.rest_m ?? 0))) · arrive \(more == nil ? "" : "about ")\(model.departureDate.addingTimeInterval(s).formatted(date: .omitted, time: .shortened))")
                             .font(Theme.Text.secondary).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
@@ -29,13 +31,14 @@ struct RoutePanel: View {
                     Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").minTap() }.foregroundStyle(.secondary).accessibilityLabel("Clear route")
                 }
                 if let n = model.destinationName { Text("To \(n)").font(.subheadline).lineLimit(1) }
-                if !model.searching { SaveTripRow(model: model) }  // NAV-5
+                if model.stretch != nil { Text("You can set off now: the first \(Self.distance(r.distance_m)) are ready.").font(Theme.Text.secondary).accessibilityIdentifier("first-stretch") }
+                if !model.searching && model.stretch == nil { SaveTripRow(model: model) }  // NAV-5
                 if let c = model.destinationCredit { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084
                 if let t = r.traffic { TrafficCredit(delay_s: t.delay_s) }  // LB-199: TomTom attribution whenever live traffic was used
-                if !model.searching { RouteChoiceBlock(model: model) }  // NAV-22: depart/arrive, cards, tags, why
+                if !model.searching && model.stretch == nil { RouteChoiceBlock(model: model) }  // NAV-22: depart/arrive, cards, tags, why
                 if !model.searching {  // NAV-22: the details scroll in a short window, so the map keeps the route in view while choosing
                     ScrollView { VStack(alignment: .leading, spacing: 8) {
-                TollCostCard(model: model, route: r)  // NAV-12
+                if model.stretch == nil { TollCostCard(model: model, route: r) }  // NAV-12
                 stopList(r)
                 ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
                     Label(w.message, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum).foregroundStyle(Theme.act.color)
@@ -45,7 +48,12 @@ struct RoutePanel: View {
                     } }.frame(maxHeight: 150).accessibilityIdentifier("route-details")
                 }
             }
-            if model.busy { HStack { ProgressView(); Text(model.busyNote ?? "Routing…") } }
+            if model.navigating, let n = model.stretchNote {  // NAV-1b: this is not the whole trip yet
+                Label { Text(n).fixedSize(horizontal: false, vertical: true) } icon: {
+                    if model.stretch?.state == .planning { ProgressView() } else { Image(systemName: model.stretch?.state == .waiting ? "checkmark.circle" : "exclamationmark.triangle.fill") }
+                }
+                .font(Theme.Text.secondary).accessibilityIdentifier("trip-provisional")
+            } else if model.busy { HStack { ProgressView(); Text(model.busyNote ?? "Routing…") } }
             if let e = model.error { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.stop.color).font(Theme.Text.secondary) }
             if model.isPreparing { PreparingMap(model: model) }
             else if model.route == nil && !model.busy && model.error == nil { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
@@ -101,9 +109,9 @@ struct RoutePanel: View {
             if let p = model.progress, let arrival = model.arrival {
                 VStack(alignment: .leading, spacing: 0) {
                     TimelineView(.periodic(from: .now, by: 10)) { c in  // ticks between fixes too (LB-053: at least every 30 s)
-                        Text(Self.duration(max(arrival.timeIntervalSince(c.date), 0))).font(Theme.Text.sheetTitle)
+                        Text((model.stretch == nil ? "" : "About ") + Self.duration(max(arrival.timeIntervalSince(c.date), 0))).font(Theme.Text.sheetTitle)
                     }
-                    Text("\(Self.distance(p.remaining_m)) · \(arrival.formatted(date: .omitted, time: .shortened))")
+                    Text("\(Self.distance(p.remaining_m + (model.stretch?.rest_m ?? 0))) · \(model.stretch == nil ? "" : "about ")\(arrival.formatted(date: .omitted, time: .shortened))")
                         .font(Theme.Text.secondary).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
