@@ -32,6 +32,17 @@ struct PickedPlace: Equatable {
     var place: Place { Place(name: name ?? address ?? title, coord: coord) }
 }
 
+/// Runs `op`, or gives up with nil after `seconds`: a lookup that needs shards must not keep the card waiting when there is no connection.
+func withinSeconds<T: Sendable>(_ seconds: Double, _ op: @escaping @Sendable () async -> T?) async -> T? {
+    await withTaskGroup(of: T?.self) { g in
+        g.addTask { await op() }
+        g.addTask { try? await Task.sleep(for: .seconds(seconds)); return nil }
+        let first = await g.next() ?? nil
+        g.cancelAll()
+        return first
+    }
+}
+
 /// The place the card shows. One for the whole app, like `RouteModel`.
 @MainActor @Observable
 final class PlacePick {
@@ -59,7 +70,7 @@ final class PlacePick {
         lookup?.cancel()
         lookup = Task {
             let c = LowbridgeSearch.Coordinate(lat: t.coord.latitude, lon: t.coord.longitude)
-            if let n = try? await PlaceSearch.shared.ready().place(at: c, withinM: 40), !Task.isCancelled {
+            if let n = await withinSeconds(4, { try? await PlaceSearch.shared.ready().place(at: c, withinM: 40) }), !Task.isCancelled {
                 var p = PickedPlace(kind: .poi, lat: n.result.location.lat, lon: n.result.location.lon, name: n.result.name, category: n.category)
                 p.credit = n.result.attribution
                 return show(p)
@@ -83,16 +94,20 @@ final class PlacePick {
         lookup?.cancel()
         current = p; version += 1
         let key = p
+        // the road under the point first (instant, from the graph); the nearest door replaces it when the address layers answer
+        if p.kind == .pin || p.kind == .building, let street = roadAt(p.coord, within: 40) {
+            current?.address = street; version += 1
+        }
         lookup = Task {
-            let d = await PlaceSearch.shared.ready().describe(at: LowbridgeSearch.Coordinate(lat: p.lat, lon: p.lon), withinM: p.kind == .pin ? 150 : 60)
+            let c = LowbridgeSearch.Coordinate(lat: p.lat, lon: p.lon), radius: Double = p.kind == .pin ? 150 : 60
+            let finder = await PlaceSearch.shared.ready()
+            let d = await withinSeconds(6) { await finder.describe(at: c, withinM: radius) } ?? finder.locality(at: c)
             guard !Task.isCancelled, current?.lat == key.lat, current?.lon == key.lon else { return }
             var q = current!
             // the nearest door, else the road under the point from the graph (fallback of US-19 when the address layers have nothing)
             let street = d.door == nil ? roadAt(p.coord, within: 40) : nil
-            q.address = d.line(street: street) ?? [d.town, d.state].compactMap { $0 }.joined(separator: " ").nilIfEmpty.map { "Near \($0)" }
-            if q.address == nil, d.door == nil {
-                q.layerNote = Self.layers().message(for: LayerAvailability.searchUS)
-            }
+            q.address = d.line(street: street) ?? [d.town, d.state].compactMap { $0 }.joined(separator: " ").nilIfEmpty.map { "Near \($0)" } ?? q.address
+            if d.door == nil, street == nil { q.layerNote = Self.layers().message(for: LayerAvailability.searchUS) }
             q.resolving = false
             current = q; version += 1
         }

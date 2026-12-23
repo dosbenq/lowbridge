@@ -81,6 +81,13 @@ extension PlaceFinder {
         return try i.nearestPlace(to: c, withinM: withinM)
     }
 
+    /// The town and state of a point from the place list that ships with the app: no shards, no network, instant.
+    public func locality(at c: Coordinate) -> PlaceDescription {
+        var d = PlaceDescription()
+        if let t = gazetteer?.nearest(to: c) { d.town = t.name; d.state = t.state }
+        return d
+    }
+
     /// The words for a point: the nearest door within `withinM` metres (default 150), and the town and state. Never throws for missing data:
     /// without shards for the area the answer has no door, and the town and state come from the place list that ships with the app.
     public func describe(at c: Coordinate, withinM: Double = 150) async -> PlaceDescription {
