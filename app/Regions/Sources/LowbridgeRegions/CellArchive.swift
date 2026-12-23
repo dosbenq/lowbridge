@@ -66,6 +66,20 @@ public final class CellArchive: @unchecked Sendable {
         return d
     }
 
+    /// Several cells at the same time, `parallel` at once, by path. The first failure cancels the rest and is thrown.
+    public func files(_ paths: [String], parallel: Int) async throws -> [String: Data] {
+        _ = try await index()  // once, before the reads that check against it
+        return try await withThrowingTaskGroup(of: (String, Data).self) { group in
+            var out: [String: Data] = [:], next = paths.makeIterator()
+            for _ in 0..<max(1, parallel) { if let p = next.next() { group.addTask { (p, try await self.file(p)) } } }
+            while let (p, d) = try await group.next() {
+                out[p] = d
+                if let p = next.next() { group.addTask { (p, try await self.file(p)) } }
+            }
+            return out
+        }
+    }
+
     private func reader(_ level: String) -> PMTilesReader {
         lock.withLock {
             if let r = readers[level] { return r }

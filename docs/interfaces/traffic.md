@@ -134,6 +134,33 @@ Free tier: **200,000 tile requests per month** (TomTom pricing page; confirm in 
 - Parallel requests: 4 at a time, no retry storm (one retry after 2 s). Use `If-None-Match` with the ETag on refresh; whether a 304 is billed was not tested.
 - Sharing tiles between users (a server-side cache) would divide these numbers by the number of users in the same area, but needs a terms check first.
 
+## Traffic on the map (NAV-23, US-21)
+
+The map can draw the slowed roads and closures of the same flow tiles rerouting uses, with the owner's own key. It adds no source: the layer asks
+`TrafficFeed.live`, so there is one in-memory cache (bounded by max-age) and one place where "no key, no request" holds.
+
+| Piece | Where |
+|---|---|
+| Classes, view to tiles, refresh and budget rules, GeoJSON (`TrafficMap`, `TrafficMapStore`) | `app/Guidance/Sources/LowbridgeGuidance/TrafficMap.swift` |
+| Map source and layers, the passes (`TrafficMapLayer`, `TrafficMapDriver`) | `app/Lowbridge/Lowbridge/TrafficMapLayer.swift` |
+| Toggle and legend | `TrafficMapControls.swift`; colors `Theme+Traffic.swift` |
+| Fixture for screenshots: `-trafficFixture "map=1"` | `FixtureTraffic.swift`, `TrafficMapFixture.swift` |
+
+- **What is drawn**: only what is worse than usual (green is reserved for road signs): slow (45% to 70% of free flow), heavy (20% to 45%), stopped (under 20%),
+  and `road_closure` (dark, dashed). One line per direction, offset to the right of travel. Incidents have no icons: the flow tiles carry closures, not incident points.
+- **Off without a key**: `TrafficFeed.activeKey == nil` hides the toggle, the legend and the layer and sends nothing. Turning the toggle off, removing the key or
+  switching "Use live traffic" off empties the layer and the map's lines at once.
+- **Caching follows TomTom's terms** (a result may be kept only within its Cache-Control max-age, 60 s): each tile's decoded lines are dropped from memory and
+  from the map at that tile's own expiry, never kept longer. A tile is asked for again about 7 s before it expires so the visible map does not go empty while it is
+  in use; if the refresh fails, the old lines run out at their expiry and the map hides them (no old traffic shown as current). Nothing is written to disk.
+- **Budget** (free tier 200,000 tiles a month; rerouting alone is about 200 to 280 requests per driving hour): the layer starts at map zoom 12; asks for at most
+  8 zoom-12 tiles per pass, nearest the view centre and within 12 km of it (a tilted camera sees far); each tile about once a minute (about 65 an hour); asks only
+  while the car is moving (GPS speed 0.8 m/s, or the map centre or position moved 8 m in 5 s) or the driver touched the map in the last 2 minutes, so a parked,
+  untouched phone sends nothing and its lines run out; never in the background; a failed tile waits 30 s; at most 600 requests of its own in any rolling hour.
+  Right after each rerouting refresh the layer redraws the tiles in view from the cache without a request. The month's total of all requests (rerouting and map)
+  is counted across launches (`TrafficQuota`, a month label and a number in UserDefaults): the map stops at 85% of 200,000, rerouting at 95%. Measured in
+  `results/nav/NAV-23.md`.
+
 ## Privacy
 
 A tile request reveals an area of about 8 km by 8 km, not a position or a destination. Send no other identifier; the key is the only credential. Tile coordinates

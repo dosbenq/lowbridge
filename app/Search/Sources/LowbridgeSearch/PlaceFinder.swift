@@ -340,9 +340,11 @@ public final class PlaceFinder: @unchecked Sendable {
         guard let set, !keys.isEmpty else { return 0 }
         return await withTaskGroup(of: Bool.self) { group in
             var next = keys.makeIterator(), n = 0
-            func add() { if let k = next.next() { group.addTask { (try? await set.file(k)) != nil } } }
-            for _ in 0..<Self.parallel { add() }
-            while let ok = await group.next() { if ok { n += 1 }; add() }
+            for _ in 0..<Self.parallel { if let k = next.next() { group.addTask { (try? await set.file(k)) != nil } } }
+            while let ok = await group.next() {
+                if ok { n += 1 }
+                if let k = next.next() { group.addTask { (try? await set.file(k)) != nil } }
+            }
             return n
         }
     }

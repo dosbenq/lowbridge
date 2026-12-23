@@ -2,7 +2,7 @@ import Foundation
 import LowbridgeEngine
 
 /// A latitude/longitude pair; no CoreLocation, so the package builds everywhere.
-public struct GeoPoint: Equatable {
+public struct GeoPoint: Equatable, Sendable {
     public var latitude: Double, longitude: Double
     public init(latitude: Double, longitude: Double) { self.latitude = latitude; self.longitude = longitude }
 }
