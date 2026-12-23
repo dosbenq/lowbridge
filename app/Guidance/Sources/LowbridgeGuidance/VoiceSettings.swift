@@ -17,6 +17,8 @@ public struct VoiceSettings: Equatable {
     /// Only alerts (road warnings, speed cameras, arrival) are spoken; turn prompts are not.
     public var alertsOnly = false
     public var units = Units.auto
+    /// ND-1: how much coaching the driver wants. Proficient (the default) leaves guidance exactly as it was.
+    public var level = DriverLevel.proficient
     public init() {}
 
     /// Spoken distances in meters and kilometers? `.auto` follows the country of the roads (miles in the US).
@@ -24,7 +26,7 @@ public struct VoiceSettings: Equatable {
         switch units { case .miles: false; case .km: true; case .auto: !imperialCountry }
     }
 
-    public static let keys = (volume: "voiceVolume", voice: "voiceID", calls: "voiceMuteOnCalls", alertsOnly: "voiceAlertsOnly", units: "voiceUnits")
+    public static let keys = (volume: "voiceVolume", voice: "voiceID", calls: "voiceMuteOnCalls", alertsOnly: "voiceAlertsOnly", units: "voiceUnits", level: "driverLevel")
 
     public static func load(_ d: UserDefaults = .standard) -> VoiceSettings {
         var s = VoiceSettings()
@@ -33,6 +35,7 @@ public struct VoiceSettings: Equatable {
         if d.object(forKey: keys.calls) != nil { s.muteOnCalls = d.bool(forKey: keys.calls) }
         s.alertsOnly = d.bool(forKey: keys.alertsOnly)
         s.units = d.string(forKey: keys.units).flatMap(Units.init) ?? .auto
+        s.level = d.string(forKey: keys.level).flatMap(DriverLevel.init) ?? .proficient
         return s
     }
 
@@ -42,6 +45,7 @@ public struct VoiceSettings: Equatable {
         d.set(muteOnCalls, forKey: Self.keys.calls)
         d.set(alertsOnly, forKey: Self.keys.alertsOnly)
         d.set(units.rawValue, forKey: Self.keys.units)
+        d.set(level.rawValue, forKey: Self.keys.level)
     }
 }
 

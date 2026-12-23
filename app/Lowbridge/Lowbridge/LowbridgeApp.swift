@@ -298,6 +298,7 @@ struct AboutView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                     ClearDrivingHistoryButton()
                 }
+                DriverLevelSection()  // ND-1: Proficient / New to US driving / Beginner
                 VoiceSettingsSection()  // NAV-14: voice, volume, alerts only, units, calls
                 RoadWarningSettingsSection(country: RouteModel.shared.country)  // LB-041
                 FreeDriveSettingsSection()  // LB-046

@@ -28,6 +28,23 @@ enum VoiceCatalog {
     }
 }
 
+/// ND-1: About > Driving help. How much coaching the driver wants; Proficient (the default) adds nothing. Saved at once.
+struct DriverLevelSection: View {
+    @State private var voice = RouteModel.shared.voice
+
+    var body: some View {
+        Section {
+            Picker("Driving help", selection: Binding(get: { voice.settings.level }, set: { voice.settings.level = $0 })) {
+                ForEach(DriverLevel.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .accessibilityIdentifier("driver-level-picker")
+            Text(voice.settings.level.blurb).font(.footnote).foregroundStyle(.secondary)
+        } header: { Text("Driving help") } footer: {
+            Text("Short spoken reminders about US road rules. They tell you what to look for and leave the decision to you; they never say it is safe to go. Turn instructions always come first.")
+        }
+    }
+}
+
 /// About > Voice: voice, volume, alerts only, units, and what happens during calls. Saved at once.
 struct VoiceSettingsSection: View {
     @State private var voice = RouteModel.shared.voice
