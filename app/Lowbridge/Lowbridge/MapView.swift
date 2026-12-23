@@ -146,7 +146,28 @@ struct MapView: UIViewRepresentable {
             route.onTap(map.tapTarget(at: p))  // NAV-21: a POI, building or road opens the place card
         }
 
+        /// `-tapAt fx,fy` / `-pressAt fx,fy` (fractions of the map view): the same code as a finger's tap and long-press, once, a few seconds
+        /// after the map first loads. For screenshots without a person at the simulator (NAV-21); nothing without the argument.
+        private var scripted = false
+        private func runScriptedGesture(_ map: MLNMapView) {
+            guard !scripted else { return }
+            let a = UserDefaults.standard
+            func point(_ key: String) -> CGPoint? {
+                guard let v = a.string(forKey: key)?.split(separator: ",").compactMap({ Double($0) }), v.count == 2 else { return nil }
+                return CGPoint(x: v[0] * map.bounds.width, y: v[1] * map.bounds.height)
+            }
+            let tap = point("tapAt"), press = point("pressAt")
+            guard tap != nil || press != nil else { return }
+            scripted = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + a.double(forKey: "gestureDelay").clamped(to: 3...120)) { [weak self, weak map] in
+                guard let self, let map else { return }
+                if let p = tap { self.route.onTap(map.tapTarget(at: p)) }
+                if let p = press { self.route.onLongPress(map.convert(p, toCoordinateFrom: map)) }
+            }
+        }
+
         func mapView(_ map: MLNMapView, didFinishLoading style: MLNStyle) {  // a look switch reloads the source
+            runScriptedGesture(map)
             reportView(map)
             drawRoute(style)
             lanes.reapply(style)  // LB-068
@@ -428,4 +449,8 @@ struct RecenterButton: View {
         .accessibilityIdentifier("recenter-button")
         .accessibilityHint("Returns the map to your position and heading")
     }
+}
+
+private extension Double {
+    func clamped(to r: ClosedRange<Double>) -> Double { Swift.min(Swift.max(self == 0 ? 8 : self, r.lowerBound), r.upperBound) }
 }

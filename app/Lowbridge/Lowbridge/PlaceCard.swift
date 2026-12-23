@@ -89,7 +89,7 @@ final class PlacePick {
             var q = current!
             // the nearest door, else the road under the point from the graph (fallback of US-19 when the address layers have nothing)
             let street = d.door == nil ? roadAt(p.coord, within: 40) : nil
-            q.address = d.line(street: street)
+            q.address = d.line(street: street) ?? [d.town, d.state].compactMap { $0 }.joined(separator: " ").nilIfEmpty.map { "Near \($0)" }
             if q.address == nil, d.door == nil {
                 q.layerNote = Self.layers().message(for: LayerAvailability.searchUS)
             }
@@ -100,10 +100,13 @@ final class PlacePick {
 
     /// The name of the graph road within `m` metres of a point; nil without a graph, or with no named road there.
     private func roadAt(_ c: CLLocationCoordinate2D, within m: Double) -> String? {
-        guard let match = model.matcher?.nearest(GPSFix(lat: c.latitude, lon: c.longitude, time_s: 0)), match.distance_m <= m,
-              let g = model.engine?.graph else { return nil }
-        let n = g.displayRoad(match.edge)
-        return n.isEmpty ? nil : n
+        guard let g = model.engine?.graph, let m0 = model.matcher else { return nil }
+        // the nearest edge that has a name (or a ref): an unnamed service road beside a named one must not hide it
+        for r in m0.roads(near: c.latitude, c.longitude, radius_m: m) {
+            let n = g.displayRoad(r.edge)
+            if !n.isEmpty { return n }
+        }
+        return nil
     }
 
     static func layers() -> LayerAvailability {
@@ -226,3 +229,5 @@ extension PlaceSearch {
     /// The finder once the installed region's index is open, as a search has it.
     func ready() async -> PlaceFinder { await opened(); return finder }
 }
+
+private extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }
