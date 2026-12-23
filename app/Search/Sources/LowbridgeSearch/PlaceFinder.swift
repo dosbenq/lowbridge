@@ -4,8 +4,8 @@ import LowbridgeRegions
 /// Search anywhere in the US: the one entry point for the app (docs/interfaces/search.md, "Shards"). It works out which shards a query needs,
 /// fetches those that are not on the phone, and ranks everything with `SearchIndex`, the same code as for a whole region.
 ///
-/// Three sources, any of which may be missing: an installed region's index file (used where the user is in that region, so nothing is
-/// fetched there), the shards of the published US set, and the bundled `Gazetteer`. Thread-safe; results come back on no particular thread.
+/// Its sources, any of which may be missing: an installed region's index file (used where the user is in that region, so nothing is
+/// fetched there), the shards of the published US set, the address layers, and the bundled `Gazetteer`. Thread-safe; results come back on no particular thread.
 public final class PlaceFinder: @unchecked Sendable {
     public struct Answer: Sendable {
         public var results: [SearchResult]
@@ -13,24 +13,32 @@ public final class PlaceFinder: @unchecked Sendable {
         public var isComplete: Bool
         /// Shards searched, and how many of them this query had to fetch.
         public var shards = 0, fetched = 0
+        /// True when the server answered but has no search data (the search layer is not published): only the place list, and an installed
+        /// region if there is one, were searched. False without a connection.
+        public var isLayerMissing = false
     }
 
     public static let homeKm = 25.0
-    static let nearKm = 8.0, wideKm = 60.0, townKm = 6.0, sameAreaM = 40_000.0, parallel = 6, openLimit = 64
+    static let nearKm = 8.0, wideKm = 60.0, townKm = 6.0, sameAreaM = 40_000.0, parallel = 6, openLimit = 96
 
-    public let archive: ShardArchive?
+    public let archive: ShardArchive?, addresses: AddressLayers?
+    private let set: ShardSet?
     private let gazetteer: Gazetteer?
     private let queue = DispatchQueue(label: "app.lowbridge.search.us", qos: .userInitiated)
     // on `queue`
-    private var open: [ShardArchive.Key: (part: SearchPart, used: Int)] = [:]
+    private var open: [ShardSet.Ref: (part: SearchPart, used: Int)] = [:]
     private var clock = 0
     private var installed: SearchIndex?
     private var stateNear: (at: Coordinate, state: String?)?
     // under `lock`
     private let lock = NSLock()
-    private var manifestFailed = Date.distantPast
+    private var manifestFailed = Date.distantPast, layerMissing = false
 
-    public init(archive: ShardArchive?, gazetteer: Gazetteer? = .bundled) { self.archive = archive; self.gazetteer = gazetteer }
+    /// `addresses`: more house numbers, one file per source; nil to search without them.
+    public init(archive: ShardArchive?, addresses: AddressLayers? = nil, gazetteer: Gazetteer? = .bundled) {
+        self.archive = archive; self.addresses = addresses; self.gazetteer = gazetteer
+        set = archive.map { ShardSet(base: $0, layers: addresses) }
+    }
 
     /// The installed region's index file, or nil when there is none or it is about to be replaced. Returns once no search uses the old one.
     public func setInstalled(path: String?) async {
@@ -49,11 +57,11 @@ public final class PlaceFinder: @unchecked Sendable {
         let ready = await manifestReady { if let a = try? await self.answer(plan, q, words, limit, home: plan.homeKeys([]), far: [], complete: false) { update(a) } }
 
         // 1. around the user, unless the text says that it means somewhere else
-        var fetched = 0, homeKeys: [ShardArchive.Key] = [], farKeys: [ShardArchive.Key] = []
+        var fetched = 0, homeKeys: [ShardSet.Ref] = [], farKeys: [ShardSet.Ref] = []
         var complete = ready || plan.onlyInstalled
-        func load(_ keys: [ShardArchive.Key]) async throws {
-            guard let archive else { return }
-            let missing = keys.filter { archive.cached($0) == nil }
+        func load(_ keys: [ShardSet.Ref]) async throws {
+            guard let set else { return }
+            let missing = keys.filter { set.cached($0) == nil }
             guard !missing.isEmpty else { return }
             update(try await answer(plan, q, words, limit, home: homeKeys, far: farKeys, complete: false))
             let got = await fetch(missing)
@@ -67,7 +75,7 @@ public final class PlaceFinder: @unchecked Sendable {
             // looked for farther away once it is found. An area that is on the phone is always searched whole.
             let close = plan.homeKeys(keys(near: plan.focus, km: Self.nearKm))
             homeKeys = close
-            if plan.near == nil, q.bbox == nil, close.count < all.count, all.contains(where: { archive?.cached($0) == nil }) {
+            if plan.near == nil, q.bbox == nil, close.count < all.count, all.contains(where: { set?.cached($0) == nil }) {
                 try await load(close)
                 let found = try await answer(plan, q, words, limit, home: close, far: [], complete: complete, fetched: fetched)
                 if isAnswered(found.results, q, words, limit) { return found }
@@ -126,13 +134,13 @@ public final class PlaceFinder: @unchecked Sendable {
             guard let i = self.installed, !points.isEmpty, points.allSatisfy({ self.isInstalled($0) }) else { return nil }
             return i.parts.first?.path
         }) { return try SearchIndex(path: path) }
-        guard let archive, await manifestReady(waiting: {}) else { return SearchIndex(parts: []) }
-        var seen = Set<ShardArchive.Key>(), keys: [ShardArchive.Key] = []
+        guard let set, await manifestReady(waiting: {}) else { return SearchIndex(parts: []) }
+        var seen = Set<ShardSet.Ref>(), keys: [ShardSet.Ref] = []
         for p in points where keys.count < maxShards {
-            for k in archive.keys(lat: p.lat, lon: p.lon, km: km) where keys.count < maxShards && seen.insert(k).inserted { keys.append(k) }
+            for k in set.keys(lat: p.lat, lon: p.lon, km: km) where keys.count < maxShards && seen.insert(k).inserted { keys.append(k) }
         }
-        _ = await fetch(keys.filter { archive.cached($0) == nil })
-        return SearchIndex(parts: keys.compactMap { k in archive.cached(k).flatMap { try? SearchPart(path: $0.path) } })
+        _ = await fetch(keys.filter { set.cached($0) == nil })
+        return SearchIndex(parts: keys.compactMap { k in set.cached(k).flatMap { try? SearchPart(path: $0.path) } })
     }
 
     /// Places named in `texts` ("costco austin", "seattle"), as points to give to `index(around:)`.
@@ -156,8 +164,8 @@ public final class PlaceFinder: @unchecked Sendable {
         var homeInstalled = false, farInstalled = false
         var searchesHome: Bool { (focus != nil || homeInstalled) && !isTown && !(far?.strong ?? false) }
         var onlyInstalled: Bool { (homeInstalled || !searchesHome) && (far == nil || farInstalled) }
-        func homeKeys(_ k: [ShardArchive.Key]) -> [ShardArchive.Key] {
-            var seen = Set<ShardArchive.Key>()
+        func homeKeys(_ k: [ShardSet.Ref]) -> [ShardSet.Ref] {
+            var seen = Set<ShardSet.Ref>()
             return homeInstalled ? [] : k.filter { seen.insert($0).inserted }
         }
     }
@@ -195,14 +203,14 @@ public final class PlaceFinder: @unchecked Sendable {
 
     // MARK: answers (on the queue)
 
-    private func homeIndex(_ p: Plan, _ keys: [ShardArchive.Key]) -> SearchIndex { p.homeInstalled ? installed ?? SearchIndex(parts: []) : index(keys) }
+    private func homeIndex(_ p: Plan, _ keys: [ShardSet.Ref]) -> SearchIndex { p.homeInstalled ? installed ?? SearchIndex(parts: []) : index(keys) }
 
     /// The index over those of `keys` that are on the phone.
-    private func index(_ keys: [ShardArchive.Key]) -> SearchIndex {
+    private func index(_ keys: [ShardSet.Ref]) -> SearchIndex {
         clock += 1
         let parts = keys.compactMap { k -> SearchPart? in
             if let o = open[k] { open[k] = (o.part, clock); return o.part }
-            guard let u = archive?.cached(k), let part = try? SearchPart(path: u.path) else { return nil }
+            guard let u = set?.cached(k), let part = try? SearchPart(path: u.path) else { return nil }
             open[k] = (part, clock)
             return part
         }
@@ -212,7 +220,7 @@ public final class PlaceFinder: @unchecked Sendable {
         return SearchIndex(parts: parts)
     }
 
-    private func answer(_ p: Plan, _ q: SearchQuery, _ words: SearchIndex.QueryWords, _ limit: Int, home: [ShardArchive.Key], far: [ShardArchive.Key],
+    private func answer(_ p: Plan, _ q: SearchQuery, _ words: SearchIndex.QueryWords, _ limit: Int, home: [ShardSet.Ref], far: [ShardSet.Ref],
                         complete: Bool, fetched: Int = 0, useFar: Bool? = nil) async throws -> Answer {
         try await onQueue { [self] in
             let homeIndex = p.searchesHome ? homeIndex(p, home) : SearchIndex(parts: [])
@@ -251,14 +259,18 @@ public final class PlaceFinder: @unchecked Sendable {
             var doors: [SearchResult] = []
             out = out.filter { r in
                 guard r.kind == .address else { return true }
-                if doors.contains(where: { $0.name.lowercased() == r.name.lowercased() && SearchIndex.haversine($0.location, r.location) < 100 }) { return false }
+                if doors.contains(where: { Self.door($0.name) == Self.door(r.name) && SearchIndex.haversine($0.location, r.location) < 100 }) { return false }
                 doors.append(r)
                 return true
             }
             let room = max(limit - lead.count - last.count, 1)
-            return Answer(results: Array((lead + out.prefix(room) + last).prefix(limit)), isComplete: complete, shards: shards, fetched: fetched)
+            return Answer(results: Array((lead + out.prefix(room) + last).prefix(limit)), isComplete: complete, shards: shards, fetched: fetched,
+                          isLayerMissing: !complete && lock.withLock { layerMissing })
         }
     }
+
+    /// A door's name with its street words written out: "577 5th Ave" is "577 5th Avenue".
+    private static func door(_ name: String) -> [String] { SearchIndex.tokens(name).map { SearchIndex.abbreviations[$0]?.first ?? $0 } }
 
     /// A door with the number asked for, in the named town or just outside it.
     private func isDoor(_ r: SearchResult, _ f: Gazetteer.Reading) -> Bool {
@@ -307,25 +319,28 @@ public final class PlaceFinder: @unchecked Sendable {
 
     // MARK: shards
 
-    private func keys(near c: Coordinate?, km: Double) -> [ShardArchive.Key] { c.flatMap { archive?.keys(lat: $0.lat, lon: $0.lon, km: km) } ?? [] }
+    private func keys(near c: Coordinate?, km: Double) -> [ShardSet.Ref] { c.flatMap { set?.keys(lat: $0.lat, lon: $0.lon, km: km) } ?? [] }
 
     /// Reads the manifest if it is not known yet; a failure is not tried again for 30 s, so typing offline does not wait for it.
     private func manifestReady(waiting: () async -> Void) async -> Bool {
-        guard let archive else { return false }
-        if archive.isReady { return true }
+        guard let set else { return false }
+        if set.isReady { return true }
         guard lock.withLock({ Date().timeIntervalSince(manifestFailed) > 30 }) else { return false }
-        if !archive.manifestIsCached { await waiting() }
-        if (try? await archive.manifest()) != nil { return true }
-        lock.withLock { manifestFailed = Date() }
-        return false
+        if !set.manifestIsCached { await waiting() }
+        do { try await set.load() } catch {
+            if !(error is CancellationError) { lock.withLock { manifestFailed = Date(); layerMissing = !(error is URLError) } }
+            return false
+        }
+        lock.withLock { layerMissing = false }
+        return true
     }
 
     /// How many of `keys` arrived.
-    private func fetch(_ keys: [ShardArchive.Key]) async -> Int {
-        guard let archive, !keys.isEmpty else { return 0 }
+    private func fetch(_ keys: [ShardSet.Ref]) async -> Int {
+        guard let set, !keys.isEmpty else { return 0 }
         return await withTaskGroup(of: Bool.self) { group in
             var next = keys.makeIterator(), n = 0
-            func add() { if let k = next.next() { group.addTask { (try? await archive.file(k)) != nil } } }
+            func add() { if let k = next.next() { group.addTask { (try? await set.file(k)) != nil } } }
             for _ in 0..<Self.parallel { add() }
             while let ok = await group.next() { if ok { n += 1 }; add() }
             return n

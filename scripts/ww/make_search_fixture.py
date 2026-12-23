@@ -12,6 +12,7 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import address_layers as al  # noqa: E402
 import us_search as us  # noqa: E402
 
 E7 = 10**7
@@ -33,6 +34,21 @@ STREETS = [("washington", "Harrison Street", "Bothell 98011", [(700, 4776000, -1
            ("texas", "Pine Street", "Austin 78702", [(20, 3026500, -9772000)]),
            ("district-of-columbia", "Pennsylvania Avenue Northwest", "Washington 20500", [(1500, 3889800, -7703400), (1600, 3889767, -7703655)]),
            ("maryland", "Pennsylvania Avenue", "Upper Marlboro 20772", [(1600, 3882000, -7675000)])]
+
+
+def layers(tmp, dest):
+    """Two address sources, each a file of its own: Austin doors that the search set does not have, one of them in both sources."""
+    dest.mkdir(exist_ok=True)
+    out = []
+    for n, slug, streets in ((0, "tx-one", [("Congress Avenue", "Austin 78701", "", [(1100, 3027400, -9774000), (1200, 3027500, -9774010)])]),
+                             (1, "tx-two", [("Congress Ave", "Austin 78701", "", [(1100, 3027402, -9774001)]), ("Barton Springs Road", "Austin 78704", "", [(2100, 3026400, -9777000)])])):
+        s = {"n": n, "id": f"us/{slug}", "slug": slug, "name": slug, "state": "TX", "credit": f"Addresses: {slug}", "licence": "made up", "link": "https://example.com", "notice": ""}
+        parts = al.shards(streets, s, tmp / "a.sqlite")
+        p = dest / f"{slug}-00000000.pmtiles"
+        al.write_pmtiles(p, parts)
+        out.append({k: v for k, v in s.items() if k != "n"} | {"file": p.name, "size": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
+                   "address_points": sum(c["address_points"] for c, _ in parts), "shards": [c for c, _ in parts]})
+    (dest / "manifest.json").write_text(json.dumps({"format": "lowbridge-address-layers", "format_major": 1, "sources": out}))
 
 
 def main(dest):
@@ -64,6 +80,7 @@ def main(dest):
     (tmp / "out" / "shards.json").write_text(json.dumps({"cap": us.CAP, "min_zoom": 8, "max_zoom": 13, "states": {}, "shards": done}))
     us.cmd_pack(str(tmp / "out"), str(dest))
     (dest / "LICENSES.txt").unlink()
+    layers(tmp, dest / "addresses")
     shutil.rmtree(tmp)
 
 

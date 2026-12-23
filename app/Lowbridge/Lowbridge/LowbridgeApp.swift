@@ -199,11 +199,25 @@ enum Credits {
 /// LB-084: the licence texts the Overture Maps Places data in search requires (CDLA-Permissive-2.0, Foursquare NOTICE, Apache-2.0).
 struct DataLicensesView: View {
     var body: some View {
-        List(DataLicenses.texts, id: \.title) { t in
-            NavigationLink(t.title) {
-                ScrollView { Text(t.text).font(.footnote.monospaced()).textSelection(.enabled).padding() }
-                    .navigationTitle(t.title).navigationBarTitleDisplayMode(.inline)
+        List {
+            Section {
+                ForEach(DataLicenses.texts, id: \.title) { t in
+                    NavigationLink(t.title) {
+                        ScrollView { Text(t.text).font(.footnote.monospaced()).textSelection(.enabled).padding() }
+                            .navigationTitle(t.title).navigationBarTitleDisplayMode(.inline)
+                    }
+                }
             }
+            Section {  // NAV-4: one line for each source of the address layers
+                ForEach(AddressSource.all) { s in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(s.credit)
+                        Text(s.licence).font(.caption).foregroundStyle(.secondary)
+                        if !s.notice.isEmpty { Text(s.notice).font(.caption).foregroundStyle(.secondary) }
+                        if let u = URL(string: s.link) { Link("Terms", destination: u).font(.caption) }
+                    }
+                }
+            } header: { Text("Address sources") } footer: { Text("Street names were capitalised and house numbers packed by street. Positions are the publishers'.") }
         }
         .navigationTitle("Place data licences")
     }
