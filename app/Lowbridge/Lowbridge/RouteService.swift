@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import LowbridgeEngine
+import LowbridgeTripPlanner
 import QuartzCore
 
 /// Owns the engine. Load, snap-index build and every route run on one serial background queue

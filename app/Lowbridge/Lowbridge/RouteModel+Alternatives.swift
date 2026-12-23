@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import LowbridgeEngine
+import LowbridgeTripPlanner
 import LowbridgeGuidance
 import LowbridgePlaces
 import LowbridgeRegions
