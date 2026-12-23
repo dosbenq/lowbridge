@@ -27,9 +27,11 @@ struct PickedPlace: Equatable {
     var layerNote: String?
 
     var coord: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) }
-    /// What a route to it is called: its name, else its address, else "Dropped pin".
-    var title: String { name ?? address.map { String($0.split(separator: ",").first ?? "") } ?? (kind == .road ? "Road" : kind == .building ? "Building" : "Dropped pin") }
-    var place: Place { Place(name: name ?? address ?? title, coord: coord) }
+    /// The card's heading: its name, else what it is.
+    var title: String { name ?? (kind == .road ? "Road" : kind == .building ? "Building" : "Dropped pin") }
+    /// What a route to it, a stop or a saved place is called: its name, else its address, else the heading.
+    var routeName: String { name ?? address ?? title }
+    var place: Place { Place(name: routeName, coord: coord) }
 }
 
 /// Runs `op`, or gives up with nil after `seconds`: a lookup that needs shards must not keep the card waiting when there is no connection.
@@ -139,7 +141,7 @@ final class PlacePick {
 
     func directions() {
         guard let p = current else { return }
-        model.setDestination(p.coord, name: p.title)
+        model.setDestination(p.coord, name: p.routeName)
         clear()
     }
 
@@ -148,13 +150,13 @@ final class PlacePick {
         guard let p = current else { return }
         model.start = p.coord; model.overlayVersion += 1
         if model.destination != nil { Task { await model.compute() } }
-        say(model.destination == nil ? "Start set to \(p.title). Search or tap a destination." : "Start set to \(p.title)")
+        say(model.destination == nil ? "Start set to \(p.routeName). Search or tap a destination." : "Start set to \(p.routeName)")
         clear()
     }
 
     func addStop() {
         guard let p = current, model.destination != nil else { return }
-        model.addStop(p.coord, name: p.title)
+        model.addStop(p.coord, name: p.routeName)
         clear()
     }
 
@@ -190,7 +192,7 @@ struct PlaceCard: View {
                     Button { pick.clear() } label: { Image(systemName: "xmark.circle.fill").minTap() }
                         .foregroundStyle(.secondary).accessibilityLabel("Close")
                 }
-                if let a = p.address, a != p.title { Label(a, systemImage: "mappin.and.ellipse").font(Theme.Text.secondary).accessibilityIdentifier("placeCardAddress") }
+                if let a = p.address { Label(a, systemImage: "mappin.and.ellipse").font(Theme.Text.secondary).accessibilityIdentifier("placeCardAddress") }
                 else if p.resolving { Label("Finding the address…", systemImage: "mappin.and.ellipse").font(Theme.Text.secondary).foregroundStyle(.secondary) }
                 else if p.address == nil { Label(String(format: "%.5f, %.5f", p.lat, p.lon), systemImage: "mappin.and.ellipse").font(Theme.Text.secondary).foregroundStyle(.secondary).accessibilityIdentifier("placeCardAddress") }
                 if let n = p.layerNote, p.address == nil, !p.resolving { Text(n).font(Theme.Text.minimum).foregroundStyle(.secondary) }
@@ -212,7 +214,7 @@ struct PlaceCard: View {
                     let saved = store.places.isFavourite(p.place)
                     Button { pick.toggleSave() } label: { Label(saved ? "Saved" : "Save", systemImage: saved ? "star.fill" : "star") }
                         .accessibilityIdentifier("placeCardSave")
-                    ShareLink(item: shareURL(p), subject: Text(p.title), message: Text([p.title, p.address].compactMap { $0 }.joined(separator: "\n"))) { Label("Share", systemImage: "square.and.arrow.up") }
+                    ShareLink(item: shareURL(p), subject: Text(p.routeName), message: Text([p.name ?? p.title, p.address].compactMap { $0 }.joined(separator: "\n"))) { Label("Share", systemImage: "square.and.arrow.up") }
                         .accessibilityIdentifier("placeCardShare")
                 }
                 .font(.subheadline)
@@ -235,7 +237,7 @@ struct PlaceCard: View {
     /// An Apple Maps link: it opens in whatever the receiver uses. The coordinates leave the phone only when the driver shares.
     private func shareURL(_ p: PickedPlace) -> URL {
         var c = URLComponents(string: "https://maps.apple.com/")!
-        c.queryItems = [URLQueryItem(name: "ll", value: String(format: "%.6f,%.6f", p.lat, p.lon)), URLQueryItem(name: "q", value: p.title)]
+        c.queryItems = [URLQueryItem(name: "ll", value: String(format: "%.6f,%.6f", p.lat, p.lon)), URLQueryItem(name: "q", value: p.routeName)]
         return c.url!
     }
 }
