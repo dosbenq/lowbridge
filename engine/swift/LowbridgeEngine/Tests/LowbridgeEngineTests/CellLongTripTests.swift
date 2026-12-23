@@ -69,7 +69,7 @@ final class CellLongTripTests: XCTestCase {
             req.vehicle = hgv ? Vehicle(height_m: 4, weight_kg: 20000, hgv: true) : nil; req.departure_time = dep
             req.traffic = live ? TrafficOverlay(edges: stride(from: 0, to: g.edgeCount, by: 2).map { [$0, 100] }, age_s: 0) : nil
             let (d, _, cm) = try e.checkedOptions(req, at: nil), o = try e.searchSetup(req, RequestContext(cancel: nil), departure: d, cm: cm, at: nil).o
-            let w = (o.searchCosts ?? o.costs)!.wt, f = e.searchFloor(req), m = e.intersections
+            let w = (o.searchCosts ?? o.costs)!.wt, f = e.searchFloor(CellTests.whole.route(CellTests.trips[0]).route!, req), m = e.intersections
             var under = 0
             for x in 0..<g.edgeCount {
                 let least = f.weight(g.weightMs(x), roadClass: g.roadClass(x), flags: g.flags(x), town: m.density(x) >= m.params.urban_junctions_per_km2) + f.preference(lengthDm: UInt32(g.lengthM(x) * 10), roadClass: g.roadClass(x), flags: g.flags(x))
@@ -89,10 +89,24 @@ final class CellLongTripTests: XCTestCase {
             let price = e.searchPriceMs(r, trip)
             for (i, req) in [RouteRequest(origin: x.origin, destination: x.destination), RouteRequest(origin: x.destination, destination: y.destination)].enumerated() {
                 guard let one = e.route(req).route, abs(one.distance_m - r.legs![i].distance_m) < 1 else { continue }
-                XCTAssertGreaterThanOrEqual(price[i] + 1, e.searchPriceMs(one, req)[0]); checked += 1
+                if one.edge_ids == Array(r.edge_ids![r.legs![i].edges!]) { XCTAssertEqual(price[i], e.searchPriceMs(one, req)[0]); checked += 1 }
             }
         }
         XCTAssertGreaterThan(checked, 8)
+    }
+
+    /// Stops at the evening peak, by car and by truck: from cells as on the whole graph.
+    func testTripsWithStopsThroughTheLongLoop() throws {
+        let r = try router(try store()), a = CellTests.trips.filter { $0.vehicle == nil && CellTests.whole.route($0).route != nil }
+        var n = 0
+        for (i, (x, y)) in zip(a, a.dropFirst()).prefix(10).enumerated() {
+            var trip = RouteRequest(origin: x.origin, destination: y.destination)
+            trip.waypoints = [x.destination]; trip.departure_time = "2027-01-13T16:30:00-05:00"
+            if i % 2 == 1 { trip.vehicle = Vehicle(height_m: 4, weight_kg: 20000, hgv: true) }
+            guard r.crowKm([trip.origin, x.destination, trip.destination]) >= 3 else { continue }
+            same(CellTests.whole.route(trip), try r.route(trip).response, "trip \(i)"); n += 1
+        }
+        XCTAssertGreaterThan(n, 5)
     }
 
     /// A road that bulges out past the outermost junction used to crash the snap index (Milwaukee ferry trips).

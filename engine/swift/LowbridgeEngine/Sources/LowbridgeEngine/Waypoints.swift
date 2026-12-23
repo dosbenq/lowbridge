@@ -13,7 +13,7 @@ extension Engine {
         guard waypoints.count <= Self.maxWaypoints else { throw RouteError(code: "invalid_request", message: "more than \(Self.maxWaypoints) waypoints") }
         if waypoints.contains(where: { ($0.number ?? 1) < 1 }) { throw RouteError(code: "invalid_request", message: "waypoint number must be at least 1") }
         let points = [req.origin] + waypoints + [req.destination]
-        var legs: [Route] = [], from = req.origin
+        var legs: [Route] = [], from = req.origin, starts: [Coordinate] = []
         let learned = req.options?.cost_model == "learned" ? model : nil
         let depart: Date? = req.departure_time == nil ? Date() : req.departure_time.flatMap { ISO8601DateFormatter().date(from: $0) }  // nil: bad departure_time, leg 1 reports it
         var offset = 0.0
@@ -21,7 +21,7 @@ extension Engine {
             var r = req
             r.waypoints = nil
             r.options?.alternatives = nil  // no alternatives for trips with stops (LB-050)
-            r.origin = from
+            r.origin = from; starts.append(from)
             r.destination = Coordinate(lat: to.lat, lon: to.lon)
             if i > 0 { r.start_heading_deg = nil }
             do { legs.append(try compute(r, ctx, at: depart.map { $0.addingTimeInterval(offset) }, addTripConstant: false).route) } catch var e as RouteError { e.message = "leg \(i + 1): " + e.message; throw e }
@@ -30,7 +30,9 @@ extension Engine {
             let s = legs[i].snapped_destination
             from = Coordinate(lat: s.lat, lon: s.lon)
         }
-        return Self.join(legs, stops: waypoints)
+        var out = Self.join(legs, stops: waypoints)
+        for i in starts.indices { out.legs![i].from = starts[i] }
+        return out
     }
 
     static func join(_ legs: [Route], stops: [Coordinate]) -> Route {
@@ -62,6 +64,7 @@ extension Engine {
             if let sl = l.speed_limits { out.speed_limits = (out.speed_limits ?? []) + sl.map { var x = $0; x.from_m += before; x.to_m += before; return x } }
             if let rf = l.road_features { out.road_features = (out.road_features ?? []) + rf.map { var x = $0; x.distance_m += before; return x } }
             if let t = l.tolls, out.tolls != nil { out.tolls!.segments += t.segments.map { var x = $0; x.from_m += before; return x } }
+            if let ids = l.edge_ids, let had = out.edge_ids { let k = had.count - (ids.first == had.last && !had.isEmpty ? 1 : 0); summary[i].edges = k..<(k + ids.count) }
             if let ids = l.edge_ids, out.edge_ids != nil { out.edge_ids! += ids.first == out.edge_ids!.last ? Array(ids.dropFirst()) : ids }  // a leg starts on the edge the last one ended on
             before += l.distance_m
         }
