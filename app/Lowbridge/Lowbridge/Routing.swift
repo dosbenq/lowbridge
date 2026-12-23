@@ -17,6 +17,7 @@ final class RouteModel {
     var isPreparing: Bool { if case .loading = engineState { return true }; if case .preparing = engineState { return true }; return false }
     /// A route was asked for while the map was still preparing; it is computed as soon as the engine is ready.
     private(set) var routeWaiting = false
+    private(set) var heading: Double?  // the course of the last fix, when it had one (the marker points along it)
     private(set) var here: CLLocationCoordinate2D?  // current (simulated) location: the default start
     var start: CLLocationCoordinate2D?            // set by "Directions from here" on the place card
     var destination: CLLocationCoordinate2D?
@@ -229,6 +230,7 @@ final class RouteModel {
     func handle(_ loc: CLLocation) {
         let t0 = CACurrentMediaTime()
         setHere(loc.coordinate)
+        if loc.course >= 0 { heading = loc.course }
         guard navigating else { freeDriveFix(loc); return }
         guard let m = tracker?.update(GPSFix(loc)) else { return }
         if cellEngine == nil { DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: matcher?.graph) }  // the history is keyed to the region graph  // LB-048: the turn actually taken
