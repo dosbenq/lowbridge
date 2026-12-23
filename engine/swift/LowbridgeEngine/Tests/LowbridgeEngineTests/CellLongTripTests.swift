@@ -163,6 +163,10 @@ final class CellLongTripTests: XCTestCase {
         let first = try r.route(req).response
         XCTAssertNotNil(r.routedFull)
         same(first, try XCTUnwrap(try r.routeLoaded(req)).response, "on the thinned roads, over the ordinary limit")
+        r.config.long!.alternativeBytes = 1000
+        XCTAssertNil(try r.routeWithAlternatives(req), "too much to load")
+        XCTAssertNotNil(r.lastEngine)
+        r.config.long!.alternativeBytes = .max
         // over the limit the wide join keeps to roads within the budget, and the ground read in full stays what it was
         let main = try XCTUnwrap(try r.routeWithAlternatives(req))
         XCTAssertEqual(try XCTUnwrap(main.response.route).duration_s, try XCTUnwrap(first.route).duration_s, accuracy: 30)

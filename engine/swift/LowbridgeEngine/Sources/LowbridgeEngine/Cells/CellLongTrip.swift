@@ -21,6 +21,8 @@ public struct LongTripConfig {
     public var alternativeStretch = 1.15
     /// The most roads such a search may keep away from the best route.
     public var alternativeRoads = 1_500_000
+    /// No alternatives when the cells they need are more than this together (half of the app's cache).
+    public var alternativeBytes = 150_000_000
     /// The highway junctions this close to a stop count as reached straight from it (farther ones when there are none).
     public var reachKm = 15.0
     /// The most roads the bound may keep away from the stops and the route: the memory of a route grows with them (about 150 MB a million). Over it, the smallest
@@ -184,6 +186,9 @@ extension CellRouter {
             tiles.tiles.formUnion(t.corridor(within: Double(ms) / 1000 * long.alternativeStretch, zoom: zl).tiles)
         }
         let hw = highwayCells(tiles, zh), local = routedLocal
+        // They take about twice the memory of planning, and cells that the phone's cache has let go of would be downloaded again.
+        let bytes = local.reduce(0) { $0 + (store.index.row("local", $1.x, $1.y)?.size ?? 0) } + hw.reduce(0) { $0 + (store.index.row("hw", $1.x, $1.y)?.size ?? 0) }
+        guard bytes <= long.alternativeBytes else { trace?("alternatives: none, \(bytes / 1_000_000) MB of cells"); return nil }
         store.resetCounters()
         store.holding = true
         defer { store.holding = false }
