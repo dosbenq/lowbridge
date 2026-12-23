@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         OfflineBench.runIfRequested()  // NAV-5: only with -offlineBench save|check
         CellBench.runIfRequested()  // WW-7: only with -cellBench YES
         SearchBench.runIfRequested()  // only with -searchBench YES
-        Task { @MainActor in SimDrive.shared.launch() }  // LB-092: only with -simDrive 1
+        Task { @MainActor in SimDrive.shared.launch(); GPXDrive.shared.launch() }  // LB-092: only with -simDrive 1; NAV-17: only with -gpxDrive <file>
         return true
     }
 
@@ -102,7 +102,7 @@ struct MapScreen: View {
                             TripButton(state: trip)  // PL-8
                         }
                     }
-                    if !model.searching { FreeDriveChip(model: model); SignalAheadPill(model: model) }  // LB-046: free drive's warning or curve, under the search bar; LB-099: next traffic light
+                    if !model.searching { FreeDriveChip(model: model); ApproxPositionChip(model: model); SignalAheadPill(model: model) }  // LB-046: free drive's warning or curve, under the search bar; LB-099: next traffic light
                     }
                     .padding(.horizontal, 12)
                     }
@@ -168,10 +168,11 @@ extension MapScreen {
     private var overlay: MapView.RouteOverlay {
         .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
               signs: model.mapSigns, country: model.country, next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress,
-              followUser: model.freeDrive && !model.navigating,
+              followUser: model.freeDrive && !model.navigating && !GPXDrive.shared.active,
               lanes: model.laneStageOverlay, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
               onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
               onLocation: { NavBackground.shared.deliver($0, into: model) },  // LB-092: dropped while a simulated drive runs
+              marker: model.positionMarker,
               pen: pen.overlay)
     }
 }

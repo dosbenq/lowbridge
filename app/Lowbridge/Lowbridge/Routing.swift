@@ -74,6 +74,11 @@ final class RouteModel {
     var freeAlert: FreeDriveAlert?             // the chip: the nearest warning or curve ahead
     @ObservationIgnored var freeTrigger = FreeDriveTrigger()
     @ObservationIgnored var freeTimer: Task<Void, Never>?
+    // NAV-17: free drive on graph cells when no region graph answers (CellFreeDrive.swift), and positioning that survives bad GPS (Positioning.swift)
+    @ObservationIgnored let cellFree = CellFreeDrive()
+    @ObservationIgnored var regionMisses = 0
+    @ObservationIgnored let positioning = Positioning()
+    var approximatePosition: CLLocationCoordinate2D?  // set while the position is dead-reckoned: drawn as a dot, with a chip
     @ObservationIgnored var freeCost = (n: 0, sum: 0.0, max: 0.0)
     @ObservationIgnored var location = LocationService()  // fix-intake rules (NAV-16)
     static let freeRouteID = -1                             // the horizon's "route" id in free drive, apart from every route's
@@ -201,6 +206,13 @@ final class RouteModel {
     /// Every fix: while navigating, match it to a road and snap it to the route (LB-049), publish progress, and reroute
     /// after two fixes in a row on another road (or, with no road matched, more than 40 m off the line).
     func fix(_ loc: CLLocation) {
+        if positioning.onTick == nil { positioning.onTick = { [weak self] in self?.deadReckon($0) }; positioning.onChange = { [weak self] in self?.positionChanged() } }
+        guard positioning.take(loc, active: navigating || freeDrive) else { return }  // NAV-17: a fix the keeper does not believe is as if none came
+        handle(loc)
+    }
+
+    /// A believed fix, or the dead-reckoned estimate of a dropout (`deadReckon`).
+    func handle(_ loc: CLLocation) {
         let t0 = CACurrentMediaTime()
         setHere(loc.coordinate)
         guard navigating else { freeDriveFix(loc); return }
@@ -267,6 +279,7 @@ final class RouteModel {
         navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); overlayVersion += 1
         laneMotion.stop(); laneFeed?.reset(); laneEstimate = nil
         NavBackground.shared.sync(navigating: false, freeDrive: freeDrive)
+        if !freeDrive { positioning.stop() }  // NAV-17
         if !line.isEmpty { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
     }
 
