@@ -8,7 +8,7 @@ import UIKit
 
 /// NAV-23 (US-21): live traffic on the map. The tiles are the ones rerouting uses (TomTom Orbis flow, the owner's own key, one
 /// in-memory cache in `TrafficFeed.live`); which tiles, when, and what to draw is `TrafficMapStore` (LowbridgeGuidance, tested there).
-/// This file draws its GeoJSON as line layers above the roads and the route, and runs the passes: every 10 s while the app is in
+/// This file draws its GeoJSON as line layers above the roads and the route, and runs the passes: every 5 s while the app is in
 /// the foreground, a second after the driver stops moving the map, and right after rerouting refreshed its tiles. No key (or live
 /// traffic off): no layer, no toggle, no request. Nothing is written to disk.
 enum TrafficMapLayer {
@@ -76,8 +76,8 @@ enum TrafficMapLayer {
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var soon: Task<Void, Never>?
     @ObservationIgnored private var busy = false
-    @ObservationIgnored private var interaction = true
-    @ObservationIgnored private var asked: (center: CLLocationCoordinate2D, user: CLLocationCoordinate2D?)?
+    @ObservationIgnored private var lastTouch = Date.distantPast
+    @ObservationIgnored private var previous: (center: CLLocationCoordinate2D, user: CLLocationCoordinate2D?)?
     @ObservationIgnored private var night = false
 
     func refreshAvailability() {
@@ -89,7 +89,7 @@ enum TrafficMapLayer {
         } else { touched() }
     }
 
-    /// The map this driver draws on. The 10 s pass runs while the app is in the foreground.
+    /// The map this driver draws on. The 5 s pass runs while the app is in the foreground.
     func attach(_ map: MLNMapView) {
         self.map = map
         guard loop == nil else { return }
@@ -98,22 +98,24 @@ enum TrafficMapLayer {
         }
         loop = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(10))
+                try? await Task.sleep(for: .seconds(5))
                 self?.evaluate(peekOnly: false)
             }
         }
     }
 
-    /// A style (re)loaded: add the layers and draw what is in memory again (no request).
+    /// A style (re)loaded: add the layers; the next pass draws again what is still within max-age (no request for tiles still held).
     func styleLoaded(_ style: MLNStyle, dark: Bool) {
         night = dark
-        TrafficMapLayer.install(style, dark: dark, shape: visible ? shape : nil)
+        TrafficMapLayer.install(style, dark: dark, shape: nil)  // what was drawn may have expired: the next pass draws what is still valid
+        shape = nil
+        Task { await store.forceRedraw() }
         touched()
     }
 
     /// The driver moved the map, or the app came back, or the layer was switched on: ask for what is missing in a second.
     func touched() {
-        interaction = true
+        lastTouch = Date()
         soon?.cancel()
         soon = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
@@ -130,12 +132,17 @@ enum TrafficMapLayer {
         let b = map.visibleCoordinateBounds
         let view = TrafficMapView(south: b.sw.latitude, west: b.sw.longitude, north: b.ne.latitude, east: b.ne.longitude,
                                   lat: c.latitude, lon: c.longitude, zoom: map.zoomLevel)
-        func far(_ a: CLLocationCoordinate2D?, _ b: CLLocationCoordinate2D?) -> Bool {
+        func far(_ a: CLLocationCoordinate2D?, _ b: CLLocationCoordinate2D?, _ m: Double) -> Bool {
             guard let a, let b else { return a != nil || b != nil }
-            return CLLocation(latitude: a.latitude, longitude: a.longitude).distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude)) >= 100
+            return CLLocation(latitude: a.latitude, longitude: a.longitude).distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude)) >= m
         }
-        // Active: the driver touched the map since the last pass, or the map's centre or the car moved 100 m.
-        let active = interaction || asked.map { far($0.center, c) || far($0.user, u) } ?? true
+        // Active (the only time anything is asked for): the driver touched the map in the last two minutes, or the car is moving (GPS speed
+        // of 0.8 m/s or more, or the map's centre or the position moved 8 m since the last pass, 5 s ago). Parked and untouched: nothing is
+        // requested and the lines run out at their max-age.
+        let speed = map.userLocation?.location?.speed ?? -1
+        let moving = speed >= 0.8 || previous.map { far($0.center, c, 8) || far($0.user, u, 8) } ?? false
+        previous = (c, u)
+        let active = moving || Date().timeIntervalSince(lastTouch) < 120
         if let fx = TrafficFeed.fixture, fx.spec.map, view.zoom >= 12 {
             let area = TrafficMapFixture.pieces(map)
             if area.isEmpty { return }  // the roads have not drawn yet: wait, or the first tiles would be served empty
@@ -145,12 +152,13 @@ enum TrafficMapLayer {
         Task { [weak self] in
             let frame = await self?.store.update(live: TrafficFeed.live, key: TrafficFeed.activeKey, view: view, active: active, peekOnly: peekOnly)
             guard let self, let frame else { return }
-            let shape = frame.hidden ? nil : try? MLNShape(data: frame.geojson, encoding: String.Encoding.utf8.rawValue)
             busy = false
             guard visible else { return }
-            if !peekOnly { interaction = false; asked = (c, u) }
-            self.shape = shape
-            if let style = map.style { TrafficMapLayer.update(style, shape: shape) }
+            if frame.changed {
+                let shape = frame.hidden ? nil : try? MLNShape(data: frame.geojson, encoding: String.Encoding.utf8.rawValue)
+                self.shape = shape
+                if let style = map.style { TrafficMapLayer.update(style, shape: shape) }
+            }
             zoomedOut = frame.hidden; paused = frame.paused; drawn = frame.segments
             newest = frame.newest.map { Date(timeIntervalSince1970: $0) }
             if frame.sent > 0 || peekOnly { NSLog("TRAFFIC_MAP %@ tiles %d lines %d sent %d%@", peekOnly ? "peek" : "pass", frame.tiles, frame.segments, frame.sent, frame.paused ? " (hourly cap)" : "") }

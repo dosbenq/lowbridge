@@ -150,13 +150,15 @@ The map can draw the slowed roads and closures of the same flow tiles rerouting 
   and `road_closure` (dark, dashed). One line per direction, offset to the right of travel. Incidents have no icons: the flow tiles carry closures, not incident points.
 - **Off without a key**: `TrafficFeed.activeKey == nil` hides the toggle, the legend and the layer and sends nothing. Turning the toggle off, removing the key or
   switching "Use live traffic" off empties the layer and the map's lines at once.
+- **Caching follows TomTom's terms** (a result may be kept only within its Cache-Control max-age, 60 s): each tile's decoded lines are dropped from memory and
+  from the map at that tile's own expiry, never kept longer. A tile is asked for again about 7 s before it expires so the visible map does not go empty while it is
+  in use; if the refresh fails, the old lines run out at their expiry and the map hides them (no old traffic shown as current). Nothing is written to disk.
 - **Budget** (free tier 200,000 tiles a month; rerouting alone is about 200 to 280 requests per driving hour): the layer starts at map zoom 12; asks for at most
-  8 zoom-12 tiles per pass, nearest the view centre first and within 12 km of it (a tilted camera sees far); never asks for a tile again within 5 minutes;
-  asks only while something moved (the driver's finger, or the map's centre or the car by 100 m since the last pass), so a parked phone sends nothing; never in the
-  background; a failed tile waits a minute; no more than 100 requests of its own in any rolling hour. Right after each rerouting refresh the layer redraws the tiles
-  in view from the cache without a request. Total with rerouting stays under 400 an hour; measured in `results/nav/NAV-23.md`.
-- **Memory**: the decoded lines of a tile stay on the map for 10 minutes after the tile was fetched (the legend shows the time), then are dropped; nothing is
-  written to disk. This is longer than the tiles' own max-age (60 s) because redrawing every minute would triple the requests: see the terms note in
+  8 zoom-12 tiles per pass, nearest the view centre and within 12 km of it (a tilted camera sees far); each tile about once a minute (about 65 an hour); asks only
+  while the car is moving (GPS speed 0.8 m/s, or the map centre or position moved 8 m in 5 s) or the driver touched the map in the last 2 minutes, so a parked,
+  untouched phone sends nothing and its lines run out; never in the background; a failed tile waits 30 s; at most 600 requests of its own in any rolling hour.
+  Right after each rerouting refresh the layer redraws the tiles in view from the cache without a request. The month's total of all requests (rerouting and map)
+  is counted across launches (`TrafficQuota`, a month label and a number in UserDefaults): the map stops at 85% of 200,000, rerouting at 95%. Measured in
   `results/nav/NAV-23.md`.
 
 ## Privacy

@@ -2,16 +2,18 @@ import Foundation
 import LowbridgeEngine
 
 /// Live traffic drawn on the map (NAV-23, US-21): which flow tiles the visible map needs, when to fetch them, what to draw.
-/// The tiles are TomTom Orbis flow tiles, the same ones rerouting uses, fetched through the same `LiveTraffic` (one in-memory cache,
-/// bounded by Cache-Control; no key, no request). No network or map code here: the app passes the view and the client, and gets back
-/// GeoJSON for one map source. Nothing is written to disk. The decoded lines are held in memory for at most `display_s` after their
-/// tile was fetched (see docs/interfaces/traffic.md, "Traffic on the map").
+/// The tiles are TomTom Orbis flow tiles, the same ones rerouting uses, fetched through the same `LiveTraffic` (one in-memory cache; no
+/// key, no request). No network or map code here: the app passes the view and the client, and gets back GeoJSON for one map source.
 ///
-/// Budget (the free tier is 200,000 tiles a month, rerouting uses about 280 requests per driving hour): the layer exists from map zoom
-/// 12 (a zoom-12 tile is the unit, so a view holds at most a handful), asks for at most `maxTiles` nearest the view centre, never
-/// asks for a tile again within `refresh_s`, asks again only while the car or the driver's finger moves the map (a parked phone sends
-/// nothing), never in the background, redraws free from tiles rerouting just fetched, and stops at `hourlyCap` of its own requests in
-/// any rolling hour.
+/// TomTom's terms allow keeping a result only within its Cache-Control max-age (60 s). So each tile's lines are dropped from memory and
+/// from the map at its own expiry, and a tile is asked for again just before it expires, so the visible map does not go empty while
+/// the car moves. A refresh that fails leaves the old lines to expire: the map then hides them rather than show old traffic as current.
+/// Nothing is written to disk.
+///
+/// Budget (free tier 200,000 tiles a month): the layer exists from map zoom 12 (a zoom-12 tile is the unit, so a view holds at most a
+/// handful); asks for at most `maxTiles` nearest the view centre; asks only while the car moves or the driver has touched the map (a
+/// parked, untouched phone sends nothing and the lines expire); never in the background; redraws free from tiles rerouting just
+/// fetched; at most `hourlyCap` requests in any rolling hour; and stops for the month at 85% of the allowance (`TrafficQuota`).
 
 /// How badly a stretch of road is slowed. Free flow is not drawn: the map shows only what is worse than usual.
 public enum TrafficClass: Int, Sendable, Comparable {
@@ -36,10 +38,9 @@ public struct TrafficSegment: Sendable {
 public struct TrafficMapPolicy: Sendable {
     public var minZoom = 12.0       // map zoom: below it the layer is off and nothing is requested
     public var maxTiles = 8         // zoom-12 tiles asked for in one pass, nearest the view centre first
-    public var refresh_s = 300.0    // a tile fetched less than this long ago is not asked for again
-    public var display_s = 600.0    // lines older than this since their tile was fetched are dropped from the map
-    public var retry_s = 60.0       // after a failed (or empty) answer for a tile
-    public var hourlyCap = 100      // the layer's own requests in any rolling hour (rerouting's ~280 are separate: total stays under 400)
+    public var lead_s = 7.0         // a tile is asked for again this long before its max-age ends
+    public var retry_s = 30.0       // after a failed (or not keepable) answer for a tile
+    public var hourlyCap = 600      // the layer's own requests in any rolling hour (8 tiles at a refresh a minute is 480)
     public var maxHalfSpan_m = 12_000.0  // a tilted follow camera sees far: only this far from the centre counts
     public init() {}
 }
@@ -102,31 +103,35 @@ public enum TrafficMap {
 }
 
 public extension LiveTraffic {
-    /// Tiles for the map layer: cache hits are free, misses are requested; `sent` is how many requests went out.
-    func mapTiles(_ ids: [TileID], key: String) async -> (tiles: [(id: TileID, data: Data, fetched: Double)], sent: Int) {
-        await fetch(ids, key: key)
+    /// Tiles for the map layer, always requested (`ids` are tiles missing from the cache or about to expire); `sent` is how many requests went
+    /// out, `blocked` that the monthly allowance held some back.
+    func mapTiles(_ ids: [TileID], key: String) async -> (tiles: [(id: TileID, data: Data, fetched: Double, expires: Double)], sent: Int, blocked: Bool) {
+        await fetch(ids, key: key, forMap: true, renew: true)
     }
     /// The tiles among `ids` that rerouting (or an earlier pass) fetched and that are still within max-age. No request.
-    func mapTilesCached(_ ids: [TileID]) -> [(id: TileID, data: Data, fetched: Double)] { cachedTiles(ids) }
+    func mapTilesCached(_ ids: [TileID]) -> [(id: TileID, data: Data, fetched: Double, expires: Double)] { cachedTiles(ids) }
 }
 
 /// The lines the map shows, per tile, and the rules for asking for more. One instance per map; calls are serialised by the actor.
 public actor TrafficMapStore {
     public struct Frame: Sendable {
         public var geojson: Data
-        public var tiles = 0            // tiles with lines drawn (including tiles with none slowed)
+        public var changed = true       // false: the lines are the ones of the last frame, `geojson` is empty
+        public var tiles = 0            // tiles with lines held
         public var segments = 0
         public var newest: Double?      // when the newest tile was fetched (seconds since 1970)
         public var sent = 0             // requests this pass sent
-        public var paused = false       // wanted tiles but the hourly cap held them back
+        public var paused = false       // wanted tiles but the hourly cap or the monthly allowance held them back
         public var hidden = false       // below the layer's minimum zoom, or no key
     }
-    struct Entry { var fetched: Double; var segments: [TrafficSegment] }
+    struct Entry { var fetched: Double; var expires: Double; var segments: [TrafficSegment] }
 
     public let policy: TrafficMapPolicy
     private var entries: [TileID: Entry] = [:]
     private var lastTry: [TileID: Double] = [:]
     private var sentLog: [Double] = []
+    private var lastDrawn = 0
+    private var shown: [TileID: Double]?   // tile ids and fetch times of the last frame; nil after a hidden frame
     private let clock: @Sendable () -> Double
     public private(set) var totalSent = 0
 
@@ -136,46 +141,54 @@ public actor TrafficMapStore {
 
     /// Requests the layer sent in the last hour.
     public func sentLastHour() -> Int { let now = clock(); return sentLog.filter { now - $0 < 3600 }.count }
-    public func clear() { entries = [:]; lastTry = [:] }
+    public func clear() { entries = [:]; lastTry = [:]; shown = nil }
+    /// The next frame carries its lines again (the map's style was reloaded and lost them).
+    public func forceRedraw() { shown = nil }
 
-    /// One pass. `active`: the car or the driver moved the map since the layer last asked (a parked, untouched map asks for nothing it already
-    /// has). `peekOnly`: no request at all, only tiles the client already holds (called right after rerouting fetched its corridor).
+    /// One pass. `active`: the car is moving or the driver touched the map lately; without it nothing is requested and the lines run out at
+    /// their max-age. `peekOnly`: no request at all, only tiles the client already holds (called right after rerouting fetched its corridor).
     public func update(live: LiveTraffic, key: String?, view: TrafficMapView, active: Bool, peekOnly: Bool = false) async -> Frame {
         let now = clock()
         sentLog.removeAll { now - $0 >= 3600 }
-        entries = entries.filter { now - $0.value.fetched < policy.display_s }
+        entries = entries.filter { $0.value.expires > now }  // past max-age: gone from memory and from the map
         guard let key, !key.isEmpty, view.zoom >= policy.minZoom else {
+            shown = nil
             var f = Frame(geojson: TrafficMap.geoJSON([])); f.hidden = true; return f
         }
         let visible = TrafficMap.visibleTiles(view, policy: policy)
-        func store(_ t: (id: TileID, data: Data, fetched: Double)) {
+        func store(_ t: (id: TileID, data: Data, fetched: Double, expires: Double)) {
+            guard t.expires > now else { return }
             if let e = entries[t.id], e.fetched >= t.fetched { return }
-            entries[t.id] = Entry(fetched: t.fetched, segments: TrafficMap.segments(t.data, tile: t.id))
+            entries[t.id] = Entry(fetched: t.fetched, expires: t.expires, segments: TrafficMap.segments(t.data, tile: t.id))
         }
         let held = await live.mapTilesCached(visible)
         for t in held { store(t) }
         var sent = 0, paused = false
-        if !peekOnly {
-            let heldIDs = Set(held.map(\.id))
-            // Nothing is asked for unless something moved: a parked, untouched map keeps (then drops) what it has.
-            var want = active ? visible.filter { id in
-                !heldIDs.contains(id) && now - (lastTry[id] ?? -.infinity) >= policy.retry_s
-                    && (entries[id].map { now - $0.fetched >= policy.refresh_s } ?? true)
-            } : []
+        if !peekOnly, active {
+            var want = visible.filter { id in
+                now - (lastTry[id] ?? -.infinity) >= policy.retry_s
+                    && (entries[id].map { now >= $0.expires - policy.lead_s } ?? true)
+            }
             let room = max(policy.hourlyCap - sentLog.count, 0)
             if want.count > room { paused = true; want = Array(want.prefix(room)) }
             if !want.isEmpty {
                 for id in want { lastTry[id] = now }
                 let r = await live.mapTiles(want, key: key)
-                sent = r.sent; totalSent += r.sent
+                sent = r.sent; totalSent += r.sent; paused = paused || r.blocked
                 sentLog += [Double](repeating: now, count: r.sent)
                 for t in r.tiles { store(t) }
             }
         }
-        let lines = entries.values.flatMap(\.segments)
-        let built = TrafficMap.build(lines)
-        var f = Frame(geojson: built.data)
-        f.tiles = entries.count; f.segments = built.drawn; f.newest = entries.values.map(\.fetched).max(); f.sent = sent; f.paused = paused
+        entries = entries.filter { $0.value.expires > clock() }  // a tile that came back already expired is not kept
+        let sig = entries.mapValues(\.fetched)
+        var f: Frame
+        if let last = shown, last == sig { f = Frame(geojson: Data()); f.changed = false; f.segments = lastDrawn }
+        else {
+            let built = TrafficMap.build(entries.values.flatMap(\.segments))
+            f = Frame(geojson: built.data); f.segments = built.drawn; lastDrawn = built.drawn
+        }
+        shown = sig
+        f.tiles = entries.count; f.newest = entries.values.map(\.fetched).max(); f.sent = sent; f.paused = paused
         return f
     }
 }

@@ -77,32 +77,71 @@ final class TrafficMapTests: XCTestCase {
         XCTAssertEqual(c.calls, 0)
     }
 
-    func testAnActiveMapAsksNoSoonerThanFiveMinutesAndAParkedOneNeverAgain() async {
+    func testATileIsAskedForAgainJustBeforeItsMaxAgeEndsAndNeverEarlier() async {
+        let (c, clk, live, store) = rig()
+        c.pieces = [jam()]
+        let v = view(zoom: 14), t0 = clk.t
+        var f = await store.update(live: live, key: "k", view: v, active: true)
+        let first = c.calls
+        XCTAssertGreaterThan(first, 0); XCTAssertEqual(f.segments, 1)
+        clk.t = t0 + 40  // 20 s of its 60 s left: nothing, and the lines are still on the map
+        f = await store.update(live: live, key: "k", view: v, active: true)
+        XCTAssertEqual(c.calls, first); XCTAssertEqual(f.segments, 1)
+        clk.t = t0 + 54  // 6 s left: asked for again, so the map does not go empty
+        f = await store.update(live: live, key: "k", view: v, active: true)
+        XCTAssertEqual(c.calls, first * 2); XCTAssertEqual(f.segments, 1)
+    }
+
+    func testParkedMeansNoRequestAndTheLinesRunOutAtMaxAge() async {
         let (c, clk, live, store) = rig()
         c.pieces = [jam()]
         let v = view(zoom: 14), t0 = clk.t
         _ = await store.update(live: live, key: "k", view: v, active: true)
         let first = c.calls
-        XCTAssertGreaterThan(first, 0)
-        clk.t = t0 + 200  // active, under five minutes since the tiles were fetched: nothing
-        _ = await store.update(live: live, key: "k", view: v, active: true)
-        XCTAssertEqual(c.calls, first)
-        clk.t = t0 + 301  // active and past five minutes: one more round for the same tiles
-        _ = await store.update(live: live, key: "k", view: v, active: true)
-        XCTAssertEqual(c.calls, first * 2)
-        // Parked for an hour with a pass every 10 s: nothing more is asked for.
-        for _ in 0..<360 { clk.t += 10; _ = await store.update(live: live, key: "k", view: v, active: false) }
-        XCTAssertEqual(c.calls, first * 2)
+        clk.t = t0 + 30
+        var f = await store.update(live: live, key: "k", view: v, active: false)
+        XCTAssertEqual(f.segments, 1, "still within max-age")
+        clk.t = t0 + 61
+        f = await store.update(live: live, key: "k", view: v, active: false)
+        XCTAssertEqual(f.segments, 0, "dropped at max-age, not kept ten minutes")
+        for _ in 0..<720 { clk.t += 5; f = await store.update(live: live, key: "k", view: v, active: false) }
+        XCTAssertEqual(c.calls, first, "an hour parked: nothing asked for")
+        XCTAssertEqual(f.segments, 0)
     }
 
-    func testLinesPastTheDisplayLimitAreDropped() async {
+    func testAFailedRefreshHidesTheExpiredLinesInsteadOfShowingOldTraffic() async {
         let (c, clk, live, store) = rig()
         c.pieces = [jam()]
-        var f = await store.update(live: live, key: "k", view: view(), active: true)
-        XCTAssertEqual(f.segments, 1)
-        clk.t += 601
-        f = await store.update(live: live, key: "k", view: view(), active: false)
+        let v = view(zoom: 14), t0 = clk.t
+        _ = await store.update(live: live, key: "k", view: v, active: true)
+        c.fail = true  // network lost
+        clk.t = t0 + 54
+        var f = await store.update(live: live, key: "k", view: v, active: true)
+        XCTAssertEqual(f.segments, 1, "the old lines are valid for six more seconds")
+        clk.t = t0 + 61
+        f = await store.update(live: live, key: "k", view: v, active: true)
         XCTAssertEqual(f.segments, 0)
+        XCTAssertTrue(f.changed)
+    }
+
+    func testATileWithoutMaxAgeIsNeverKept() async {
+        let (c, _, live, store) = rig()
+        c.pieces = [jam()]; c.cacheControl = "no-store"
+        let f = await store.update(live: live, key: "k", view: view(), active: true)
+        XCTAssertEqual(f.segments, 0)
+        let again = await store.update(live: live, key: "k", view: view(), active: true)
+        XCTAssertEqual(again.sent, 0, "and not hammered: a wait before the next try")
+    }
+
+    func testAnUnchangedFrameIsNotRebuilt() async {
+        let (c, clk, live, store) = rig()
+        c.pieces = [jam()]
+        let v = view(zoom: 14)
+        let a = await store.update(live: live, key: "k", view: v, active: true)
+        XCTAssertTrue(a.changed)
+        clk.t += 5
+        let b = await store.update(live: live, key: "k", view: v, active: true)
+        XCTAssertFalse(b.changed); XCTAssertEqual(b.segments, a.segments)
     }
 
     func testTilesReroutingJustFetchedAreDrawnWithoutARequest() async {
@@ -137,17 +176,60 @@ final class TrafficMapTests: XCTestCase {
         XCTAssertLessThanOrEqual(n, 20)
     }
 
-    func testAFailedTileIsRetriedNoSoonerThanAMinute() async {
+    func testAFailedTileIsRetriedNoSoonerThanThirtySeconds() async {
         let (c, clk, live, store) = rig()
         c.fail = true
         let v = view(zoom: 14)
         _ = await store.update(live: live, key: "k", view: v, active: true)
         let first = c.calls
-        for _ in 0..<5 { clk.t += 10; _ = await store.update(live: live, key: "k", view: v, active: true) }
+        for _ in 0..<5 { clk.t += 5; _ = await store.update(live: live, key: "k", view: v, active: true) }
         XCTAssertEqual(c.calls, first)
-        clk.t += 20
+        clk.t += 10
         _ = await store.update(live: live, key: "k", view: v, active: true)
         XCTAssertEqual(c.calls, first * 2)
+    }
+
+    // MARK: monthly allowance
+
+    func quota(_ start: Int, _ clk: Clock) -> (TrafficQuota, () -> (String, Int)?) {
+        final class Box: @unchecked Sendable { var v: (String, Int)? }
+        let box = Box(); box.v = (TrafficQuota.label(clk.t), start)
+        return (TrafficQuota(load: { box.v.map { (month: $0.0, count: $0.1) } }, save: { box.v = ($0, $1) }), { box.v })
+    }
+
+    func testTheMapStopsAt85PercentOfTheMonthAndReroutingAt95() async {
+        let c = Counter(), clk = Clock()
+        c.pieces = [jam()]
+        let ids = TrafficMap.visibleTiles(view(zoom: 14))
+        XCTAssertEqual(ids.count, 2)
+        // 1 request would still fit under 85%, the map's batch of 2 does not: nothing is sent.
+        let (q, saved) = quota(169_999, clk)
+        let live = LiveTraffic(transport: c.transport, clock: clk.now, quota: q)
+        let f = await TrafficMapStore(clock: clk.now).update(live: live, key: "k", view: view(zoom: 14), active: true)
+        XCTAssertEqual(c.calls, 0); XCTAssertTrue(f.paused)
+        // Rerouting may go on to 95%.
+        _ = await live.tiles(ids, key: "k")
+        XCTAssertEqual(c.calls, 2)
+        XCTAssertEqual(saved()?.1, 170_001, "the count is saved")
+        let (q2, _) = quota(189_998, clk)
+        let live2 = LiveTraffic(transport: c.transport, clock: clk.now, quota: q2)
+        let before = c.calls
+        _ = await live2.tiles(ids, key: "k")
+        XCTAssertEqual(c.calls, before + 2, "up to 190,000")
+        clk.t += 61
+        _ = await live2.tiles(ids, key: "k")
+        XCTAssertEqual(c.calls, before + 2, "then nothing")
+    }
+
+    func testTheCountStartsOverInANewMonthAndSurvivesARelaunch() {
+        let clk = Clock()
+        let (q, saved) = quota(150_000, clk)
+        XCTAssertEqual(q.used(now: clk.t), 150_000)
+        q.add(5, now: clk.t)
+        XCTAssertEqual(saved()?.1, 150_005)
+        XCTAssertFalse(q.allows(60_000, map: false, now: clk.t))
+        XCTAssertTrue(q.allows(60_000, map: false, now: clk.t + 40 * 86_400))
+        XCTAssertEqual(q.used(now: clk.t + 40 * 86_400), 0)
     }
 
     // MARK: request budget of an hour's drive
@@ -165,27 +247,28 @@ final class TrafficMapTests: XCTestCase {
 
     struct Hour { var reroute = 0, map = 0, cached = 0 }
 
-    /// Drives one hour at 1 s steps. The reroute loop refreshes the corridor ahead every 180 s as `TrafficRerouter` does (and the map redraws
-    /// from those tiles at once); the map layer takes a pass every 10 s with the view `halfSpan_m` around the car. `mapOn: false` is rerouting alone.
-    func drive(mapOn: Bool, halfSpan_m: Double, zoom: Double = 15, moving: Bool = true) async -> Hour {
+    /// Drives one hour at 1 s steps. The reroute loop refreshes the corridor ahead every `rerouteEvery` s (180 s today, as `TrafficRerouter`
+    /// does; the map redraws from those tiles at once); the map layer takes a pass every 5 s with the view `halfSpan_m` around the car.
+    /// `mapOn: false` is rerouting alone.
+    func drive(mapOn: Bool, halfSpan_m: Double, zoom: Double = 15, moving: Bool = true, rerouteEvery: Int = 180) async -> Hour {
         let (c, clk, live, store) = rig()
         c.pieces = []
         let route = Self.highway()
         var along = 0.0, h = Hour(), mapCalls = 0
         let start = clk.t
-        var step = 0.0
+        var step = 0
         while clk.t - start < 3600 {
             clk.t += 1; step += 1
             if moving { along += 29 }
             let (lat, lon) = (41.88, -88.4 + along / (111_320 * cos(41.88 * .pi / 180)))
-            if Int(step) % 180 == 1 {
+            if step % rerouteEvery == 1 {
                 let ids = Array(Engine.corridorTiles(route: route, from_m: along).prefix(LiveTraffic.maxTiles))
                 let before = c.calls
                 _ = await live.tiles(ids, key: "k")
                 h.reroute += c.calls - before
                 if mapOn { _ = await store.update(live: live, key: "k", view: view(zoom: zoom, half_m: halfSpan_m, lat: lat, lon: lon), active: moving, peekOnly: true) }
             }
-            if mapOn && Int(step) % 10 == 5 {
+            if mapOn && step % 5 == 0 {
                 let before = c.calls
                 let f = await store.update(live: live, key: "k", view: view(zoom: zoom, half_m: halfSpan_m, lat: lat, lon: lon), active: moving)
                 mapCalls += c.calls - before
@@ -201,12 +284,14 @@ final class TrafficMapTests: XCTestCase {
         let follow = await drive(mapOn: true, halfSpan_m: 2500)               // follow camera, z15, a pitched view 2.5 km around the car
         let wide = await drive(mapOn: true, halfSpan_m: 14_000, zoom: 13)     // a wide view: 14 km around the car, z13
         let parked = await drive(mapOn: true, halfSpan_m: 2500, moving: false)
-        print("NAV23_BUDGET reroute-alone=\(alone.reroute) follow: reroute=\(follow.reroute) map=\(follow.map) total=\(follow.reroute + follow.map) wide: reroute=\(wide.reroute) map=\(wide.map) total=\(wide.reroute + wide.map) parked: reroute=\(parked.reroute) map=\(parked.map)")
+        let strict = await drive(mapOn: false, halfSpan_m: 0, rerouteEvery: 60)  // audit: rerouting refreshed within max-age
+        let strictMap = await drive(mapOn: true, halfSpan_m: 2500, rerouteEvery: 60)
+        print("NAV23_BUDGET reroute-alone(180s)=\(alone.reroute) follow: reroute=\(follow.reroute) map=\(follow.map) total=\(follow.reroute + follow.map) wide: reroute=\(wide.reroute) map=\(wide.map) total=\(wide.reroute + wide.map) parked: reroute=\(parked.reroute) map=\(parked.map) | reroute-every-60s alone=\(strict.reroute) with-map-follow: reroute=\(strictMap.reroute) map=\(strictMap.map)")
         XCTAssertGreaterThan(alone.reroute, 150)  // sanity: the route loop alone is in the PR 346 range
-        XCTAssertLessThanOrEqual(follow.map, 100)
-        XCTAssertLessThanOrEqual(wide.map, 100)
-        XCTAssertLessThan(follow.reroute + follow.map, 400)
-        XCTAssertLessThan(wide.reroute + wide.map, 400)
+        XCTAssertLessThanOrEqual(follow.map, TrafficMapPolicy().hourlyCap)
+        XCTAssertLessThanOrEqual(wide.map, TrafficMapPolicy().hourlyCap)
+        XCTAssertLessThan(follow.reroute + follow.map, 700)
+        XCTAssertLessThan(wide.reroute + wide.map, 800)
         XCTAssertLessThanOrEqual(parked.map, 8, "a parked phone with the map open asks for its view once")
     }
 }
