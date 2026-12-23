@@ -4,7 +4,8 @@
 
 - **24 of 24 long trips are the same as a whole-graph reference** (travel time, line, instructions, lanes, warnings), among them Seattle to Miami, New York to Los Angeles, Chicago to Denver and Durham to Boston.
 - **148 of 148 North Carolina trips of 100 km and more are the same as on all NC roads** (the NC cells joined by `whole_from_cells.py`, which gives the original NC graph's routes on 50 of 50 trips) (all such trips in `tests/rq/trips500.json`, 22 with the truck profile).
-- **Peak memory of the engine: 350 to 549 MB for Seattle to Miami** (2,707 MB before), 338 to 490 MB for New York to Los Angeles (2,622 MB); the largest of the 24 is 547 MB (564 MB in a re-run). These are Mac runs with malloc set up as on iOS; see "Memory" for what the Mac's default gives.
+- **Peak memory of the engine: 350 to 549 MB for Seattle to Miami** (2,707 MB before), 338 to 490 MB for New York to Los Angeles (2,622 MB); the largest of the 24 is 532 MB on the final code (564 MB in an earlier run). These are Mac runs with malloc set up as on iOS; see "Memory" for what the Mac's default gives.
+- **With avoided roads or stops: 22 of 25 the same.** The other three avoid highways and are 0.03 to 0.7 % slower. A cap on loaded roads keeps such trips under 600 MB, and the route says when it was needed.
 - The 400 km limit is lifted when the highway skeleton is in the app. It still refuses a longer trip that the new loop does not take (no highway between two stops), which would hold every road in memory.
 - **Not met:** US-11 also asks for first guidance in under 10 s on LTE with a cold cache. A coast-to-coast trip reads about 160 MB before it answers.
 
@@ -29,13 +30,6 @@ the highway cells it loads, and any check of a long trip against a whole graph.
 
 The method is in `docs/interfaces/graph_cells.md`, "Long trips".
 
-## Where this stopped (paused 2026-12-22, resumes 02:05 ET)
-
-- With the cap in place: North Carolina **148 of 148 the same**; long trips **5 of 5 the same** (new references on current main), the others not run yet. Engine tests and app build pass on the capped code.
-- Next: `data/nav1/piece.sh lbe1 long-trips <ids>` for the rest (finished ones are skipped), then remove this section, update the PR text, push, report that #348 is ready.
-- After #348 merges: rebase `story/NAV-1b` (guidance on the first stretch while the rest loads; its test on the Durham fixture fails because the fixture is too small, and it has not been run in the app), measure MB and seconds to first guidance, then alternatives over 400 km.
-- `data/nav1/us48.graph` stays until the checks and the merge are done.
-
 ## The reference
 
 An engine over the whole lower 48 does not fit this Mac next to its other work: an attempt grew past 5.5 GB and was gone before its first answer. So the reference is made in three steps, none of which uses the corridor or the thinning:
@@ -55,32 +49,32 @@ So the reference is the best route over all roads of the 48 states and DC, for e
 
 | Trip | Route | Result | Peak memory | Read | Rounds |
 |---|---|---|---|---|---|
-| bangor-jacksonville | 2,224 km, 21.2 h | same | 261 MB | 141 MB | 2 |
-| boston-dc | 703 km, 7.4 h | same | 192 MB | 90 MB | 2 |
-| boston-durham | 1,130 km, 11.3 h | same | 215 MB | 115 MB | 2 |
-| chicago-denver | 1,613 km, 14.2 h | same | 120 MB | 44 MB | 2 |
-| chicago-la-truck | 3,244 km, 28.3 h | same | 204 MB | 85 MB | 2 |
-| cleveland-atlanta-truck | 1,151 km, 10.7 h | same | 260 MB | 89 MB | 2 |
-| dallas-minneapolis | 1,512 km, 13.8 h | same | 154 MB | 61 MB | 3 |
-| detroit-dallas-truck | 1,894 km, 16.9 h | same | 185 MB | 82 MB | 2 |
-| durham-boston | 1,117 km, 11.3 h | same | 223 MB | 115 MB | 2 |
-| elpaso-billings | 2,033 km, 17.2 h | same | 114 MB | 33 MB | 2 |
+| bangor-jacksonville | 2,224 km, 21.2 h | same | 266 MB | 141 MB | 2 |
+| boston-dc | 703 km, 7.4 h | same | 242 MB | 90 MB | 2 |
+| boston-durham | 1,130 km, 11.3 h | same | 213 MB | 115 MB | 2 |
+| chicago-denver | 1,613 km, 14.2 h | same | 116 MB | 44 MB | 2 |
+| chicago-la-truck | 3,244 km, 28.3 h | same | 219 MB | 85 MB | 2 |
+| cleveland-atlanta-truck | 1,151 km, 10.7 h | same | 258 MB | 89 MB | 2 |
+| dallas-minneapolis | 1,512 km, 13.8 h | same | 168 MB | 61 MB | 3 |
+| detroit-dallas-truck | 1,894 km, 16.9 h | same | 183 MB | 82 MB | 2 |
+| durham-boston | 1,117 km, 11.3 h | same | 214 MB | 115 MB | 2 |
+| elpaso-billings | 2,033 km, 17.2 h | same | 107 MB | 33 MB | 2 |
 | ely-moab | 613 km, 5.8 h | same | 41 MB | 2 MB | 3 |
-| la-ny | 4,493 km, 39.8 h | same | 366 MB | 157 MB | 2 |
-| la-sf | 615 km, 5.7 h | same | 118 MB | 34 MB | 2 |
-| marfa-hazard | 2,328 km, 21.0 h | same | 547 MB | 103 MB | 3 |
-| miami-denver | 3,327 km, 29.8 h | same | 325 MB | 146 MB | 2 |
-| miami-seattle | 5,313 km, 47.0 h | same | 360 MB | 170 MB | 3 |
-| newyork-neworleans | 2,107 km, 19.5 h | same | 243 MB | 130 MB | 2 |
-| ny-la | 4,492 km, 39.7 h | same | 359 MB | 157 MB | 2 |
-| portland-kansascity-truck | 2,895 km, 24.6 h | same | 138 MB | 43 MB | 2 |
-| rapidcity-memphis | 1,859 km, 16.7 h | same | 120 MB | 43 MB | 3 |
-| saltlake-phoenix | 1,066 km, 10.0 h | same | 93 MB | 26 MB | 3 |
-| seattle-atlanta | 4,239 km, 37.3 h | same | 241 MB | 122 MB | 3 |
-| seattle-miami | 5,305 km, 47.0 h | same | 405 MB | 170 MB | 3 |
+| la-ny | 4,493 km, 39.8 h | same | 307 MB | 157 MB | 2 |
+| la-sf | 615 km, 5.7 h | same | 120 MB | 34 MB | 2 |
+| marfa-hazard | 2,328 km, 21.0 h | same | 532 MB | 103 MB | 3 |
+| miami-denver | 3,327 km, 29.8 h | same | 342 MB | 146 MB | 2 |
+| miami-seattle | 5,313 km, 47.0 h | same | 387 MB | 170 MB | 3 |
+| newyork-neworleans | 2,107 km, 19.5 h | same | 252 MB | 130 MB | 2 |
+| ny-la | 4,492 km, 39.7 h | same | 307 MB | 157 MB | 2 |
+| portland-kansascity-truck | 2,895 km, 24.6 h | same | 130 MB | 43 MB | 2 |
+| rapidcity-memphis | 1,859 km, 16.7 h | same | 119 MB | 43 MB | 3 |
+| saltlake-phoenix | 1,066 km, 10.0 h | same | 87 MB | 26 MB | 3 |
+| seattle-atlanta | 4,239 km, 37.3 h | same | 250 MB | 122 MB | 3 |
+| seattle-miami | 5,305 km, 47.0 h | same | 413 MB | 170 MB | 3 |
 | sf-chicago | 3,431 km, 29.4 h | same | 169 MB | 79 MB | 2 |
 
-**24 of 24 the same; largest peak 547 MB.** Each trip ran in a process of its own.
+**24 of 24 the same; largest peak 532 MB**, on the final code. Each trip ran in a process of its own. References are from the engine on main of 2026-12-23.
 
 Per trip, with read, decode, join and route times: [NAV-1-trips.csv](NAV-1-trips.csv).
 
@@ -104,37 +98,38 @@ Seattle to Portland 1, +8.8 min), the same routes under its made-up jam and clos
 
 ## Avoided roads, ferries and stops
 
-25 more trips (`tests/nav/long-trips-options.json`, chosen before they were run), against a reference made the same way, with avoided roads at the price the search charges for them: **23 of 25 the same.** These runs are from before the cap on roads (next section).
+25 more trips (`tests/nav/long-trips-options.json`, chosen before they were run), against a reference made the same way, with avoided roads at the price the search charges for them: **22 of 25 the same route and time.** Without the cap on roads (next section) it was 23.
 
 | Trip | Route | Against the reference | Peak memory | Read |
 |---|---|---|---|---|
-| all-ny-chicago | 1,307 km, 17.6 h | same | 2229 MB | 256 MB |
-| ferry-atlanticcity-oceancity | 292 km, 3.4 h | same | 85 MB | 27 MB |
-| ferry-galveston-lakecharles | 264 km, 2.5 h | same | 70 MB | 10 MB |
-| ferry-milwaukee-grandrapids | 434 km, 4.2 h | same | 115 MB | 33 MB |
+| all-ny-chicago | 1,307 km, 17.6 h | same route, with the warning of the cap | 555 MB | 256 MB |
+| ferry-atlanticcity-oceancity | 292 km, 3.4 h | same | 84 MB | 27 MB |
+| ferry-galveston-lakecharles | 264 km, 2.5 h | same | 71 MB | 10 MB |
+| ferry-milwaukee-grandrapids | 434 km, 4.2 h | same | 108 MB | 33 MB |
 | ferry-seattle-forks | 312 km, 3.6 h | same | 69 MB | 17 MB |
-| highways-atlanta-nashville | 411 km, 5.6 h | same | 152 MB | 47 MB |
-| highways-chicago-minneapolis | 685 km, 8.8 h | same | 494 MB | 75 MB |
-| highways-durham-boston | 1,202 km, 16.5 h | same | 2302 MB | 263 MB |
-| highways-la-sf | 712 km, 9.3 h | 234 s slower (0.7 %) | 144 MB | 37 MB |
-| noferry-atlanticcity-oceancity | 292 km, 3.4 h | same | 85 MB | 27 MB |
-| noferry-galveston-lakecharles | 264 km, 2.5 h | same | 70 MB | 10 MB |
-| noferry-milwaukee-grandrapids | 434 km, 4.2 h | same | 114 MB | 33 MB |
+| highways-atlanta-nashville | 411 km, 5.6 h | same | 150 MB | 47 MB |
+| highways-chicago-minneapolis | 685 km, 8.8 h | same | 431 MB | 75 MB |
+| highways-durham-boston | 1,205 km, 16.5 h | 20 s slower (0.03 %) | 597 MB | 263 MB |
+| highways-la-sf | 712 km, 9.3 h | 234 s slower (0.70 %) | 138 MB | 37 MB |
+| noferry-atlanticcity-oceancity | 292 km, 3.4 h | same | 84 MB | 27 MB |
+| noferry-galveston-lakecharles | 264 km, 2.5 h | same | 69 MB | 10 MB |
+| noferry-milwaukee-grandrapids | 434 km, 4.2 h | same | 109 MB | 33 MB |
 | noferry-seattle-forks | 312 km, 3.6 h | same | 69 MB | 14 MB |
-| stops-atlanta-stlouis-kc-truck | 1,298 km, 12.1 h | same | 172 MB | 72 MB |
-| stops-durham-dc-ny-boston | 1,122 km, 11.5 h | same | 227 MB | 113 MB |
-| stops-la-vegas-slc-denver | 1,943 km, 16.9 h | same | 183 MB | 59 MB |
-| stops-ny-pittsburgh-chicago-tolls | 1,391 km, 14.3 h | same | 436 MB | 140 MB |
-| stops-seattle-chicago-miami | 5,508 km, 48.9 h | same | 338 MB | 168 MB |
-| stops-sf-la-phoenix-highways | 1,443 km, 17.9 h | 208 s slower (0.3 %) | 222 MB | 66 MB |
-| tolls-boston-dc | 735 km, 8.4 h | same | 319 MB | 112 MB |
-| tolls-chicago-cleveland-truck | 572 km, 6.4 h | same | 148 MB | 57 MB |
-| tolls-dallas-houston | 385 km, 3.4 h | same | 121 MB | 27 MB |
-| tolls-miami-orlando | 393 km, 3.9 h | same | 119 MB | 30 MB |
-| tolls-ny-chicago | 1,315 km, 12.8 h | same | 184 MB | 84 MB |
-| tolls-ny-la | 4,520 km, 40.7 h | same | 453 MB | 186 MB |
+| stops-atlanta-stlouis-kc-truck | 1,298 km, 12.1 h | same | 165 MB | 72 MB |
+| stops-durham-dc-ny-boston | 1,122 km, 11.5 h | same | 222 MB | 113 MB |
+| stops-la-vegas-slc-denver | 1,943 km, 16.9 h | same | 178 MB | 59 MB |
+| stops-ny-pittsburgh-chicago-tolls | 1,391 km, 14.3 h | same | 429 MB | 140 MB |
+| stops-seattle-chicago-miami | 5,508 km, 48.9 h | same | 351 MB | 168 MB |
+| stops-sf-la-phoenix-highways | 1,443 km, 17.9 h | 208 s slower (0.32 %) | 214 MB | 66 MB |
+| tolls-boston-dc | 735 km, 8.4 h | same | 328 MB | 112 MB |
+| tolls-chicago-cleveland-truck | 572 km, 6.4 h | same | 146 MB | 57 MB |
+| tolls-dallas-houston | 385 km, 3.4 h | same | 124 MB | 27 MB |
+| tolls-miami-orlando | 393 km, 3.9 h | same | 111 MB | 30 MB |
+| tolls-ny-chicago | 1,315 km, 12.8 h | same | 194 MB | 84 MB |
+| tolls-ny-la | 4,520 km, 40.7 h | same | 425 MB | 186 MB |
 
-- **The two that differ avoid highways between Los Angeles and San Francisco**, and are 0.7 % and 0.3 % slower. For the first, the better way crosses three neighbouring cells on local mountain roads (Lake Hughes and Pine Canyon Roads); the rule that fetches cells looks at one unloaded cell at a time.
+- Durham to Boston avoiding highways is 20 s longer because of the cap.
+- **The other two avoid highways between Los Angeles and San Francisco**, and are 0.7 % and 0.3 % slower. For the first, the better way crosses three neighbouring cells on local mountain roads (Lake Hughes and Pine Canyon Roads); the rule that fetches cells looks at one unloaded cell at a time.
   The second passes the same place; its cause was not looked at separately.
 - **None of the four "ferry" pairs boards a ferry**: with and without "avoid ferries" they drive round. Two island trips do (Seattle to Friday Harbor, Raleigh to Ocracoke): both the same as the reference.
 - Boston to Edgartown (Martha's Vineyard) has "no road nearby", with this planner and with the ordinary one.
@@ -147,7 +142,12 @@ The time bound alone can keep too many roads when highways are avoided: many way
 - **Still over 4.5 million with only primary roads and up:** the trip is refused with a message to allow highways or plan shorter parts.
 - The fallback after "no route" no longer takes every road of every cell when that is over the cap.
 
-Durham to Boston avoiding highways: **862 MB, 20 s longer than the reference in 16.5 h, with the warning.** Chicago to Minneapolis avoiding highways stays under the cap (679 MB, the same route). The refusal has a unit test; no real trip reached it.
+Durham to Boston avoiding highways: **597 MB (574 with little else running), 20 s longer than the reference in 16.5 h, with the warning.** New York to Chicago avoiding everything also went over the cap: 555 MB, the same route. The refusal has a unit test; no real trip reached it.
+
+An intermediate version peaked at 862 MB on this trip. The peak was in joining the cells, which held every cell's arrays until the last road was written; they now go cell by cell. That lowers the peak of every join, and the routes are the same down to the edge ids on the two trips compared.
+
+**Is it safe on a phone?** The whole app in the simulator, map included, peaks at **669 MB** planning that trip with nothing cached (626 MB from disk). That is under the 1 GB of this story, so the cap was not lowered: Marfa to Hazard, an ordinary trip, needs 3.45 million roads to be sure of its route. **No iPhone has run it**, and Apple does not
+publish the limit at which iOS stops an app, so it is expected to be safe, not shown to be.
 
 ## Memory
 
