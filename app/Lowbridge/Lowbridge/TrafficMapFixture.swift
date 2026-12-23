@@ -14,9 +14,8 @@ import MapLibre
             h ^= h >> 29; h = h &* 0xBF58476D1CE4E5B9; h ^= h >> 32
             return Int(h % 100)
         }
-        func rel(_ p: Int, _ major: Bool) -> Double {
-            let bias = major ? 8 : 0  // highways and arterials jam more often
-            return p < 10 + bias ? 0.12 : p < 24 + bias ? 0.33 : p < 42 + bias ? 0.58 : 0.92
+        func rel(_ p: Int, _ major: Bool) -> Double {  // most road is free flow; arterials and highways jam in clusters, side streets rarely
+            major ? (p < 5 ? 0.12 : p < 14 ? 0.33 : p < 30 ? 0.58 : 0.92) : (p < 2 ? 0.33 : p < 7 ? 0.58 : 0.92)
         }
         let layers: Set<String> = ["highway", "major", "minor"]
         for f in map.visibleFeatures(in: map.bounds, styleLayerIdentifiers: layers) {
