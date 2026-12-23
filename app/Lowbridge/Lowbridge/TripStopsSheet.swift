@@ -90,7 +90,7 @@ struct TripStopsSheet: View {
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
         .accessibilityIdentifier("trip-sheet")
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])  // the list, the deadline banner and Start do not fit in the medium height
         .sheet(isPresented: $picking) { DepartSheet(model: model) }
         .sheet(isPresented: $along) { AlongRouteSheet(model: model) }
     }
