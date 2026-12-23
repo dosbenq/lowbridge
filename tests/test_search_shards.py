@@ -76,3 +76,55 @@ def test_tile_is_web_mercator_zoom_8():
     assert ss.tile(0, 0) == (128, 128)
     assert ss.tile(35.994, -78.899) == (71, 100)    # Durham
     assert ss.tile(35.05, -80.84) == (70, 101)      # Charlotte
+
+
+def add_addresses(path):
+    """One v1.4 street row with house numbers in Durham and in Charlotte (two zoom 8 tiles)."""
+    from addr_points import pack
+    db = sqlite3.connect(path)
+    db.executescript("""
+    CREATE TABLE addr_street(id INTEGER PRIMARY KEY, name TEXT NOT NULL, context TEXT NOT NULL, locality TEXT NOT NULL,
+      lat_e5 INTEGER NOT NULL, lon_e5 INTEGER NOT NULL, points BLOB NOT NULL);
+    CREATE VIRTUAL TABLE addr_fts USING fts5(name, context, locality, content='addr_street', content_rowid='id',
+      tokenize='unicode61 remove_diacritics 2', prefix='2 3');""")
+    db.execute("INSERT INTO addr_street VALUES(7,'Morehead Avenue','27701','',?,?,?)", pack(POINTS))
+    db.execute("INSERT INTO addr_fts(addr_fts) VALUES('rebuild')")
+    db.commit(); db.close()
+
+
+POINTS = [(12, 3599100, -7890200), (105, 3504900, -8084100), (2210, 3599300, -7890000)]
+
+
+def test_cut_splits_address_points_by_tile(tmp_path):
+    from addr_points import unpack
+    idx = tmp_path / "t.search.sqlite"
+    make_index(idx)
+    add_addresses(idx)
+    out = tmp_path / "shards"
+    ss.cut(str(idx), str(out))
+    got = {}
+    for f in out.glob("8_*.search.sqlite"):
+        db = sqlite3.connect(f)
+        for i, a, b, blob in db.execute("SELECT s.id, s.lat_e5, s.lon_e5, s.points FROM addr_fts JOIN addr_street s ON s.id = addr_fts.rowid WHERE addr_fts MATCH 'morehead'"):
+            assert i == 7
+            pts = unpack(a, b, blob)
+            assert {ss.tile(p[1] / 1e5, p[2] / 1e5) for p in pts} == {tuple(map(int, f.name.split(".")[0].split("_")[1:]))}
+            got[f.name] = [p[0] for p in pts]
+    assert sorted(got.values()) == [[12, 2210], [105]]
+
+
+def test_clip_drops_address_points_outside(tmp_path):
+    import pytest
+    pytest.importorskip("shapely")
+    import subprocess
+    from addr_points import unpack
+    idx = tmp_path / "t.search.sqlite"
+    make_index(idx)
+    add_addresses(idx)
+    (tmp_path / "p.wkt").write_text("POLYGON((-79.5 35.5, -78 35.5, -78 36.5, -79.5 36.5, -79.5 35.5))")
+    subprocess.run([sys.executable, str(ROOT / "scripts/ww/clip_index.py"), str(idx), str(tmp_path / "p.wkt"), str(tmp_path / "o.sqlite")], check=True)
+    db = sqlite3.connect(tmp_path / "o.sqlite")
+    (a, b, blob), = db.execute("SELECT lat_e5, lon_e5, points FROM addr_street").fetchall()
+    assert [p[0] for p in unpack(a, b, blob)] == [12, 2210]
+    assert db.execute("SELECT count(*) FROM addr_fts WHERE addr_fts MATCH 'morehead'").fetchone()[0] == 1
+    assert db.execute("SELECT count(*) FROM place WHERE name = 'Charleys Cheesesteaks'").fetchone()[0] == 0

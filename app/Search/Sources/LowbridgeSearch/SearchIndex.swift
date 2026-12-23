@@ -1,39 +1,39 @@
 import Foundation
 import SQLite3
 
-/// Read-only handle on one region's `*.search.sqlite`. Not thread-safe: use from one queue at a time.
+/// Read-only search over one region's `*.search.sqlite`, or over several shards of the US set at once (search.md, "Shards"): every
+/// lookup runs on all files, and the candidates are ranked together, so the order does not depend on how the area was cut.
+/// Not thread-safe: use from one queue at a time.
 public final class SearchIndex {
+    public let parts: [SearchPart]
     public let region: String, osmTimestamp: String
-    var db: OpaquePointer?
+    /// Every state the files have rows of: a typed ", WA" is dropped only when it is one of them.
+    public let states: [String]
     private static let candidateLimit = 200
     private static let kindList = Kind.allCases   // index = place.kind
 
-    public init(path: String) throws {
-        guard FileManager.default.fileExists(atPath: path),
-              sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
-            sqlite3_close(db)
-            throw SearchError.indexMissing("no index file at \(path)")
-        }
-        var meta: [String: String] = [:]
-        var st: OpaquePointer?
-        defer { sqlite3_finalize(st) }
-        guard sqlite3_prepare_v2(db, "SELECT key, value FROM meta", -1, &st, nil) == SQLITE_OK else {
-            sqlite3_close(db); throw SearchError.indexVersion("not a lowbridge search index")
-        }
-        while sqlite3_step(st) == SQLITE_ROW { meta[Self.text(st, 0)] = Self.text(st, 1) }
-        guard meta["format"] == "lowbridge-search", meta["version"] == "1" else {
-            sqlite3_close(db)
-            throw SearchError.indexVersion("unsupported index \(meta["format"] ?? "?") v\(meta["version"] ?? "?")")
-        }
-        region = meta["region"] ?? ""; osmTimestamp = meta["osm_timestamp"] ?? ""
-        let tables = Set(Self.strings(db, "SELECT name FROM sqlite_master WHERE type IN ('table')"))
-        hasPoiTags = tables.contains("poi_tag"); hasBrandIndex = tables.contains("brand_fts")
-        hasTourism = hasPoiTags && Self.strings(db, "SELECT name FROM pragma_table_info('poi_tag')").contains("tourism")
-        hasSource = Self.strings(db, "SELECT name FROM pragma_table_info('place')").contains("source")
-        hasOvertureTable = tables.contains("overture_place")
-        hasAddressPoints = tables.contains("addr_street") && tables.contains("addr_fts")
+    public convenience init(path: String) throws { self.init(parts: [try SearchPart(path: path)]) }
+
+    /// Shards of one set (their `place.id` and `addr_street.id` never repeat). An index without parts finds nothing.
+    public init(parts: [SearchPart]) {
+        self.parts = parts
+        region = parts.first?.region ?? ""; osmTimestamp = parts.map(\.osmTimestamp).max() ?? ""
+        var seen = Set<String>()
+        states = parts.flatMap(\.states).filter { seen.insert($0).inserted }
+        hasPoiTags = parts.contains(where: \.hasPoiTags); hasTourism = parts.contains(where: \.hasTourism)
+        hasSource = parts.contains(where: \.hasSource); hasAddressPoints = parts.contains(where: \.hasAddressPoints)
     }
-    deinit { sqlite3_close(db) }
+
+    /// `work` on every part, each on a thread of its own, results in part order.
+    func each<T>(_ work: (SearchPart) throws -> [T]) throws -> [T] {
+        if parts.count < 2 { return try parts.first.map(work) ?? [] }
+        var out = [Result<[T], Error>?](repeating: nil, count: parts.count)
+        out.withUnsafeMutableBufferPointer { b in
+            nonisolated(unsafe) let b = b, work = work
+            DispatchQueue.concurrentPerform(iterations: b.count) { i in b[i] = Result { try work(parts[i]) } }
+        }
+        return try out.flatMap { try $0!.get() }
+    }
 
     public func search(_ q: SearchQuery) throws -> SearchResponse { try run(q, maxLimit: 50) }
 
@@ -78,16 +78,14 @@ public final class SearchIndex {
         return response(attachSource(try attachTags(out)))
     }
 
-    /// True when the file has the v1.1 `poi_tag` table (categories, brands, `SearchResult.poi`). Older files still search by text.
-    public private(set) var hasPoiTags = false
+    /// True when a file has the v1.1 `poi_tag` table (categories, brands, `SearchResult.poi`). Older files still search by text.
+    public let hasPoiTags: Bool
     /// True when `poi_tag` has the v1.2 `tourism` column (hotel, motel). Older v1.1 files lack it, so "hotel" falls back to text.
-    public private(set) var hasTourism = false
-    private var hasBrandIndex = false
+    public let hasTourism: Bool
     /// True when `place` has the v1.3 `source` column (LB-084: places from Overture Maps Places).
-    public private(set) var hasSource = false
-    private var hasOvertureTable = false
-    /// True when the file has the v1.4 packed address points (`addr_street`, `addr_fts`).
-    public private(set) var hasAddressPoints = false
+    public let hasSource: Bool
+    /// True when a file has the v1.4 packed address points (`addr_street`, `addr_fts`).
+    public let hasAddressPoints: Bool
 
     // MARK: text search (name, context, brand)
 
@@ -119,27 +117,25 @@ public final class SearchIndex {
             """ + filter
 
         func fetch(_ sql: String, _ match: String, near: Bool, brand: Bool = false) throws -> [Cand] {
-            var st: OpaquePointer?
-            defer { sqlite3_finalize(st) }
             let full = sql + (near ? nearOrder : brand ? brandOrder : bm25Order)
-            guard sqlite3_prepare_v2(db, full, -1, &st, nil) == SQLITE_OK else {
-                throw SearchError.invalidQuery(String(cString: sqlite3_errmsg(db)))
+            var rows: [Cand] = try each { part in
+                if brand && !part.hasBrandIndex { return [] }
+                return try part.rows(full, bind: { st in
+                    bindText(st, 1, match)
+                    if let b = q.bbox {
+                        for (i, v) in b.enumerated() { sqlite3_bind_int64(st, Int32(2 + i), Int64((v * 1e7).rounded())) }
+                    }
+                    if near, let f = q.focus {
+                        sqlite3_bind_double(st, 6, f.lat * 1e7); sqlite3_bind_double(st, 7, f.lon * 1e7); sqlite3_bind_double(st, 8, cosLat * cosLat)
+                    }
+                }) { st in (self.result(st, focus: q.focus), brand ? nil : sqlite3_column_double(st, 9), Int(sqlite3_column_int(st, 6))) }
             }
-            sqlite3_bind_text(st, 1, match, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
-            if let b = q.bbox {
-                for (i, v) in b.enumerated() { sqlite3_bind_int64(st, Int32(2 + i), Int64((v * 1e7).rounded())) }
+            if parts.count > 1, rows.count > Self.candidateLimit {   // the best of all parts, in the order each part used
+                if near { rows.sort { ($0.r.distanceM ?? 0, $0.r.id) < ($1.r.distanceM ?? 0, $1.r.id) } }
+                else if brand { rows.sort { ($1.rank, $0.r.id) < ($0.rank, $1.r.id) } }
+                else { rows.sort { ($0.bm ?? 0, $0.r.id) < ($1.bm ?? 0, $1.r.id) } }
+                rows.removeLast(rows.count - Self.candidateLimit)
             }
-            if near, let f = q.focus {
-                sqlite3_bind_double(st, 6, f.lat * 1e7); sqlite3_bind_double(st, 7, f.lon * 1e7); sqlite3_bind_double(st, 8, cosLat * cosLat)
-            }
-            var rows: [Cand] = []
-            var rc = sqlite3_step(st)
-            while rc == SQLITE_ROW {
-                rows.append((self.result(st, focus: q.focus), brand ? nil : sqlite3_column_double(st, 9), Int(sqlite3_column_int(st, 6))))
-                rc = sqlite3_step(st)
-            }
-            // A failing step (bad MATCH syntax, I/O) used to end the loop like "no more rows" and showed up as "No matches".
-            guard rc == SQLITE_DONE else { throw SearchError.invalidQuery(String(cString: sqlite3_errmsg(db))) }
             return rows
         }
         // Speed: bm25-sorting every match of a broad query ("durham" matches ~130k NC rows via context) takes
@@ -153,7 +149,7 @@ public final class SearchIndex {
                 cands += try fetch(sql, "name : (\(match))", near: true).filter { !have.contains($0.r.id) }
             }
             if cands.count < Self.candidateLimit && !nameOnly { cands = try fetch(sql, match, near: false) }
-            if hasBrandIndex {
+            if parts.contains(where: \.hasBrandIndex) {
                 let have = Set(cands.map(\.r.id))
                 cands += try fetch(brandSQL, match, near: q.focus != nil, brand: true).filter { !have.contains($0.r.id) }
             }
@@ -211,7 +207,7 @@ public final class SearchIndex {
     /// ... unless the words as typed match at least this many places.
     private static let fewMatches = 20
     /// Text score factor of a reading that leaves out typed words, so a place matching every word stays first.
-    private static let relaxedWeight = 0.6
+    static let relaxedWeight = 0.6
     /// Words that describe a place rather than name it, besides category words: left out of "chipotle mexican grill".
     static let descriptorWords: Set<String> = ["grill", "kitchen", "express", "restaurant", "restaurants", "cafe", "eatery", "company", "co"]
 
@@ -219,47 +215,38 @@ public final class SearchIndex {
     private func brand(of ids: [Int]) throws -> String? {
         guard !ids.isEmpty else { return nil }
         let sql = "SELECT brand, count(*) FROM poi_tag WHERE id IN (\(ids.prefix(200).map(String.init).joined(separator: ","))) "
-            + "AND brand != '' GROUP BY brand ORDER BY count(*) DESC, brand LIMIT 1"
-        return Self.strings(db, sql).first
+            + "AND brand != '' GROUP BY brand"
+        var n: [String: Int] = [:]
+        for (b, c) in try each({ p in p.hasPoiTags ? try p.rows(sql) { (Self.text($0, 0), Int(sqlite3_column_int64($0, 1))) } : [] }) { n[b, default: 0] += c }
+        return n.min { ($1.value, $0.key) < ($0.value, $1.key) }?.key
     }
 
     // MARK: joined, split and typo forms (LB-079)
 
-    private var vocabReady: Bool?
-
-    /// `temp.lb_vocab`: the terms of `place_fts` with their document counts (fts5vocab; works on the read-only handle).
-    private func vocab() -> Bool {
-        if let v = vocabReady { return v }
-        vocabReady = sqlite3_exec(db, "CREATE VIRTUAL TABLE IF NOT EXISTS temp.lb_vocab USING fts5vocab(main, place_fts, row)", nil, nil, nil) == SQLITE_OK
-        return vocabReady!
-    }
-
     /// Document count of each of `terms` that is an index term.
     func termCounts(_ terms: Set<String>) -> [String: Int] {
-        guard vocab(), !terms.isEmpty else { return [:] }
+        guard !terms.isEmpty else { return [:] }
         let list = terms.map { "'" + $0.replacingOccurrences(of: "'", with: "''") + "'" }.joined(separator: ",")
-        var st: OpaquePointer?
-        defer { sqlite3_finalize(st) }
-        guard sqlite3_prepare_v2(db, "SELECT term, doc FROM temp.lb_vocab WHERE term IN (\(list))", -1, &st, nil) == SQLITE_OK else { return [:] }
-        var out: [String: Int] = [:]
-        while sqlite3_step(st) == SQLITE_ROW { out[Self.text(st, 0)] = Int(sqlite3_column_int64(st, 1)) }
-        return out
+        return summed(vocab: "lb_vocab", of: "place_fts", "SELECT term, doc FROM temp.lb_vocab WHERE term IN (\(list))")
     }
 
-    /// Index terms starting with `first`, with lengths in `lengths`, and their document counts (at most `limit`).
-    func terms(startingWith first: String, lengths: ClosedRange<Int>, limit: Int = 100_000) -> [(String, Int)] {
-        guard vocab() else { return [] }
-        var st: OpaquePointer?
-        defer { sqlite3_finalize(st) }
-        let sql = "SELECT term, doc FROM temp.lb_vocab WHERE term >= ?1 AND term < ?2 AND length(term) BETWEEN ?3 AND ?4 LIMIT \(limit)"
-        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return [] }
+    /// Index terms starting with `first`, with lengths in `lengths`, and their document counts (at most `limit` per file), in term order.
+    func terms(startingWith first: String, lengths: ClosedRange<Int>, limit: Int = 100_000, addresses: Bool = false) -> [(String, Int)] {
+        let table = addresses ? "lb_addr_vocab" : "lb_vocab"
         let next = String(first.dropLast()) + String(UnicodeScalar(first.unicodeScalars.last!.value + 1)!)
-        sqlite3_bind_text(st, 1, first, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
-        sqlite3_bind_text(st, 2, next, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
-        sqlite3_bind_int(st, 3, Int32(lengths.lowerBound)); sqlite3_bind_int(st, 4, Int32(lengths.upperBound))
-        var out: [(String, Int)] = []
-        while sqlite3_step(st) == SQLITE_ROW { out.append((Self.text(st, 0), Int(sqlite3_column_int64(st, 1)))) }
-        return out
+        return summed(vocab: table, of: addresses ? "addr_fts" : "place_fts",
+                      "SELECT term, doc FROM temp.\(table) WHERE term >= ?1 AND term < ?2 AND length(term) BETWEEN ?3 AND ?4 LIMIT \(limit)") { st in
+            bindText(st, 1, first); bindText(st, 2, next)
+            sqlite3_bind_int(st, 3, Int32(lengths.lowerBound)); sqlite3_bind_int(st, 4, Int32(lengths.upperBound))
+        }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+    }
+
+    private func summed(vocab: String, of fts: String, _ sql: String, bind: (OpaquePointer?) -> Void = { _ in }) -> [String: Int] {
+        let rows: [(String, Int)] = (try? each { p in
+            if fts == "addr_fts" && !p.hasAddressPoints { return [] }
+            return p.vocab(vocab, of: fts) ? try p.rows(sql, bind: bind) { (Self.text($0, 0), Int(sqlite3_column_int64($0, 1))) } : []
+        }) ?? []
+        return Dictionary(rows, uniquingKeysWith: +)
     }
 
     /// Other readings of the typed words, best first, at most 6: adjacent words joined ("mc donalds" -> "mcdonalds"), a word
@@ -371,36 +358,33 @@ public final class SearchIndex {
     /// and stops when the box holds `limit` results that are all inside the box's inscribed circle.
     func categoryResults(_ cat: StopCategory, _ q: SearchQuery, _ limit: Int) throws -> [SearchResult] {
         func quoted(_ v: [String]) -> String { v.map { "'" + $0 + "'" }.joined(separator: ",") }   // values come from the static table
-        var terms: [String] = []
-        if !cat.amenities.isEmpty { terms.append("t.amenity IN (\(quoted(cat.amenities)))") }
-        if !cat.shops.isEmpty { terms.append("t.shop IN (\(quoted(cat.shops)))") }
-        if !cat.tourisms.isEmpty && hasTourism { terms.append("t.tourism IN (\(quoted(cat.tourisms)))") }
-        if !cat.cuisines.isEmpty {
-            let any = cat.cuisines.map { "instr(';' || replace(t.cuisine, ' ', '') || ';', ';\($0);') > 0" }.joined(separator: " OR ")
-            terms.append("(t.amenity IN (\(quoted(StopCategories.cuisineAmenities))) AND (\(any)))")
-        }
-        if !cat.nameWords.isEmpty {   // LB-079: food places named "... Sushi", "Thai ..." without a cuisine tag
-            let words = cat.nameWords.map { "\"\($0)\"" }.joined(separator: " OR ")
-            terms.append("(t.amenity IN (\(quoted(StopCategories.cuisineAmenities))) AND t.id IN (SELECT rowid FROM place_fts WHERE place_fts MATCH 'name : (\(words))'))")
-        }
-        guard !terms.isEmpty else { return [] }
-        let sql = """
-            SELECT p.id, p.kind, p.name, p.context, p.lat_e7, p.lon_e7, p.rank, p.osm_type, p.osm_id
-            FROM poi_tag t JOIN place p ON p.id = t.id
-            WHERE (\(terms.joined(separator: " OR "))) AND p.lon_e7 BETWEEN ?1 AND ?3 AND p.lat_e7 BETWEEN ?2 AND ?4
-            """
-        func fetch(_ box: [Double]) throws -> [SearchResult] {
-            var st: OpaquePointer?
-            defer { sqlite3_finalize(st) }
-            guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else {
-                throw SearchError.invalidQuery(String(cString: sqlite3_errmsg(db)))
+        func sql(_ part: SearchPart) -> String? {
+            var terms: [String] = []
+            if !cat.amenities.isEmpty { terms.append("t.amenity IN (\(quoted(cat.amenities)))") }
+            if !cat.shops.isEmpty { terms.append("t.shop IN (\(quoted(cat.shops)))") }
+            if !cat.tourisms.isEmpty && part.hasTourism { terms.append("t.tourism IN (\(quoted(cat.tourisms)))") }
+            if !cat.cuisines.isEmpty {
+                let any = cat.cuisines.map { "instr(';' || replace(t.cuisine, ' ', '') || ';', ';\($0);') > 0" }.joined(separator: " OR ")
+                terms.append("(t.amenity IN (\(quoted(StopCategories.cuisineAmenities))) AND (\(any)))")
             }
-            for (i, v) in box.enumerated() { sqlite3_bind_int64(st, Int32(1 + i), Int64((v * 1e7).rounded())) }
-            var rows: [SearchResult] = []
-            var rc = sqlite3_step(st)
-            while rc == SQLITE_ROW { rows.append(result(st, focus: q.focus)); rc = sqlite3_step(st) }
-            guard rc == SQLITE_DONE else { throw SearchError.invalidQuery(String(cString: sqlite3_errmsg(db))) }
-            return rows
+            if !cat.nameWords.isEmpty {   // LB-079: food places named "... Sushi", "Thai ..." without a cuisine tag
+                let words = cat.nameWords.map { "\"\($0)\"" }.joined(separator: " OR ")
+                terms.append("(t.amenity IN (\(quoted(StopCategories.cuisineAmenities))) AND t.id IN (SELECT rowid FROM place_fts WHERE place_fts MATCH 'name : (\(words))'))")
+            }
+            guard part.hasPoiTags, !terms.isEmpty else { return nil }
+            return """
+                SELECT p.id, p.kind, p.name, p.context, p.lat_e7, p.lon_e7, p.rank, p.osm_type, p.osm_id
+                FROM poi_tag t JOIN place p ON p.id = t.id
+                WHERE (\(terms.joined(separator: " OR "))) AND p.lon_e7 BETWEEN ?1 AND ?3 AND p.lat_e7 BETWEEN ?2 AND ?4
+                """
+        }
+        func fetch(_ box: [Double]) throws -> [SearchResult] {
+            try each { part in
+                guard let sql = sql(part) else { return [] }
+                return try part.rows(sql, bind: { st in
+                    for (i, v) in box.enumerated() { sqlite3_bind_int64(st, Int32(1 + i), Int64((v * 1e7).rounded())) }
+                }) { self.result($0, focus: q.focus) }
+            }
         }
         let user = q.bbox ?? [-180, -90, 180, 90]
         func order(_ rs: [SearchResult]) -> [SearchResult] {
@@ -425,40 +409,81 @@ public final class SearchIndex {
         return order(try fetch(user))
     }
 
+    // MARK: reverse lookup
+
+    /// The door nearest to a point, from the address points and OSM's address rows, or nil when there is none within `withinM` metres.
+    public func nearestAddress(to c: Coordinate, withinM: Double = 150) throws -> SearchResult? {
+        let dLat = withinM / 111_195, dLon = dLat / max(cos(c.lat * .pi / 180), 0.05)
+        let found: [SearchResult] = try each { p in
+            var out = try p.rows("""
+                SELECT id, kind, name, context, lat_e7, lon_e7, rank, osm_type, osm_id FROM place
+                WHERE kind = 0 AND lat_e7 BETWEEN ?1 AND ?2 AND lon_e7 BETWEEN ?3 AND ?4
+                """, bind: { st in
+                for (i, v) in [c.lat - dLat, c.lat + dLat, c.lon - dLon, c.lon + dLon].enumerated() { sqlite3_bind_int64(st, Int32(i + 1), Int64(v * 1e7)) }
+            }) { self.result($0, focus: c) }
+            guard p.hasAddressPoints else { return out }
+            // a row's position is the south-west corner of its points: streets starting up to 0.2 degrees away can reach the point
+            let reach = 20_000, la = Int(c.lat * 1e5), lo = Int(c.lon * 1e5), y = Int(dLat * 1e5) + 1, x = Int(dLon * 1e5) + 1
+            out += try p.rows("""
+                SELECT id, name, context, lat_e5, lon_e5, points FROM addr_street
+                WHERE lat_e5 BETWEEN \(la - reach) AND \(la + y) AND lon_e5 BETWEEN \(lo - reach) AND \(lo + x)
+                """) { st -> SearchResult? in
+                let lat0 = Int(sqlite3_column_int64(st, 3)), lon0 = Int(sqlite3_column_int64(st, 4))
+                guard let blob = sqlite3_column_blob(st, 5),
+                      let n = Self.nearestPoint(UnsafeRawBufferPointer(start: blob, count: Int(sqlite3_column_bytes(st, 5))), to: (la - lat0, lo - lon0), within: (y, x)) else { return nil }
+                let id = Int(sqlite3_column_int64(st, 0)), loc = Coordinate(lat: Double(lat0 + n.lat) / 1e5, lon: Double(lon0 + n.lon) / 1e5)
+                return SearchResult(id: (1 << 50) | (id << 24) | (n.number & 0xFFFFFF), kind: .address, name: "\(n.number) \(Self.text(st, 1))", context: Self.text(st, 2),
+                                    location: loc, distanceM: Self.haversine(c, loc), score: 0, osm: "a\(id)/\(n.number)")
+            }
+            return out
+        }
+        return found.filter { $0.distanceM! <= withinM }.min { ($0.distanceM!, $0.id) < ($1.distanceM!, $1.id) }
+    }
+
+    /// The point of a packed street closest to `target`, among those inside the box `within` around it (1e-5 degrees from the row's corner).
+    private static func nearestPoint(_ b: UnsafeRawBufferPointer, to target: (Int, Int), within: (Int, Int)) -> (number: Int, lat: Int, lon: Int)? {
+        var i = 0, number = 0, best: (number: Int, lat: Int, lon: Int)?, bestD = Int.max
+        func next() -> Int? {
+            var v = 0, s = 0
+            while i < b.count, s < 56 { let c = b[i]; i += 1; v |= Int(c & 0x7F) << s; if c & 0x80 == 0 { return v }; s += 7 }
+            return nil
+        }
+        while let n = next(), let la = next(), let lo = next() {
+            number += n
+            let y = abs(la - target.0), x = abs(lo - target.1)
+            if y <= within.0, x <= within.1, y * y + x * x < bestD { bestD = y * y + x * x; best = (number, la, lo) }
+        }
+        return best
+    }
+
     // MARK: POI tags
 
     private func attachTags(_ results: [SearchResult]) throws -> [SearchResult] {
-        guard hasPoiTags else { return results }
-        let ids = results.filter { $0.kind == .poi }.map(\.id)
-        guard !ids.isEmpty else { return results }
-        var st: OpaquePointer?
-        defer { sqlite3_finalize(st) }
-        let sql = "SELECT id, amenity, shop, cuisine, brand, brand_wikidata, \(hasTourism ? "tourism" : "''") FROM poi_tag WHERE id IN (\(ids.map(String.init).joined(separator: ",")))"
-        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return results }
-        var tags: [Int: PoiTags] = [:]
-        func opt(_ i: Int32) -> String? { let s = Self.text(st, i); return s.isEmpty ? nil : s }
-        while sqlite3_step(st) == SQLITE_ROW {
-            tags[Int(sqlite3_column_int64(st, 0))] = PoiTags(amenity: opt(1), shop: opt(2), cuisine: opt(3), brand: opt(4), brandWikidata: opt(5), tourism: opt(6))
-        }
-        return results.map { var r = $0; r.poi = tags[r.id]; return r }
+        let ids = results.filter { $0.kind == .poi }.map { String($0.id) }.joined(separator: ",")
+        guard hasPoiTags, !ids.isEmpty else { return results }
+        func opt(_ st: OpaquePointer?, _ i: Int32) -> String? { let s = Self.text(st, i); return s.isEmpty ? nil : s }
+        let rows: [(Int, PoiTags)] = (try? each { p in
+            guard p.hasPoiTags else { return [] }
+            return try p.rows("SELECT id, amenity, shop, cuisine, brand, brand_wikidata, \(p.hasTourism ? "tourism" : "''") FROM poi_tag WHERE id IN (\(ids))") { st in
+                (Int(sqlite3_column_int64(st, 0)), PoiTags(amenity: opt(st, 1), shop: opt(st, 2), cuisine: opt(st, 3), brand: opt(st, 4), brandWikidata: opt(st, 5), tourism: opt(st, 6)))
+            }
+        }) ?? []
+        let tags = Dictionary(rows, uniquingKeysWith: { a, _ in a })
+        return results.map { var r = $0; if r.kind == .poi { r.poi = tags[r.id] }; return r }
     }
 
     /// v1.3: `source` and, for Overture places, the credit line (providers from `overture_place`).
     private func attachSource(_ results: [SearchResult]) -> [SearchResult] {
-        guard hasSource else { return results }
-        let ids = results.filter { $0.kind == .poi }.map(\.id)
-        guard !ids.isEmpty else { return results }
-        var st: OpaquePointer?
-        defer { sqlite3_finalize(st) }
-        let list = ids.map(String.init).joined(separator: ",")
-        let sql = hasOvertureTable
-            ? "SELECT p.id, p.source, coalesce(o.datasets, '') FROM place p LEFT JOIN overture_place o ON o.id = p.id WHERE p.id IN (\(list)) AND p.source != 'osm'"
-            : "SELECT id, source, '' FROM place WHERE id IN (\(list)) AND source != 'osm'"
-        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return results }
-        var found: [Int: (String, [String])] = [:]
-        while sqlite3_step(st) == SQLITE_ROW {
-            found[Int(sqlite3_column_int64(st, 0))] = (Self.text(st, 1), Self.text(st, 2).split(separator: ";").map(String.init))
-        }
+        let list = results.filter { $0.kind == .poi }.map { String($0.id) }.joined(separator: ",")
+        guard hasSource, !list.isEmpty else { return results }
+        let rows: [(Int, (String, [String]))] = (try? each { p in
+            guard p.hasSource else { return [] }
+            let sql = p.hasOvertureTable
+                ? "SELECT p.id, p.source, coalesce(o.datasets, '') FROM place p LEFT JOIN overture_place o ON o.id = p.id WHERE p.id IN (\(list)) AND p.source != 'osm'"
+                : "SELECT id, source, '' FROM place WHERE id IN (\(list)) AND source != 'osm'"
+            return try p.rows(sql) { (Int(sqlite3_column_int64($0, 0)), (Self.text($0, 1), Self.text($0, 2).split(separator: ";").map(String.init))) }
+        }) ?? []
+        let found = Dictionary(rows, uniquingKeysWith: { a, _ in a })
         return results.map { r in
             guard let (src, datasets) = found[r.id] else { return r }
             var r = r
@@ -477,7 +502,9 @@ public final class SearchIndex {
         "ne": ["northeast"], "nw": ["northwest"], "se": ["southeast"], "sw": ["southwest"],
         "xing": ["crossing"], "cv": ["cove"], "pt": ["point"], "trce": ["trace"], "sq": ["square"], "expy": ["expressway"],
         "fwy": ["freeway"], "ext": ["extension"], "hts": ["heights"], "rdg": ["ridge"], "crk": ["creek"], "wds": ["woods"],
-        "byp": ["bypass"], "mt": ["mount"], "ft": ["fort"],
+        "byp": ["bypass"], "mt": ["mount"], "ft": ["fort"], "wy": ["way"], "gtwy": ["gateway"], "gtway": ["gateway"], "plz": ["plaza"], "aly": ["alley"],
+        "vw": ["view"], "vlg": ["village"], "spgs": ["springs"], "cswy": ["causeway"], "jct": ["junction"], "hls": ["hills"], "lk": ["lake"],
+        "tpke": ["turnpike"], "rte": ["route"], "mdw": ["meadow"], "mdws": ["meadows"], "lndg": ["landing"], "hbr": ["harbor"],
     ]
 
     /// The typed text as words, lowercased and without diacritics. Apostrophes stay inside a word ("mcdonald's"; curly ones are
@@ -567,15 +594,6 @@ public final class SearchIndex {
             return alts.count == 1 ? alts[0] : "(" + alts.joined(separator: " OR ") + ")"
         }
         return groups.joined(separator: " AND ")
-    }
-
-    private static func strings(_ db: OpaquePointer?, _ sql: String) -> [String] {
-        var st: OpaquePointer?
-        defer { sqlite3_finalize(st) }
-        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return [] }
-        var out: [String] = []
-        while sqlite3_step(st) == SQLITE_ROW { out.append(text(st, 0)) }
-        return out
     }
 
     static func text(_ st: OpaquePointer?, _ i: Int32) -> String {
