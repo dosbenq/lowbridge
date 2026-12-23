@@ -47,6 +47,7 @@ final class CellDirections: @unchecked Sendable {
         if let u = Bundle.main.url(forResource: "us-highways.lbsk", withExtension: "xz", subdirectory: "MapAssets"),
            let k = try? CellSkeleton(data: Data(contentsOf: u)) { r.skeleton = k }
         r.maxTripKm = Self.maxOrdinaryTripKm
+        r.availableMemory = { let n = os_proc_available_memory(); return n > 0 ? n : nil }  // 0 in the simulator
         if let u = Bundle.main.url(forResource: "cell-components", withExtension: "json", subdirectory: "MapAssets"),
            let t = try? CellConnectivity(json: Data(contentsOf: u)) { r.connectivity = t }
         router = r
@@ -69,6 +70,10 @@ final class CellDirections: @unchecked Sendable {
                 var got = reroute ? try r.reroute(req, cancel: cancel) : nil
                 if got == nil {
                     if let early, let f = try r.firstStretch(plain, cancel: cancel) { early(f) }
+                    if RefuseRest.isOn {  // test-only (-cellRefuseFile)
+                        NSLog("CELL_ROUTE refused too_many_roads (test file)")
+                        return .refused(code: "too_many_roads", message: "Too many roads for this trip (test).")
+                    }
                     got = try r.route(plain, cancel: cancel)
                 }
                 let (resp, st) = got!

@@ -268,4 +268,26 @@ final class UpdateAndDriveTests: XCTestCase {
         XCTAssertEqual(rebuilt.map(\.key), [tk[1], ck[1]])
         XCTAssertEqual(rebuilt.first?.tile, TileID(z: 14, x: 1, y: 3)); XCTAssertEqual(rebuilt.last?.sha256, "b")
     }
+
+    // MARK: the road cache's limit (#365)
+
+    /// A trip larger than the limit stays whole while it is held; what is not part of it makes room; saved areas neither count nor go.
+    func testATripIsNotDroppedAndSavesDoNotCount() {
+        let root = FileManager.default.temporaryDirectory.appending(path: "hold-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let c = TileDiskCache(directory: root.appending(path: "c"), limitBytes: 1000, pinnedDirectory: root.appending(path: "p"))
+        for i in 0..<5 { XCTAssertTrue(c.pin("v/saved\(i)", Data(count: 900))) }
+        XCTAssertEqual(c.totalBytes, 0); XCTAssertEqual(c.pinnedBytes, 4500)
+        for i in 0..<9 { c.put("v/old\(i)", Data(count: 100)) }
+        XCTAssertEqual(c.count, 9, "saved areas take nothing from the limit")
+        let trip = (0..<20).map { "v/trip\($0)" }
+        c.hold(Set(trip))
+        for k in trip { c.put(k, Data(count: 100)) }  // nearest first, twice the limit
+        for k in trip { XCTAssertTrue(c.contains(k), k) }
+        XCTAssertFalse((0..<9).contains { c.contains("v/old\($0)") })
+        c.hold([])  // the trip is over
+        XCTAssertLessThanOrEqual(c.totalBytes, 1000)
+        XCTAssertTrue(c.contains("v/trip19"))
+        XCTAssertEqual(c.pinnedCount, 5); for i in 0..<5 { XCTAssertEqual(c.getPinned("v/saved\(i)")?.count, 900) }
+    }
 }

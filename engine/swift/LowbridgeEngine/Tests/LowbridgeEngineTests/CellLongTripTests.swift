@@ -249,6 +249,18 @@ final class CellLongTripTests: XCTestCase {
         XCTAssertThrowsError(try r.route(req)) { XCTAssertEqual(($0 as? RouteError)?.code, "too_many_roads") }
     }
 
+    /// Where the phone has little memory to give, a long trip loads fewer roads, says so, and is refused before it is too much.
+    func testTheRoadBudgetFollowsTheMemory() throws {
+        let r = try router(try store()), req = try XCTUnwrap(CellTests.trips.first { r.crowKm([$0.origin, $0.destination]) >= 4 })
+        r.config.long!.maxRoads = 3_500_000; r.config.long!.mostRoads = 4_500_000
+        func budget(_ free: Int?) -> [Int] { r.availableMemory = { free }; let b = r.roadBudget(); return [b.want, b.most] }
+        XCTAssertEqual(budget(nil), [3_500_000, 4_500_000]); XCTAssertEqual(budget(3_000_000_000), [3_500_000, 4_500_000], "an iPhone 15 Pro")
+        XCTAssertEqual(budget(750_000_000), [3_500_000, 4_000_000]); XCTAssertEqual(budget(450_000_000), [2_000_000, 2_000_000]); XCTAssertEqual(budget(100_000_000), [0, 0])
+        XCTAssertFalse(try XCTUnwrap(try { r.availableMemory = { 450_000_000 }; return try r.route(req).response.route }()).warnings.contains { $0.code == "roads_left_out" })
+        r.availableMemory = { 100_000_000 }
+        XCTAssertThrowsError(try r.route(req)) { XCTAssertEqual(($0 as? RouteError)?.code, "too_many_roads") }
+    }
+
     /// A long trip gives a first stretch from few cells: it starts like the whole route, ends on the way, and leaves the loaded roads alone.
     func testTheFirstStretchStartsLikeTheWholeRoute() throws {
         let r = try router(try store())

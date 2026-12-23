@@ -76,6 +76,11 @@ case "skeleton":
     let d = sk.encoded()
     try d.write(to: URL(fileURLWithPath: a[3]))
     print("\(sk.nodeCount) nodes, \(sk.edgeCount) edges, \(d.count) bytes, reads back: \(try CellSkeleton(data: d).edgeCount == sk.edgeCount)")
+case "towns":
+    // lowbridge-cells towns <skeleton file> <whole graph> [--inside lon0,lat0,lon1,lat1]: the skeleton's town squares against the engine's own answer on a graph that
+    // has every road. "only in the table" has to be 0: such a road would be charged too much by the bound. --inside: away from the cut of a graph of one area.
+    guard let towns = try CellSkeleton(data: Data(contentsOf: URL(fileURLWithPath: a[2]))).towns else { print("no town squares in this file"); exit(1) }
+    print(try towns.check(graph: a[3], inside: opt("--inside").map { $0.split(separator: ",").map { Double($0)! } }))
 case "bound":
     // lowbridge-cells bound <us48.graph> <trips.json> <answers dir> [--only id,id]: next to each <id>.json, the cells a route at least that fast can use
     // (<id>.tiles, Bound.swift). `trips <cells dir> ... --all-roads <answers dir>` then routes on every road of those cells.
