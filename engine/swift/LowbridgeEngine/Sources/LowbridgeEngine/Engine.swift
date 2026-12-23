@@ -362,7 +362,7 @@ public final class Engine {
             throw noLegalRoute(hit, vehBlocks, vf, closed: o.blocked, outNodes: outNodes, inNodes: inNodes)
         }
         let warn = hit.map { (e, b) -> Warning in
-            let l = graph.label(e), name = l.name.isEmpty ? (l.ref.isEmpty ? "way \(graph.wayId(e))" : l.ref) : l.name
+            let name = roadName(e) ?? "an unnamed road"
             let p = graph.coord(node: graph.source(e))
             return Warning(code: b.missing != nil ? "unverified_limits" : b.assumed ? "conditional_assumed" : "restriction_detour",
                            message: "Avoids \(name): " + b.text, location: Coordinate(lat: p.lat, lon: p.lon), maneuver_index: nil, osm_way_id: graph.wayId(e))
@@ -373,7 +373,7 @@ public final class Engine {
         func openedWarnings(_ edges: [Int]) -> [Warning] {
             [(edges.first { openOut.contains(UInt32($0)) }, "Your origin can only be left over"),
              (edges.last { openIn.contains(UInt32($0)) }, "Your destination can only be reached over")].compactMap { e, text in
-                e.map { Warning(code: "destination_only", message: "\(text) a destination-only road, \(roadName($0))", location: start(of: $0), maneuver_index: nil, osm_way_id: graph.wayId($0)) }
+                e.map { Warning(code: "destination_only", message: "\(text) a destination-only road" + (roadName($0).map { ", \($0)" } ?? ""), location: start(of: $0), maneuver_index: nil, osm_way_id: graph.wayId($0)) }
             }
         }
         func finish(_ r: SearchResult) -> Route {
@@ -405,8 +405,8 @@ public final class Engine {
         return Computed(route: route, routes: [route] + (try alternatives(n, best: r, bestDuration: route.duration_s, o, fs: fs, bs: bs, run: run, finish: finish)))  // Alternatives.swift
     }
 
-    /// Name, else ref, else way id of an edge's road.
-    func roadName(_ e: Int) -> String { let l = graph.label(e); return l.name.isEmpty ? (l.ref.isEmpty ? "way \(graph.wayId(e))" : l.ref) : l.name }
+    /// Name, else ref, of an edge's road; nil when it has neither. Messages never show a way id (NAV-12b): see `roadPhrase`.
+    func roadName(_ e: Int) -> String? { let l = graph.label(e); return !l.name.isEmpty ? l.name : (!l.ref.isEmpty ? l.ref : nil) }
     func start(of e: Int) -> Coordinate { let p = graph.coord(node: graph.source(e)); return Coordinate(lat: p.lat, lon: p.lon) }
 
     /// `no_legal_route` for a vehicle, saying which limit stops it (#340): when an end is closed in by roads the vehicle may not use, that end and
@@ -419,9 +419,9 @@ public final class Engine {
             // the road of the car route when it is on the rim, else any on it
             guard let b = (forward ? hit.first { ways.contains(graph.wayId($0.0)) } : hit.last { ways.contains(graph.wayId($0.0)) })
                     ?? rim.lazy.compactMap({ e in vehBlocks[e].map { (Int(e), $0) } }).first else { continue }
-            first.append(b); text.append("\(what) \(roadName(b.0)): \(b.1.text)")
+            first.append(b); text.append("\(what) \(roadName(b.0) ?? "an unnamed road"): \(b.1.text)")
         }
-        if text.isEmpty, let b = hit.first { text = ["the first on the way is \(roadName(b.0)): \(b.1.text)"] }
+        if text.isEmpty, let b = hit.first { text = ["the first on the way is \(roadName(b.0) ?? "an unnamed road"): \(b.1.text)"] }
         var seen = Set<UInt64>()
         let list = (first + hit).filter { seen.insert(graph.wayId($0.0)).inserted }.prefix(5)
         return RouteError(code: "no_legal_route", message: "every route breaks this vehicle's limits; " + text.joined(separator: "; "),
