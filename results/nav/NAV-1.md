@@ -88,6 +88,13 @@ The same 148 trips, each rerouted from 300 m beside the point a third of the way
 130 were answered on the loaded roads; 18 had to plan again. The short time comes from the edge of the ground read in full: a small road there can miss part of the junction density its urban slowdown depends on. Asking for a wider margin would send most
 reroutes to the network, so it stays.
 
+## Alternatives and live traffic (NAV-2)
+
+The router's main graph now leaves out the roads alternatives need, so NAV-2's wider join (every road of the route's cells, and the `mid` cells of the box) still makes them. `lowbridge-cells nav2`, before and with `long100`: the same alternatives (Chicago to Milwaukee 2, +3.3 and +24.2 min;
+Seattle to Portland 1, +8.8 min), the same routes under its made-up jam and closure. In the app, Chicago to Milwaukee shows its 2 alternatives.
+
+**Over 400 km there are no alternatives**: that join would hold every road of hundreds of cells. On such a trip live traffic is used only while the best route under it stays on the ground around the planned route; otherwise the plan keeps typical speeds.
+
 ## Memory
 
 Peak memory footprint of `lowbridge-cells`, one fresh process per trip, cells and joined graph mapped from files as in the app:
@@ -112,10 +119,10 @@ Peak memory footprint of `lowbridge-cells`, one fresh process per trip, cells an
 | Chicago to Denver | 279 MB | 310 MB | 297 MB | 44 MB |
 
 Travel times are the reference's to the millisecond. Through Directions itself (`-route`), New York to Los Angeles plans with instructions and lanes, and Seattle to Anchorage is refused in 1.2 s with the message about Canada.
-With the location permission given, the map is loaded and the route line and lane markers are drawn across it. The whole app peaked at **407 MB** on that trip with the cells on disk; with nothing cached its memory was not sampled. Planning took 25 s from disk and 78 to 137 s with nothing cached, on a loaded Mac
+With the location permission given, the map is loaded and the route line and lane markers are drawn across it. The whole app peaked at **377 to 409 MB** on that trip, the 409 MB with nothing cached. Planning took 25 to 28 s from disk and 38 to 137 s with nothing cached, depending on what else the Mac was doing
 (82 and 85 s for the two coast-to-coast trips in the bench).
 
-The bench starts its trips while the app is still small (41 MB before the first one), so its table may hold less of the map than a user's session does; the 407 MB is with the map on screen.
+The bench starts its trips while the app is still small (41 MB before the first one), so its table may hold less of the map than a user's session does; the 377 to 409 MB are with the map on screen.
 
 ## Time
 
