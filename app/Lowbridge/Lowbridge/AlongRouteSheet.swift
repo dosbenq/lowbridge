@@ -1,6 +1,7 @@
 import CoreLocation
 import LowbridgeAlongRoute
 import LowbridgeEngine
+import LowbridgeGuidance
 import LowbridgePlaces
 import LowbridgeSearch
 import Observation
@@ -157,7 +158,9 @@ extension RouteModel {
         let line = r.geometry.coordinates
         func along(_ c: CLLocationCoordinate2D) -> Double { StopInsertion.alongM(lat: c.latitude, lon: c.longitude, route: line, routeLengthM: r.distance_m) }
         let c = CLLocationCoordinate2D(latitude: row.stop.lat, longitude: row.stop.lon)
-        let i = StopInsertion.index(newAlongM: along(c), existingAlongM: stops.map { along($0.coord) })
+        let passed = reachedUncommitted
+        let natural = StopInsertion.index(newAlongM: along(c), existingAlongM: stops.map { along($0.coord) })
+        let i = StopNumbering.insertionIndex(natural: natural, passed: passed, count: stops.count)  // never before a stop already reached
         stops.insert(Stop(coord: c, name: row.stop.name), at: i)
         PlacesStore.shared.addRecent(Place(name: row.stop.name, coord: c))
         NSLog("ALONG_ADD name=%@ index=%d stops=%d navigating=%d", row.stop.name, i, stops.count, navigating ? 1 : 0)

@@ -44,20 +44,13 @@ extension RouteModel {
         if route != nil, error == nil, !navigating { startNavigation(); tracker?.seekOnFirstFix = true }  // the car is somewhere along the saved route
     }
 
-    /// Stops already reached but not yet dropped from `stops` (that happens when the next route is accepted, `StopNumbering.commit`): they stay the first
-    /// entries, so reordering or removing must not touch them or move another stop in front of them, or the next route would drop the wrong stop and send the
-    /// driver back to one already made.
-    private var reachedPrefix: Int { navigating ? min(StopNumbering.passed(route: route, step: progress?.step ?? 0), stops.count) : 0 }
-    func moveStops(from: IndexSet, to: Int) {
-        let p = reachedPrefix, movable = IndexSet(from.filter { $0 >= p })
-        guard !movable.isEmpty else { return }
-        stops.move(fromOffsets: movable, toOffset: max(to, p)); stopsChanged()
-    }
-    func removeStops(at: IndexSet) {
-        let p = reachedPrefix, removable = IndexSet(at.filter { $0 >= p })
-        guard !removable.isEmpty else { return }
-        stops.remove(atOffsets: removable); stopsChanged()
-    }
+    /// Stops already reached but not yet dropped from `stops` (the next accepted route does that, `StopNumbering.commit`). They stay the first
+    /// entries: reordering, removing or adding must not touch them or go in front of them, or the next route would drop the wrong stop and send
+    /// the driver back to one already made (rules and tests: `StopNumbering`, `StopEditsWhileDrivingTests`).
+    var reachedUncommitted: Int { navigating ? min(StopNumbering.passed(route: route, step: progress?.step ?? 0), stops.count) : 0 }
+
+    func moveStops(from: IndexSet, to: Int) { if StopNumbering.move(&stops, from: from, to: to, passed: reachedUncommitted) { stopsChanged() } }
+    func removeStops(at: IndexSet) { if StopNumbering.remove(&stops, at: at, passed: reachedUncommitted) { stopsChanged() } }
 
     func stopsChanged() {
         addingStop = false; overlayVersion += 1
