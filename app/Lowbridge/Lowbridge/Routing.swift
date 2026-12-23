@@ -42,6 +42,11 @@ final class RouteModel {
         didSet { avoid.save(); if avoid != oldValue, destination != nil { Task { await compute() } } }
     }
     var timing: String?                           // debug label
+    /// NAV-22 (US-31): leave now, depart at or arrive by (RouteModel+Timing.swift); a change re-routes.
+    var tripTime = TripTiming.fromLaunchArguments() { didSet { if tripTime != oldValue { timingChanged(); if destination != nil && !navigating { Task { await compute() } } } } }
+    var timingNote: String?                       // "Leave by 7:12 AM to arrive by 8:00 AM"
+    var panelHeight: CGFloat = 0                  // measured, so the map fits the routes above the panel
+    var previewFits: Bool?                        // UI tests: every route is inside the part of the map the panel leaves free
     var camera: CameraCommand?
     var overlayVersion = 0           // bumped when line or pins change; the map redraws only then
     var nextPressIsStart = true
@@ -55,7 +60,7 @@ final class RouteModel {
     @ObservationIgnored var cellCancel: RouteService.Cancel?
     @ObservationIgnored var rerouteRetryAt = 0.0
     // Live guidance (LB-027): `progress` changes on every fix while navigating.
-    private(set) var navigating = false
+    private(set) var navigating = false { didSet { DepartureOverride.shared.suspended = navigating } }  // NAV-22: a drive leaves now
     var progress: GuidanceProgress?
     var rerouting = false
     private(set) var routeID = 0                                 // bumped whenever `route` is replaced
@@ -171,6 +176,7 @@ final class RouteModel {
         if let p = args.string(forKey: "stops")?.split(separator: ",").compactMap({ Double($0) }), p.count >= 2 {  // `-stops lat,lon,lat,lon`
             stops = stride(from: 0, to: p.count - 1, by: 2).map { Stop(coord: .init(latitude: p[$0], longitude: p[$0 + 1]), name: "Stop \($0 / 2 + 1)") }
         }
+        DepartureOverride.shared.set(tripTime)  // NAV-22: -departAt / -arriveBy
         if destination != nil { await compute() }
         if args.integer(forKey: "alt") > 0 {
             for _ in 0..<100 where routes.count <= args.integer(forKey: "alt") { try? await Task.sleep(for: .milliseconds(100)) }  // #145: alternatives arrive after the route
@@ -390,6 +396,7 @@ final class RouteModel {
             if !navigating { traffic = nil }
             if !navigating {  // NAV-2: on the graph the route was planned on, region or cells
                 Task {
+                    let r = await refineArriveBy(mine, r, o, d)  // NAV-22: arrive-by finds its departure first
                     await applyLiveTraffic(mine, r, o, d)  // LB-199: then the same request again with live speeds, when there is a key
                     if stops.isEmpty { await addAlternatives(mine, o, d) }  // LB-050: none with stops
                 }
