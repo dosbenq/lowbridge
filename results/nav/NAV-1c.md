@@ -1,6 +1,7 @@
 # NAV-1c: long trips read twice the roads since the new arrival times (#365)
 
-@@SUM@@
+**New York to Los Angeles reads 173 MB of roads again instead of 349 (157 before #350), and the whole app peaks at 413 MB while planning and starting it.** The cause was #350, as suspected: the planner took towns for open country wherever only the highways were loaded. A small table of the towns, shipped with
+the app, fixes it. 104 of 105 trips have the same route as with `main`'s planner; the other one takes 12 s longer in 18.8 h. "Roads are on your phone" is now true when it is said. Simulator and Mac; no iPhone.
 
 ## The cause
 
@@ -41,26 +42,37 @@ That would make the bound charge a road too much and could lose the best route. 
 Against our older North Carolina graph, made from another OSM extract, 967 of 3.19 million roads differ. So the table belongs to one set of cells, like the skeleton it is in: the app only uses it with that set, and the monthly refresh makes both.
 **Source and licence:** computed from the published cells alone, which are OpenStreetMap data of 2026-12-15 (ODbL). No other source.
 
-## The 49 trips against `main` (f51f47c)
+## Against `main`'s planner
 
-Engine on the Mac, iOS malloc setting, one process a trip.
+On the final merged code (b6403e0). `main`'s engine as of f51f47c, the last one before the early start (#369), which plans the same whole routes. Engine on the Mac, iOS malloc setting, one process a trip.
+
+**49 national trips of `us_sanity.py` and their 7 reversals: all 56 the same.** The 24 long trips and the 25 with stops or avoided roads:
 
 | | `main` | This branch |
 |---|---|---|
-| New York to Los Angeles, read and peak | 349 MB, 618 MB | **173 MB, 335 MB** |
-| Los Angeles to New York | 349 MB, 620 MB | **172 MB, 333 MB** |
-| New York to Los Angeles avoiding tolls | 363 MB, 658 MB | **213 MB, 424 MB** |
-| 24 long trips, read together / largest peak | 2,810 MB / 620 MB | **2,414 MB / 452 MB** |
-| 25 with stops or avoided roads | 2,219 MB / 658 MB | **2,030 MB / 556 MB** |
+| New York to Los Angeles, read and peak | 349 MB, 618 MB | **173 MB, 338 MB** |
+| Los Angeles to New York | 349 MB, 620 MB | **172 MB, 337 MB** |
+| New York to Los Angeles avoiding tolls | 363 MB, 658 MB | **213 MB, 405 MB** |
+| 24 long trips, read together / largest peak | 2,810 MB / 620 MB | **2,402 MB / 441 MB** |
+| 25 with stops or avoided roads | 2,219 MB / 658 MB | **2,007 MB / 496 MB** |
 
 - **48 of 49 routes are the same in every field.** Durham to Boston avoiding highways takes 12 s longer in 18.8 h. It is over the road budget in both versions (over 10 million roads are possible), so neither shows the best route for certain; both say so.
-- That trip peaks at 556 MB, `main` at 520. `main` started from a time 53 min too low, read fewer cells (351), and needed 12 rounds to come up to the real one. This branch reads 332 cells but joins its 3.4 million roads at once. A first version read 493 cells and peaked at 678 MB.
+- That trip peaks at 496 MB, `main` at 520. `main` started from a time 53 min too low and needed 12 rounds to come up to the real one; this branch needs 4. Its peak is in joining the roads that are left, over 3 million. A first version of this branch read 493 cells to complete a bound of 11.8 million roads that is then cut, and peaked at 678 MB; it now stops reading once the count is over twice the budget.
 - The 24 long trips read 2,227 MB before #350. What is left over that is the wider spread of ways that are nearly as fast at the new speeds.
 - **North Carolina:** 148 of 148 trips the same as on the whole graph, with a skeleton made from the same cells.
 
 ## In the app
 
-@@APP@@
+Release build of b6403e0, iPhone 17 Pro simulator, iOS 27.2, a new install for each run, the published cells over the Mac's own connection. Guidance is started when the trip is planned. The peak is the whole app's, map included.
+
+| Trip | Peak memory | Roads read | Roads of the way stored |
+|---|---|---|---|
+| New York to Los Angeles | **413 MB** | 165 MB | all 4,490 km; 91 MB |
+| The same with the cache limit at 60 MB | 409 MB | 165 MB, then 81 MB again | all 4,490 km; the cache holds 91 MB |
+| New York to Los Angeles avoiding tolls | 545 MB | 201 MB | all 4,535 km |
+| Durham to Boston avoiding highways | 492 MB | 231 MB | all 1,270 km |
+
+Before, the app with `main`'s planner peaked at 759 MB on New York to Los Angeles (in NAV-1b's slow-network run, where the trip was planned but not started), and a drive showed "ready" with 86 km stored without a gap.
 
 ## Is the memory safe on a phone?
 
