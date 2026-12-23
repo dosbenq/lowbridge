@@ -24,7 +24,7 @@ struct ManeuverCard: View {
                             Text(arrived ? "You have arrived" : m.instruction).font(Theme.Text.instruction).fixedSize(horizontal: false, vertical: true)
                             if arrived, let s = model.arrivalSession.side {
                                 Label(ArrivalSide.sentence(s), systemImage: s == .right ? "arrow.turn.up.right" : "arrow.turn.up.left").font(Theme.Text.instruction)
-                                    .accessibilityIdentifier("arrival-side")  // NAV-24 (US-27)
+                                    .accessibilityElement(children: .ignore).accessibilityLabel(ArrivalSide.sentence(s)).accessibilityIdentifier("arrival-side")  // NAV-24 (US-27)
                             }
                             if !m.road.isEmpty && !arrived { Text(m.road).font(Theme.Text.secondary).foregroundStyle(.secondary) }
                         }

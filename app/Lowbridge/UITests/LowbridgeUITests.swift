@@ -144,10 +144,10 @@ final class DriveTests: LowbridgeUITestCase {
         waitStatus(["arrived=1"], timeout: 240)
         XCTAssertTrue(app.staticTexts["You have arrived"].exists, "the existing arrival text stays")
         waitStatus(["arrivalSide=\(expectedSide)"], timeout: 15)
-        let side = app.descendants(matching: .any)["arrival-side"]
+        let side = app.descendants(matching: .any)["arrival-side"].firstMatch
         XCTAssertTrue(side.waitForExistence(timeout: 10), "side-of-street line")
         XCTAssertTrue(side.label.contains("on the \(expectedSide)"), "side line says \(side.label)")
-        let summary = app.descendants(matching: .any)["arrival-summary"]
+        let summary = app.descendants(matching: .any)["arrival-summary"].firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 10), "trip summary")
         XCTAssertTrue(summary.label.contains("mi") || summary.label.contains("ft"), "summary has a distance: \(summary.label)")
         // parking: the two lots of the fixture, nearest first; the walking handoff is offered (not tapped: it leaves the app)
@@ -162,7 +162,7 @@ final class DriveTests: LowbridgeUITestCase {
         waitStatus(["parked=1"], timeout: 10)
         app.buttons["End"].tap()
         waitStatus(["navigating=0", "route=0"], timeout: 15)
-        let row = app.descendants(matching: .any)["parked-car-row"]
+        let row = app.descendants(matching: .any)["parked-car-row"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), "the saved spot is offered with no route")
         app.buttons["Forget where the car is"].tap()
         waitStatus(["parked=0"], timeout: 10)
