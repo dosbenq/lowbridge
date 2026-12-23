@@ -193,9 +193,12 @@ The loop above holds every road of every cell it loads, which is gigabytes for a
 1. **First route.** The highway skeleton (below) gives the least highway time from the start and to the end at every junction, so the highway tiles a good route can use are known before
    anything is fetched. Those `hw` cells, the local cells at the stops and the local cells under the skeleton's best way are read. Away from the stops only roads up to `road_class` 3 (secondary) are joined.
 2. **Bound.** The search never charges a road less than its floor (`SearchFloor.swift`): `weight_ms` times the factor of its class and place at the trip's time of day (below 1 for highways outside towns; 1 for heavy trucks, which choose by other times), plus the signals, signed stops
-   and minor-road preference that are sure to count. Town or country is told from the junctions of the loaded cells; a junction that is missing can only make a road cheaper. Two plain Dijkstra searches over every road of the loaded cells (times only, about
+   and minor-road preference that are sure to count. Town or country is told from the junctions of the loaded cells and from the town squares of the skeleton file (below), which know the towns on highways whose side streets are not loaded; a town that neither knows can only make a road cheaper. Two plain Dijkstra searches over every road of the loaded cells (times only, about
    16 bytes a road, `CellBound.swift`) give `from` and `to`. A road with `from + floor + to` above what the search paid for the route found is on no better route, whatever its class, and is left out; all others are joined.
    Avoided roads count at the search's price.
+   **Road budget:** when more than 3.5 million roads are possible (fewer where the phone has less memory to give: 150 bytes a road, 150 MB kept for the rest of the app), a bound that is a little over is tried once
+   with a lower limit; the route is still proven when it comes in under it. Else the smallest road classes are left out in the middle and the route carries the warning `roads_left_out`. Over 4.5 million with only primary roads and up, or over what fits in memory, the
+   trip is refused (`too_many_roads`). When over twice the budget is possible, no more cells are read to complete the bound.
 3. **More cells.** A local cell that is not loaded is fetched when a route that fast could pass through it: leave the known roads at one node and come back at another in the same cell, at 90 km/h in a straight line,
    no more than 10 s later than the known roads get there. Then step 2 again.
 4. **Exact costs.** Every road is kept within 10 km of a stop, in the zoom-15 tiles under the route and next to them (two tiles to each side: a road's cost depends on the junction density around it), and the cells that ground or a side road of the route's junctions lies in are loaded. Roads left out elsewhere can only make the rest look cheaper, so the loop is: route, take in full what the route touches,
@@ -205,8 +208,11 @@ The loop above holds every road of every cell it loads, which is gigabytes for a
 A trip with no highway between its stops uses the ordinary loop. A restriction that names a road left out counts as unknown, like one whose cell is not loaded.
 
 **Highway skeleton (`.lbsk`).** The `hw` level of one set as a plain graph: dead ends removed, each chain of road pieces between two junctions one edge, a node at least every
-5 km. `"LBSK"`, then unsigned LEB128 varints (zigzag where signed): version (1), nodes and edges of the graph the set was cut from (a reader allows more time when the skeleton is another set's), `n`, `m`; per node
-latitude and longitude in 1e-4 degrees as signed differences from the node before, and its out-degree; per edge the target minus the source (signed); per edge the time in 0.1 s; per edge one byte of bits (1 toll, 2 ferry, 4 motorway).
+5 km. `"LBSK"`, then unsigned LEB128 varints (zigzag where signed): version (2; 1 ends after the bits), nodes and edges of the graph the set was cut from (a reader allows more time when the skeleton is another set's), `n`, `m`; per node
+latitude and longitude in 1e-4 degrees as signed differences from the node before, and its out-degree; per edge the target minus the source (signed); per edge the time in 0.1 s; per edge one byte of bits (1 toll, 2 ferry, 4 motorway); per edge one byte, the share of its time that is in towns, in 255ths, rounded down; then the town squares.
+**Town squares:** every 0.01 degree square with at least 15 junctions per km2 (`urban_junctions_per_km2`), by the engine's own rule on every road of the set: the limit times 10; the number of rows; per row the latitude
+index minus that of the row before, the number of runs, and per run the squares skipped since the last run (from -180 degrees) and its length. The area of a square is taken as large as it is anywhere in it, so a square is never listed that the engine takes for country.
+They are computed from the cells alone, so they are OpenStreetMap data of the same date and under the same licence (ODbL). `lowbridge-cells towns <skeleton> <whole graph>` checks them.
 Stored xz-compressed. `lowbridge-cells skeleton <cells dir> <out>` writes it. It is made again with every new cell set and ships in the app (`MapAssets/us-highways.lbsk.xz`), next to `cell-components.json`.
 
 ## What the Swift reader needs (WW-7)
