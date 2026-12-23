@@ -110,6 +110,7 @@ extension CellRouter {
                 let legs = route.legs?.map(\.duration_s) ?? [route.duration_s]
                 let price = engine!.searchPriceMs(route, req)
                 let paid = trips.indices.map { UInt64(max(0, Int64(((legs.count == trips.count ? legs[$0] : route.duration_s) * 1000).rounded(.up)) + price)) }
+                let floor = engine!.searchFloor(req)
                 let holds = filter.possible != nil && zip(paid, bounded).allSatisfy { $0 <= $1 }
                 done = holds && new.isEmpty && filter.full.tiles.count == tiles
                 trace?("round \(it + 1): \(new.count) new cells, \(filter.full.tiles.count - tiles) new full tiles, bound \(holds ? "holds" : "grows")")

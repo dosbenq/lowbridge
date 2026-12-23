@@ -87,7 +87,6 @@ public final class IntersectionModel {
     let signalMs: [Int: UInt32], stopMs: [Int: UInt32]
     /// Per edge: row of `factors` (road class, `link` = 10, other = 11), plus 16 for an urban edge.
     let kind: [UInt8]
-    let ruralF: [Double], urbanF: [Double]
     public let urbanEdges: Int
     /// Junctions per 0.01 degree grid cell.
     let junctionCells: [Int64: Int]
@@ -185,10 +184,6 @@ public final class IntersectionModel {
         }
         signalMs = sig.filter { $0.value > 0 }; stopMs = stop.filter { $0.value > 0 }
         // Town or country: junction density on a 0.01 degree grid.
-        let names = ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "service", "track", "link", "other"]
-        let rural = names.map { p.rural_time_factor[$0] ?? 1 }
-        ruralF = rural
-        urbanF = names.map { p.urban_time_factor[$0] ?? 1 }
         var cells: [Int64: Int] = [:], kd = [UInt8](repeating: 11, count: m), nu = 0
         func cell(_ u: Int) -> Int64 { Self.densityCell(g.coord(node: u)) }
         for v in 0..<n where rd[v] >= 3 { cells[cell(v), default: 0] += 1 }
@@ -250,13 +245,21 @@ public final class IntersectionModel {
     }
 
     /// Midday-relative factors on the speed-limit time by `kind` at a time of day.
-    func factors(_ t: TimeOfDay) -> [Double] {
+    func factors(_ t: TimeOfDay) -> [Double] { Self.factors(params, t) }
+    static let classNames = ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "service", "track", "link", "other"]
+    static func factors(_ p: IntersectionParams, _ t: TimeOfDay) -> [Double] {
         (0..<32).map { k in
             let c = k & 15
             guard c < 12 else { return 1 }
-            guard k & 16 != 0 else { return ruralF[c] }
-            return max(urbanF[c] * (c <= 1 ? t.freewayFactor : t.streetFactor), ruralF[c])
+            let rural = p.rural_time_factor[classNames[c]] ?? 1
+            guard k & 16 != 0 else { return rural }
+            return max((p.urban_time_factor[classNames[c]] ?? 1) * (c <= 1 ? t.freewayFactor : t.streetFactor), rural)
         }
+    }
+    /// The emptiest hour of the profile: free flow.
+    static func freeFlow(_ p: IntersectionParams) -> TimeOfDay {
+        func low(_ v: KeyPath<DayProfile, [Double]>) -> Int { Int(((p.day_profile.values.flatMap { $0[keyPath: v] }.min() ?? 1) - 1) / TimeOfDay.step) }
+        return TimeOfDay(street: low(\.street), freeway: low(\.freeway))
     }
 
     /// Edge weights of the base model: speed-limit time x the typical-speed factor of its class, place and time of day + signal, stop and
@@ -272,9 +275,7 @@ public final class IntersectionModel {
             let x = Double(g.wt[e]) * f[Int(kind[e])] + Double(signalMs[e] ?? 0) + Double(stopMs[e] ?? 0)
             wt[e] = UInt32(max(1, min(x.rounded(), Double(UInt32.max / 4))))
         }
-        // Free flow: the emptiest hour of the profile.
-        func low(_ v: KeyPath<DayProfile, [Double]>) -> Int { Int(((params.day_profile.values.flatMap { $0[keyPath: v] }.min() ?? 1) - 1) / TimeOfDay.step) }
-        let free = factors(TimeOfDay(street: low(\.street), freeway: low(\.freeway))), kind = kind, g = g
+        let free = factors(Self.freeFlow(params)), kind = kind, g = g
         let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: "base", tripConstantS: 0,
                           endDelayMs: signalMs.merging(stopMs) { $0 + $1 }, freeMs: { Double(g.wt[$0]) * free[Int(kind[$0])] })
         if baseCache.count >= 2 { baseCache.removeFirst() }

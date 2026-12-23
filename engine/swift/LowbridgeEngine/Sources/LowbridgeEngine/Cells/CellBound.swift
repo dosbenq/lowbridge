@@ -66,8 +66,7 @@ struct BoundGraph {
         var nodeAt = 0, edgeAt = 0
         for (i, c) in ordered.enumerated() {
             let keys = try c.array("n_osm", as: UInt64.self), fo = try c.array("first_out", as: UInt32.self), tw = try c.array("e_w", as: UInt32.self), et = try c.array("e_tgt", as: UInt32.self)
-            let ef = try c.array("e_flags", as: UInt16.self), rc = try c.array("e_rc", as: UInt8.self), len = try c.array("e_len", as: UInt32.self)
-            guard fo.count == keys.count + 1, tw.count == et.count, rc.count == et.count, ef.count == et.count, len.count == et.count, Int(fo.last ?? 0) == et.count else { throw CellError.corrupt("array lengths of \(c.level)/\(c.x)/\(c.y)") }
+            guard fo.count == keys.count + 1, tw.count == et.count, Int(fo.last ?? 0) == et.count else { throw CellError.corrupt("array lengths of \(c.level)/\(c.x)/\(c.y)") }
             ll.append(contentsOf: try c.array("n_latlon", as: Int32.self))
             for u in 0..<keys.count {
                 first.append(UInt32(edgeAt) + fo[u])
@@ -76,27 +75,7 @@ struct BoundGraph {
             }
             for j in 0..<et.count {
                 if et[j] != NONE { tgt[edgeAt + j] = UInt32(nodeAt) + et[j] }
-                w[edgeAt + j] = floor.weight(tw[j], roadClass: rc[j], flags: ef[j])
             }
-            if floor.signalMs > 0 || floor.stopMs > 0 || floor.giveWayMs > 0 {
-                // only what `IntersectionModel` is sure to charge: a signal on a road of 30 m or more, a stop or give-way sign that names its direction
-                let feat = try c.bytes("feat")
-                let signal = floor.signalMs, stop = floor.stopMs, give = floor.giveWayMs
-                var last = (edge: -1, signal: false, stop: UInt32(0))
-                for r in 0..<(feat.count / 12) {
-                    let e = feat.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: 12 * r, as: UInt32.self)) }, type = feat[12 * r + 10], dir = feat[12 * r + 11]
-                    guard e < et.count else { throw CellError.corrupt("feature edge") }
-                    if e != last.edge { last = (e, false, 0) }  // rows are sorted by road
-                    if type == 3 && !last.signal && len[e] >= 300 { last.signal = true; w[edgeAt + e] += signal }
-                    if (type == 1 || type == 2) && dir != 0 { let s = type == 1 ? stop : give; if s > last.stop { w[edgeAt + e] += s - last.stop; last.stop = s } }
-                }
-            }
-            if avoid.any {
-                for j in 0..<et.count where (avoid.tolls && ef[j] & EdgeFlag.toll != 0) || (avoid.highways && rc[j] == 0) || (avoid.ferries && ef[j] & EdgeFlag.ferry != 0) {
-                    w[edgeAt + j] = UInt32(min(Int(w[edgeAt + j]) * 10 + 60_000, Avoid.capMs))
-                }
-            }
-            if floor.minor > 0 { for j in 0..<et.count { w[edgeAt + j] += floor.preference(lengthDm: len[j], roadClass: rc[j], flags: ef[j]) } }
             if i < nLocal {
                 let be = try c.array("b_edge", as: UInt32.self), bc = try c.array("b_cell", as: UInt32.self)
                 var u = 0
@@ -125,6 +104,48 @@ struct BoundGraph {
         for i in 0..<n { rf[i + 1] += rf[i] }
         var fill = rf
         for e in 0..<m where tgt[e] != NONE { let t = Int(tgt[e]); re[Int(fill[t])] = UInt32(e); fill[t] += 1 }
+        // Town or country as `IntersectionModel` tells them apart: junctions per km2 in a 0.01 degree cell. Junctions of cells that are not loaded are missing, which only
+        // makes a town look like country, the faster of the two.
+        var junctions: [Int64: Int] = [:]
+        func grid(_ u: Int) -> Int64 { IntersectionModel.densityCell((Double(ll[2 * u]) * 1e-7, Double(ll[2 * u + 1]) * 1e-7)) }
+        if floor.hasTowns {
+            var nb: [UInt32] = []
+            for u in 0..<n where !ghost[u] {
+                nb.removeAll(keepingCapacity: true)
+                for e in Int(first[u])..<Int(first[u + 1]) where tgt[e] != NONE && !nb.contains(tgt[e]) { nb.append(tgt[e]) }
+                for i in Int(rf[u])..<Int(rf[u + 1]) { let v = src[Int(re[i])]; if !nb.contains(v) { nb.append(v) } }
+                if nb.count >= 3 { junctions[grid(u), default: 0] += 1 }
+            }
+        }
+        for (i, c) in ordered.enumerated() {
+            let tw = try c.array("e_w", as: UInt32.self), ef = try c.array("e_flags", as: UInt16.self), rc = try c.array("e_rc", as: UInt8.self), len = try c.array("e_len", as: UInt32.self)
+            guard ef.count == tw.count, rc.count == tw.count, len.count == tw.count else { throw CellError.corrupt("array lengths of \(c.level)/\(c.x)/\(c.y)") }
+            let at = cells[i].3.lowerBound
+            for u in cells[i].2 {
+                let km2 = 1.1132 * cos(Double(ll[2 * u]) * 1e-7 * .pi / 180) * 1.1057
+                let town = floor.hasTowns && Double(junctions[grid(u)] ?? 0) / km2 >= floor.urbanJunctionsPerKm2
+                for e in Int(first[u])..<Int(first[u + 1]) { w[e] = floor.weight(tw[e - at], roadClass: rc[e - at], flags: ef[e - at], town: town) }
+            }
+            if floor.signalMs > 0 || floor.stopMs > 0 || floor.giveWayMs > 0 {
+                // only what `IntersectionModel` is sure to charge: a signal on a road of 30 m or more, a stop or give-way sign that names its direction
+                let feat = try c.bytes("feat")
+                let signal = floor.signalMs, stop = floor.stopMs, give = floor.giveWayMs
+                var last = (edge: -1, signal: false, stop: UInt32(0))
+                for r in 0..<(feat.count / 12) {
+                    let e = feat.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: 12 * r, as: UInt32.self)) }, type = feat[12 * r + 10], dir = feat[12 * r + 11]
+                    guard e < tw.count else { throw CellError.corrupt("feature edge") }
+                    if e != last.edge { last = (e, false, 0) }  // rows are sorted by road
+                    if type == 3 && !last.signal && len[e] >= 300 { last.signal = true; w[at + e] += signal }
+                    if (type == 1 || type == 2) && dir != 0 { let s = type == 1 ? stop : give; if s > last.stop { w[at + e] += s - last.stop; last.stop = s } }
+                }
+            }
+            if avoid.any {
+                for j in 0..<tw.count where (avoid.tolls && ef[j] & EdgeFlag.toll != 0) || (avoid.highways && rc[j] == 0) || (avoid.ferries && ef[j] & EdgeFlag.ferry != 0) {
+                    w[at + j] = UInt32(min(Int(w[at + j]) * 10 + 60_000, Avoid.capMs))
+                }
+            }
+            if floor.minor > 0 { for j in 0..<tw.count { w[at + j] += floor.preference(lengthDm: len[j], roadClass: rc[j], flags: ef[j]) } }
+        }
         self.cells = cells; latlon = ll; self.first = first; self.tgt = tgt; self.w = w; revFirst = rf; revEdge = re; self.src = src; self.frontier = frontier
     }
 

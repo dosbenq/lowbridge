@@ -69,10 +69,10 @@ final class CellLongTripTests: XCTestCase {
             req.vehicle = hgv ? Vehicle(height_m: 4, weight_kg: 20000, hgv: true) : nil; req.departure_time = dep
             req.traffic = live ? TrafficOverlay(edges: stride(from: 0, to: g.edgeCount, by: 2).map { [$0, 100] }, age_s: 0) : nil
             let (d, _, cm) = try e.checkedOptions(req, at: nil), o = try e.searchSetup(req, RequestContext(cancel: nil), departure: d, cm: cm, at: nil).o
-            let w = (o.searchCosts ?? o.costs)!.wt, f = SearchFloor(IntersectionParams(), req)
+            let w = (o.searchCosts ?? o.costs)!.wt, f = e.searchFloor(req), m = e.intersections
             var under = 0
             for x in 0..<g.edgeCount {
-                let least = f.weight(g.weightMs(x), roadClass: g.roadClass(x), flags: g.flags(x)) + f.preference(lengthDm: UInt32(g.lengthM(x) * 10), roadClass: g.roadClass(x), flags: g.flags(x))
+                let least = f.weight(g.weightMs(x), roadClass: g.roadClass(x), flags: g.flags(x), town: m.density(x) >= m.params.urban_junctions_per_km2) + f.preference(lengthDm: UInt32(g.lengthM(x) * 10), roadClass: g.roadClass(x), flags: g.flags(x))
                 if least > w[x] + 1 { under += 1 }  // rounding
             }
             XCTAssertEqual(under, 0, "hgv \(hgv), \(dep ?? "midday"), live \(live)")

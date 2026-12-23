@@ -79,7 +79,7 @@ case "skeleton":
 case "bound":
     // lowbridge-cells bound <us48.graph> <trips.json> <answers dir> [--only id,id]: next to each <id>.json, the cells a route at least that fast can use
     // (<id>.tiles, Bound.swift). `trips <cells dir> ... --all-roads <answers dir>` then routes on every road of those cells.
-    let g = try MappedGraph(path: a[2])
+    let g = try MappedGraph(path: a[2]), junctions = g.junctions()
     let tj = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[3])!) as! [String: Any]
     let only = opt("--only").map { Set($0.split(separator: ",").map(String.init)) }
     for t in tj["trips"] as! [[String: Any]] {
@@ -94,7 +94,7 @@ case "bound":
         let price = stat["search_price_s"] as? Double ?? 0, legs = route.legs?.map(\.duration_s) ?? [secs]
         var r = (tiles: Set<CellTile>(), least: 0.0, edges: 0)
         for (i, ab) in zip(stops, stops.dropFirst()).enumerated() {
-            let x = tilesOfRoutes(g, ab.0, ab.1, within: (legs[i] + price + 1) * 1000, avoid: req.options, floor: SearchFloor(IntersectionParams(), req))
+            let x = tilesOfRoutes(g, ab.0, ab.1, within: (legs[i] + price + 1) * 1000, avoid: req.options, floor: SearchFloor(IntersectionParams(), req), junctions: junctions)
             r.tiles.formUnion(x.tiles); r.least += x.least; r.edges += x.edges
         }
         try r.tiles.sorted().map { "\($0.x)/\($0.y)" }.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)

@@ -192,8 +192,8 @@ The loop above holds every road of every cell it loads, which is gigabytes for a
 
 1. **First route.** The highway skeleton (below) gives the least highway time from the start and to the end at every junction, so the highway tiles a good route can use are known before
    anything is fetched. Those `hw` cells, the local cells at the stops and the local cells under the skeleton's best way are read. Away from the stops only roads up to `road_class` 3 (secondary) are joined.
-2. **Bound.** The search never charges a road less than its floor (`SearchFloor.swift`): `weight_ms` times the least factor of its class (below 1 for highways outside towns; 1 for heavy trucks, which choose by other times), plus the signals, signed stops
-   and minor-road preference that are sure to count. Two plain Dijkstra searches over every road of the loaded cells (times only, about
+2. **Bound.** The search never charges a road less than its floor (`SearchFloor.swift`): `weight_ms` times the factor of its class and place at the trip's time of day (below 1 for highways outside towns; 1 for heavy trucks, which choose by other times), plus the signals, signed stops
+   and minor-road preference that are sure to count. Town or country is told from the junctions of the loaded cells; a junction that is missing can only make a road cheaper. Two plain Dijkstra searches over every road of the loaded cells (times only, about
    16 bytes a road, `CellBound.swift`) give `from` and `to`. A road with `from + floor + to` above what the search paid for the route found is on no better route, whatever its class, and is left out; all others are joined.
    Avoided roads count at the search's price.
 3. **More cells.** A local cell that is not loaded is fetched when a route that fast could pass through it: leave the known roads at one node and come back at another in the same cell, at 90 km/h in a straight line,
