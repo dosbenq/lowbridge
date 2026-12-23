@@ -51,7 +51,7 @@ This drive first crashed the app each time. The cause was in the offline downloa
 ## Alternatives over 400 km
 
 `lowbridge-cells longalts` on the 24 trips:
-- **16 trips look for them, and 14 get 1 to 3.** They read 0 to 25 MB more and take 3 to 7 s. The engine's peak is at most 612 MB (Marfa to Hazard).
+- **16 trips look for them, and 14 get 1 to 3.** They read 0 to 25 MB more and take up to 15 s (7 s on a quieter Mac). The engine's peak is at most 612 MB (Marfa to Hazard).
 - 8 trips are over the 150 MB: both ways of Seattle to Miami and of New York to Los Angeles, Seattle to Atlanta, Miami to Denver, New York to New Orleans, Bangor to Jacksonville.
 - The app then leaves out those that run outside the loaded cells: on Chicago to Denver and Chicago to St Louis it showed 1.
 
@@ -66,7 +66,7 @@ On the merged code (engine as of c6387d5, with `main` up to #364):
 
 - **North Carolina, 100 km and more, against the whole NC graph: 148 of 148 the same.**
 - The engine package tests pass, and the app builds (Release, simulator). After the gates, `main`'s #367 was merged: it changes no engine file.
-- The slow runs and the alternatives table are from just before #363 and #364 were merged. The drives are on the merged code.
+- The slow runs are from just before #363 and #364 were merged. The drives, the first stretches of the 24 trips and the alternatives were run on the merged code.
 
 ## Known issues
 
