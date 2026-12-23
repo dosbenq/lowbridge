@@ -25,11 +25,15 @@ extension RouteModel {
         TrafficFeed.fixture?.startDrive()
         trafficRR = TrafficRerouter(config: Self.trafficConfig)
         trafficRR.begin(now: Date().timeIntervalSince1970)
+        trafficGate = TrafficRefreshGate()
         trafficLoop = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2))
                 guard let self, !Task.isCancelled, navigating else { return }
-                if trafficRR.due(now: Date().timeIntervalSince1970) { await trafficTick() }
+                let now = Date().timeIntervalSince1970
+                if let r = route, let p = progress { trafficGate.note(along_m: max(r.distance_m - p.remaining_m, 0), now: now) }
+                // Only while the car is moving along the route: parked, nothing is asked for and the data runs out at its max-age (NAV-23b).
+                if trafficRR.due(now: now), trafficGate.moving(now: now) { await trafficTick() }
             }
         }
     }
@@ -51,10 +55,13 @@ extension RouteModel {
         let now = Date().timeIntervalSince1970, mine = seq
         let along = max(r.distance_m - p.remaining_m, 0)
         let before = await TrafficFeed.live.requests
-        guard let got = await TrafficFeed.live.overlay(for: r, engine: eng, key: key, from_m: along) else { trafficRR.record(now: now, tiles: 0); return }
+        guard let got = await TrafficFeed.live.overlay(for: r, engine: eng, key: key, from_m: along) else {
+            trafficRR.missed(now: now, tiles: await TrafficFeed.live.requests - before)  // typical speeds; nothing decided (the data in hand runs out at its max-age)
+            return
+        }
         trafficRR.record(now: now, tiles: await TrafficFeed.live.requests - before)
         guard navigating, mine == seq, engine === eng, !rerouting else { return }
-        traffic = (got.overlay, now - got.overlay.age_s)
+        traffic = (got.overlay, now - got.overlay.age_s); trafficExpires = got.expires
         TrafficMapDriver.shared.routeTilesRefreshed()  // NAV-23: the map layer redraws from these tiles, no request
         let passed = StopNumbering.passed(route: r, step: p.step), via = remainingStops(passed: passed)
         var req = service.request(from, d, vehicle: vehicle.request, options: avoid.request, heading: routeHeading(r, along: along), via: via)
@@ -70,7 +77,7 @@ extension RouteModel {
             var rt = r
             rt.traffic = RouteTraffic(delay_s: old.delay_s, typical_s: old.typical_s, profile: [[0, 0], [along, 0], [max(r.distance_m, along + 1), old.delay_s]],
                                       covered_m: old.covered_m, closed_edges: old.closedAhead, age_s: got.overlay.age_s, source: got.overlay.source)
-            estimator.traffic = old.delay_s > 0 ? TrafficDelay(route: rt, requestedAt: now)?.hook() : nil
+            estimator.traffic = old.delay_s > 0 ? TrafficDelay(route: rt, requestedAt: now, expiresAt: got.expires)?.hook() : nil
             return
         }
         seq += 1
