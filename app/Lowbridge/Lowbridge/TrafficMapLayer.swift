@@ -125,7 +125,7 @@ enum TrafficMapLayer {
     func routeTilesRefreshed() { evaluate(peekOnly: true) }
 
     private func evaluate(peekOnly: Bool) {
-        guard visible, !busy, let map, UIApplication.shared.applicationState == .active else { return }
+        guard visible, !busy, let map, UIApplication.shared.applicationState != .background else { return }
         let c = map.centerCoordinate, u = map.userLocation?.location?.coordinate
         let b = map.visibleCoordinateBounds
         let view = TrafficMapView(south: b.sw.latitude, west: b.sw.longitude, north: b.ne.latitude, east: b.ne.longitude,
@@ -136,7 +136,11 @@ enum TrafficMapLayer {
         }
         // Active: the driver touched the map since the last pass, or the map's centre or the car moved 100 m.
         let active = interaction || asked.map { far($0.center, c) || far($0.user, u) } ?? true
-        if let fx = TrafficFeed.fixture, fx.spec.map, view.zoom >= 12 { fx.setArea(TrafficMapFixture.pieces(map)) }
+        if let fx = TrafficFeed.fixture, fx.spec.map, view.zoom >= 12 {
+            let area = TrafficMapFixture.pieces(map)
+            if area.isEmpty { return }  // the roads have not drawn yet: wait, or the first tiles would be served empty
+            fx.setArea(area)
+        }
         busy = true
         Task { [weak self] in
             let frame = await self?.store.update(live: TrafficFeed.live, key: TrafficFeed.activeKey, view: view, active: active, peekOnly: peekOnly)
