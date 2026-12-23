@@ -93,6 +93,8 @@ public final class Engine {
     lazy var snapIndex: SnapIndex = { snapBuilt = true; return SnapIndex(graph) }()
     private var snapBuilt = false
     let info: GraphInfo
+    /// Set for a graph joined from cells: where its roads are not all loaded (VehicleAccess.swift, `rim`).
+    var partlyLoaded: PartlyLoaded?
     let bbox: [Double]?
     public internal(set) var model: CostModel?     // nil when no (valid) speeds file: "learned" falls back to speed limits
     /// Constants of the turn and intersection model (TurnCosts.swift); setting them rebuilds the model on next use.
@@ -250,7 +252,8 @@ public final class Engine {
         let avoid = Avoid(tolls: opt?.avoid_tolls ?? false, highways: opt?.avoid_highways ?? false, ferries: opt?.avoid_ferries ?? false)
         if avoid.any { o.searchCosts = avoidCosts(avoid, base: o.costs) }  // Avoid.swift
         if let t = req.traffic { applyTraffic(t, req, &o, ctx) }  // LB-199: live speeds and closures on top (Traffic.swift)
-        let vf = VehicleFilter(graph, req.vehicle, at: departure)
+        var vf = VehicleFilter(graph, req.vehicle, at: departure)
+        vf.partlyLoaded = partlyLoaded
         let vehBlocks = vf.blocks(req.vehicle == nil ? condEdges : limitEdges)
         o.blocked = Set(vehBlocks.keys); o.inactiveRestrictions = vf.inactiveRestrictions()
         return Setup(o: o, fallback: fallback, avoid: avoid, vf: vf, vehBlocks: vehBlocks)
@@ -287,6 +290,7 @@ public final class Engine {
         let sides = { (s: Snap) -> [Int] in [s.edge] + (self.graph.twin(s.edge).map { [$0] } ?? []) }
         let destClosed = vf.closedDestinationOnly(limitEdges, origin: sides(so), destination: sides(sd))
         var free = o
+        let hard = o.blocked  // closed whatever the destination-only rule says
         free.blocked = destClosed
         o.blocked.formUnion(destClosed)
         // Seeds: the snapped edge and its twin. Forward cost = rest of the edge after the point,
@@ -313,22 +317,42 @@ public final class Engine {
         }
         // Search without the filter first. If its route avoids every closed edge it is also the vehicle's best route
         // (one search); else the closed edges it uses explain the detour, and the real search follows.
-        var r = vehBlocks.isEmpty ? run(o) : run(free)
-        var hit: [(Int, Block)] = []
-        if !vehBlocks.isEmpty, let c = r {
+        var r: SearchResult?, hit: [(Int, Block)] = []
+        func search() {
+            r = vehBlocks.isEmpty ? run(o) : run(free); hit = []
+            guard !vehBlocks.isEmpty, let c = r else { return }
             var seen = Set<UInt64>()
             for e in c.edges { if let b = vehBlocks[UInt32(e)], seen.insert(graph.wayId(e)).inserted { hit.append((e, b)) } }
             if !hit.isEmpty { r = run(o) }
         }
+        search()
+        if r == nil && ctx.cancelled { throw RouteError.cancelled }  // the search stopped early: not "no route"
+        // Nodes the route can leave the origin's edge by / come onto the destination's edge by.
+        let outNodes = oe.filter { !hard.contains(UInt32($0.0)) }.map { graph.target($0.0) } + ends(so)
+        let inNodes = de.filter { !hard.contains(UInt32($0.0)) }.map { graph.source($0.0) } + ends(sd)
+        // No route: an end may be closed in by destination-only roads, which are open to exactly that trip (#341, VehicleAccess.swift).
+        var openOut = Set<UInt32>(), openIn = Set<UInt32>()
+        if r == nil, !destClosed.isEmpty {
+            // Once with the vehicle's closed roads as walls, and once without: what a car could leave over tells the error below which limit
+            // stops this vehicle. `hard` stays closed for the vehicle's own search either way.
+            for h in vehBlocks.isEmpty ? [hard] : [hard, []] {
+                openOut.formUnion(vf.openedAtEnds(destClosed, hard: h, nodes: outNodes, forward: true))
+                openIn.formUnion(vf.openedAtEnds(destClosed, hard: h, nodes: inNodes, forward: false))
+            }
+            if !(openOut.isEmpty && openIn.isEmpty) {
+                free.blocked = destClosed.subtracting(openOut).subtracting(openIn)
+                o.blocked = hard.union(free.blocked)
+                search()
+                if r == nil && ctx.cancelled { throw RouteError.cancelled }
+            }
+        }
         guard let r else {
-            if ctx.cancelled { throw RouteError.cancelled }  // the search stopped early: not "no route"
             if hit.isEmpty {
                 var u = o; u.blocked.subtract(destClosed)
                 if !destClosed.isEmpty && run(u) != nil { throw RouteError(code: "no_legal_route", message: "every route passes through a destination-only road") }
                 throw RouteError(code: "no_route", message: "origin and destination are not connected")
             }
-            throw RouteError(code: "no_legal_route", message: "every route breaks this vehicle's limits",
-                             blocking: hit.prefix(5).map { Blocking(osm_way_id: graph.wayId($0.0), limit: $0.1.limit, value: $0.1.value, vehicle_value: $0.1.vehicle) })
+            throw noLegalRoute(hit, vehBlocks, vf, closed: o.blocked, outNodes: outNodes, inNodes: inNodes)
         }
         let warn = hit.map { (e, b) -> Warning in
             let l = graph.label(e), name = l.name.isEmpty ? (l.ref.isEmpty ? "way \(graph.wayId(e))" : l.ref) : l.name
@@ -338,6 +362,13 @@ public final class Engine {
         }
         let dest = [(so, "origin", req.origin), (sd, "destination", req.destination)].filter { vf.destinationOnly($0.0.edge) }.map {
             Warning(code: "destination_only", message: "Your \($0.1) is on a destination-only road", location: $0.2, maneuver_index: nil, osm_way_id: graph.wayId($0.0.edge)) }
+        /// The destination-only roads a closed-in end was let out (or in) over, one warning an end.
+        func openedWarnings(_ edges: [Int]) -> [Warning] {
+            [(edges.first { openOut.contains(UInt32($0)) }, "Your origin can only be left over"),
+             (edges.last { openIn.contains(UInt32($0)) }, "Your destination can only be reached over")].compactMap { e, text in
+                e.map { Warning(code: "destination_only", message: "\(text) a destination-only road, \(roadName($0))", location: start(of: $0), maneuver_index: nil, osm_way_id: graph.wayId($0)) }
+            }
+        }
         func finish(_ r: SearchResult) -> Route {
             var found = r
             if o.searchCosts != nil { found.costMs -= r.edges.reduce(0) { $0 + ex($1) } }  // avoid penalties are not travel time
@@ -346,12 +377,41 @@ public final class Engine {
                                turns: o.turns, vf: vf)
             if addTripConstant, let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
             if opt?.lane_corridors == true { route.lane_corridors = laneCorridors(graph, route) }  // LaneCorridor.swift (LB-066)
-            route.warnings += warn + dest + vf.windowWarnings(r.edges, departure: departure, durationS: route.duration_s) + (fallback.map { [$0] } ?? []) + avoidWarnings(avoid, r.edges) + tollWarnings(avoid, r.edges)
+            var extra: [Warning] = warn + dest
+            extra += openedWarnings(r.edges)
+            extra += vf.windowWarnings(r.edges, departure: departure, durationS: route.duration_s)
+            if let fb = fallback { extra.append(fb) }
+            extra += avoidWarnings(avoid, r.edges)
+            extra += tollWarnings(avoid, r.edges)
+            route.warnings += extra
             return route
         }
         let route = finish(r)
         guard let n = opt?.alternatives, n > 0 else { return Computed(route: route) }
         return Computed(route: route, routes: [route] + (try alternatives(n, best: r, bestDuration: route.duration_s, o, fs: fs, bs: bs, run: run, finish: finish)))  // Alternatives.swift
+    }
+
+    /// Name, else ref, else way id of an edge's road.
+    func roadName(_ e: Int) -> String { let l = graph.label(e); return l.name.isEmpty ? (l.ref.isEmpty ? "way \(graph.wayId(e))" : l.ref) : l.name }
+    func start(of e: Int) -> Coordinate { let p = graph.coord(node: graph.source(e)); return Coordinate(lat: p.lat, lon: p.lon) }
+
+    /// `no_legal_route` for a vehicle, saying which limit stops it (#340): when an end is closed in by roads the vehicle may not use, that end and
+    /// the limit on them; else the first limit on the car route. `hit`: the closed roads of the car route, in order.
+    func noLegalRoute(_ hit: [(Int, Block)], _ vehBlocks: [UInt32: Block], _ vf: VehicleFilter, closed: Set<UInt32>, outNodes: [Int], inNodes: [Int]) -> RouteError {
+        var first: [(Int, Block)] = [], text: [String] = []
+        for (nodes, forward, what) in [(outNodes, true, "the origin can only be left over"), (inNodes, false, "the destination can only be reached over")] {
+            guard let rim = vf.rim(nodes, forward: forward, closed: { closed.contains($0) }) else { continue }
+            let ways = Set(rim.map { graph.wayId(Int($0)) })
+            // the road of the car route when it is on the rim, else any on it
+            guard let b = (forward ? hit.first { ways.contains(graph.wayId($0.0)) } : hit.last { ways.contains(graph.wayId($0.0)) })
+                    ?? rim.lazy.compactMap({ e in vehBlocks[e].map { (Int(e), $0) } }).first else { continue }
+            first.append(b); text.append("\(what) \(roadName(b.0)): \(b.1.text)")
+        }
+        if text.isEmpty, let b = hit.first { text = ["the first on the way is \(roadName(b.0)): \(b.1.text)"] }
+        var seen = Set<UInt64>()
+        let list = (first + hit).filter { seen.insert(graph.wayId($0.0)).inserted }.prefix(5)
+        return RouteError(code: "no_legal_route", message: "every route breaks this vehicle's limits; " + text.joined(separator: "; "),
+                          blocking: list.map { Blocking(osm_way_id: graph.wayId($0.0), limit: $0.1.limit, value: $0.1.value, vehicle_value: $0.1.vehicle, location: start(of: $0.0)) })
     }
 
     // MARK: response
@@ -397,6 +457,6 @@ public final class Engine {
                      geometry: LineString(coordinates: coords.map { [($0.lon * 1e6).rounded() / 1e6, ($0.lat * 1e6).rounded() / 1e6] }),
                      snapped_origin: C(so.point), snapped_destination: C(sd.point), maneuvers: mans, warnings: warnings,
                      speed_limits: limits, road_features: feats, edge_ids: pieces.map(\.e), start_offset_m: (a0 * g.lengthM(pieces[0].e) * 100).rounded() / 100,
-                     lane_moments: laneMoments(mans, reach: laneReach(g, mans, pieces, startIdx)))
+                     lane_moments: laneMoments(mans, reach: laneReach(g, mans, pieces, startIdx)), tolls: tollInfo(pieces))
     }
 }
