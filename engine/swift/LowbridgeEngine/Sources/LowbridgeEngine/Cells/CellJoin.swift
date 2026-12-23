@@ -19,13 +19,20 @@ public struct JoinStats {
     /// The same for the highway-level cells that were joined: border edges that lead to a highway-level cell which is not loaded.
     public var hwFrontier: [(node: UInt32, tile: CellTile)] = []
     /// For the engine of the joined graph (`Engine.partlyLoaded`): every engine made from a join needs it.
-    var partlyLoaded: PartlyLoaded { PartlyLoaded(localNodes: localNodes, frontier: Set(frontier.map { Int($0.node) })) }
+    var partlyLoaded: PartlyLoaded { PartlyLoaded(localNodes: localNodes, frontier: Set(frontier.map { Int($0.node) }), cut: cutNodes) }
+    /// One flag per node: a road of it was left out by the filter (CellThin.swift). Empty for a join without one.
+    var cutNodes: [Bool] = []
 }
 
-private struct Arrays {
+/// The arrays of one cell, decoded.
+struct CellArrays {
     var osm: [UInt64], latlon: [Int32], nflags: [UInt16], first: [UInt32], tgt: [UInt32], w: [UInt32], len: [UInt32]
     var eflags: [UInt16], rc: [UInt8], sp: [UInt8], way: [UInt64], kord: [UInt8], gf: [UInt32], gc: [UInt16], attr: [UInt32], label: [UInt32]
-    var bEdge: [UInt32], bOsm: [UInt64], geom: [Int32], attrs: [UInt32], lanes: [UInt16], conds: [UInt8], weeks: [UInt8]
+    /// Some of the cell's roads were left out (CellThin.swift).
+    var thinned = false
+    /// One flag per node: `thin` left out a road of it. Empty when it left out none.
+    var cut: [Bool] = []
+    var bEdge: [UInt32], bOsm: [UInt64], bCell: [UInt32], geom: [Int32], attrs: [UInt32], lanes: [UInt16], conds: [UInt8], weeks: [UInt8]
     var labels: [UInt32], signs: [UInt32], strings: [UInt8], feat: [UInt8], trMeta: [UInt32], trKeys: [UInt64], trCell: [UInt32]
 
     init(_ c: CellFile) throws {
@@ -36,6 +43,7 @@ private struct Arrays {
         kord = try c.array("e_kord", as: UInt8.self); gf = try c.array("e_gf", as: UInt32.self); gc = try c.array("e_gc", as: UInt16.self)
         attr = try c.array("e_attr", as: UInt32.self); label = try c.array("e_label", as: UInt32.self)
         bEdge = try c.array("b_edge", as: UInt32.self); bOsm = try c.array("b_osm", as: UInt64.self)
+        bCell = try c.array("b_cell", as: UInt32.self)
         geom = try c.array("geom", as: Int32.self); attrs = try c.array("attrs", as: UInt32.self); lanes = try c.array("lanes", as: UInt16.self)
         conds = try c.bytes("conds"); weeks = try c.bytes("weeks"); labels = try c.array("labels", as: UInt32.self)
         signs = try c.array("signs", as: UInt32.self); strings = try c.bytes("strings"); feat = try c.bytes("feat")
@@ -45,7 +53,7 @@ private struct Arrays {
               eflags.count == ne, rc.count == ne, sp.count == ne, way.count == ne, kord.count == ne, gf.count == ne, gc.count == ne,
               attr.count == ne, label.count == ne, Int(first[nn]) == ne, labels.count == 2 * signs.count, labels.count % 4 == 0,
               attrs.count % 8 == 0, conds.count % 24 == 0, weeks.count % 84 == 0, feat.count % 12 == 0,
-              trKeys.count == 4 * trCell.count, trMeta.count % 4 == 0 else { throw CellError.corrupt("array lengths of \(c.level)/\(c.x)/\(c.y)") }
+              trKeys.count == 4 * trCell.count, bOsm.count == bEdge.count, bCell.count == bEdge.count, trMeta.count % 4 == 0 else { throw CellError.corrupt("array lengths of \(c.level)/\(c.x)/\(c.y)") }
         for a in attr where Int(a) >= attrs.count / 8 { throw CellError.corrupt("attr row") }
         for l in label where Int(l) >= labels.count / 4 { throw CellError.corrupt("label row") }
     }
@@ -66,12 +74,21 @@ public enum CellJoin {
     /// `scratch`: a folder to write the joined graph to, so that it is memory-mapped like a downloaded region's graph instead of held in
     /// memory (the file is unlinked at once). nil: the graph is built in memory.
     public static func join(_ cells: [CellFile], scratch: URL? = nil) throws -> (graph: Graph, stats: JoinStats) {
+        try join(cells, scratch: scratch, filter: nil)
+    }
+
+    /// `filter`: leave out the roads it does not keep, cell by cell as they are decoded (long trips, CellThin.swift).
+    static func join(_ cells: [CellFile], scratch: URL?, filter: RoadFilter?) throws -> (graph: Graph, stats: JoinStats) {
         let t0 = DispatchTime.now().uptimeNanoseconds
         var st = JoinStats()
         let ordered = cells.filter { $0.level == "local" }.sorted { ($0.x, $0.y) < ($1.x, $1.y) } + cells.filter { $0.level != "local" }
         guard let first = ordered.first else { throw CellError.corrupt("no cells to join") }
         st.cells = ordered.count
-        var A = try ordered.map { try Arrays($0) }
+        var A = try parallelMap(ordered.count) { i in
+            var a = try CellArrays(ordered[i])
+            if let f = filter { try a.thin(ordered[i], f) }
+            return a
+        }
         var loaded = Set<String>()
         for c in ordered { loaded.insert("\(c.level)/\(c.x)/\(c.y)") }
 
@@ -90,6 +107,10 @@ public enum CellJoin {
                 nOsm.append(a.osm[i]); nLL.append(a.latlon[2 * i]); nLL.append(a.latlon[2 * i + 1]); nFlags.append(a.nflags[i])
                 g[i] = id
             }
+            if !a.cut.isEmpty {
+                st.cutNodes.append(contentsOf: [Bool](repeating: false, count: nOsm.count - st.cutNodes.count))
+                for i in a.cut.indices where a.cut[i] { st.cutNodes[Int(g[i])] = true }
+            }
             nodeGlobal.append(g)
         }
         if !sawHighway { nLocal = nOsm.count }
@@ -99,18 +120,16 @@ public enum CellJoin {
 
         // 2. Edges: source, target and where the record comes from. A highway-level edge whose source node is in a loaded local cell is
         // the same edge as the local cell's (same key): left out. Parallel roads between the same two nodes are different edges and stay.
-        var eSrc: [UInt32] = [], eTgt: [UInt32] = [], eCell: [Int32] = [], eLoc: [Int32] = []
+        var eSrc: [UInt32] = [], eTgt: [UInt32] = []
         var edgeGlobalTmp: [[Int32]] = []  // per cell: local edge -> position in the unsorted list, -1 if left out
         var loadedLocal = Set<CellTile>(), loadedHw = Set<CellTile>()
         for c in ordered { if c.level == "local" { loadedLocal.insert(CellTile(c.x, c.y)) } else { loadedHw.insert(CellTile(c.x, c.y)) } }
         for (ci, a) in A.enumerated() {
             let isLocal = ordered[ci].level == "local"
-            let bCell = try ordered[ci].array("b_cell", as: UInt32.self)
-            guard bCell.count == a.bEdge.count else { throw CellError.corrupt("border table") }
             var bNode = 0
             for (k, e) in a.bEdge.enumerated() {
                 while Int(a.first[bNode + 1]) <= Int(e) { bNode += 1 }
-                let t = CellTile(Int(bCell[k] >> 16), Int(bCell[k] & 0xFFFF)), id = nodeGlobal[ci][bNode]
+                let t = CellTile(Int(a.bCell[k] >> 16), Int(a.bCell[k] & 0xFFFF)), id = nodeGlobal[ci][bNode]
                 if isLocal { if !loadedLocal.contains(t) { st.frontier.append((id, t)) } }
                 else if !loadedHw.contains(t) && Int(id) >= nLocal { st.hwFrontier.append((id, t)) }
             }
@@ -131,7 +150,7 @@ public enum CellJoin {
                     t = id
                 } else if a.tgt[j] != NONE { t = nodeGlobal[ci][Int(a.tgt[j])] } else { throw CellError.corrupt("border edge without a border row") }
                 map[j] = Int32(eSrc.count)
-                eSrc.append(s); eTgt.append(t); eCell.append(Int32(ci)); eLoc.append(Int32(j))
+                eSrc.append(s); eTgt.append(t)
             }
             edgeGlobalTmp.append(map)
         }
@@ -153,7 +172,9 @@ public enum CellJoin {
         var attrs = [UInt32](repeating: 0, count: 8), labels = [UInt32](repeating: 0, count: 4), signs = [UInt32](repeating: 0, count: 2)
         var lanes: [UInt16] = [], conds: [UInt8] = [], weeks: [UInt8] = []
         var zones: [String] = []
-        for (ai, a) in A.enumerated() {
+        for ai in A.indices {
+            let a = A[ai]
+            A[ai].strings = []; A[ai].attrs = []; A[ai].lanes = []; A[ai].labels = []; A[ai].signs = []; A[ai].tgt = []  // copied below, not read again
             // this cell's zone indices -> indices into the joined list; a cell without the field is read as before (index 0)
             var zoneMap: [UInt8] = []
             for z in ordered[ai].meta["timezones"] as? [String] ?? [] {
@@ -224,27 +245,25 @@ public enum CellJoin {
         runOf.reserveCapacity(A.count)
         var wayIds = [UInt64](repeating: 0, count: m), kord = [UInt8](repeating: 0, count: m)
         var edgeRec = [UInt8](repeating: 0, count: 32 * m)
-        edgeRec.withUnsafeMutableBytes { rec in
-            let o = Out(p: rec.baseAddress!)
-            for f in 0..<m {
-                let u = Int(final[f]), ci = Int(eCell[u]), j = Int(eLoc[u]), a = A[ci]
-                let b = 32 * f
-                o.put(eTgt[u], b); o.put(a.w[j], b + 4); o.put(a.len[j], b + 8)
-                let cnt = a.gc[j]
-                o.put(a.gf[j] == NONE || cnt == 0 ? NONE : run(ci, a.gf[j], Int(cnt)), b + 12)
-                o.put(attrMap[ci][Int(a.attr[j])], b + 16); o.put(labelMap[ci][Int(a.label[j])], b + 20)
-                o.put(cnt, b + 24); o.put(a.eflags[j], b + 26); o.put(a.rc[j], b + 28); o.put(a.sp[j], b + 29)
-                wayIds[f] = a.way[j]; kord[f] = a.kord[j]
+        // Cell by cell, and a cell's edge columns and shape points go as soon as they are written: together they are the most a join holds.
+        for ci in A.indices {
+            edgeRec.withUnsafeMutableBytes { rec in
+                let o = Out(p: rec.baseAddress!)
+                for j in edgeGlobalTmp[ci].indices where edgeGlobalTmp[ci][j] >= 0 {
+                    let u = Int(edgeGlobalTmp[ci][j]), f = Int(newPos[u]), b = 32 * f
+                    o.put(eTgt[u], b); o.put(A[ci].w[j], b + 4); o.put(A[ci].len[j], b + 8)
+                    let cnt = A[ci].gc[j]
+                    o.put(A[ci].gf[j] == NONE || cnt == 0 ? NONE : run(ci, A[ci].gf[j], Int(cnt)), b + 12)
+                    o.put(attrMap[ci][Int(A[ci].attr[j])], b + 16); o.put(labelMap[ci][Int(A[ci].label[j])], b + 20)
+                    o.put(cnt, b + 24); o.put(A[ci].eflags[j], b + 26); o.put(A[ci].rc[j], b + 28); o.put(A[ci].sp[j], b + 29)
+                    wayIds[f] = A[ci].way[j]; kord[f] = A[ci].kord[j]
+                }
             }
+            A[ci].w = []; A[ci].len = []; A[ci].eflags = []; A[ci].rc = []; A[ci].sp = []; A[ci].way = []; A[ci].kord = []
+            A[ci].gf = []; A[ci].gc = []; A[ci].attr = []; A[ci].label = []; A[ci].geom = []
+            attrMap[ci] = []; labelMap[ci] = []; runOf[ci] = [:]
         }
-        // the edge columns and shape points of the cells are in the output now
-        runs = [:]; runOf = []
-        for i in A.indices {
-            A[i].w = []; A[i].len = []; A[i].eflags = []; A[i].rc = []; A[i].sp = []; A[i].way = []; A[i].kord = []
-            A[i].gf = []; A[i].gc = []; A[i].attr = []; A[i].label = []; A[i].geom = []; A[i].tgt = []
-            A[i].strings = []; A[i].attrs = []; A[i].lanes = []; A[i].labels = []; A[i].signs = []
-        }
-        attrMap = []; labelMap = []; eCell = []; eLoc = []
+        runs = [:]; runOf = []; attrMap = []; labelMap = []
         // reverse CSR
         var revFirst = [UInt32](repeating: 0, count: n + 1)
         for u in 0..<m { revFirst[Int(eTgt[Int(final[u])]) + 1] += 1 }
@@ -318,7 +337,7 @@ public enum CellJoin {
                     let t = a.trCell[pos + k], lvl = ordered[ci].level
                     if !loaded.contains("\(lvl)/\(t >> 16)/\(t & 0xFFFF)") { unknown = true }
                     let r = edgeId(key[4 * k], key[4 * k + 1], key[4 * k + 2], key[4 * k + 3])
-                    if let id = r.id { ids.append(id) } else if !r.nodesLoaded { unknown = true }
+                    if let id = r.id { ids.append(id) } else if !r.nodesLoaded || filter != nil { unknown = true }
                 }
                 if unknown { st.unknownRestrictions += 1; continue }
                 if ids.count != cnt { st.unresolvedRestrictions += 1; continue }

@@ -15,6 +15,7 @@ started again with the same command):
   cells      scripts/ww/us_cells.py cells        one zoom-6 block at a time
   index      scripts/ww/us_cells.py index        cells.json and the border check
   components scripts/ww/cell_components.py      cell-components.json (bundled into the app, not uploaded)
+  highways   scripts/ww/highway_skeleton.py     us-highways.lbsk.xz (bundled into the app, not uploaded; needs the Swift toolchain)
   pack       scripts/ww/pack_cells.py            local/mid/hw.pmtiles + cells.json
   basemap    reference or scripts/ww/publish_basemap.sh   a basemap build that already exists is referenced; --new-basemap-build cuts one
   manifest   this file                           world.json, written LAST, after every object is hashed and the size guard has passed
@@ -44,7 +45,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "ww"))
 
-STAGES = ("osm", "scc", "cells", "index", "components", "pack", "basemap", "manifest")  # core only; layers have their own commands
+STAGES = ("osm", "scc", "cells", "index", "components", "highways", "pack", "basemap", "manifest")  # core only; layers have their own commands
 TERRITORIES = ("puerto-rico", "us-virgin-islands")
 STATES = """alabama alaska arizona arkansas california colorado connecticut delaware district-of-columbia florida georgia hawaii idaho
 illinois indiana iowa kansas kentucky louisiana maine maryland massachusetts michigan minnesota mississippi missouri montana nebraska
@@ -228,6 +229,7 @@ class Ctx:
             "cells": ["uv", "run", "--with", "timezonefinder", "python", uc, "cells", "--work", w, "--jobs", self.jobs],
             "index": ["uv", "run", "python", uc, "index", "--work", w],
             "components": ["uv", "run", "--with", "scipy", "python", "scripts/ww/cell_components.py", f"{t}/cells", f"{r}/cell-components.json"],
+            "highways": ["uv", "run", "python", "scripts/ww/highway_skeleton.py", f"{t}/cells", f"{r}/us-highways.lbsk.xz"],
             "pack": ["uv", "run", "--with", "pmtiles", "python", "scripts/ww/pack_cells.py", f"{t}/cells", f"{r}/cells"],
         }
 

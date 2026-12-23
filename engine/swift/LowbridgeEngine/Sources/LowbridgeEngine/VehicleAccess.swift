@@ -12,10 +12,10 @@
 import Foundation
 
 /// The nodes of a graph joined from cells that may have roads which are not loaded: those known from highway-level cells only, and those
-/// where a road leaves the loaded local cells.
+/// where a road leaves the loaded local cells, or was left out of a thinned join (`cut`, one flag per node; empty when nothing was).
 struct PartlyLoaded {
-    var localNodes: Int, frontier: Set<Int>
-    func contains(_ n: Int) -> Bool { n >= localNodes || frontier.contains(n) }
+    var localNodes: Int, frontier: Set<Int>, cut: [Bool] = []
+    func contains(_ n: Int) -> Bool { n >= localNodes || (n < cut.count && cut[n]) || frontier.contains(n) }
 }
 
 extension VehicleFilter {

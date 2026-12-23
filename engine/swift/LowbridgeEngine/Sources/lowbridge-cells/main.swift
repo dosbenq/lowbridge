@@ -24,6 +24,32 @@ func peakRSSMB() -> Double {
     return 0  // not measured off Apple platforms
     #endif
 }
+/// The memory the system counts against the process: now, and the most so far.
+func footprintMB() -> (now: Double, peak: Double) {
+    #if canImport(Darwin)
+    var i = task_vm_info_data_t()
+    var n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    _ = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }
+    return (Double(i.phys_footprint) / 1_048_576, Double(i.ledger_phys_footprint_peak) / 1_048_576)
+    #else
+    return (0, 0)
+    #endif
+}
+/// A trip of a list: `origin`, `destination`, `mode`, and where given `stops` (points) and `avoid` ("tolls", "highways", "ferries").
+func tripRequest(_ t: [String: Any], truck: Vehicle?) -> RouteRequest {
+    func point(_ p: Any?) -> Coordinate { let c = p as! [String: Double]; return Coordinate(lat: c["lat"]!, lon: c["lon"]!) }
+    var req = RouteRequest(origin: point(t["origin"]), destination: point(t["destination"]))
+    req.departure_time = DEPART; req.options = RouteOptions(cost_model: "base")
+    let avoid = t["avoid"] as? [String] ?? []
+    if avoid.contains("tolls") { req.options!.avoid_tolls = true }
+    if avoid.contains("highways") { req.options!.avoid_highways = true }
+    if avoid.contains("ferries") { req.options!.avoid_ferries = true }
+    if let s = t["stops"] as? [[String: Double]] { req.waypoints = s.map { point($0) } }
+    if t["mode"] as? String == "truck" { req.vehicle = truck }
+    return req
+}
+/// `--skeleton file`: the highway skeleton that long trips need (`lowbridge-cells skeleton` writes one).
+func skeleton() throws -> CellSkeleton? { try opt("--skeleton").map { try CellSkeleton(data: Data(contentsOf: URL(fileURLWithPath: $0))) } }
 func json(_ o: Any) -> String { String(decoding: try! JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]), as: UTF8.self) }
 
 struct Key: Hashable { var way: UInt64, src: UInt64, tgt: UInt64 }
@@ -38,11 +64,102 @@ case "route":
     let req = try JSONDecoder().decode(RouteRequest.self, from: data)
     if a.contains("--lowmem") { store.scratchDirectory = FileManager.default.temporaryDirectory }
     let r = CellRouter(store: store, config: config)
+    r.skeleton = try skeleton()
     let (resp, st) = try r.route(req)
     let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys]
     FileHandle.standardOutput.write(try enc.encode(resp)); print("")
     if let f = opt("--list-cells") { try st.loaded.sorted().joined(separator: "\n").write(toFile: f, atomically: true, encoding: .utf8) }
-    FileHandle.standardError.write(Data("cells: \(st.localCells) local + \(st.hwCells) \(st.hwLevel), \(st.iterations) iterations, fetched \(Double(st.fetchedBytes) / 1e6) MB\n".utf8))
+    FileHandle.standardError.write(Data("cells: \(st.localCells) local + \(st.hwCells) \(st.hwLevel), \(st.iterations) iterations, fetched \(Double(st.fetchedBytes) / 1e6) MB, read \(st.fetchSeconds) s, decode \(st.decodeSeconds) s, join \(st.joinSeconds) s, route \(st.routeSeconds) s, total \(st.totalSeconds) s\n".utf8))
+case "skeleton":
+    // lowbridge-cells skeleton <cells dir> <out>: the highway skeleton of a set (CellSkeleton.swift); compress it with xz to ship it
+    let sk = try CellSkeleton(cells: try CellStore(root: URL(fileURLWithPath: a[2])))
+    let d = sk.encoded()
+    try d.write(to: URL(fileURLWithPath: a[3]))
+    print("\(sk.nodeCount) nodes, \(sk.edgeCount) edges, \(d.count) bytes, reads back: \(try CellSkeleton(data: d).edgeCount == sk.edgeCount)")
+case "bound":
+    // lowbridge-cells bound <us48.graph> <trips.json> <answers dir> [--only id,id]: next to each <id>.json, the cells a route at least that fast can use
+    // (<id>.tiles, Bound.swift). `trips <cells dir> ... --all-roads <answers dir>` then routes on every road of those cells.
+    let g = try MappedGraph(path: a[2])
+    let tj = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[3])!) as! [String: Any]
+    let only = opt("--only").map { Set($0.split(separator: ",").map(String.init)) }
+    for t in tj["trips"] as! [[String: Any]] {
+        let id = t["id"] as! String, out = a[4] + "/\(id).tiles"
+        if let o = only, !o.contains(id) { continue }
+        guard !FileManager.default.fileExists(atPath: out), let d = FileManager.default.contents(atPath: a[4] + "/\(id).json"),
+              let route = try JSONDecoder().decode(RouteResponse.self, from: d).route else { continue }
+        let secs = route.duration_s
+        let req = tripRequest(t, truck: nil), t0 = Date(), stops = [req.origin] + (req.waypoints ?? []) + [req.destination]
+        let stat = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[4] + "/\(id).stats.json")!) as! [String: Any]
+        // a trip with stops is bounded leg by leg; the price of avoided roads is the whole trip's for each leg, which only makes the bound wider
+        let price = stat["avoid_price_s"] as? Double ?? 0, legs = route.legs?.map(\.duration_s) ?? [secs]
+        var r = (tiles: Set<CellTile>(), least: 0.0, edges: 0)
+        for (i, ab) in zip(stops, stops.dropFirst()).enumerated() {
+            let x = tilesOfRoutes(g, ab.0, ab.1, within: (legs[i] + price + 1) * 1000, avoid: req.options)
+            r.tiles.formUnion(x.tiles); r.least += x.least; r.edges += x.edges
+        }
+        try r.tiles.sorted().map { "\($0.x)/\($0.y)" }.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
+        print("\(id): \(secs) s from cells, at least \(r.least) s; \(r.edges) roads can be on a route as fast, in \(r.tiles.count) tiles; \(Int(Date().timeIntervalSince(t0))) s, \(Int(footprintMB().peak)) MB"); fflush(stdout)
+    }
+case "trips":
+    // lowbridge-cells trips <whole.graph | cells dir> <trips.json> <out dir> [--only id,id] [--config c --skeleton f --lowmem]: each trip's response as
+    // <id>.json, from a whole graph (the reference) or from cells. scripts/ww/long_trips.py compares two such folders.
+    let tj = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[3])!) as! [String: Any]
+    let truck = try JSONDecoder().decode(Vehicle.self, from: JSONSerialization.data(withJSONObject: tj["truck_profile"]!))
+    let only = opt("--only").map { Set($0.split(separator: ",").map(String.init)) }
+    try FileManager.default.createDirectory(atPath: a[4], withIntermediateDirectories: true)
+    var whole: Engine?, router: CellRouter?
+    if a[2].hasSuffix(".graph") { whole = try Engine(graphPath: a[2]) } else {
+        let store = try CellStore(root: URL(fileURLWithPath: a[2]))
+        if a.contains("--lowmem") { store.scratchDirectory = FileManager.default.temporaryDirectory }
+        router = CellRouter(store: store, config: config)
+        router!.skeleton = try skeleton()
+        if a.contains("--trace") { let t0 = Date(); router!.trace = { FileHandle.standardError.write(Data((String(format: "%6.1f s %5.1f s cpu %5.0f MB now %5.0f MB peak  ", Date().timeIntervalSince(t0), Double(clock()) / Double(CLOCKS_PER_SEC), footprintMB().now, footprintMB().peak) + $0 + "\n").utf8)) } }
+    }
+    let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys]
+    for t in tj["trips"] as! [[String: Any]] {
+        let id = t["id"] as! String
+        if let o = only, !o.contains(id) { continue }
+        let req = tripRequest(t, truck: truck), t0 = Date(), c0 = clock()
+        var st = CellRouteStats(), resp: RouteResponse, price = 0.0
+        if let dir = opt("--all-roads"), let r = router {
+            let tiles = try String(contentsOfFile: dir + "/\(id).tiles", encoding: .utf8).split(separator: "\n").map { l -> (level: String, tile: CellTile) in
+                let p = l.split(separator: "/"); return ("local", CellTile(Int(p[0])!, Int(p[1])!))
+            }
+            let (g, js) = try CellJoin.join(try r.store.cells(tiles), scratch: r.store.scratchDirectory)
+            let whole = Engine(graph: g)
+            resp = whole.route(req)
+            price = resp.route.map { whole.avoidPrice($0, req.options) } ?? 0
+            st.localCells = js.cells; st.nodes = js.nodes; st.edges = js.edges; st.unresolvedRestrictions = js.unresolvedRestrictions
+            r.store.clearCache()
+        } else if let w = whole { resp = w.route(req) } else {
+            (resp, st) = try router!.route(req)
+            price = resp.route.flatMap { r in router!.lastEngine?.avoidPrice(r, req.options) } ?? 0
+        }
+        try enc.encode(resp).write(to: URL(fileURLWithPath: a[4] + "/\(id).json"))
+        let row: [String: Any] = ["id": id, "status": resp.error?.code ?? "ok", "wall_s": Date().timeIntervalSince(t0), "cpu_s": Double(clock() - c0) / Double(CLOCKS_PER_SEC), "peak_mb": footprintMB().peak,
+                                  "local_cells": st.localCells, "hw_cells": st.hwCells, "rounds": st.iterations, "nodes": st.nodes, "edges": st.edges, "fetched_mb": Double(st.fetchedBytes) / 1e6,
+                                  "read_s": st.fetchSeconds, "decode_s": st.decodeSeconds, "join_s": st.joinSeconds, "route_s": st.routeSeconds, "unresolved": st.unresolvedRestrictions, "avoid_price_s": price]
+        try json(row).write(toFile: a[4] + "/\(id).stats.json", atomically: true, encoding: .utf8)
+        print(json(row)); fflush(stdout)
+    }
+case "graphs":
+    // lowbridge-cells graphs <a.graph> <b.graph> <trips.json>: the same trips on two whole graphs, for checking a reference (results/nav/NAV-1.md)
+    let x = try Engine(graphPath: a[2]), y = try Engine(graphPath: a[3])
+    let tj = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[4])!) as! [String: Any]
+    let truck = try JSONDecoder().decode(Vehicle.self, from: JSONSerialization.data(withJSONObject: tj["truck_profile"]!))
+    var same = 0, n = 0
+    for t in tj["trips"] as! [[String: Any]] {
+        let o = t["origin"] as! [String: Double], d = t["destination"] as! [String: Double]
+        var req = RouteRequest(origin: Coordinate(lat: o["lat"]!, lon: o["lon"]!), destination: Coordinate(lat: d["lat"]!, lon: d["lon"]!))
+        req.departure_time = DEPART; req.options = RouteOptions(cost_model: "base")
+        if t["mode"] as? String == "truck" { req.vehicle = truck }
+        let p = x.route(req), q = y.route(req)
+        func say(_ r: RouteResponse) -> [String] { r.route.map { r in r.maneuvers.map { "\($0.instruction) \($0.distance_m) \($0.lane_guidance?.lanes.count ?? -1)" } + r.warnings.map(\.message) + ["\(r.duration_s) \(r.distance_m)"] } ?? [r.error?.code ?? ""] }
+        n += 1
+        if say(p) == say(q) && p.route?.geometry.coordinates == q.route?.geometry.coordinates && keys(x.graph, p.route?.edge_ids ?? []) == keys(y.graph, q.route?.edge_ids ?? []) { same += 1 }
+        else { print("\(t["id"] ?? n): \(p.route?.duration_s ?? -1) and \(q.route?.duration_s ?? -1)") }
+    }
+    print("\(same) of \(n) trips the same (edges, time, geometry, instructions, lanes, warnings)")
 case "gate":
     guard a.count >= 6 else { print("usage: lowbridge-cells gate <whole.graph> <cells dir> <trips.json> <out dir> ..."); exit(2) }
     let whole = try Engine(graphPath: a[2])
@@ -59,6 +176,7 @@ case "gate":
     let out = a[5]
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     let router = CellRouter(store: store, config: config)
+    router.skeleton = try skeleton()
     let zl = store.index.levels["local"]!.zoom
     var rows: [[String: Any]] = [], counts: [String: Int] = [:]
     var csv = "id,stratum,mode,class,whole_s,cells_s,whole_km,cells_km,local_cells,hw_cells,hw_level,iterations,fetched_mb,files,fetch_s,decode_s,join_s,route_s,total_s,nodes,edges,unknown_restr,unresolved_restr,note\n"

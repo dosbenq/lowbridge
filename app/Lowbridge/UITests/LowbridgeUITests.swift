@@ -261,3 +261,72 @@ final class TollsUITests: LowbridgeUITestCase {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
     }
 }
+
+/// NAV-21 (US-18, US-19): the place card. Tap a place, a road; long-press for a pin with an address. Offline, on the Durham fixture: the map has no
+/// tiles here, so a tap finds the place in the search layer (the fixture's 599 places) and the road in the route graph, which is the fallback
+/// the app uses where the map shows nothing; the same card opens from a tile's own feature on a real map (seen in the screenshots of NAV-21).
+final class PlaceCardTests: LowbridgeUITestCase {
+    /// Durham Bulls Athletic Park (a place of the fixture index) and a point on a road of the fixture graph (the start of the test drive).
+    static let park = "35.991459,-78.9044637,17", onRoad = "36.004622,-78.919453,17"
+
+    private func center() -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) }
+
+    /// Tapping a place opens its card with Directions as the main button; Directions plans a route to it and closes the card.
+    func testTapPlaceOpensCardAndDirectionsRoutes() {
+        launch(["-camera", Self.park])
+        waitStatus(["engine=ready", "card=none"], timeout: 120)
+        center().tap()
+        waitStatus(["card=poi"], timeout: 30)
+        XCTAssertTrue(app.otherElements["placeCard"].waitForExistence(timeout: 10) || app.buttons["placeCardDirections"].exists, "the card")
+        XCTAssertEqual(app.staticTexts["placeCardTitle"].label, "Durham Bulls Athletic Park")
+        let directions = app.buttons["placeCardDirections"]
+        XCTAssertTrue(directions.exists, "Directions is on the card")
+        XCTAssertTrue(app.buttons["placeCardFromHere"].exists && app.buttons["placeCardSave"].exists && app.buttons["placeCardShare"].exists, "From here, Save and Share")
+        XCTAssertFalse(app.buttons["placeCardAddStop"].exists, "Add stop needs a destination first")
+        directions.tap()
+        waitStatus(["route=1", "card=none"], timeout: 60)
+        XCTAssertTrue(app.staticTexts["To Durham Bulls Athletic Park"].waitForExistence(timeout: 10), "destination line")
+    }
+
+    /// Tapping a road opens a card with the road's name; tapping empty ground closes it.
+    func testTapRoadOpensCard() {
+        launch(["-camera", Self.onRoad])
+        waitStatus(["engine=ready"], timeout: 120)
+        center().tap()
+        waitStatus(["card=road"], timeout: 30)
+        XCTAssertTrue(app.buttons["placeCardDirections"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["placeCardTitle"].label.isEmpty)
+        app.buttons["Close"].tap()
+        waitStatus(["card=none"], timeout: 10)
+    }
+
+    /// A long-press drops a pin with an address (the nearest street of the graph here; the nearest door where the address layers have one),
+    /// with the town and state. "From here" sets the start.
+    func testLongPressDropsPinWithAddress() {
+        launch(["-camera", Self.onRoad])
+        waitStatus(["engine=ready", "start=0"], timeout: 120)
+        center().press(forDuration: 1.2)
+        waitStatus(["card=pin"], timeout: 30)
+        let title = app.staticTexts["placeCardTitle"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        let address = app.staticTexts["placeCardAddress"]
+        XCTAssertTrue(address.waitForExistence(timeout: 20), "the address line")
+        XCTAssertTrue(address.label.hasSuffix("Durham NC"), "street, town and state: \(address.label)")
+        XCTAssertTrue(app.buttons["placeCardDirections"].exists)
+        app.buttons["placeCardFromHere"].tap()
+        waitStatus(["start=1", "card=none", "route=0"], timeout: 15)
+    }
+
+    /// Save turns into Saved on the card.
+    func testSaveFromTheCard() {
+        launch(["-camera", Self.park])
+        waitStatus(["engine=ready"], timeout: 120)
+        center().tap()
+        waitStatus(["card=poi"], timeout: 30)
+        let save = app.buttons["placeCardSave"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        save.tap()
+        XCTAssertTrue(app.buttons["Saved"].waitForExistence(timeout: 10), "the star is filled and says Saved")
+        app.buttons["Saved"].tap()  // leave the saved places as found
+    }
+}

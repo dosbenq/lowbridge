@@ -11,6 +11,7 @@ import os
 /// through `CellSource`, the streamed map's reader and cache on the R2 bucket, in three passes: cold (cache emptied, everything over the
 /// network), disk (files cached, nothing decoded) and warm (cells decoded). xz is decoded by the region downloads' `StreamDecoder`.
 ///
+/// Trips 5 to 8 are long trips for the US set, with `-cellConfig auto,end4,pop30,long100` (results/nav/NAV-1.md).
 /// Trips 3 and 4 are metro trips for the US set (`-cellversion us-20261215-v1`), where peak memory is largest. `-cellLowmem YES` maps decoded
 /// cells and the joined graph from temporary files, as Directions does.
 enum CellBench {
@@ -24,6 +25,10 @@ enum CellBench {
         ("Durham to Asheville", Coordinate(lat: 35.9940, lon: -78.8986), Coordinate(lat: 35.5951, lon: -82.5515)),
         ("Dallas to Fort Worth", Coordinate(lat: 32.7767, lon: -96.7970), Coordinate(lat: 32.7555, lon: -97.3308)),
         ("New York: JFK to Newark", Coordinate(lat: 40.6413, lon: -73.7781), Coordinate(lat: 40.7357, lon: -74.1724)),
+        ("Seattle to Miami", Coordinate(lat: 47.6062, lon: -122.3321), Coordinate(lat: 25.7617, lon: -80.1918)),
+        ("New York to Los Angeles", Coordinate(lat: 40.7580, lon: -73.9855), Coordinate(lat: 34.0522, lon: -118.2437)),
+        ("Chicago to Denver", Coordinate(lat: 41.8781, lon: -87.6298), Coordinate(lat: 39.7392, lon: -104.9903)),
+        ("Durham to Boston", Coordinate(lat: 35.9940, lon: -78.8986), Coordinate(lat: 42.3601, lon: -71.0589)),
     ]
 
     /// The region downloads' streaming decoder, used as the store's xz decoder.
@@ -74,7 +79,9 @@ enum CellBench {
                     store = try CellStore(fetcher: s, decode: decode)
                 } else { store = try CellStore(fetcher: FileCellFetcher(root: root), decode: decode) }
                 if d.bool(forKey: "cellLowmem") { store.scratchDirectory = FileManager.default.temporaryDirectory }
-                return CellRouter(store: store, config: cfg)
+                let r = CellRouter(store: store, config: cfg)
+                if cfg.long != nil, let u = Bundle.main.url(forResource: "us-highways.lbsk", withExtension: "xz", subdirectory: "MapAssets") { r.skeleton = try CellSkeleton(data: Data(contentsOf: u)) }
+                return r
             }
             if net { report["source"] = "\(CellSource.baseURL.host() ?? "?") cells/\(CellSource.version)" }
             // peak footprint: a sampler thread reads it every 20 ms while a trip runs

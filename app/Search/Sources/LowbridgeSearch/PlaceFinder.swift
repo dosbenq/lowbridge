@@ -23,7 +23,7 @@ public final class PlaceFinder: @unchecked Sendable {
 
     public let archive: ShardArchive?, addresses: AddressLayers?
     private let set: ShardSet?
-    private let gazetteer: Gazetteer?
+    let gazetteer: Gazetteer?   // NAV-21: ReverseLookup.swift reads it
     private let queue = DispatchQueue(label: "app.lowbridge.search.us", qos: .userInitiated)
     // on `queue`
     private var open: [ShardSet.Ref: (part: SearchPart, used: Int)] = [:]
