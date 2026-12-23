@@ -1,0 +1,194 @@
+{
+ "schema": "lowbridge.tollrates.v1",
+ "asOf": "2026-12-22",
+ "unit": "USD, 2-axle passenger car, rough range: low = cheapest way to pay, high = dearest",
+ "facilities": [
+  {
+   "match": [
+    "Downtown Expressway",
+    "Powhite",
+    "Boulevard Bridge"
+   ],
+   "low": 0.9,
+   "high": 2.0,
+   "year": 2026,
+   "source": "https://www.rmtaonline.org/toll-rates/",
+   "note": "Richmond expressways, E-ZPass vs pay by plate; Boulevard Bridge is $0.45-$1.00"
+  },
+  {
+   "match": [
+    "Midtown Tunnel",
+    "Downtown Tunnel",
+    "Elizabeth River"
+   ],
+   "low": 2.42,
+   "high": 8.23,
+   "year": 2026,
+   "source": "https://www.wtkr.com/transportation/elizabeth-river-toll-rates-see-slight-increases-for-2026",
+   "note": "E-ZPass off-peak to pay-by-plate peak"
+  },
+  {
+   "match": [
+    "Dulles Toll"
+   ],
+   "low": 4.0,
+   "high": 5.6,
+   "year": 2026,
+   "source": "https://www.ffxnow.com/2026/11/24/dulles-toll-road-vehicle-counts-revenue-continue-to-lag-projections/",
+   "note": "main plaza"
+  },
+  {
+   "match": [
+    "Bay Bridge-Tunnel",
+    "Chesapeake Bay Bridge"
+   ],
+   "low": 16.0,
+   "high": 21.0,
+   "year": 2026,
+   "source": "https://www.cbbt.com/tolls",
+   "note": "one way, off-peak to peak season"
+  },
+  {
+   "match": [
+    "Henry Hudson"
+   ],
+   "low": 3.42,
+   "high": 8.87,
+   "year": 2026,
+   "source": "https://www.mta.info/fares-and-tolls/bridges-and-tunnels/tolls-by-vehicles",
+   "note": "E-ZPass to Tolls by Mail"
+  },
+  {
+   "match": [
+    "Cross Bay",
+    "Marine Parkway"
+   ],
+   "low": 2.8,
+   "high": 6.02,
+   "year": 2026,
+   "source": "https://www.mta.info/fares-and-tolls/bridges-and-tunnels/tolls-by-vehicles",
+   "note": "E-ZPass to Tolls by Mail"
+  },
+  {
+   "match": [
+    "Verrazzano",
+    "Triborough",
+    "Robert F. Kennedy",
+    "Throgs Neck",
+    "Whitestone",
+    "Hugh L. Carey",
+    "Brooklyn-Battery",
+    "Queens Midtown"
+   ],
+   "low": 7.46,
+   "high": 12.03,
+   "year": 2026,
+   "source": "https://www.mta.info/fares-and-tolls/bridges-and-tunnels/tolls-by-vehicles",
+   "note": "MTA bridges and tunnels, E-ZPass to Tolls by Mail"
+  },
+  {
+   "match": [
+    "George Washington",
+    "Lincoln Tunnel",
+    "Holland Tunnel",
+    "Goethals",
+    "Outerbridge",
+    "Bayonne Bridge"
+   ],
+   "low": 14.73,
+   "high": 23.0,
+   "year": 2026,
+   "source": "https://nj1015.com/port-authority-toll-hike/",
+   "note": "Port Authority, charged into New York only; E-ZPass off-peak to pay by plate; news report of the 2026 schedule"
+  },
+  {
+   "match": [
+    "Golden Gate"
+   ],
+   "low": 10.25,
+   "high": 11.25,
+   "year": 2026,
+   "source": "https://www.goldengate.org/golden-gate-bridge-toll-rates-increase-july-1-2026/",
+   "note": "southbound, FasTrak to invoice"
+  },
+  {
+   "match": [
+    "520",
+    "Evergreen Point"
+   ],
+   "low": 1.35,
+   "high": 6.9,
+   "year": 2026,
+   "source": "https://www.wsdot.wa.gov/Tolling/520/default.htm",
+   "note": "SR 520, Good To Go overnight to Pay By Mail peak"
+  },
+  {
+   "match": [
+    "New England Thruway"
+   ],
+   "low": null,
+   "high": null,
+   "year": null,
+   "source": null,
+   "note": "I-95 in Westchester County: plaza tolls, not the Thruway ticket system's per-mile rate; no published figure read, so left unpriced"
+  }
+ ],
+ "states": {
+  "NC": {
+   "perMileLow": 0.15,
+   "perMileHigh": 0.46,
+   "year": 2026,
+   "source": "https://www.ncdot.gov/divisions/turnpike/investor/Documents/2026-ncta-acfr.pdf",
+   "note": "Monroe and Triangle Expressways: NC Quick Pass to toll invoice, per mile of the full-length toll"
+  },
+  "NY": {
+   "perMileLow": 0.049,
+   "perMileHigh": 0.086,
+   "year": 2027,
+   "source": "http://thruway.ny.gov/news/adjustment/index.html",
+   "note": "NY Thruway ticket system per mile; NY E-ZPass to non-NY E-ZPass or mail. Crossings are by name (facilities)"
+  },
+  "PA": {
+   "perMileLow": 0.073,
+   "perMileHigh": 0.146,
+   "year": 2026,
+   "source": "https://www.cbsnews.com/pittsburgh/news/pennsylvania-turnpike-toll-increase-2026",
+   "note": "PA Turnpike E-ZPass per mile plus a segment fee of $1.13 not counted here; Toll By Plate about double"
+  },
+  "IL": {
+   "perMileLow": 0.07,
+   "perMileHigh": 0.14,
+   "year": 2026,
+   "source": "https://www.wbez.org/transportation/2026/08/19/illinois-tollway-toll-hike",
+   "note": "Illinois Tollway average I-PASS about 7 cents per mile; non-I-PASS about double. Rates rise on 2027-01-01 (about 11 cents average I-PASS)"
+  },
+  "OH": {
+   "perMileLow": 0.073,
+   "perMileHigh": 0.106,
+   "year": 2026,
+   "source": "https://spectrumnews1.com/oh/columbus/news/2025/12/11/new-ohio-turnpike-toll-rate-schedules-to-begin-january-2026",
+   "note": "Ohio Turnpike class 1, E-ZPass to cash or card, per mile"
+  },
+  "FL": {
+   "perMileLow": 0.072,
+   "perMileHigh": 0.0905,
+   "year": 2025,
+   "source": "https://floridasturnpike.com/wp-content/uploads/2026/02/9_Appendix_A_2025_F.pdf",
+   "note": "Florida's Turnpike mainline SunPass to toll-by-plate, per mile; other Florida toll roads differ"
+  },
+  "TX": {
+   "perMileLow": 0.22,
+   "perMileHigh": 0.44,
+   "year": 2025,
+   "source": "https://www.ketr.org/2025-06-04/toll-rates-set-to-rise-in-north-texas-starting-july-1",
+   "note": "North Texas (NTTA) TollTag average per mile, plate about double; Central Texas and Houston roads differ"
+  },
+  "CA": {
+   "crossingLow": 8.5,
+   "crossingHigh": 8.5,
+   "year": 2026,
+   "source": "https://mtc.ca.gov/about-mtc/authorities/bay-area-toll-authority/2026-toll-increase-high-occupancy-vehicle-hov-policy-updates",
+   "note": "Bay Area state-owned bridges, standard toll"
+  }
+ }
+}
