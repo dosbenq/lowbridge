@@ -39,6 +39,7 @@ How each part works:
 
 | Check | Result |
 |---|---|
+| Full Guidance package suite | 247 run, 4 skipped, 0 failures |
 | Package tests, `ArrivalSideTests`, `ParkingRankerTests`, `TripOdometerTests`, `ParkedSpotTests` | 22 run, 0 failures |
 | Side, six headings (N, E, S, W, 37, 215 degrees) x left/right, hand-built geometry | all correct |
 | UI test drive (Durham fixture, Durham Bulls Athletic Park), side | `ARRIVAL side=right lateral=-53.8 m along=-0.3 m` (log); voice log: `You have arrived. Your destination is on the right` (`muted=1`) |
@@ -66,4 +67,3 @@ Screenshots (simulated drive, no map tiles because the network is cut): `NAV-24-
 - **Summary time** is the fix clock (simulated in the test), not a wall-clock stopwatch with pauses; no moving-time versus stopped-time split.
 - **CarPlay** has no arrival panel changes.
 - No GitHub issue for US-27 was found, so the PR uses `Refs` only.
-- Full `swift test` of the Guidance package was started after the last change: see the PR for the result.
