@@ -49,4 +49,20 @@ Everything that is not an address scored the same with and without the layers.
 **Run 2 now passes the 85% target.** Detroit lost one address (four of 398 queries: "100 St Clair St", which the search took for a street named "St"); the
 search is fixed in this change, and the table is from before that fix. Tampa and Detroit stay weak. No more address sources are planned (owner, 22 December 2026).
 
-@@LAST@@
+On the final code (`718c4db`) with the layers: run 2 **85.9**, the seven cities in the new states 87.2, and North Carolina with the region installed 91.8 and 92.7, as before.
+
+## Published
+
+`addresses/us-20261222-v1`, 22 December 2026, with the owner's approval, add-only, manifest last: 72 objects (70 source files, `LICENSES.txt`, `manifest.json`). Before that
+`address_layers.py verify` read back all 217 shards with 0 problems; after it all 72 objects matched by sha256 through the public address, and the search code answered from there. The bucket is 12.95 GB.
+
+## Tests
+
+On `718c4db`, on main `6595502`: the app builds (Release, simulator); `app/Regions`, `app/AlongRoute`, `app/TripPlanner` and pytest (215) pass; `app/Search` 74 of 75. The one failure is
+`testDurhamQueriesOnRealIndex`, a 50 ms wall-clock limit in a debug build, on a Mac busy with other builds (89 ms; its results are right). Without other load the code of #347 took
+35 ms, against 31 ms for the code before it.
+
+## Not done
+
+- The licence screen and the new "only cities, states and ZIP codes" message were built, not looked at on a screen.
+- A first address search far away reads the area around the user too: "350 S 5th St Minneapolis" from Orlando fetched 26 pieces.
