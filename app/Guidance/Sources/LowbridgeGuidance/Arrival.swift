@@ -180,7 +180,8 @@ public struct ParkedSpotStore {
     public let url: URL
     public init(url: URL) { self.url = url }
     /// `Application Support/parked-car.json`.
-    public static var standard: ParkedSpotStore { ParkedSpotStore(url: URL.applicationSupportDirectory.appending(path: "parked-car.json")) }
+    public static var standard: ParkedSpotStore { ParkedSpotStore(url: ((try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
+            ?? FileManager.default.temporaryDirectory).appending(path: "parked-car.json")) }
 
     public func load() -> ParkedSpot? { (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(ParkedSpot.self, from: $0) } }
 
