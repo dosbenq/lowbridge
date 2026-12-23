@@ -6,7 +6,7 @@
   in New York (16.3%), or in the evening peak (13.0%).
 - **Long trips got worse.** US highway trips: 3.3% to 5.1%, now 5% slow instead of 2%. North Carolina cross-state trips: 4.6% to 10.0%, now 10% slow instead of 4%. Over all 225 held-out
   North Carolina trips the median error went from 6.8% to 7.8%, although city trips there halved (18.3% to 9.3%).
-- Routes stay on TomTom's roads at least as often: 58% of trips before, 63% after.
+- Trips on TomTom's roads: up on the US set (58% to 63%), down on the North Carolina set (68% to 64%).
 
 ## What changed
 
@@ -151,7 +151,7 @@ Weird-route detectors (LB-193) and overlap on the 500 NC trips (`scripts/nav3/nc
 | Car time over Valhalla's, median | 1.00 | 1.07 |
 
 - The total is unchanged but the trips are not the same: 7 lost a hit and 7 gained one (gained: c172, c296, c368, c378, c385, c422, t499).
-- **Agreement with Valhalla and OSRM fell.** LB-197's constants were tuned to those two, and neither knows typical traffic. Against TomTom, which does, agreement rose (held out: 58% to 63%).
+- **Agreement with Valhalla and OSRM fell.** LB-197's constants were tuned to those two, and neither knows typical traffic. Against TomTom, which does, agreement rose on the US held-out trips (58% to 63%) and fell on the North Carolina ones (68% to 64%).
 - **Trucks** (the 50 LB-192 tractor-trailer trips against TomTom's truck routing, midday): median error 10.1% before, 6.7% after; median ratio 0.90, then 0.95. Routes on TomTom's roads: 36%
   before, 32% after (2 trips fewer), low both times. The times are better; the truck routes are not, and why they differ this much from TomTom's was not looked into.
 - In CI, three new hits on two of the 50 regression trips are allowlisted with their reason: both trips start or end at Northgate, a point that snaps onto the I-85 carriageway, so the route must
