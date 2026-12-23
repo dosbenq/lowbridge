@@ -11,6 +11,8 @@
 | Drive 3, New York to Los Angeles, 10 minutes at ×8 | first stretch shown after 1.8 s (65 km, 9.8 MB); whole route planned in 45.8 s (176.8 MB read, was 302 MB before #373) and **took over while driving** (`replaced while driving: the whole route is 4490 km`); 37 spoken prompts; no crash in 600 s |
 | 49 national trips (`us_sanity.py`, engine after #373) | 48 routed, 1 correctly "no connection" (Alaska to Hawaii), 0 errors; 4 flagged (3 detours, 1 forward/back asymmetry), all confirmed the same with a wide corridor, so not engine faults. Same trips and flags as before #373 |
 
+**Not covered:** main moved on after this run (#376 toll-road names and town-table check, #377 new app icon, #378 docs); the app with those three was not built or run here.
+
 No blocker found: no crash, no wrong or unsafe direction seen, every trip planned and finished.
 
 ## Later list (not done, no PRs)
