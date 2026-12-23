@@ -1,6 +1,6 @@
 # On-device search (addresses and places)
 
-**Status: v1.4** (address points and places of every category, additive, below; query handling for house numbers, states, units, towns
+**Status: v1.4; US shards added by NAV-4, "Shards" below** (address points and places of every category, additive, below; query handling for house numbers, states, units, towns
 and typos needs no new index. LB-084 adds places from Overture Maps Places: the `place.source` column, the `overture_place` table and
 `results[].source` / `attribution`, all additive, below. LB-079 changes only the query side: typed names, food words and ranking, below; the index format and every
 v1.0-v1.2 file are unchanged. I-168 adds the `tourism` column and the atm, parking and hotel categories; v1.1 is LB-062, stop categories and brands, both additive; a v1.0 index and v1.0 client calls keep working). Contract between the search index builder (Python, `scripts/`), the Swift
@@ -126,6 +126,58 @@ CREATE VIRTUAL TABLE addr_fts USING fts5(name, context, locality, content='addr_
 - Readers detect the address tables by name (`SearchIndex.hasAddressPoints`).
 - A result from the address points has `osm` `"a<addr_street.id>/<number>"` (kind `address`), or `"a<addr_street.id>"` (kind `street`)
   when the number is in no source: then `name` is the street and `location` is its closest known house number.
+
+## Shards: search anywhere in the US (NAV-4)
+
+The same v1.4 file, cut into web map tiles, so a phone fetches only the area a query is about.
+
+**The set** (`scripts/ww/us_search.py`, published by `scripts/ww/publish_search.sh` under `<bucket>/search/<version>/`):
+
+| File | Holds |
+|---|---|
+| `search.pmtiles` | one entry per shard: the xz of a complete `lowbridge-search` 1.4 SQLite file |
+| `manifest.json` | `format` `lowbridge-search-shards`, `format_major` 1, and per shard `z`, `x`, `y`, `size`, `sha256` (stored bytes), `raw`, `raw_sha256` (unpacked file), `states`, counts |
+| `LICENSES.txt` | licence texts and notices of every source |
+
+- Zoom 8 tiles; a tile whose file is over 16 MB is split into its four children, down to zoom 13. The set is a partition: no shard lies in another.
+- `place.id` and `addr_street.id` are unique in the whole set, so results of several shards merge by id. They change with every version.
+- `meta` adds `states` (region ids with rows in the shard, most rows first) and `shard_zoom`, `shard_x`, `shard_y`. `region` is the first state.
+- A version never changes once published. A reader checks both hashes, and rejects another `format_major`.
+
+**The bundled place list** (`us-places.sqlite` in the package, made by `scripts/ww/build_gazetteer.py` from the same data):
+
+```sql
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);      -- format='lowbridge-gazetteer', version='1', osm_timestamp, attribution
+CREATE TABLE town(key TEXT NOT NULL, n INTEGER NOT NULL,  -- key: lowercase words, no diacritics or apostrophes, saint/mount/fort as st/mt/ft
+  name TEXT NOT NULL,                                     -- '' when it is the key with capitals
+  state TEXT NOT NULL,                                    -- 'TX'
+  kind INTEGER NOT NULL,                                  -- 0 state, 1 city, 2 town, 3 village, 4 hamlet, 5 suburb, 6 ZIP, 7 postal city that is no OSM settlement
+  lat_e4 INTEGER NOT NULL, lon_e4 INTEGER NOT NULL,
+  size INTEGER NOT NULL,                                  -- addresses whose postal city it is (stands in for population)
+  radius_km INTEGER NOT NULL,                             -- holds 90% of them
+  PRIMARY KEY(key, n)) WITHOUT ROWID;
+```
+
+**Swift API** (`LowbridgeSearch`; the app's one entry point is `PlaceFinder`):
+
+| Call | Gives |
+|---|---|
+| `PlaceFinder(archive:gazetteer:)` | thread-safe; `archive` is a `ShardArchive` (`LowbridgeRegions`: version, disk cache, byte source) or nil |
+| `setInstalled(path:)` | the installed region's whole index: used where the user is in that region, with nothing fetched. nil closes it |
+| `search(_ q:update:) -> Answer` | `results`, `isComplete` (false: some shards could not be fetched), `shards`, `fetched`. `update` gets what the phone already has while the rest is fetched |
+| `address(at:withinM:) -> SearchResult?` | reverse lookup: the nearest door (150 m by default) |
+| `index(around:km:maxShards:) -> SearchIndex` | an index over the shards around some points, for along-route stops and the trip planner |
+| `places(in:focus:) -> [Coordinate]` | the towns named in some texts |
+| `ShardArchive.shards(minLat:minLon:maxLat:maxLon:)`, `pin(_:)`, `unpin(_:)` | which shards a saved area needs with their sizes, and keeping them outside the cache limit |
+| `Gazetteer.bundled`, `named(_:state:)`, `nearest(to:)` | the place list itself |
+| `SearchIndex(parts:)` | several files ranked together, exactly like one |
+
+How a query is answered: the shards within 25 km of `focus` are searched as one index (60 km when they give nothing). When the text ends with a
+place elsewhere (a ZIP, a town with a state, "in <town>", or a town of 3,000 addresses or more), the words before it are searched around that town as
+if the user were there; `distance_m` stays measured from `focus`. A town is not looked for when what was typed is already the name of a place near the
+user. A query that is a town, a state or a ZIP puts it first, from the bundled list, with no connection.
+
+Results from the place list have `kind` `place`, `osm` `"g<n>"`, an `id` with bit 60 set, and the state's name (or "State") as `context`.
 
 ## Query
 

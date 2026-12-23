@@ -95,6 +95,10 @@ final class RouteModel {
     /// LB-199: the live-traffic overlay of the current trip and when its speeds were observed (seconds since 1970); reroutes reuse it
     /// with its age updated. nil: typical speeds (no key, live traffic off, no network, or nothing matched).
     @ObservationIgnored var traffic: (overlay: TrafficOverlay, observed: Double)?
+    /// NAV-2 (LB-200): the traffic reroute policy and its refresh loop while navigating (RouteModel+TrafficReroute.swift); `trafficNote` says what the last one did.
+    @ObservationIgnored var trafficRR = TrafficRerouter()
+    @ObservationIgnored var trafficLoop: Task<Void, Never>?
+    var trafficNote: String?
 
     var origin: CLLocationCoordinate2D? { start ?? here }
     var engine: Engine? { cellEngine ?? service.engine }
@@ -209,6 +213,7 @@ final class RouteModel {
         feedLanes(loc, p)
         refreshLaneStage()
         onProgress?(p)
+        TripResume.shared.note(self, loc: loc, cells: cellEngine != nil, stopsReached: stopsReached)  // NAV-14: saved for a kill or crash
         announceRoadWarning(speed_mps: loc.speed)  // LB-041: spoken road warnings, never over a turn prompt
         if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
             ahead = ahead ?? AheadGuidance(graph: g)
@@ -250,9 +255,13 @@ final class RouteModel {
         laneFeed?.reset(); laneEstimate = nil
         if cellEngine != nil { CorridorPrefetcher.shared.start(along: line) }  // NAV-5 / WW-9
         NavBackground.shared.sync(navigating: true, freeDrive: false)  // NAV-9: fixes, indicator and voice continue when locked
+        TripResume.shared.note(self, loc: nil, cells: cellEngine != nil, stopsReached: stopsReached)  // NAV-14
+        startTrafficLoop()
     }
 
     func stopNavigation() {
+        TripResume.shared.clear()  // NAV-14: ended on purpose, nothing to resume
+        trafficLoop?.cancel(); trafficLoop = nil; trafficNote = nil
         CorridorPrefetcher.shared.stop()
         DrivingHistoryStore.shared.endTrip()
         navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); overlayVersion += 1
@@ -372,7 +381,7 @@ final class RouteModel {
             if let n = destinationName { PlacesStore.shared.addRecent(Place(name: n, coord: d)) }  // LB-054: recents
             if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
             if !navigating { traffic = nil }
-            if !navigating && cellEngine == nil {  // live traffic and alternatives are matched against the region graph
+            if !navigating {  // NAV-2: on the graph the route was planned on, region or cells
                 Task {
                     await applyLiveTraffic(mine, r, o, d)  // LB-199: then the same request again with live speeds, when there is a key
                     if stops.isEmpty { await addAlternatives(mine, o, d) }  // LB-050: none with stops

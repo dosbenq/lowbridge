@@ -39,9 +39,9 @@ def test_drift():
 
 def test_manifest_is_old_app_compatible():
     m = R.build_manifest("us-20270115-v1", "20261215", [{"id": "us", "coverage": {"type": "MultiPolygon", "coordinates": []}}],
-                         {"version": "us-20270115-v1"}, None, {"version": "us-20261215-v1"}, "2027-01-15T00:00:00Z")
-    assert m["schema"] == 1 and m["version"] == "20261215"  # `version` stays the basemap folder: tile URLs are built from it
-    assert "search" not in m and m["previous"]["version"] == "us-20261215-v1"
+                         {"version": "us-20270115-v1"}, {"version": "us-20261215-v1"}, "2027-01-15T00:00:00Z")
+    assert m["version"] == "20261215"  # `version` stays the basemap folder: tile URLs are built from it
+    assert "search" not in m and m["previous"]["version"] == "us-20261215-v1" and m["layers"] == []
     json.dumps(m)
 
 
@@ -81,3 +81,77 @@ def test_prune_lists_only_older_than_previous(tmp_path, capsys):
     R.cmd_prune(SimpleNamespace(rel_root=rel))
     out = capsys.readouterr().out
     assert "cells/a/" in out and "cells/b/" not in out and "cells/c/" not in out
+
+
+# ------------------------------------------------------------------ NAV-8b: layers
+
+def test_manifest_v2_keeps_the_v1_keys_and_mirrors_search():
+    layer = {"id": "search-us", "version": "s1", "base": "search/s1/", "main": "search.pmtiles", "bytes": 99}
+    m = R.build_manifest("us-1-v1", "20261215", [{"id": "us", "coverage": {}}], {"version": "us-1-v1"}, None, "t", 123, None, [layer])
+    assert m["schema"] == 2 and m["version"] == "20261215" and m["basemaps"] and m["cells"]["version"] == "us-1-v1"
+    assert m["core"]["bytes"] == 123 and m["layers"][0]["id"] == "search-us"
+    assert m["search"] == {"version": "s1", "index": "search/s1/search.pmtiles", "bytes": 99}  # what the merged app reads
+    assert "search" not in R.compose_layers(m, [])  # no search layer, no legacy key
+
+
+def _layer_args(**kw):
+    base = dict(cmd="layer-stage", work=None, date="261215", states="delaware", territories=False, jobs=1, version=None, layer_id="speeds",
+                layer_dir=None, layer_version="v1", kind="speeds", title="Typical speeds", credit=["Census"], min_app="1.2", depends_on=None,
+                hash_layer=False, in_bucket=False, remote_listing=None, bucket_bytes=1_000_000_000, max_bucket_gb=30.0, tool_dir=None, skip="")
+    base.update(kw)
+    return SimpleNamespace(**base)
+
+
+def test_layer_stage_and_remove_leave_core_files_alone(tmp_path):
+    work = tmp_path / "w"
+    rel = work / "releases" / "us-1-v1"
+    (rel / "cells").mkdir(parents=True)
+    core = rel / "cells" / "hw.pmtiles"
+    core.write_bytes(b"core")
+    (rel / "world.json").write_text(json.dumps({"schema": 2, "version": "20261215", "basemaps": [], "cells": {"version": "us-1-v1"}, "layers": []}))
+    (work / "releases" / "index.json").write_text(json.dumps({"current": "us-1-v1", "previous": None, "releases": [{"version": "us-1-v1"}]}))
+    data = tmp_path / "speeds"
+    data.mkdir()
+    (data / "a.bin").write_bytes(b"1234")
+    (data / "b.bin").write_bytes(b"56")
+    ctx = R.Ctx(_layer_args(work=str(work), layer_dir=str(data)))
+    R.cmd_layer_stage(ctx)
+    w = json.loads((rel / "world.json").read_text())
+    (lay,) = w["layers"]
+    assert lay["id"] == "speeds" and lay["bytes"] == 6 and lay["required"] is False and lay["min_app"] == "1.2" and lay["credits"] == ["Census"]
+    assert {f["file"] for f in lay["files"]} == {"a.bin", "b.bin"} and lay["base"] == "layers/speeds/v1/"
+    assert core.read_bytes() == b"core" and not (rel / "objects.json").exists()  # no core file or core plan was touched
+    assert R.verify_layer(ctx) == []
+    (data / "a.bin").write_bytes(b"xxxx")
+    assert R.verify_layer(ctx)  # changed after staging: caught
+    R.cmd_layer_remove(ctx)
+    assert json.loads((rel / "world.json").read_text())["layers"] == []
+    assert len(list((rel / "world.history").iterdir())) == 2  # the old manifests are kept
+
+
+def test_layer_size_guard_refuses(tmp_path):
+    work = tmp_path / "w"
+    data = tmp_path / "d"
+    data.mkdir()
+    (data / "a").write_bytes(b"x" * 10)
+    ctx = R.Ctx(_layer_args(work=str(work), layer_dir=str(data), bucket_bytes=int(29.99e9), max_bucket_gb=30.0))
+    (data / "a").write_bytes(b"x" * 20_000_000)
+    with pytest.raises(SystemExit):
+        R.cmd_layer_stage(ctx)
+
+
+def test_search_pack_layer_from_its_manifest(tmp_path):
+    d = tmp_path / "pack"
+    d.mkdir()
+    (d / "search.pmtiles").write_bytes(b"x" * 100)
+    (d / "LICENSES.txt").write_bytes(b"licences")
+    h = R.sha256_file
+    (d / "manifest.json").write_text(json.dumps({"format": "lowbridge-search-shards", "min_zoom": 8, "max_zoom": 13, "attribution": "a", "states": {"x": {}},
+        "files": [{"name": "search.pmtiles", "size": 100, "sha256": h(d / "search.pmtiles")}, {"name": "LICENSES.txt", "size": 8, "sha256": h(d / "LICENSES.txt")}]}))
+    a = SimpleNamespace(hash_layer=True)
+    objs, extra = R.stage_pack_layer(a, str(d), "search/v1/", None)
+    assert [o["key"] for o in objs] == ["search/v1/search.pmtiles", "search/v1/LICENSES.txt", "search/v1/manifest.json"]
+    assert extra["main"] == "search.pmtiles" and extra["states"] == 1
+    (d / "search.pmtiles").write_bytes(b"y" * 100)  # same size, other content
+    with pytest.raises(SystemExit):
+        R.stage_pack_layer(a, str(d), "search/v1/", None)

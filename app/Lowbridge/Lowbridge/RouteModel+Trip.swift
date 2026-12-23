@@ -30,6 +30,20 @@ extension RouteModel {
         if startNow, route != nil, error == nil, !navigating { startNavigation() }
     }
 
+    /// NAV-14 (US-28): puts a saved trip back and starts guidance. `restoreRoute`: the saved route as it was (same edge ids, so the
+    /// region graph must be the one it was planned on), else the trip is calculated again from the current position.
+    func resumeTrip(_ t: SavedTrip, restoreRoute: Bool) async {
+        if navigating { return }
+        start = nil; addingStop = false; nextPressIsStart = true
+        stops = t.stops.map { Stop(coord: .init(latitude: $0.lat, longitude: $0.lon), name: $0.name) }; stopsReached = t.stopsReached
+        destination = .init(latitude: t.destLat, longitude: t.destLon); destinationName = t.destinationName
+        if restoreRoute && cellEngine == nil {
+            seq += 1; routes = [t.route]; selected = 0; error = nil; busy = false
+            setRoute(t.route)
+        } else { await compute() }
+        if route != nil, error == nil, !navigating { startNavigation(); tracker?.seekOnFirstFix = true }  // the car is somewhere along the saved route
+    }
+
     func moveStops(from: IndexSet, to: Int) { stops.move(fromOffsets: from, toOffset: to); stopsChanged() }
     func removeStops(at: IndexSet) { stops.remove(atOffsets: at); stopsChanged() }
 

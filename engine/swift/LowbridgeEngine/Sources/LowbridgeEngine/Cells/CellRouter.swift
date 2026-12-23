@@ -107,8 +107,10 @@ public final class CellRouter {
         }
         if km > max { throw RouteError(code: "trip_too_long", message: "the trip is \(Int(km)) km as the crow flies; the limit is \(Int(max)) km") }
     }
-    public private(set) var lastGraph: Graph?
-    public private(set) var lastEngine: Engine?
+    public internal(set) var lastGraph: Graph?
+    public internal(set) var lastEngine: Engine?
+    /// NAV-2: the wider join `routeWithAlternatives` made, until the caller commits it (CellRouterLoaded.swift).
+    var wideEngine: Engine?, wideGraph: Graph?
 
     public init(store: CellStore, config: CorridorConfig = .init()) { self.store = store; self.config = config }
 
@@ -233,7 +235,7 @@ public final class CellRouter {
             }
         }
         try checkLength(req)
-        lastGraph = nil; lastEngine = nil; routedLocal = []  // the previous trip's graph and engine are not needed any more
+        lastGraph = nil; lastEngine = nil; routedLocal = []; wideEngine = nil; wideGraph = nil  // the previous trip's graph and engine are not needed any more
         store.resetCounters()
         var stats = CellRouteStats()
         guard let zl = store.index.levels["local"]?.zoom else { throw CellError.corrupt("no local level in cells.json") }

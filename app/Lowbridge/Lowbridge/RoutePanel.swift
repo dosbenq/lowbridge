@@ -14,6 +14,7 @@ struct RoutePanel: View {
             if model.navigating, let m = CorridorPrefetcher.shared.message {  // NAV-5: roads for the rest of the trip
                 Label(m, systemImage: "arrow.down.circle").font(Theme.Text.minimum).foregroundStyle(.secondary).accessibilityIdentifier("roads-state")
             }
+            if model.navigating, let n = model.trafficNote { Label(n, systemImage: "arrow.triangle.turn.up.right.diamond.fill").font(Theme.Text.secondary) }
             if let r = model.route, !model.navigating {
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {

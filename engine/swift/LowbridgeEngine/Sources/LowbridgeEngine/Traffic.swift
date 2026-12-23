@@ -48,6 +48,9 @@ public struct RouteTraffic: Codable, Equatable {
     public var closed_edges: Int
     public var age_s: Double
     public var source: String?
+    public init(delay_s: Double, typical_s: Double, profile: [[Double]], covered_m: Double, closed_edges: Int, age_s: Double, source: String?) {
+        self.delay_s = delay_s; self.typical_s = typical_s; self.profile = profile; self.covered_m = covered_m; self.closed_edges = closed_edges; self.age_s = age_s; self.source = source
+    }
 }
 
 /// What applying an overlay did, kept on the request context.
