@@ -18,8 +18,12 @@ extension RouteModel {
         if labels.count == shown.count, labels != shown.map(\.name) { return nil }
         var deadline: Date?
         if case .arriveBy(let d) = tripTime { deadline = d }
-        return TripSchedule(departure: max(departureDate, now), legs: zip(names, legs).map { ScheduleLeg(to: $0, distanceM: $1.distance_m, durationS: $1.duration_s) },
-                            deadline: deadline)
+        let sl = zip(names, legs).map { ScheduleLeg(to: $0, distanceM: $1.distance_m, durationS: $1.duration_s) }
+        // With a deadline the sheet shows the solver's plan (leave as late as keeps the buffer, never in the past) from the legs on screen,
+        // not whatever departure the last route request happened to carry: changing the deadline while a route is being made must not
+        // show a stale timetable (seen once in a UI test as "11 min after" right after taking the suggested deadline).
+        let leave = deadline.map { TripSchedule.plannedDeparture(deadline: $0, driveS: sl.reduce(0) { $0 + $1.durationS }, stops: sl.count - 1, now: now) }
+        return TripSchedule(departure: leave ?? max(departureDate, now), legs: sl, deadline: deadline)
     }
 }
 
