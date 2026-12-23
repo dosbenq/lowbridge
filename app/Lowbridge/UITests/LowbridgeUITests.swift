@@ -369,7 +369,8 @@ final class RouteChoiceUITests: LowbridgeUITestCase {
 
     func testAlternativesShowTagsWhyAndStayInView() {
         launch(["-route", Self.pair])
-        waitStatus(["route=1", "routes=2"], timeout: 180)  // 2 or more: the status text matches routes=2 and routes=3 only by prefix, so also accept 3 below
+        let two = status.waitFor(timeout: 180) { v in v.contains("route=1") && (v.contains("routes=2") || v.contains("routes=3") || v.contains("routes=4")) }
+        XCTAssertTrue(two, "alternatives never arrived: \(status.value ?? "")")
         XCTAssertTrue(app.buttons["route-card-1"].waitForExistence(timeout: 10), "second route card")
         XCTAssertTrue(app.otherElements["route-tags"].exists || app.staticTexts["Fastest"].exists, "tags")
         XCTAssertEqual(app.staticTexts["route-why"].label, "The fastest route right now.")
@@ -395,5 +396,26 @@ final class RouteChoiceUITests: LowbridgeUITestCase {
 
     private func attach(_ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+    }
+}
+
+/// NAV-22: the same block on graph cells (needs the network, like TollsUITests): Chicago to Milwaukee has alternatives, with tags and a sentence.
+final class CellsRouteChoiceUITests: XCTestCase {
+    func testChicagoToMilwaukeeAlternativesAndPreview() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTest", "YES", "-voiceMuted", "YES", "-route", "41.8781,-87.6298,43.0389,-87.9065", "-camera", "42.4,-87.8,8"]
+        app.launch()
+        XCTAssertTrue(app.buttons["route-card-1"].waitForExistence(timeout: 300), "alternatives on cells never arrived")
+        XCTAssertTrue(app.staticTexts["route-why"].exists)
+        let st = app.descendants(matching: .any)["uiStatus"]
+        let end = Date().addingTimeInterval(60)
+        while Date() < end, !((st.value as? String)?.contains("preview=fits") ?? false) { Thread.sleep(forTimeInterval: 1) }
+        XCTAssertTrue((st.value as? String)?.contains("preview=fits") ?? false, "route cut off: \(st.value ?? "")")
+        let a = XCTAttachment(screenshot: app.screenshot()); a.name = "cells-choice-first"; a.lifetime = .keepAlways; add(a)
+        app.buttons["route-card-1"].tap()
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue((st.value as? String)?.contains("selected=1") ?? false)
+        let b = XCTAttachment(screenshot: app.screenshot()); b.name = "cells-choice-second"; b.lifetime = .keepAlways; add(b)
     }
 }
