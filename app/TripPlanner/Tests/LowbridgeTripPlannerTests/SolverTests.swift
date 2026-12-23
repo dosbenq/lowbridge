@@ -72,6 +72,12 @@ final class SolverTests: XCTestCase {
 
     /// #186: the station with the smallest detour is not taken when it is beyond the safe share of the range by road and another one is within it.
     func testFuelStopPrefersTheSafeRangeOverTheSmallerDetour() throws {
+        // The stations and detours below were worked out with LB-197's street times. With typical speeds (NAV-3) other stations win these cases, and the
+        // conflict between the two rules is gone, so this engine keeps the times the case was made with.
+        var p = IntersectionParams()
+        p.urban_time_factor = ["tertiary": 1.15, "unclassified": 1.15, "residential": 1.25, "living_street": 1.25, "service": 1.25]
+        p.rural_time_factor = [:]; p.day_profile = [:]; p.traffic_signals_s = 2; p.urban_junctions_per_km2 = 25
+        let solver = TripSolver(engine: try Engine(graphPath: Fixture.graph, intersectionParams: p), index: Fixture.index())
         func plan(_ dest: String, range: Double) throws -> Plan {
             try solver.solve(TripRequest(destination: TripPlace(query: dest), stops: [TripStop(kind: .category, query: "fuel")], fuel_range_mi: range), context: Fixture.context())
         }
