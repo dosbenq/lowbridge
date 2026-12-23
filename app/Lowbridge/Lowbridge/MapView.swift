@@ -69,6 +69,9 @@ struct MapView: UIViewRepresentable {
         context.coordinator.penLayer.setEnabled(route.pen.enabled, map, onStroke: route.pen.onStroke)
         if StreamBench.enabled { StreamBench.shared.attach(map) }  // WW-0
         TrafficMapDriver.shared.attach(map)  // NAV-23
+        NotificationCenter.default.addObserver(forName: VehicleMarkerSettings.changed, object: nil, queue: .main) { [weak map] _ in
+            if let map, let style = map.style { ApproxPositionLayer.registerImages(map, style) }  // the marker the driver chose
+        }
         // WW-2: a new map version, or the cache was cleared: build the style again so MapLibre asks for the tiles afresh.
         NotificationCenter.default.addObserver(forName: TileSource.changed, object: nil, queue: .main) { [weak map, weak c = context.coordinator] _ in
             guard let map, let c, let s = c.shown else { return }
@@ -97,6 +100,8 @@ struct MapView: UIViewRepresentable {
         if old.pen.version != route.pen.version, let style = map.style { c.penLayer.draw(style, route.pen) }
         if route.signs.map(\.id) != old.signs.map(\.id), let style = map.style { RoadSignLayer.update(style, signs: route.signs) }
         if route.marker != old.marker { ApproxPositionLayer.update(map, route.marker) }  // NAV-17
+        VehicleUserLocationView.setGuiding(route.follow != nil || route.marker != nil)  // then the system dot is the small raw-fix dot
+        c.puck?.estimated = route.marker?.approximate == true || UserDefaults.standard.bool(forKey: "debugMarkerEstimated")  // the debug flag shows the estimated look without a real dropout  // an estimated position is drawn orange and dashed, not as sure as a fix
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
         if route.followUser != old.followUser, route.follow == nil {
             if route.followUser, let here = map.userLocation?.location?.coordinate { map.setCenter(here, zoomLevel: 15.5, animated: false) }
@@ -120,7 +125,8 @@ struct MapView: UIViewRepresentable {
         private var meter = FrameMeter()
         private var phase = "", benchStarted = false
         private var pinch: PinchBench?, reload: ReloadBench?
-        private var puck: UIView?, lastFix = 0.0
+        var puck: VehicleMarkerView?
+        private var lastFix = 0.0
         /// LB-097: follow or free camera. The lane stage camera (LB-068) is part of `follow(_:_:)`, so it stops with it;
         /// anything else that moves the camera on a fix must also ask `camera.follows`.
         private(set) var camera = CameraFollow()
@@ -176,7 +182,7 @@ struct MapView: UIViewRepresentable {
             penLayer.draw(style, route.pen)
             RoadSignLayer.install(style, dark: night, us: RoadWarningSettings.usStyle(route.country), imperial: RoadWarningSettings.imperial(route.country))
             RoadSignLayer.update(style, signs: route.signs)
-            ApproxPositionLayer.install(style)  // NAV-17
+            ApproxPositionLayer.install(map, style)  // NAV-17
             MainActor.assumeIsolated { TrafficMapDriver.shared.styleLoaded(style, dark: night) }  // NAV-23
             landmarks = nil  // the old style took its layer with it
             if Landmarks.enabled && bench == nil { _ = setLandmarks(style, on: true) }
@@ -212,6 +218,11 @@ struct MapView: UIViewRepresentable {
             RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments, pin: route.pin)
         }
 
+        func mapView(_ map: MLNMapView, viewFor annotation: MLNAnnotation) -> MLNAnnotationView? {
+            guard annotation is MLNUserLocation else { return nil }
+            return VehicleUserLocationView(reuseIdentifier: "vehicle-user-location")
+        }
+
         func mapView(_ map: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
             if let l = userLocation?.location { route.onLocation(l) }
         }
@@ -235,10 +246,8 @@ struct MapView: UIViewRepresentable {
                 if camera.tick(now: now, speed_mps: speed) { setFree(false) }  // 15 s without a touch, moving
             }
             if puck == nil {
-                let v = PuckView(frame: CGRect(x: 0, y: 0, width: 22, height: 22))
-                v.backgroundColor = Theme.puck.ui
-                v.layer.cornerRadius = 11; v.layer.borderWidth = 4; v.updateRing()
-                v.layer.shadowOpacity = 0.3; v.layer.shadowRadius = 3
+                let v = VehicleMarkerView(frame: .zero)  // the car or arrow; the camera turns under it, so it always points up
+                v.estimated = route.marker?.approximate == true || UserDefaults.standard.bool(forKey: "debugMarkerEstimated")
                 map.addSubview(v)
                 puck = v
                 map.userTrackingMode = .none
@@ -419,16 +428,6 @@ struct FrameMeter {
         defer { start = now; frames = 0; worst = 0; slow = 0 }
         return Reading(fps: Int((Double(frames) / (now - start)).rounded()), worstMs: worst * 1000, slow: slow)
     }
-}
-
-/// The position puck; its ring is a CGColor, so it is re-resolved when the iPhone switches Light/Dark.
-final class PuckView: UIView {
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: PuckView, _) in v.updateRing() }
-    }
-    required init?(coder: NSCoder) { fatalError() }
-    func updateRing() { layer.borderColor = Theme.puckRing.ui.resolvedColor(with: traitCollection).cgColor }
 }
 
 /// Reports fingers on the map without taking part in any gesture (LB-097).
