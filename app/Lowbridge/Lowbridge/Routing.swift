@@ -60,7 +60,10 @@ final class RouteModel {
     /// NAV-1b: set while the route shown is only the first stretch of a long trip whose rest is being planned (RouteModel+FirstStretch.swift).
     var stretch: StretchInfo?
     @ObservationIgnored var pendingWhole: PendingWhole?
-    @ObservationIgnored var restRetry = RestRetry(), restTask: Task<Void, Never>?, restLoaded = false, switching = false
+    @ObservationIgnored var restRetry = RestRetry()
+    @ObservationIgnored var restTask: Task<Void, Never>?
+    @ObservationIgnored var restLoaded = false
+    @ObservationIgnored var switching = false
     @ObservationIgnored var driveSpeed = 0.0  // m/s, of the last fix
     @ObservationIgnored var stretchWanted: Int?  // the request (`seq`) a first stretch may still be shown for
     @ObservationIgnored var cellCancel: RouteService.Cancel?
