@@ -32,7 +32,7 @@ Rerouting is about 3.6 times what it was (the 60 s `max-age` forces a refetch of
 - `TrafficExpiryTests`: the overlay is sent only within max-age with its age updated; the ETA delay ends at max-age (and is absent if already expired); `overlay(for:)` reports the expiry; the refresh gate (no history: go; stopped: no; moving again: yes).
 - `TrafficRerouterTests`: **hysteresis**: a jam appears, the route changes once, then every other refresh gets no data for the rest of the drive: exactly one reroute (`testARefreshThatGetsNoDataNeverFlipsTheRouteBackAndForth`); after a miss a saving needs two fresh refreshes, a closure does not; the default refresh is inside 60 s.
 - `TrafficMapTests`: the budget table above.
-- Full Guidance suite: 247 tests, 0 failures before the last small edit to an assertion (the parked-car bound), then the changed test file was rerun alone, see below. Debug and Release builds of the app for the simulator: see below.
+- After the final merge of origin/main: full Guidance suite passes (269 tests, 4 skipped, 0 failures), and the app builds for the iOS simulator in both Debug and Release (generic simulator destination, shared derived data).
 
 ## Not verified
 - No simulator drive with the fixture: the app wiring (the loop's gate, `trafficExpires` in `currentTraffic`, the ETA hook expiry, the miss path) is covered by compilation and package tests, not seen in the app. Refresh timing in a real drive under load is untested.
