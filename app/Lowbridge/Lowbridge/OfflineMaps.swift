@@ -29,6 +29,14 @@ enum NetCut {
     static var blockedBy: [String: Int] { count.withLock { $0 } }
 }
 
+/// `-cellRefuseFile <path>`: while a file exists there, the planning of a whole trip from cells is refused with `too_many_roads` after the first stretch of a
+/// long trip has been shown (what a trip too big for the phone's road limit gets). Test-only: lets a drive show the message and the waits for a refusal
+/// of the rest of the trip. Remove the file and the next try plans the trip. Nothing happens without the argument.
+enum RefuseRest {
+    static let flag = UserDefaults.standard.string(forKey: "cellRefuseFile")
+    static var isOn: Bool { flag.map { FileManager.default.fileExists(atPath: $0) } ?? false }
+}
+
 /// Online or not, and whether the connection is a metered one. `-forceCellular YES` makes every connection count as cellular (the
 /// simulator has none), for testing the Wi-Fi-only rule.
 @MainActor @Observable
