@@ -262,26 +262,28 @@ public struct CellSkeleton {
         for u in 0..<nodeCount where f[u] != .max && t[u] != .max { let c = UInt64(f[u]) + UInt64(t[u]); if c < best { best = c; at = u } }
         guard at >= 0 else { return nil }
         // walk both ways from the meeting node along edges that explain the times
+        // (a very short link can take 0.0 s, so a node is not gone through twice)
+        var on: Set<Int> = [at]
         func before(_ v: Int) -> Int? {
             for i in Int(revFirst[v])..<Int(revFirst[v + 1]) {
                 let e = Int(revEdge[i]), x = Int(src[e])
-                if f[x] != .max && w[e] > 0 && UInt64(f[x]) + UInt64(w[e]) == UInt64(f[v]) { return x }
+                if f[x] != .max && !on.contains(x) && UInt64(f[x]) + UInt64(w[e]) == UInt64(f[v]) { return x }
             }
             return nil
         }
         func after(_ v: Int) -> Int? {
             for e in Int(first[v])..<Int(first[v + 1]) {
                 let x = Int(tgt[e])
-                if t[x] != .max && w[e] > 0 && UInt64(t[x]) + UInt64(w[e]) == UInt64(t[v]) { return x }
+                if t[x] != .max && !on.contains(x) && UInt64(t[x]) + UInt64(w[e]) == UInt64(t[v]) { return x }
             }
             return nil
         }
         var back: [Int] = [], u = at
-        while let x = before(u) { back.append(x); u = x }
+        while let x = before(u) { back.append(x); on.insert(x); u = x }
         var nodes = Array(back.reversed())
         nodes.append(at)
         u = at
-        while let x = after(u) { nodes.append(x); u = x }
+        while let x = after(u) { nodes.append(x); on.insert(x); u = x }
         let path = nodes.map { point($0) }
         return Trip(sk: self, from: f, to: t, weight: w, seconds: Double(best) / 10, path: [(o.lat, o.lon)] + path + [(d.lat, d.lon)], nodes: nodes)
     }

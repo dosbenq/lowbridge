@@ -36,6 +36,7 @@ extension CellRouter {
         guard way.count > 3 else { return nil }
         var km = CellSkeleton.km((stops[0].lat, stops[0].lon), way[0]), at = 0
         while at < way.count - 2 && km < stretchKm { at += 1; km += CellSkeleton.km(way[at - 1], way[at]) }
+        trace?("first stretch: junction \(at) of \(way.count), \(Int(km)) km, starts \(way[0])")
         guard at > 0, at < way.count - 2 else { return nil }
         // the cells at the start and under the way to it, and no others: every one of them is needed for the whole trip too
         var local = tilesNear([(stops[0].lat, stops[0].lon)], zoom: zl, level: "local", .km(2))
@@ -77,7 +78,7 @@ extension CellRouter {
             guard var r = resp.route else { if next(resp.error?.code ?? "no route") { continue }; return nil }
             // it must lie in cells that were read, and be about as long as the way says: a detour means something is missing here
             let under = Set(Self.densify(r.geometry.coordinates, step: 0.25).map { cellTile(lat: $0.lat, lon: $0.lon, zoom: zl) }).filter { exists("local", $0) }
-            if !under.isSubset(of: local) { local.formUnion(under); continue }
+            if !under.isSubset(of: local) { trace?("first stretch: round \(round) left the cells it had, \(under.subtracting(local).count) more"); local.formUnion(under); continue }
             guard r.distance_m / 1000 <= 1.4 * km + 5 else { if next("\(Int(r.distance_m / 1000)) km") { continue }; return nil }
             r.maneuvers[r.maneuvers.count - 1].instruction = FirstStretch.handoverText
             resp.route = r; resp.routes = nil

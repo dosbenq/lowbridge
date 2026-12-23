@@ -151,6 +151,7 @@ case "longalts":
         try autoreleasepool {
             let store = try CellStore(root: URL(fileURLWithPath: a[2])); store.scratchDirectory = FileManager.default.temporaryDirectory
             let r = CellRouter(store: store, config: config); r.skeleton = try skeleton(); r.maxTripKm = 400
+            if a.contains("--trace") { r.trace = { print("  \(Int(footprintMB().now)) MB now, \(Int(footprintMB().peak)) MB peak: \($0)") } }
             var req = tripRequest(t, truck: truck)
             guard let best = try r.route(req).response.route else { return }
             let before = footprintMB(), t0 = Date()

@@ -144,7 +144,7 @@ final class CellLongTripTests: XCTestCase {
         let first = try r.route(req).response
         XCTAssertNotNil(r.routedFull)
         same(first, try XCTUnwrap(try r.routeLoaded(req)).response, "on the thinned roads, over the ordinary limit")
-        // over the limit the wide join takes main roads only, and the ground read in full stays what it was
+        // over the limit the wide join keeps to roads within the budget, and the ground read in full stays what it was
         let main = try XCTUnwrap(try r.routeWithAlternatives(req))
         XCTAssertEqual(try XCTUnwrap(main.response.route).duration_s, try XCTUnwrap(first.route).duration_s, accuracy: 30)
         XCTAssertLessThan(main.stats.edges, r.routedLocal.reduce(0) { $0 + (r.store.index.row("local", $1.x, $1.y)?.edges ?? 0) })
@@ -273,6 +273,15 @@ final class USHighwaySkeletonTests: XCTestCase {
         for (a, b, s) in [(seattle, miami, 169024.7), (newYork, la, 143084.2)] {
             let t = try XCTUnwrap(Self.sk.trip(a, b))
             XCTAssertLessThan(t.seconds, s); XCTAssertGreaterThan(t.seconds, 0.97 * s)
+        }
+    }
+
+    /// The way has to go all the way: San Francisco to Chicago has links that take 0.0 s.
+    func testTheWayReachesTheOtherEnd() throws {
+        let sf = Self.p(37.7749, -122.4194), chicago = Self.p(41.8781, -87.6298)
+        for (a, b) in [(sf, chicago), (chicago, sf), (seattle, miami), (newYork, la)] {
+            let t = try XCTUnwrap(Self.sk.trip(a, b)), way = t.nodes.map { Self.sk.point($0) }
+            XCTAssertLessThan(CellSkeleton.km((a.lat, a.lon), way[0]), 16); XCTAssertLessThan(CellSkeleton.km((b.lat, b.lon), way[way.count - 1]), 16)
         }
     }
 

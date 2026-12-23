@@ -19,6 +19,8 @@ public struct LongTripConfig {
     public var stopKm = 10.0
     /// Alternatives over the ordinary loop's length are looked for on highways that a trip this many times as long as the best can use.
     public var alternativeStretch = 1.15
+    /// The most roads such a search may keep away from the best route.
+    public var alternativeRoads = 1_500_000
     /// The highway junctions this close to a stop count as reached straight from it (farther ones when there are none).
     public var reachKm = 15.0
     /// The most roads the bound may keep away from the stops and the route: the memory of a route grows with them (about 150 MB a million). Over it, the smallest
@@ -148,7 +150,7 @@ extension CellRouter {
                 resp.route!.warnings.append(Warning(code: "roads_left_out", message: "This trip has too many possible roads to compare them all. In the middle of it only \(c <= 3 ? "highways and other primary" : c == 4 ? "main" : "through") roads were compared, so a quicker way on smaller roads may exist."))
             }
             lastGraph = g; lastEngine = engine
-            if resp.status == "ok" { routedLocal = local; routedFull = filter.full }
+            if resp.status == "ok" { routedLocal = local; routedFull = filter.full; routedMs = bounded }
             stats.localCells = local.count; stats.hwCells = hw.count
             stats.fetchedBytes = store.fetchedBytes; stats.fetchedFiles = store.fetchedFiles; stats.decodedBytes = store.decodedBytes
             stats.fetchSeconds = store.fetchSeconds; stats.decodeSeconds = store.decodeSeconds
@@ -159,29 +161,47 @@ extension CellRouter {
         throw RouteError(code: "not_converged", message: "the route kept needing more cells after \(config.maxIterations) rounds")
     }
 
-    /// Alternatives of a trip `routeLong` planned: the ground it read in full, and of everything else the main roads (primary and up) of the highways a trip up to
-    /// `alternativeStretch` times as long can use. An alternative therefore keeps to main roads away from the best route, and its junctions there miss their
-    /// small roads, so its time is a little low.
+    /// Alternatives of a trip `routeLong` planned: the ground it read in full, and of the other roads of its cells and of the highway level those that a trip up to
+    /// `alternativeStretch` times as long can use. When these are more than `alternativeRoads`, the smallest classes go first, then the stretch is cut: the memory
+    /// stays that of planning the trip. Junctions away from the best route miss their small roads, so an alternative's time is a little low.
     func longAlternatives(_ req: RouteRequest, _ stops: [Coordinate], cancel: CancelToken?) throws -> (response: RouteResponse, engine: Engine, stats: CellRouteStats)? {
-        guard let sk = skeleton, let long = config.long, let full = routedFull, let zl = store.index.levels["local"]?.zoom, let zh = store.index.levels["hw"]?.zoom else { return nil }
+        guard let sk = skeleton, let long = config.long, let full = routedFull, routedMs.count == stops.count - 1,
+              let zl = store.index.levels["local"]?.zoom, let zh = store.index.levels["hw"]?.zoom else { return nil }
         let t0 = DispatchTime.now().uptimeNanoseconds, avoid = (tolls: req.options?.avoid_tolls ?? false, highways: req.options?.avoid_highways ?? false, ferries: req.options?.avoid_ferries ?? false)
-        var filter = RoadFilter(), tiles = TileSet(zoom: zl)
-        filter.full = full; filter.maxClass = 2
-        for (a, b) in zip(stops, stops.dropFirst()) {
+        let away = Avoid(tolls: avoid.tolls, highways: avoid.highways, ferries: avoid.ferries), legs = Array(zip(stops, stops.dropFirst()))
+        var tiles = TileSet(zoom: zl)
+        for ((a, b), ms) in zip(legs, routedMs) {
             guard let t = sk.trip(a, b, avoid: avoid, reachKm: long.reachKm) else { return nil }
-            tiles.tiles.formUnion(t.corridor(within: t.seconds * long.alternativeStretch, zoom: zl).tiles)
+            tiles.tiles.formUnion(t.corridor(within: Double(ms) / 1000 * long.alternativeStretch, zoom: zl).tiles)
         }
-        filter.highway = tiles
         let hw = highwayCells(tiles, zh), local = routedLocal
         store.resetCounters()
         store.holding = true
         defer { store.holding = false }
         planned = .init(bytesRead: 0, bytesWanted: 0)
+        /// The roads, by cell, for the widest stretch that fits. In a function of its own, so that the times are gone before the join.
+        func roads() throws -> [String: [Bool]]? {
+            let read = try files(local, hw, cancel), g = try BoundGraph(read, avoid: away, scale: 1, delays: req.options?.intersection_costs != false ? IntersectionParams() : nil)
+            var over = long.alternativeStretch - 1
+            for _ in 0..<4 {
+                if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
+                var keep = [Bool](repeating: false, count: g.tgt.count)
+                for ((a, b), ms) in zip(legs, routedMs) { _ = g.mark(a, b, limit: ms + UInt64(Double(ms) * over), into: &keep, zoom: zl) { _ in false } }
+                let left = try g.trim(&keep, read, to: long.alternativeRoads) { self.trace?($0) }.left
+                trace?("alternatives: \(left) roads for \(Int(over * 100)) % more time")
+                if left <= long.alternativeRoads { return Dictionary(uniqueKeysWithValues: g.cells.map { ("\($0.local ? "local" : "hw")/\($0.key.x)/\($0.key.y)", Array(keep[$0.edges])) }) }
+                over /= 2
+            }
+            return nil
+        }
+        var filter = RoadFilter()
+        filter.full = full
+        guard let possible = try roads() else { return nil }
+        filter.possible = possible
+        release()
         var made: (graph: Graph, stats: JoinStats)? = try joined(local: local, hw: hw, filter: filter, cancel: cancel)
         let g = made!.graph, js = made!.stats
         made = nil
-        trace?("alternatives: \(hw.count) hw cells, \(js.edges) roads")
-        guard js.edges <= long.mostRoads else { return nil }
         let engine = Engine(graph: g)
         engine.partlyLoaded = js.partlyLoaded
         let resp = engine.route(req, cancel: cancel)
