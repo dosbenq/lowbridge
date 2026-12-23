@@ -47,7 +47,7 @@ Reading: dropping the z14 level gets the core to 5.75 GB; keeping z14 only in th
 
 What each option loses is a rendering question, and I have **no screenshots**: the simulator panel's access for my device was not granted (the control tool refused, "request unanswered"), and I stopped rather than work around it. What I prepared:
 - `-tilemaxzoom 13` (debug launch argument, `TileSource.styleMaxZoom`, off by default): the map asks for no tile past z13 and stretches z13 tiles, so the picture is exactly the map of option A at zoom 14 and above (the app already stretches z14 tiles past z14 today).
-- `scripts/ww/trim_shots.sh <udid> <Lowbridge.app> <outdir>` takes before/after pairs at zoom 14.5 and 16 for Durham downtown (rank 43, would be kept by B1 to B7: its "after" equals its "before") and rural Kinsley, Kansas (37.92, -99.41, rank 7,444, outside every option except A and B7... it is dropped by all of B1 to B6; it shows what a rural spot loses). It needs the location prompt answered once by hand.
+- `scripts/ww/trim_shots.sh <udid> <Lowbridge.app> <outdir>` takes before/after pairs at zoom 14.5 and 16 for Durham downtown (rank 43, would be kept by B1 to B7: its "after" equals its "before") and rural Kinsley, Kansas (37.92, -99.41, rank 7,444: its z14 is dropped by every option, so it shows what a rural spot loses). It needs the location prompt answered once by hand.
 - A Release build for an arm64 simulator is at the scratchpad of this session (not committed); my simulator is "Lowbridge NAV-8" (UDID in the report), shut down, to be deleted when the screenshots are done.
 - The app was seen rendering Durham at z15.5 from the live bucket before the prompt blocked further work; that is the only look I took, and I did not keep it.
 
