@@ -64,6 +64,7 @@ struct UITestStatus: View {
         let reroutes = model.navigating && routeAtStart >= 0 ? model.routeID - routeAtStart : 0
         return "engine=\(ready ? "ready" : "not-ready") route=\(model.route != nil ? 1 : 0) navigating=\(model.navigating ? 1 : 0) "
             + "reroutes=\(reroutes) arrived=\(model.progress?.arrived == true ? 1 : 0) sim=\(sim.active ? 1 : 0) voiceMuted=\(model.voice.muted ? 1 : 0) "
-            + "card=\(pick.current?.kind.rawValue ?? "none") start=\(model.start != nil ? 1 : 0) dest=\(model.destination != nil ? 1 : 0)"
+            + "card=\(pick.current?.kind.rawValue ?? "none") start=\(model.start != nil ? 1 : 0) dest=\(model.destination != nil ? 1 : 0) "
+            + "routes=\(model.routes.count) selected=\(model.selected) preview=\(model.previewFits.map { $0 ? "fits" : "cut" } ?? "none")"
     }
 }

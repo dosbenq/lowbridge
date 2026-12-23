@@ -317,8 +317,14 @@ struct MapView: UIViewRepresentable {
             for c in cam.coords { s = min(s, c.latitude); n = max(n, c.latitude); w = min(w, c.longitude); e = max(e, c.longitude) }
             let pad = 0.0025  // a single point ends up around zoom 16
             let bounds = MLNCoordinateBounds(sw: .init(latitude: s - pad, longitude: w - pad), ne: .init(latitude: n + pad, longitude: e + pad))
-            let insets = UIEdgeInsets(top: 120, left: 40, bottom: map.bounds.height * 0.45 + 20, right: 40)
-            map.setVisibleCoordinateBounds(bounds, edgePadding: insets, animated: true, completionHandler: nil)
+            let insets = UIEdgeInsets(top: 120, left: 40, bottom: cam.bottom.map { $0 + 20 } ?? map.bounds.height * 0.45 + 20, right: 40)
+            let uiTest = UITestHooks.enabled, coords = cam.coords
+            map.setVisibleCoordinateBounds(bounds, edgePadding: insets, animated: true) { [weak map] in
+                guard uiTest, let map else { return }  // NAV-22: tests ask whether every point is inside the part of the map the panel leaves free
+                let free = map.bounds.inset(by: insets).insetBy(dx: -2, dy: -2)
+                let ok = coords.allSatisfy { free.contains(map.convert($0, toPointTo: map)) }
+                Task { @MainActor in RouteModel.shared.previewFits = ok }
+            }
         }
 
         func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
