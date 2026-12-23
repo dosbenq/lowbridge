@@ -95,6 +95,47 @@ Seattle to Portland 1, +8.8 min), the same routes under its made-up jam and clos
 
 **Over 400 km there are no alternatives**: that join would hold every road of hundreds of cells. On such a trip live traffic is used only while the best route under it stays on the ground around the planned route; otherwise the plan keeps typical speeds.
 
+## Avoided roads, ferries and stops
+
+25 more trips (`tests/nav/long-trips-options.json`, chosen before they were run), against a reference made the same way, with avoided roads at the price the search charges for them: **23 of 25 the same.** These runs are from before the cap on roads (next section).
+
+| Trip | Route | Against the reference | Peak memory | Read |
+|---|---|---|---|---|
+| all-ny-chicago | 1,307 km, 17.6 h | same | 2229 MB | 256 MB |
+| ferry-atlanticcity-oceancity | 292 km, 3.4 h | same | 85 MB | 27 MB |
+| ferry-galveston-lakecharles | 264 km, 2.5 h | same | 70 MB | 10 MB |
+| ferry-milwaukee-grandrapids | 434 km, 4.2 h | same | 115 MB | 33 MB |
+| ferry-seattle-forks | 312 km, 3.6 h | same | 69 MB | 17 MB |
+| highways-atlanta-nashville | 411 km, 5.6 h | same | 152 MB | 47 MB |
+| highways-chicago-minneapolis | 685 km, 8.8 h | same | 494 MB | 75 MB |
+| highways-durham-boston | 1,202 km, 16.5 h | same | 2302 MB | 263 MB |
+| highways-la-sf | 712 km, 9.3 h | 234 s slower (0.7 %) | 144 MB | 37 MB |
+| noferry-atlanticcity-oceancity | 292 km, 3.4 h | same | 85 MB | 27 MB |
+| noferry-galveston-lakecharles | 264 km, 2.5 h | same | 70 MB | 10 MB |
+| noferry-milwaukee-grandrapids | 434 km, 4.2 h | same | 114 MB | 33 MB |
+| noferry-seattle-forks | 312 km, 3.6 h | same | 69 MB | 14 MB |
+| stops-atlanta-stlouis-kc-truck | 1,298 km, 12.1 h | same | 172 MB | 72 MB |
+| stops-durham-dc-ny-boston | 1,122 km, 11.5 h | same | 227 MB | 113 MB |
+| stops-la-vegas-slc-denver | 1,943 km, 16.9 h | same | 183 MB | 59 MB |
+| stops-ny-pittsburgh-chicago-tolls | 1,391 km, 14.3 h | same | 436 MB | 140 MB |
+| stops-seattle-chicago-miami | 5,508 km, 48.9 h | same | 338 MB | 168 MB |
+| stops-sf-la-phoenix-highways | 1,443 km, 17.9 h | 208 s slower (0.3 %) | 222 MB | 66 MB |
+| tolls-boston-dc | 735 km, 8.4 h | same | 319 MB | 112 MB |
+| tolls-chicago-cleveland-truck | 572 km, 6.4 h | same | 148 MB | 57 MB |
+| tolls-dallas-houston | 385 km, 3.4 h | same | 121 MB | 27 MB |
+| tolls-miami-orlando | 393 km, 3.9 h | same | 119 MB | 30 MB |
+| tolls-ny-chicago | 1,315 km, 12.8 h | same | 184 MB | 84 MB |
+| tolls-ny-la | 4,520 km, 40.7 h | same | 453 MB | 186 MB |
+
+- **The two that differ avoid highways between Los Angeles and San Francisco**, and are 0.7 % and 0.3 % slower. For the first, the better way crosses three neighbouring cells on local mountain roads (Lake Hughes and Pine Canyon Roads); the rule that fetches cells looks at one unloaded cell at a time.
+  The second passes the same place; its cause was not looked at separately.
+- **None of the four "ferry" pairs boards a ferry**: with and without "avoid ferries" they drive round. Two island trips do (Seattle to Friday Harbor, Raleigh to Ocracoke): both the same as the reference.
+- Boston to Edgartown (Martha's Vineyard) has "no road nearby", with this planner and with the ordinary one.
+
+## The cap on roads
+
+@@CAP@@
+
 ## Memory
 
 Peak memory footprint of `lowbridge-cells`, one fresh process per trip, cells and joined graph mapped from files as in the app:
@@ -144,7 +185,6 @@ Best readings, with little else running: New York to Los Angeles 13.9 s (decode 
 - **Not run on an iPhone.** An iPhone 15 Pro was paired with the Mac; it was left alone. To measure: `-cellBench YES -cellSource net -cellLowmem YES -cellConfig auto,end4,pop30,long100 -cellTrip 5`.
 - **Downloads** went down by a quarter to a third (241 to 157 MB, New York to Los Angeles), not by an order of magnitude: the local cells under the route are most of it. A coarser local level would be a new data format.
 - **Assumption in the cell choice:** an unloaded cell is fetched when local roads through it at 90 km/h in a straight line could help. A faster local shortcut through a cell nothing else asked for would be missed. None was in the 172 trips.
-- Trips with stops, avoided tolls, highways or ferries use the same code and have unit tests at most, not a gate against a reference.
 - #339 (Anchorage to Kodiak) is as before: such a trip uses the ordinary loop. NAV-7's trips that timed out were not run again.
 - If a full reroute fails with no connection, the loaded roads are gone (known from #315).
 
