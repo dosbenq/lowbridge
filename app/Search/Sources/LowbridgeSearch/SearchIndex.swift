@@ -582,7 +582,8 @@ public final class SearchIndex {
             let t = strip(w)
             let star = (prefixLast && i == words.count - 1) ? "*" : ""
             // a prefix term already covers expansions that start with it ("st"* matches street)
-            let more = (abbreviations[t] ?? []).filter { star.isEmpty || !$0.hasPrefix(t) }
+            var more = (abbreviations[t] ?? []).filter { star.isEmpty || !$0.hasPrefix(t) }
+            if t == "st", i < words.count - 1 { more.append("saint") }   // "100 st clair st": a saint when a name follows
             var alts = ["\"\(t)\"\(star)"] + more.map { "\"\($0)\"" }
             // LB-079: the index splits names at apostrophes ("Wendy's" is wendy + s). A word typed with apostrophes also matches
             // its pieces in a row; one typed without ("wendys") also matches "wendy s". A 1-letter last piece is never a prefix

@@ -382,9 +382,10 @@ extension SearchIndex {
         guard !rest.isEmpty else { return text }
         // an index row with the number is this address only if the street is too ("115 S Columbia St" is not 115 South Elm Street, Columbia)
         let key = rest.map(Self.strip).first { !Self.directions.contains($0) } ?? Self.strip(rest[0])
+        let keys = [key] + (Self.abbreviations[key] ?? []) + (key == "st" ? ["saint"] : key == "saint" ? ["st"] : [])   // "100 st clair st" is 100 Saint Clair Street
         func exactInText(_ r: SearchResult) -> Bool {
             let t = Self.tokens(r.name)
-            return r.kind == .address && Self.houseNumber(t.first ?? "") == number && (t.dropFirst().first { !Self.directions.contains($0) }.map { $0.hasPrefix(key) || Self.editDistance($0, key) <= 1 } ?? false)
+            return r.kind == .address && Self.houseNumber(t.first ?? "") == number && (t.dropFirst().first { !Self.directions.contains($0) }.map { w in w.hasPrefix(key) || keys.contains(w) || Self.editDistance(w, key) <= 1 } ?? false)
         }
         // OSM's own address rows with that number; one row per door when both sources have it
         let osm = text.filter(exactInText)
