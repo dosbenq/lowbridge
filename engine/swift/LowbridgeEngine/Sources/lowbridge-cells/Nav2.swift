@@ -14,6 +14,7 @@ func nav2(cells: String, out: String, trips: [String], config: CorridorConfig) t
         var row: [String: Any] = ["trip": t]
         try autoreleasepool {
             let r = CellRouter(store: try CellStore(root: URL(fileURLWithPath: cells)), config: config)
+            r.skeleton = try skeleton()
             var req = RouteRequest(origin: Coordinate(lat: p[0], lon: p[1]), destination: Coordinate(lat: p[2], lon: p[3]))
             req.departure_time = "2026-12-16T15:00:00Z"; req.options = RouteOptions(); req.options?.lane_corridors = true
             var t0 = now()

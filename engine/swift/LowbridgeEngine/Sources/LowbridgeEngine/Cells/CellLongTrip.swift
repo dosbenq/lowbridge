@@ -43,7 +43,7 @@ extension CellRouter {
             guard let t = sk.trip(a, b, avoid: avoid) else { return nil }
             trips.append(t)
         }
-        lastGraph = nil; lastEngine = nil; routedLocal = []; routedFull = nil
+        lastGraph = nil; lastEngine = nil; routedLocal = []; routedFull = nil; wideEngine = nil; wideGraph = nil
         store.resetCounters()
         store.holding = true
         defer { store.holding = false }

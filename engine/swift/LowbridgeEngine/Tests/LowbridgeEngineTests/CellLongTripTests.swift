@@ -135,6 +135,30 @@ final class CellLongTripTests: XCTestCase {
         XCTAssertNil(try r.reroute(away))
     }
 
+    /// Alternatives and live traffic (NAV-2) after a long trip: the loaded roads answer only where they were read in full, the wide join is whole
+    /// again, and it is not made for a trip whose cells would not fit in memory.
+    func testLoadedRoadsAndTheWideJoinAfterALongTrip() throws {
+        let r = try router(try store())
+        let req = try XCTUnwrap(CellTests.trips.first { r.crowKm([$0.origin, $0.destination]) >= 4 })
+        r.maxTripKm = 2
+        let first = try r.route(req).response
+        XCTAssertNotNil(r.routedFull)
+        same(first, try XCTUnwrap(try r.routeLoaded(req)).response, "on the thinned roads, over the ordinary limit")
+        XCTAssertNil(try r.routeWithAlternatives(req), "every road of every cell: not over the limit")
+        var alts = req
+        alts.options = alts.options ?? RouteOptions(); alts.options!.alternatives = 3
+        let got = try XCTUnwrap(try r.routeLoaded(alts))
+        for a in got.response.routes ?? [] { for p in CellRouter.densify(a.geometry.coordinates, step: 0.25) { XCTAssertTrue(r.routedFull!.contains(lat: p.lat, lon: p.lon)) } }
+        r.maxTripKm = nil
+        let wide = try XCTUnwrap(try r.routeWithAlternatives(req))
+        XCTAssertEqual(try XCTUnwrap(wide.response.route).duration_s, try XCTUnwrap(first.route).duration_s, accuracy: 1e-9)
+        XCTAssertTrue(r.commitWide(wide.engine))
+        XCTAssertNil(r.routedFull)
+        XCTAssertNotNil(try r.routeLoaded(req))
+        _ = try r.route(req)
+        XCTAssertNil(r.wideEngine, "a new trip lets go of the wide join")
+    }
+
     /// The distance to the route is measured at the point's own latitude: 30 km is 30 km at both ends of Miami to Seattle.
     func testNearnessDoesNotDependOnWhereTheRouteStarts() {
         let miami = (lat: 25.76, lon: -80.19), seattle = (lat: 47.61, lon: -122.33)

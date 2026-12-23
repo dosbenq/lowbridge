@@ -13,6 +13,8 @@ extension CellRouter {
         guard !routedLocal.isEmpty, store.index.levels["mid"] != nil else { return nil }
         let t0 = DispatchTime.now().uptimeNanoseconds
         let stops = [req.origin] + (req.waypoints ?? []) + [req.destination]
+        // NAV-1: this join holds every road of every cell, so it keeps to the length the ordinary loop is allowed; a longer trip has no alternatives
+        if let max = maxTripKm, crowKm(stops) > max { return nil }
         var mid = Set<CellTile>()
         for (a, b) in zip(stops, stops.dropFirst()) { mid.formUnion(hwTiles("mid", a, b)) }
         let local = routedLocal
@@ -38,6 +40,7 @@ extension CellRouter {
     @discardableResult public func commitWide(_ e: Engine) -> Bool {
         guard e === wideEngine else { return false }
         lastEngine = e; lastGraph = wideGraph
+        routedFull = nil  // the wide graph has every road of the loaded cells, also after a thinned one
         return true
     }
 
@@ -50,11 +53,12 @@ extension CellRouter {
     /// may also use `mid` roads. nil: no loaded roads, the points of `req` are not in loaded cells, there is no route, or the best route leaves them:
     /// call `route` then.
     public func routeLoaded(_ req: RouteRequest, on: Engine? = nil, cancel: CancelToken? = nil) throws -> (response: RouteResponse, engine: Engine, dropped: Int)? {
-        try checkLength(req)
+        if skeleton == nil || config.long == nil { try checkLength(req) }
         guard let engine = on ?? lastEngine, engine === lastEngine || engine === wideEngine, !routedLocal.isEmpty, let zl = store.index.levels["local"]?.zoom else { return nil }
         let wide = engine === wideEngine
         let points = ([req.origin] + (req.waypoints ?? []) + [req.destination]).map { (lat: $0.lat, lon: $0.lon) }
-        guard tilesNear(points, zoom: zl, level: "local", config.end).isSubset(of: routedLocal) else { return nil }
+        if !wide, let full = routedFull { guard points.allSatisfy({ full.contains(lat: $0.lat, lon: $0.lon) }) else { return nil } }  // a thinned graph (NAV-1), as `reroute`
+        else { guard tilesNear(points, zoom: zl, level: "local", config.end).isSubset(of: routedLocal) else { return nil } }
         var resp = engine.route(req, cancel: cancel)
         if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
         guard let route = resp.route, wide || loaded(route, zl) else { return nil }
@@ -68,7 +72,9 @@ extension CellRouter {
     }
 
     private func loaded(_ r: Route, _ zl: Int) -> Bool {
-        for p in Self.densify(r.geometry.coordinates, step: 0.25) where !routedLocal.contains(cellTile(lat: p.lat, lon: p.lon, zoom: zl)) { return false }
+        for p in Self.densify(r.geometry.coordinates, step: 0.25) {
+            if !routedLocal.contains(cellTile(lat: p.lat, lon: p.lon, zoom: zl)) || routedFull?.contains(lat: p.lat, lon: p.lon) == false { return false }
+        }
         return true
     }
 }
