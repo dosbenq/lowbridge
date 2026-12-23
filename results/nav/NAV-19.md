@@ -48,7 +48,7 @@ built Release from this commit, run on the Mac, not in the simulator process. Se
 | coffee in austin | 5 | 1389 / 1066 / 1954 | 5 |
 | 801 Broadway Seattle | 20 | 1866 / 1441 / 2051 | 11 |
 
-Data fetched cold: 7.9 MB (Space Needle), 8.4 MB (the DC address and coffee in austin), 23.4 MB (801 Broadway Seattle, 20 shards). Network: a fast wired/Wi-Fi link to the public address:
+Data fetched cold: 7.9 MB (Space Needle), 8.4 MB (the DC address and coffee in austin), 23.4 MB (801 Broadway Seattle, 20 shards). Network: this Mac's connection to the public address:
 8 MB range read in 0.47-0.50 s (about 16 MB/s), time to first byte 0.13-0.20 s. Load during these runs: 1-minute load 18 before and after.
 
 Three of the four queries are under the 1.5 s cold target of US-17 on this link; "coffee in austin" (median 1.39 s, max 1.95 s) and the broad address query (1.87 s) are at or over it.
