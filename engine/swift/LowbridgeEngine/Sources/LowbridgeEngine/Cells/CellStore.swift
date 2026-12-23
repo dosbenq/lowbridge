@@ -126,8 +126,9 @@ public final class CellStore {
     }
 
     /// The cells of `want` that exist, in that order. What is not decoded yet is fetched in one round and decoded on a few threads at once.
-    public func cells(_ want: [(level: String, tile: CellTile)], cancel: CancelToken? = nil) throws -> [CellFile] {
-        try prefetch(want, cancel: cancel)
+    /// `announced`: the caller has called the fetcher's `prefetch` for them already.
+    public func cells(_ want: [(level: String, tile: CellTile)], cancel: CancelToken? = nil, announced: Bool = false) throws -> [CellFile] {
+        if !announced { try prefetch(want, cancel: cancel) }
         let new = want.compactMap { index.row($0.level, $0.tile.x, $0.tile.y) }.filter { cache[$0.key] == nil }
         let t0 = DispatchTime.now().uptimeNanoseconds
         let stored = try new.map { try fetcher.fetch($0.key + ".cell.xz") }
@@ -146,6 +147,40 @@ public final class CellStore {
         let files = want.compactMap { w in index.row(w.level, w.tile.x, w.tile.y).flatMap { out[$0.key] ?? cache[$0.key] } }
         if !holding { trim() }
         return files
+    }
+
+    /// The same, a few cells at a time: the next few are on their way while these are decoded, and no more than that is held compressed.
+    /// `progress` gets the stored bytes read so far and wanted in all, of the cells that were not decoded yet.
+    func cells(_ want: [(level: String, tile: CellTile)], batch: Int, cancel: CancelToken?, progress: ((Int, Int) -> Void)?) throws -> [CellFile] {
+        let batches = stride(from: 0, to: want.count, by: batch).map { Array(want[$0..<min($0 + batch, want.count)]) }
+        let missing = batches.map { $0.compactMap { index.row($0.level, $0.tile.x, $0.tile.y) }.filter { cache[$0.key] == nil } }
+        let total = missing.reduce(0) { $0 + $1.reduce(0) { $0 + $1.size } }
+        let fetcher = fetcher, lock = NSLock(), ready = DispatchSemaphore(value: 0), room = DispatchSemaphore(value: 2)
+        var failed: [Error?] = missing.map { _ in nil }, stop = false, waited = 0.0, read = 0, out: [CellFile] = []
+        DispatchQueue.global(qos: .userInitiated).async {
+            for (i, rows) in missing.enumerated() {
+                room.wait()
+                if lock.withLock({ stop }) { ready.signal(); return }
+                do { if !rows.isEmpty { try fetcher.prefetch(rows.map { $0.key + ".cell.xz" }, cancel: cancel) } } catch { lock.withLock { failed[i] = error; stop = true } }
+                ready.signal()
+                if lock.withLock({ stop }) { return }
+            }
+        }
+        defer { lock.withLock { stop = true }; room.signal(); room.signal() }
+        if total > 0 { progress?(0, total) }
+        for (i, b) in batches.enumerated() {
+            let t0 = DispatchTime.now().uptimeNanoseconds
+            ready.wait()
+            waited += Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e9
+            if let e = lock.withLock({ failed[i] }) { throw e }
+            if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
+            out += try cells(b, cancel: cancel, announced: true)
+            read += missing[i].reduce(0) { $0 + $1.size }
+            if !missing[i].isEmpty { progress?(read, total) }
+            room.signal()
+        }
+        fetchSeconds += waited
+        return out
     }
 
     /// The cell of `level` at tile x/y, fetched and decoded on first use; nil when no file exists for it.

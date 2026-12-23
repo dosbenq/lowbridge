@@ -17,6 +17,16 @@ public struct LongTripConfig {
     public var firstClass: UInt8 = 3
     /// Every road is kept within this distance of a stop.
     public var stopKm = 10.0
+    /// Alternatives over the ordinary loop's length are looked for on highways that a trip this many times as long as the best can use.
+    public var alternativeStretch = 1.15
+    /// The most roads such a search may keep away from the best route.
+    public var alternativeRoads = 1_500_000
+    /// No alternatives when the cells they need are more than this together (half of the app's cache).
+    public var alternativeBytes = 150_000_000
+    /// For choosing the way of the first stretch: how much longer than its least time a highway that is no motorway takes, for its signals and towns.
+    public var ordinaryHighway = 1.1
+    /// The highway junctions this close to a stop count as reached straight from it (farther ones when there are none).
+    public var reachKm = 15.0
     /// The most roads the bound may keep away from the stops and the route: the memory of a route grows with them (about 150 MB a million). Over it, the smallest
     /// classes go first, and the route, the best on the roads that are left, carries the warning `roads_left_out`. Only trips that avoid highways came near it.
     public var maxRoads = 3_500_000
@@ -46,12 +56,13 @@ extension CellRouter {
         let floor = SearchFloor(intersectionParams, req)
         var trips: [CellSkeleton.Trip] = []
         for (a, b) in zip(stops, stops.dropFirst()) {
-            guard let t = sk.trip(a, b, avoid: avoid, floor: floor) else { return nil }
+            guard let t = sk.trip(a, b, avoid: avoid, floor: floor, reachKm: long.reachKm) else { return nil }
             trips.append(t)
         }
         lastGraph = nil; lastEngine = nil; routedLocal = []; routedFull = nil; wideEngine = nil; wideGraph = nil
         store.resetCounters()
         store.holding = true
+        planned = .init(bytesRead: 0, bytesWanted: 0)
         defer { store.holding = false }
         var stats = CellRouteStats()
         stats.hwLevel = "hw"
@@ -144,7 +155,7 @@ extension CellRouter {
                 resp.route!.warnings.append(Warning(code: "roads_left_out", message: "This trip has too many possible roads to compare them all. In the middle of it only \(c <= 3 ? "highways and other primary" : c == 4 ? "main" : "through") roads were compared, so a quicker way on smaller roads may exist."))
             }
             lastGraph = g; lastEngine = engine
-            if resp.status == "ok" { routedLocal = local; routedFull = filter.full }
+            if resp.status == "ok" { routedLocal = local; routedFull = filter.full; routedMs = bounded; routedFloor = resp.route.map { engine!.searchFloor($0, req) } }
             stats.localCells = local.count; stats.hwCells = hw.count
             stats.fetchedBytes = store.fetchedBytes; stats.fetchedFiles = store.fetchedFiles; stats.decodedBytes = store.decodedBytes
             stats.fetchSeconds = store.fetchSeconds; stats.decodeSeconds = store.decodeSeconds
@@ -153,6 +164,72 @@ extension CellRouter {
             return (resp, stats)
         }
         throw RouteError(code: "not_converged", message: "the route kept needing more cells after \(config.maxIterations) rounds")
+    }
+
+    /// Leaves out the alternatives that take more than `alternativeStretch` times as long as the best route: they were looked for on roads for that much time.
+    func dropSlow(_ r: inout RouteResponse) -> Int {
+        guard let all = r.routes, let best = all.first, let most = config.long?.alternativeStretch else { return 0 }
+        r.routes = all.filter { $0.duration_s <= best.duration_s * most }
+        return all.count - r.routes!.count
+    }
+
+    /// Alternatives of a trip `routeLong` planned: the ground it read in full, and of the other roads of its cells and of the highway level those that a trip up to
+    /// `alternativeStretch` times as long can use. When these are more than `alternativeRoads`, the smallest classes go first, then the stretch is cut: the memory
+    /// stays that of planning the trip. Junctions away from the best route miss their small roads, so an alternative's time is a little low.
+    func longAlternatives(_ req: RouteRequest, _ stops: [Coordinate], cancel: CancelToken?) throws -> (response: RouteResponse, engine: Engine, stats: CellRouteStats)? {
+        guard let sk = skeleton, let long = config.long, let full = routedFull, routedMs.count == stops.count - 1,
+              let zl = store.index.levels["local"]?.zoom, let zh = store.index.levels["hw"]?.zoom else { return nil }
+        let t0 = DispatchTime.now().uptimeNanoseconds, avoid = (tolls: req.options?.avoid_tolls ?? false, highways: req.options?.avoid_highways ?? false, ferries: req.options?.avoid_ferries ?? false)
+        let away = Avoid(tolls: avoid.tolls, highways: avoid.highways, ferries: avoid.ferries), legs = Array(zip(stops, stops.dropFirst()))
+        let floor = routedFloor ?? SearchFloor(intersectionParams, req)
+        var tiles = TileSet(zoom: zl)
+        for ((a, b), ms) in zip(legs, routedMs) {
+            guard let t = sk.trip(a, b, avoid: avoid, floor: floor, reachKm: long.reachKm) else { return nil }
+            tiles.tiles.formUnion(t.corridor(within: Double(ms) / 1000 * long.alternativeStretch, zoom: zl).tiles)
+        }
+        let hw = highwayCells(tiles, zh), local = routedLocal
+        // They take about twice the memory of planning, and cells that the phone's cache has let go of would be downloaded again.
+        let bytes = local.reduce(0) { $0 + (store.index.row("local", $1.x, $1.y)?.size ?? 0) } + hw.reduce(0) { $0 + (store.index.row("hw", $1.x, $1.y)?.size ?? 0) }
+        guard bytes <= long.alternativeBytes else { trace?("alternatives: none, \(bytes / 1_000_000) MB of cells"); return nil }
+        store.resetCounters()
+        store.holding = true
+        defer { store.holding = false }
+        planned = .init(bytesRead: 0, bytesWanted: 0)
+        /// The roads, by cell, for the widest stretch that fits. In a function of its own, so that the times are gone before the join.
+        func roads() throws -> [String: [Bool]]? {
+            let read = try files(local, hw, cancel), g = try BoundGraph(read, avoid: away, floor: floor, towns: sk.towns), most = min(long.alternativeRoads, roadBudget().want)
+            var over = long.alternativeStretch - 1
+            for _ in 0..<4 {
+                if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
+                var keep = [Bool](repeating: false, count: g.tgt.count)
+                for ((a, b), ms) in zip(legs, routedMs) { _ = g.mark(a, b, limit: ms + UInt64(Double(ms) * over), into: &keep, zoom: zl) { _ in false } }
+                let left = try g.trim(&keep, read, to: most) { self.trace?($0) }.left
+                trace?("alternatives: \(left) roads for \(Int(over * 100)) % more time")
+                if left <= most { return Dictionary(uniqueKeysWithValues: g.cells.map { ("\($0.local ? "local" : "hw")/\($0.key.x)/\($0.key.y)", Array(keep[$0.edges])) }) }
+                over /= 2
+            }
+            return nil
+        }
+        var filter = RoadFilter()
+        filter.full = full
+        guard let possible = try roads() else { return nil }
+        filter.possible = possible
+        release()
+        var made: (graph: Graph, stats: JoinStats)? = try joined(local: local, hw: hw, filter: filter, cancel: cancel)
+        let g = made!.graph, js = made!.stats
+        made = nil
+        let engine = Engine(graph: g, intersectionParams: intersectionParams)
+        engine.partlyLoaded = js.partlyLoaded; engine.towns = sk.towns
+        var resp = engine.route(req, cancel: cancel)
+        if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
+        guard resp.route != nil else { return nil }
+        _ = dropSlow(&resp)
+        wideEngine = engine; wideGraph = g; wideThinned = true
+        var st = CellRouteStats()
+        st.localCells = local.count; st.hwCells = hw.count; st.hwLevel = "hw"; st.nodes = js.nodes; st.edges = js.edges; st.joinSeconds = js.seconds
+        st.fetchedBytes = store.fetchedBytes; st.fetchedFiles = store.fetchedFiles
+        st.totalSeconds = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e9
+        return (resp, engine, st)
     }
 
     /// Hands memory that was let go back to the system, where memory is short.
@@ -232,12 +309,11 @@ extension CellRouter {
     }
 
     private func files(_ local: Set<CellTile>, _ hw: Set<CellTile>, _ cancel: CancelToken?) throws -> [CellFile] {
-        // a few cells at a time: a fetcher holds what it was asked for until it is read, and a round can be hundreds of megabytes
         let all = local.sorted().map { (level: "local", tile: $0) } + hw.sorted().map { (level: "hw", tile: $0) }
-        var files: [CellFile] = []
-        for at in stride(from: 0, to: all.count, by: 12) {
-            if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
-            files += try store.cells(Array(all[at..<min(at + 12, all.count)]), cancel: cancel)
+        let before = planned, tell = progress
+        let files = try store.cells(all, batch: 12, cancel: cancel) { read, wanted in
+            self.planned = CellPlanProgress(bytesRead: before.bytesRead + read, bytesWanted: before.bytesRead + wanted)
+            tell?(self.planned)
         }
         trace?("cells read")
         if files.isEmpty { throw RouteError(code: "no_cells", message: "no cells for this trip") }

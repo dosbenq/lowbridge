@@ -44,7 +44,7 @@ final class ArrivalSession {
 
     /// Every fix's progress. The first one that has arrived latches; the side is read from the route as it ended.
     func progress(_ p: GuidanceProgress, model: RouteModel, at: Date, accuracy_m: Double) {
-        guard !latched, gate.latches(arrived: p.arrived, accuracy_m: accuracy_m), model.route != nil, let d = model.destination else { return }
+        guard !latched, model.stretch == nil, gate.latches(arrived: p.arrived, accuracy_m: accuracy_m), model.route != nil, let d = model.destination else { return }
         latched = true
         destination = d; destinationName = model.destinationName
         reading = sideOfStreet(model: model)

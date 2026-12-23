@@ -203,12 +203,22 @@ final class CellLongTripTests: XCTestCase {
         let first = try r.route(req).response
         XCTAssertNotNil(r.routedFull)
         same(first, try XCTUnwrap(try r.routeLoaded(req)).response, "on the thinned roads, over the ordinary limit")
-        XCTAssertNil(try r.routeWithAlternatives(req), "every road of every cell: not over the limit")
+        r.config.long!.alternativeBytes = 1000
+        XCTAssertNil(try r.routeWithAlternatives(req), "too much to load")
+        XCTAssertNotNil(r.lastEngine)
+        r.config.long!.alternativeBytes = .max
+        // over the limit the wide join keeps to roads within the budget, and the ground read in full stays what it was
+        let main = try XCTUnwrap(try r.routeWithAlternatives(req))
+        XCTAssertEqual(try XCTUnwrap(main.response.route).duration_s, try XCTUnwrap(first.route).duration_s, accuracy: 30)
+        XCTAssertLessThan(main.stats.edges, r.routedLocal.reduce(0) { $0 + (r.store.index.row("local", $1.x, $1.y)?.edges ?? 0) })
+        XCTAssertTrue(r.commitWide(main.engine)); XCTAssertNotNil(r.routedFull)
+        _ = try r.route(req)
         var alts = req
         alts.options = alts.options ?? RouteOptions(); alts.options!.alternatives = 3
         let got = try XCTUnwrap(try r.routeLoaded(alts))
         for a in got.response.routes ?? [] { for p in CellRouter.densify(a.geometry.coordinates, step: 0.25) { XCTAssertTrue(r.routedFull!.contains(lat: p.lat, lon: p.lon)) } }
         r.maxTripKm = nil
+        _ = try r.route(req)
         let wide = try XCTUnwrap(try r.routeWithAlternatives(req))
         XCTAssertEqual(try XCTUnwrap(wide.response.route).duration_s, try XCTUnwrap(first.route).duration_s, accuracy: 1e-9)
         XCTAssertTrue(r.commitWide(wide.engine))
@@ -249,6 +259,49 @@ final class CellLongTripTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(try { r.availableMemory = { 450_000_000 }; return try r.route(req).response.route }()).warnings.contains { $0.code == "roads_left_out" })
         r.availableMemory = { 100_000_000 }
         XCTAssertThrowsError(try r.route(req)) { XCTAssertEqual(($0 as? RouteError)?.code, "too_many_roads") }
+    }
+
+    /// A long trip gives a first stretch from few cells: it starts like the whole route, ends on the way, and leaves the loaded roads alone.
+    func testTheFirstStretchStartsLikeTheWholeRoute() throws {
+        let r = try router(try store())
+        r.config.long!.reachKm = 1  // the fixture is 17 km wide
+        var found = 0, alike = 0
+        for (i, req) in CellTests.trips.enumerated() where r.crowKm([req.origin, req.destination]) >= 6 {
+            guard let f = try r.firstStretch(req, km: 2, fromKm: 5), let s = f.response.route, let whole = CellTests.whole.route(req).route else { continue }
+            found += 1
+            XCTAssertNil(r.lastEngine, "trip \(i)")
+            XCTAssertLessThan(s.distance_m, whole.distance_m, "trip \(i)")
+            XCTAssertEqual(s.maneuvers.last?.instruction, FirstStretch.handoverText)
+            XCTAssertGreaterThan(f.restSeconds, 0); XCTAssertGreaterThan(f.rest.count, 1)
+            XCTAssertTrue(f.engine.graph.edgeCount > 0 && s.edge_ids?.isEmpty == false)
+            let on = Set(whole.geometry.coordinates.map { "\($0)" })
+            if s.geometry.coordinates.prefix(5).dropFirst().allSatisfy({ on.contains("\($0)") }) { alike += 1 }
+        }
+        XCTAssertGreaterThan(found, 3); XCTAssertGreaterThan(alike, found / 2)
+        r.skeleton = nil
+        XCTAssertNil(try r.firstStretch(CellTests.trips[0], km: 2, fromKm: 0))
+    }
+
+    /// Cells come in the order asked for, a few ahead of their use, each announced once; progress ends at the whole.
+    func testCellsAreFetchedAheadInBatches() throws {
+        final class Spy: CellFetcher, @unchecked Sendable {
+            let files = FileCellFetcher(root: CellTests.root), lock = NSLock()
+            var announced: [[String]] = [], fail = false
+            func fetch(_ path: String) throws -> Data { try files.fetch(path) }
+            func prefetch(_ paths: [String], cancel: CancelToken?) throws { try lock.withLock { announced.append(paths); if fail && announced.count == 2 { throw CellError.io("offline") } } }
+        }
+        let spy = Spy(), s = try CellStore(fetcher: spy)
+        let want = s.index.allRows.filter { $0.level == "local" }.sorted { $0.key < $1.key }.map { (level: "local", tile: CellTile($0.x, $0.y)) }
+        var seen: [(Int, Int)] = []
+        let got = try s.cells(want, batch: 5, cancel: nil) { seen.append(($0, $1)) }
+        XCTAssertEqual(got.map { CellTile($0.x, $0.y) }, want.map(\.tile))
+        XCTAssertEqual(spy.announced.flatMap { $0 }.count, want.count); XCTAssertEqual(Set(spy.announced.flatMap { $0 }).count, want.count)
+        XCTAssertEqual(seen.first?.0, 0); XCTAssertEqual(seen.last?.0, seen.last?.1); XCTAssertEqual(seen.map(\.0), seen.map(\.0).sorted())
+        seen = []; spy.announced = []
+        _ = try s.cells(want, batch: 5, cancel: nil) { seen.append(($0, $1)) }
+        XCTAssertTrue(seen.isEmpty && spy.announced.isEmpty, "nothing to read the second time")
+        s.clearCache(); spy.fail = true
+        XCTAssertThrowsError(try s.cells(want, batch: 5, cancel: nil, progress: nil)) { XCTAssertEqual($0 as? CellError, .io("offline")) }
     }
 
     /// A node that lost a road to the thinning is not taken for a dead end (NAV-18's closed-in ends).
@@ -295,6 +348,15 @@ final class USHighwaySkeletonTests: XCTestCase {
         for (a, b, s) in [(seattle, miami, 169024.7), (newYork, la, 143084.2)] {
             let t = try XCTUnwrap(Self.sk.trip(a, b))
             XCTAssertLessThan(t.seconds, s); XCTAssertGreaterThan(t.seconds, 0.97 * s)
+        }
+    }
+
+    /// The way has to go all the way: San Francisco to Chicago has links that take 0.0 s.
+    func testTheWayReachesTheOtherEnd() throws {
+        let sf = Self.p(37.7749, -122.4194), chicago = Self.p(41.8781, -87.6298)
+        for (a, b) in [(sf, chicago), (chicago, sf), (seattle, miami), (newYork, la)] {
+            let t = try XCTUnwrap(Self.sk.trip(a, b)), way = t.nodes.map { Self.sk.point($0) }
+            XCTAssertLessThan(CellSkeleton.km((a.lat, a.lon), way[0]), 16); XCTAssertLessThan(CellSkeleton.km((b.lat, b.lon), way[way.count - 1]), 16)
         }
     }
 
