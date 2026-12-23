@@ -29,6 +29,13 @@ the highway cells it loads, and any check of a long trip against a whole graph.
 
 The method is in `docs/interfaces/graph_cells.md`, "Long trips".
 
+## Where this stopped (paused 2026-12-22, resumes 02:05 ET)
+
+- With the cap in place: North Carolina **148 of 148 the same**; long trips **5 of 5 the same** (new references on current main), the others not run yet. Engine tests and app build pass on the capped code.
+- Next: `data/nav1/piece.sh lbe1 long-trips <ids>` for the rest (finished ones are skipped), then remove this section, update the PR text, push, report that #348 is ready.
+- After #348 merges: rebase `story/NAV-1b` (guidance on the first stretch while the rest loads; its test on the Durham fixture fails because the fixture is too small, and it has not been run in the app), measure MB and seconds to first guidance, then alternatives over 400 km.
+- `data/nav1/us48.graph` stays until the checks and the merge are done.
+
 ## The reference
 
 An engine over the whole lower 48 does not fit this Mac next to its other work: an attempt grew past 5.5 GB and was gone before its first answer. So the reference is made in three steps, none of which uses the corridor or the thinning:
@@ -134,7 +141,13 @@ Seattle to Portland 1, +8.8 min), the same routes under its made-up jam and clos
 
 ## The cap on roads
 
-@@CAP@@
+The time bound alone can keep too many roads when highways are avoided: many ways over country roads take nearly the same time. Durham to Boston kept 10.6 million and peaked at 2,302 MB. Now:
+
+- **Over 3.5 million roads** the smallest classes are left out in the middle of the trip (service roads first; never primary and up, ferries, or the ground near the stops and the route), and the route carries a warning that a quicker way on smaller roads may exist.
+- **Still over 4.5 million with only primary roads and up:** the trip is refused with a message to allow highways or plan shorter parts.
+- The fallback after "no route" no longer takes every road of every cell when that is over the cap.
+
+Durham to Boston avoiding highways: **862 MB, 20 s longer than the reference in 16.5 h, with the warning.** Chicago to Minneapolis avoiding highways stays under the cap (679 MB, the same route). The refusal has a unit test; no real trip reached it.
 
 ## Memory
 

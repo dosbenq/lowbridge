@@ -1,0 +1,96 @@
+{
+ "truck_profile": {
+  "height_m": 4.11,
+  "width_m": 2.59,
+  "length_m": 21.9,
+  "weight_kg": 36287,
+  "axles": 5,
+  "axle_load_kg": 9070,
+  "hgv": true,
+  "articulated": true,
+  "hazmat": false
+ },
+ "trips": [
+  {
+   "id": "island-seattle-fridayharbor",
+   "stratum": "island by ferry",
+   "mode": "car",
+   "origin": {
+    "lat": 47.6062,
+    "lon": -122.3321
+   },
+   "destination": {
+    "lat": 48.5343,
+    "lon": -123.0171
+   }
+  },
+  {
+   "id": "island-boston-edgartown",
+   "stratum": "island by ferry",
+   "mode": "car",
+   "origin": {
+    "lat": 42.3601,
+    "lon": -71.0589
+   },
+   "destination": {
+    "lat": 41.389,
+    "lon": -70.5134
+   }
+  },
+  {
+   "id": "island-raleigh-ocracoke",
+   "stratum": "island by ferry",
+   "mode": "car",
+   "origin": {
+    "lat": 35.7796,
+    "lon": -78.6382
+   },
+   "destination": {
+    "lat": 35.1146,
+    "lon": -75.981
+   }
+  },
+  {
+   "id": "island-portland-nantucket",
+   "stratum": "island by ferry",
+   "mode": "car",
+   "origin": {
+    "lat": 43.6591,
+    "lon": -70.2568
+   },
+   "destination": {
+    "lat": 41.2835,
+    "lon": -70.0995
+   }
+  },
+  {
+   "id": "island-edgartown-boston",
+   "stratum": "island by ferry",
+   "mode": "car",
+   "origin": {
+    "lat": 41.389,
+    "lon": -70.5134
+   },
+   "destination": {
+    "lat": 42.3601,
+    "lon": -71.0589
+   }
+  },
+  {
+   "id": "island-boston-edgartown-noferries",
+   "stratum": "island, avoid ferries",
+   "mode": "car",
+   "origin": {
+    "lat": 42.3601,
+    "lon": -71.0589
+   },
+   "destination": {
+    "lat": 41.389,
+    "lon": -70.5134
+   },
+   "avoid": [
+    "ferries"
+   ]
+  }
+ ]
+}
