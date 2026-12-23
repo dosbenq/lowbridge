@@ -16,7 +16,7 @@ final class ArriveByRaceTests: XCTestCase {
     func testOneRequestSettlesOnTheDeparture() async {
         let ov = DepartureOverride(); let dl = at(180)
         ov.set(departAt: nil, arriveBy: dl)
-        let o = await ArriveByRefiner.refine(override: ov, deadline: dl, stops: 1, firstDuration: 600, now: now, duration: flat(10))
+        let o = await ArriveByRefiner.refine(override: ov, generation: ov.generation, deadline: dl, stops: 1, firstDuration: 600, now: now, duration: flat(10))
         guard case .solved(let r) = o else { return XCTFail("\(o)") }
         XCTAssertEqual(r.departure, expected(deadline: dl, stops: 1, drive: 10))
         XCTAssertEqual(ov.departure(now: now), r.departure)

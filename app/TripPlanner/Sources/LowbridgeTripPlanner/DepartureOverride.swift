@@ -6,23 +6,29 @@ public final class DepartureOverride: @unchecked Sendable {
     public static let shared = DepartureOverride()
     public init() {}
     private let lock = NSLock()
-    private var _departAt: Date?, _arriveBy: Date?, _explicit: Date?, _hint = 0.0, _suspended = false
+    private var _departAt: Date?, _arriveBy: Date?, _explicit: Date?, _hint = 0.0, _suspended = false, _generation = 0
 
     /// The chosen timing: both nil is "leave now" and clears everything.
     public func set(departAt: Date?, arriveBy: Date?) {
         lock.lock(); defer { lock.unlock() }
-        _explicit = nil; _hint = 0
+        _explicit = nil; _hint = 0; _generation += 1
         _departAt = departAt; _arriveBy = departAt == nil ? arriveBy : nil
     }
     /// While navigating the plan is the car's: requests leave now.
     public var suspended: Bool { get { lock.lock(); defer { lock.unlock() }; return _suspended } set { lock.lock(); _suspended = newValue; lock.unlock() } }
 
-    /// The departure the arrive-by solver is trying (or settled on).
-    public func setExplicit(_ d: Date?, hint: Double? = nil) { lock.lock(); _explicit = d; if let hint { _hint = hint }; lock.unlock() }
+    /// Counts the timing changes (`set`). A request notes it when it begins and writes its departure only with that number: once the timing
+    /// changed, a request that began before is stale and its writes are dropped (#372).
+    public var generation: Int { lock.lock(); defer { lock.unlock() }; return _generation }
 
-    /// The current timing's generation (no generations yet: the behaviour the app had in NAV-22).
-    public var generation: Int { 0 }
-    public func setExplicit(_ d: Date?, hint: Double? = nil, generation: Int) { setExplicit(d, hint: hint) }
+    /// The departure the arrive-by solver is trying (or settled on). A write from an older generation is ignored; returns whether it was kept.
+    @discardableResult
+    public func setExplicit(_ d: Date?, hint: Double? = nil, generation: Int) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard generation == _generation else { return false }
+        _explicit = d; if let hint { _hint = hint }
+        return true
+    }
 
     /// The departure a request sent now would carry; nil: leave now.
     public func departure(now: Date = Date()) -> Date? {

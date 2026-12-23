@@ -3,6 +3,7 @@ import Foundation
 import LowbridgeEngine
 import LowbridgePlaces
 import LowbridgeRegions
+import LowbridgeTripPlanner
 import Observation
 import QuartzCore
 
@@ -346,6 +347,7 @@ final class RouteModel {
         }
         seq += 1
         let mine = seq
+        let gen = DepartureOverride.shared.generation  // NAV-25b: the timing this request was made for (#372)
         let passed = navigating ? StopNumbering.passed(route: route, step: progress?.step ?? 0) : 0  // before the await: the route and step it reads are the ones the request was made for
         altsCancel?.cancel(); altsCancel = nil  // #145: alternatives for the old request are no longer wanted
         cellCancel?.cancel(); cellCancel = nil; busyNote = nil
@@ -404,7 +406,7 @@ final class RouteModel {
             if !navigating { traffic = nil }
             if !navigating {  // NAV-2: on the graph the route was planned on, region or cells
                 Task {
-                    let r = await refineArriveBy(mine, r, o, d)  // NAV-22: arrive-by finds its departure first
+                    let r = await refineArriveBy(mine, gen, r, o, d)  // NAV-22: arrive-by finds its departure first
                     await applyLiveTraffic(mine, r, o, d)  // LB-199: then the same request again with live speeds, when there is a key
                     if stops.isEmpty { await addAlternatives(mine, o, d) }  // LB-050: none with stops
                 }

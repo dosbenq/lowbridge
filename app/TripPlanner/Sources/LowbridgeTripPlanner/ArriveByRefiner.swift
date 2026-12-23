@@ -22,21 +22,24 @@ public enum ArriveByRefiner {
     /// - `generation`: the override's generation when this request began (see `DepartureOverride`).
     /// - `isCurrent`: false once a newer request replaced this one.
     /// - `duration`: the trip's seconds when leaving at the given departure (nil: no answer).
-    public static func refine(override ov: DepartureOverride, generation: Int = 0, deadline: Date, stops: Int, firstDuration: Double, now: Date,
+    public static func refine(override ov: DepartureOverride, generation: Int, deadline: Date, stops: Int, firstDuration: Double, now: Date,
                               config: SolverConfig = SolverConfig(), isCurrent: @escaping () -> Bool = { true },
                               duration: (Date) async -> Double?) async -> ArriveByOutcome {
+        guard isCurrent(), generation == ov.generation else { return .superseded }  // a replaced request writes nothing
         let arrival = target(deadline: deadline, stops: stops, driveS: firstDuration, config: config)
         let used = ov.departure(now: now) ?? now
         let wanted = max(arrival.addingTimeInterval(-firstDuration), now)
-        ov.setExplicit(used, hint: firstDuration)
+        ov.setExplicit(used, hint: firstDuration, generation: generation)
         if abs(wanted.timeIntervalSince(used)) <= 120 { return .guessRight(departure: wanted) }
         let result = await RouteChoice.solveArriveBy(arrival: arrival, now: now, firstGuess_s: firstDuration) { dep in
-            ov.setExplicit(dep)
+            guard isCurrent() else { return nil }  // checked before the write, not after
+            ov.setExplicit(dep, generation: generation)
             let d = await duration(dep)
             return isCurrent() ? d : nil  // a superseded request's answer is dropped
         }
-        guard isCurrent(), let res = result else { return .unsolved }
-        ov.setExplicit(res.departure, hint: res.duration_s)
+        guard isCurrent(), generation == ov.generation else { return .superseded }
+        guard let res = result else { return .unsolved }
+        ov.setExplicit(res.departure, hint: res.duration_s, generation: generation)
         return .solved(res)
     }
 }
