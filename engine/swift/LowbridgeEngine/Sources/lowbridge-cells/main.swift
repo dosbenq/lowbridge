@@ -142,6 +142,67 @@ case "trips":
         try json(row).write(toFile: a[4] + "/\(id).stats.json", atomically: true, encoding: .utf8)
         print(json(row)); fflush(stdout)
     }
+case "longalts":
+    // lowbridge-cells longalts <cells dir> <trips.json> <out.json> --skeleton f --config c [--only id,id]: alternatives of long trips as the app asks for them
+    let tj = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[3])!) as! [String: Any], only = opt("--only").map { Set($0.split(separator: ",").map(String.init)) }
+    let truck = try JSONDecoder().decode(Vehicle.self, from: JSONSerialization.data(withJSONObject: tj["truck_profile"]!))
+    var out: [[String: Any]] = []
+    for t in tj["trips"] as! [[String: Any]] where only?.contains(t["id"] as! String) != false {
+        try autoreleasepool {
+            let store = try CellStore(root: URL(fileURLWithPath: a[2])); store.scratchDirectory = FileManager.default.temporaryDirectory
+            let r = CellRouter(store: store, config: config); r.skeleton = try skeleton(); r.maxTripKm = 400
+            if a.contains("--trace") { r.trace = { print("  \(Int(footprintMB().now)) MB now, \(Int(footprintMB().peak)) MB peak: \($0)") } }
+            var req = tripRequest(t, truck: truck)
+            guard let best = try r.route(req).response.route else { return }
+            let before = footprintMB(), t0 = Date()
+            req.options!.alternatives = 3
+            var row: [String: Any] = ["id": t["id"]!, "best_s": best.duration_s, "plan_peak_mb": before.peak]
+            if let w = try r.routeWithAlternatives(req) {
+                let rs = w.response.routes ?? [w.response.route!]
+                row["alts"] = rs.count - 1; row["extra_min"] = rs.dropFirst().map { ($0.duration_s - rs[0].duration_s) / 60 }; row["wide_best_s"] = rs[0].duration_s; row["same_best"] = rs[0].geometry.coordinates == best.geometry.coordinates
+                row["edges"] = w.stats.edges; row["mb"] = Double(w.stats.fetchedBytes) / 1e6; row["s"] = Date().timeIntervalSince(t0)
+            }
+            row["peak_mb"] = footprintMB().peak
+            out.append(row); print(json(row)); fflush(stdout)
+        }
+    }
+    try JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: a[4]))
+case "stretch":
+    // lowbridge-cells stretch <cells dir> <trips.json> <answers dir> <out.json> --skeleton f --config c: the first stretch of each trip (CellFirstStretch.swift)
+    // against the start of its whole route (<answers dir>/<id>.json): MB read, time, how much of the stretch lies on the whole route, and else the seconds it costs.
+    let tj = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[3])!) as! [String: Any]
+    let truck = try JSONDecoder().decode(Vehicle.self, from: JSONSerialization.data(withJSONObject: tj["truck_profile"]!))
+    var rows: [[String: Any]] = []
+    for t in tj["trips"] as! [[String: Any]] {
+        try autoreleasepool {
+            let id = t["id"] as! String, store = try CellStore(root: URL(fileURLWithPath: a[2]))
+            store.scratchDirectory = FileManager.default.temporaryDirectory
+            let r = CellRouter(store: store, config: config); r.skeleton = try skeleton()
+            r.trace = { print("  \(id): \($0)") }
+            guard let full = FileManager.default.contents(atPath: a[4] + "/\(id).json").flatMap({ try? JSONDecoder().decode(RouteResponse.self, from: $0).route }) else { return }
+            let t0 = Date()
+            var row: [String: Any] = ["id": id, "full_s": full.duration_s]
+            if let f = try r.firstStretch(tripRequest(t, truck: truck)), let s = f.response.route {
+                let wall = Date().timeIntervalSince(t0)
+                // same line from the start: the first point of the stretch that is not on the whole route
+                let on = Set(full.geometry.coordinates.map { "\($0[0]) \($0[1])" }), pts = s.geometry.coordinates
+                var same = 0.0, all = 0.0, still = true
+                for (p, q) in zip(pts, pts.dropFirst()) {
+                    let d = hypot((q[1] - p[1]) * 110.574, (q[0] - p[0]) * 111.32 * cos(p[1] * .pi / 180))
+                    all += d
+                    if still && on.contains("\(q[0]) \(q[1])") { same += d } else if q != pts.last { still = false }
+                }
+                row["km"] = s.distance_m / 1000; row["same_km"] = same; row["line_km"] = all; row["mb"] = Double(f.stats.fetchedBytes) / 1e6; row["cells"] = f.stats.localCells; row["wall_s"] = wall
+                row["rounds"] = f.stats.iterations; row["estimate_s"] = s.duration_s + f.restSeconds; row["peak_mb"] = footprintMB().peak; row["warnings"] = s.warnings.map(\.code)
+                if same < all - 1.5 {  // another way than the whole route: what it costs to have set off on it
+                    var onward = tripRequest(t, truck: truck); onward.origin = Coordinate(lat: pts[pts.count - 1][1], lon: pts[pts.count - 1][0])
+                    if let rest = try r.route(onward).response.route { row["cost_s"] = s.duration_s + rest.duration_s - full.duration_s }
+                }
+            }
+            rows.append(row); print(json(row)); fflush(stdout)
+        }
+    }
+    try JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: a[5]))
 case "graphs":
     // lowbridge-cells graphs <a.graph> <b.graph> <trips.json>: the same trips on two whole graphs, for checking a reference (results/nav/NAV-1.md)
     let x = try Engine(graphPath: a[2]), y = try Engine(graphPath: a[3])

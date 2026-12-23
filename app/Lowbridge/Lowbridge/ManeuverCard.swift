@@ -14,7 +14,7 @@ struct ManeuverCard: View {
             if let r = model.route, let p = model.progress {
                 let m = r.maneuvers[min(p.step, r.maneuvers.count - 1)]
                 let heads = model.laneHeadsUp
-                let arrived = p.arrived || model.arrivalSession.latched  // NAV-24: stays once reached
+                let arrived = (p.arrived || model.arrivalSession.latched) && model.stretch == nil  // NAV-24: stays once reached; NAV-1b: the end of a first stretch is not the end of the trip
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 14) {
                         Image(systemName: arrived || p.stopArrival != nil ? "flag.checkered" : m.symbol).font(.system(size: 40, weight: .semibold)).frame(width: 52, height: 52)

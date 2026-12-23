@@ -115,8 +115,12 @@ public final class CellRouter {
     public internal(set) var lastEngine: Engine?
     /// NAV-2: the wider join `routeWithAlternatives` made, until the caller commits it (CellRouterLoaded.swift).
     var wideEngine: Engine?, wideGraph: Graph?
+    var wideThinned = false  // that join is `longAlternatives`' and holds main roads only away from the best route
     /// The highway network of the whole set, for long trips (`CorridorConfig.long`).
     public var skeleton: CellSkeleton?
+    /// Told how much of a long trip's cells is read, on the thread `route` runs on.
+    public var progress: ((CellPlanProgress) -> Void)?
+    var planned = CellPlanProgress(bytesRead: 0, bytesWanted: 0)
     /// Told what each step of a long trip did, for measuring.
     public var trace: ((String) -> Void)?
 
@@ -166,6 +170,8 @@ public final class CellRouter {
     var routedLocal: Set<CellTile> = []
     /// After a long trip: the ground on which every road was joined. nil after an ordinary one, whose cells are joined whole.
     var routedFull: TileSet?
+    /// And the time (ms, avoided roads at the search's price) of each leg, for its alternatives.
+    var routedMs: [UInt64] = [], routedFloor: SearchFloor?
 
     var borderCache: [String: [(lat: Double, lon: Double, tile: CellTile)]] = [:]
 

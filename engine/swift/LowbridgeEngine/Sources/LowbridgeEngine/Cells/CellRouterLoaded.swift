@@ -13,8 +13,8 @@ extension CellRouter {
         guard !routedLocal.isEmpty, store.index.levels["mid"] != nil else { return nil }
         let t0 = DispatchTime.now().uptimeNanoseconds
         let stops = [req.origin] + (req.waypoints ?? []) + [req.destination]
-        // NAV-1: this join holds every road of every cell, so it keeps to the length the ordinary loop is allowed; a longer trip has no alternatives
-        if let max = maxTripKm, crowKm(stops) > max { return nil }
+        // NAV-1: this join holds every road of every cell, so it keeps to the length the ordinary loop is allowed
+        if let max = maxTripKm, crowKm(stops) > max { return try longAlternatives(req, stops, cancel: cancel) }
         var mid = Set<CellTile>()
         for (a, b) in zip(stops, stops.dropFirst()) { mid.formUnion(hwTiles("mid", a, b)) }
         let local = routedLocal
@@ -30,6 +30,7 @@ extension CellRouter {
         if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
         guard resp.route != nil else { return nil }
         wideEngine = engine; wideGraph = g
+        wideThinned = false
         var st = CellRouteStats()
         st.localCells = local.count; st.hwCells = mid.count; st.hwLevel = "mid"; st.nodes = js.nodes; st.edges = js.edges; st.joinSeconds = js.seconds
         st.fetchedBytes = store.fetchedBytes; st.fetchedFiles = store.fetchedFiles
@@ -41,7 +42,7 @@ extension CellRouter {
     @discardableResult public func commitWide(_ e: Engine) -> Bool {
         guard e === wideEngine else { return false }
         lastEngine = e; lastGraph = wideGraph
-        routedFull = nil  // the wide graph has every road of the loaded cells, also after a thinned one
+        if !wideThinned { routedFull = nil }  // the wide graph has every road of the loaded cells, also after a thinned one
         return true
     }
 
@@ -69,6 +70,7 @@ extension CellRouter {
             dropped = alts.count - keep.count
             resp.routes = keep
         }
+        if wide && wideThinned { dropped += dropSlow(&resp) }
         return (resp, engine, dropped)
     }
 
