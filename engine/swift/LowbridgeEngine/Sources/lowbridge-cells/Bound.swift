@@ -1,8 +1,8 @@
 // Whole-graph references for trips across the country on a machine that cannot hold an engine over 87 million edges (results/nav/NAV-1.md).
 //
-// The engine's cost of a road is at least its `weight_ms` (delays, the urban factor and turn costs only add). So with f(u) the least sum of
-// weight_ms from the start to u and b(v) from v to the end, over EVERY road of the lower 48, a road with f(u) + w + b(v) > T is on no route that takes T
-// or less. T is the time of the route found from cells. The cells that hold no other road cannot hold a better route, and are left out;
+// The search charges a road at least `SearchFloor.weight` (NAV-3). So with f(u) the least sum of that from the start to u and b(v) from v to the end, over
+// EVERY road of the lower 48, a road with f(u) + w + b(v) > T is on no route that costs the search T
+// or less. T is what the route found from cells cost it. The cells that hold no other road cannot hold a better route, and are left out;
 // the reference is then the engine's route on all roads of all cells that are left.
 import Foundation
 import LowbridgeEngine
@@ -44,13 +44,14 @@ struct WordHeap {
 /// The zoom-10 tiles that can hold a road of a route from `o` to `d` of at most `ms`, or that such a road's costs depend on
 /// (within 1.1 km, and wherever another road of its junctions leads).
 /// `avoid`: roads the trip would rather not use count at the search's price, ten times their time and a minute (Avoid.swift); `ms` then holds that price too.
-func tilesOfRoutes(_ g: MappedGraph, _ o: Coordinate, _ d: Coordinate, within ms: Double, avoid: RouteOptions? = nil) -> (tiles: Set<CellTile>, least: Double, edges: Int) {
+func tilesOfRoutes(_ g: MappedGraph, _ o: Coordinate, _ d: Coordinate, within ms: Double, avoid: RouteOptions? = nil, floor: SearchFloor) -> (tiles: Set<CellTile>, least: Double, edges: Int) {
     let nodes = g.off[1]!, first = g.off[3]!, edges = g.off[4]!, revFirst = g.off[5]!, rev = g.off[6]!
     let tolls = avoid?.avoid_tolls ?? false, highways = avoid?.avoid_highways ?? false, ferries = avoid?.avoid_ferries ?? false, any = tolls || highways || ferries
     func weight(_ e: Int) -> UInt64 {
-        let at = edges + 32 * e, w = UInt64(g.u32(at + 4))
-        if !any { return w }
+        let at = edges + 32 * e
         let flags = g.p.loadUnaligned(fromByteOffset: at + 26, as: UInt16.self), rc = g.p.loadUnaligned(fromByteOffset: at + 28, as: UInt8.self)
+        let w = UInt64(floor.weight(g.u32(at + 4), roadClass: rc, flags: flags))
+        if !any { return w }
         let hit = (tolls && flags & EdgeFlag.toll != 0) || (highways && rc == 0) || (ferries && flags & EdgeFlag.ferry != 0)
         return hit ? min(w * 10 + 60_000, 50_000_000) : w
     }

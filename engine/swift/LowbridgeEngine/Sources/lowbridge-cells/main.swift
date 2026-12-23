@@ -90,11 +90,11 @@ case "bound":
         let secs = route.duration_s
         let req = tripRequest(t, truck: nil), t0 = Date(), stops = [req.origin] + (req.waypoints ?? []) + [req.destination]
         let stat = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[4] + "/\(id).stats.json")!) as! [String: Any]
-        // a trip with stops is bounded leg by leg; the price of avoided roads is the whole trip's for each leg, which only makes the bound wider
-        let price = stat["avoid_price_s"] as? Double ?? 0, legs = route.legs?.map(\.duration_s) ?? [secs]
+        // a trip with stops is bounded leg by leg; what the search charges beyond the clock is the whole trip's for each leg, which only makes the bound wider
+        let price = stat["search_price_s"] as? Double ?? 0, legs = route.legs?.map(\.duration_s) ?? [secs]
         var r = (tiles: Set<CellTile>(), least: 0.0, edges: 0)
         for (i, ab) in zip(stops, stops.dropFirst()).enumerated() {
-            let x = tilesOfRoutes(g, ab.0, ab.1, within: (legs[i] + price + 1) * 1000, avoid: req.options)
+            let x = tilesOfRoutes(g, ab.0, ab.1, within: (legs[i] + price + 1) * 1000, avoid: req.options, floor: SearchFloor(IntersectionParams(), req))
             r.tiles.formUnion(x.tiles); r.least += x.least; r.edges += x.edges
         }
         try r.tiles.sorted().map { "\($0.x)/\($0.y)" }.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
@@ -128,17 +128,17 @@ case "trips":
             let (g, js) = try CellJoin.join(try r.store.cells(tiles), scratch: r.store.scratchDirectory)
             let whole = Engine(graph: g)
             resp = whole.route(req)
-            price = resp.route.map { whole.avoidPrice($0, req.options) } ?? 0
+            price = resp.route.map { whole.searchPrice($0, req) } ?? 0
             st.localCells = js.cells; st.nodes = js.nodes; st.edges = js.edges; st.unresolvedRestrictions = js.unresolvedRestrictions
             r.store.clearCache()
         } else if let w = whole { resp = w.route(req) } else {
             (resp, st) = try router!.route(req)
-            price = resp.route.flatMap { r in router!.lastEngine?.avoidPrice(r, req.options) } ?? 0
+            price = resp.route.flatMap { r in router!.lastEngine?.searchPrice(r, req) } ?? 0
         }
         try enc.encode(resp).write(to: URL(fileURLWithPath: a[4] + "/\(id).json"))
         let row: [String: Any] = ["id": id, "status": resp.error?.code ?? "ok", "wall_s": Date().timeIntervalSince(t0), "cpu_s": Double(clock() - c0) / Double(CLOCKS_PER_SEC), "peak_mb": footprintMB().peak,
                                   "local_cells": st.localCells, "hw_cells": st.hwCells, "rounds": st.iterations, "nodes": st.nodes, "edges": st.edges, "fetched_mb": Double(st.fetchedBytes) / 1e6,
-                                  "read_s": st.fetchSeconds, "decode_s": st.decodeSeconds, "join_s": st.joinSeconds, "route_s": st.routeSeconds, "unresolved": st.unresolvedRestrictions, "avoid_price_s": price]
+                                  "read_s": st.fetchSeconds, "decode_s": st.decodeSeconds, "join_s": st.joinSeconds, "route_s": st.routeSeconds, "unresolved": st.unresolvedRestrictions, "search_price_s": price]
         try json(row).write(toFile: a[4] + "/\(id).stats.json", atomically: true, encoding: .utf8)
         print(json(row)); fflush(stdout)
     }
