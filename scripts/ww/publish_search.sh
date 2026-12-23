@@ -3,6 +3,8 @@
 #
 #   scripts/ww/publish_search.sh <pack dir> <version>        e.g.  scripts/ww/publish_search.sh data/ussearch/pack us-20261217-v1
 #
+#   PREFIX=addresses scripts/ww/publish_search.sh <address pack dir> <version>     the address layers (scripts/ww/address_layers.py)
+#
 # <pack dir> is the output of `scripts/ww/us_search.py pack`: search.pmtiles, LICENSES.txt, manifest.json. They go under search/<version>/,
 # manifest.json last, so a half-finished upload is not readable as a set. Every object is written with If-None-Match: * so nothing that
 # exists is ever replaced; a run that was interrupted can be started again and skips the files that are already there with the same size.
@@ -12,14 +14,18 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 SRC="${1:?pack dir}"; VERSION="${2:?version, e.g. us-20261217-v1}"
 [[ "$VERSION" =~ ^[a-z0-9][a-z0-9.-]*$ ]] || { echo "version may hold a-z 0-9 . - only"; exit 1; }
-FILES=(search.pmtiles LICENSES.txt manifest.json)
+case "${PREFIX:=search}" in
+  search) FILES=(search.pmtiles LICENSES.txt manifest.json);;
+  addresses) FILES=(); for f in "$SRC"/*.pmtiles; do FILES+=("$(basename "$f")"); done; FILES+=(LICENSES.txt manifest.json);;
+  *) echo "PREFIX is search or addresses"; exit 1;;
+esac
 for n in "${FILES[@]}"; do [ -s "$SRC/$n" ] || { echo "$SRC/$n is missing"; exit 1; }; done
 
 set -a; . data/r2.env; set +a
 export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION=auto
 export AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
 api() { local op="$1"; shift; aws s3api "$op" --endpoint-url "$R2_ENDPOINT" --bucket "$R2_BUCKET" "$@"; }
-prefix="search/$VERSION"
+prefix="$PREFIX/$VERSION"
 
 bucket=$(api list-objects-v2 --query 'sum(Contents[].Size)' --output text | awk '{s+=$1} END {printf "%.0f", s}')
 todo=(); add=0

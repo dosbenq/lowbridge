@@ -42,9 +42,14 @@ public final class ShardArchive: @unchecked Sendable {
     public var stats: Stats { lock.withLock { counted } }
 
     /// `source` opens a file of this version by name (`manifest.json`, `search.pmtiles`): HTTPS range reads in the app, files in tests.
-    public init(version: String, cache: TileDiskCache, source: @escaping @Sendable (String) -> ByteSource) {
-        self.version = version; self.cache = cache; self.source = source
-        reader = PMTilesReader(source: source("search.pmtiles"), directoryCache: cache, cachePrefix: version)
+    public convenience init(version: String, cache: TileDiskCache, source: @escaping @Sendable (String) -> ByteSource) {
+        self.init(version: version, file: "search.pmtiles", shards: nil, cache: cache, source: source)
+    }
+
+    /// One file whose shards are known already (an address source, listed in the manifest of `AddressLayers`).
+    init(version: String, file: String, shards: [Key: Shard]?, cache: TileDiskCache, source: @escaping @Sendable (String) -> ByteSource) {
+        self.version = version; self.cache = cache; self.source = source; self.shards = shards
+        reader = PMTilesReader(source: source(file), directoryCache: cache, cachePrefix: version)
     }
 
     /// Every shard of the set, from memory, the cache or the source. A version's manifest never changes (a new build is a new version).
