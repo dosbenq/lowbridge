@@ -340,6 +340,7 @@ extension PlaceFinderTests {
         XCTAssertEqual(SearchIndex.categoryLabel(PoiTags(amenity: "fuel"), detail: "fuel"), "Gas station")
         XCTAssertEqual(SearchIndex.categoryLabel(PoiTags(), detail: "stadium"), "Stadium")
         XCTAssertEqual(SearchIndex.categoryLabel(PoiTags(amenity: "atm"), detail: "atm"), "ATM")
+        XCTAssertEqual(SearchIndex.categoryLabel(PoiTags(), detail: "leisure=pitch"), "Pitch")
         XCTAssertNil(SearchIndex.categoryLabel(PoiTags(), detail: ""))
     }
 }

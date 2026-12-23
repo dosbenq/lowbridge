@@ -66,7 +66,7 @@ extension SearchIndex {
     /// "Coffee", "Gas station": the stop category the tags fall in, else the OSM value spelled out ("stadium" -> "Stadium").
     static func categoryLabel(_ t: PoiTags, detail: String) -> String? {
         if let c = (StopCategories.all + StopCategories.food + StopCategories.travel).first(where: { $0.matches(amenity: t.amenity ?? "", shop: t.shop ?? "", cuisine: t.cuisine ?? "", tourism: t.tourism ?? "") }) { return c.label }
-        let raw = [t.amenity, t.tourism, t.shop, detail].compactMap { $0 }.first { !$0.isEmpty && $0 != "yes" }
+        let raw = [t.amenity, t.tourism, t.shop, detail.split(separator: "=").last.map(String.init)].compactMap { $0 }.first { !$0.isEmpty && $0 != "yes" }
         return raw.map { $0.replacingOccurrences(of: "_", with: " ").capitalized.replacingOccurrences(of: "Atm", with: "ATM") }
     }
 }
