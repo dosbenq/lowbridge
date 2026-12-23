@@ -123,6 +123,7 @@ final class CellDirections: @unchecked Sendable {
         if code == "no_road_connection", let f = from, let t = to, let note = Landmass.noRoadNote(from: f, to: t) { return note }  // NAV-8
         switch code {
         case "trip_too_long": return "Trips this long aren't supported yet."
+        case "too_many_roads": return "This trip has too many possible roads to plan in one go. Allow highways, or plan it in shorter parts."
         case "no_road_connection": return "No road connects these two places, so there is no driving route between them."
         case "no_road_nearby": return "No road within 500 m of the start or destination."
         case "no_route": return "No route found between these points."

@@ -126,6 +126,24 @@ struct BoundGraph {
         self.cells = cells; latlon = ll; self.first = first; self.tgt = tgt; self.w = w; revFirst = rf; revEdge = re; self.src = src; self.frontier = frontier
     }
 
+    /// Takes roads out of `keep` until at most `most` are left: whole road classes, service roads first, never the highway level's (primary and up) or ferries.
+    /// Returns how many are left and the largest class that was taken out (nil: none).
+    func trim(_ keep: inout [Bool], _ files: [CellFile], to most: Int, _ say: (String) -> Void) throws -> (left: Int, class: UInt8?) {
+        var n = keep.reduce(0) { $0 + ($1 ? 1 : 0) }
+        guard n > most else { return (n, nil) }
+        var out: UInt8?
+        var rc: [UInt8] = []
+        rc.reserveCapacity(keep.count)
+        for c in files.filter({ $0.level == "local" }) + files.filter({ $0.level != "local" }) { rc += try c.array("e_rc", as: UInt8.self) }
+        guard rc.count == keep.count else { throw CellError.corrupt("road classes") }
+        for least in stride(from: UInt8(9), through: 3, by: -1) where n > most {
+            for e in keep.indices where keep[e] && rc[e] != 255 && rc[e] >= least { keep[e] = false; n -= 1 }
+            out = least
+            say("bound: over \(most) roads, class \(least) and smaller left out, \(n) left")
+        }
+        return (n, out)
+    }
+
     func at(_ u: Int) -> (lat: Double, lon: Double) { (Double(latlon[2 * u]) * 1e-7, Double(latlon[2 * u + 1]) * 1e-7) }
 
     /// Least time from (`forward`) or to the place, for the nodes that can be on a route of `limit` ms between it and `other`; `.max` elsewhere.

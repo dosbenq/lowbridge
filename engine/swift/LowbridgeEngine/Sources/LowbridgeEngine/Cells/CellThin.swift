@@ -175,7 +175,7 @@ extension CellArrays {
             withUnsafeBytes(of: try string(text)) { for i in 0..<4 { newFeat[at + 4 + i] = $0[i] } }
         }
         feat = newFeat; strings = pool
-        cut = (0..<nn).filter { nodeKept[$0] }.map { lost[$0] }
+        self.cut = (0..<nn).filter { nodeKept[$0] }.map { lost[$0] }
         thinned = true
     }
 }

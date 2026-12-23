@@ -159,6 +159,40 @@ final class CellLongTripTests: XCTestCase {
         XCTAssertNil(r.wideEngine, "a new trip lets go of the wide join")
     }
 
+    /// Over the road budget the smallest classes go first, and there is still a route.
+    func testTheRoadBudgetHolds() throws {
+        let s = try store(), files = s.index.allRows.filter { $0.level != "mid" }.sorted { $0.key < $1.key }.map { try! s.cell($0.level, $0.x, $0.y)! }
+        let g = try BoundGraph(files, avoid: Avoid(), scale: 1)
+        var keep = [Bool](repeating: true, count: g.tgt.count), rc: [UInt8] = []
+        for c in g.cells { rc += try s.cell(c.local ? "local" : "hw", c.key.x, c.key.y)!.array("e_rc", as: UInt8.self) }
+        try g.trim(&keep, files, to: keep.count) { _ in }
+        XCTAssertFalse(keep.contains(false), "within the budget nothing goes")
+        let most = rc.filter { $0 <= 4 || $0 == 255 }.count
+        try g.trim(&keep, files, to: most) { _ in }
+        for e in keep.indices { XCTAssertEqual(keep[e], rc[e] <= 4 || rc[e] == 255) }
+        let r = try router(s), req = try XCTUnwrap(CellTests.trips.first { r.crowKm([$0.origin, $0.destination]) >= 4 })
+        XCTAssertFalse(try XCTUnwrap(try r.route(req).response.route).warnings.contains { $0.code == "roads_left_out" })
+        // over the budget the route says what it was planned on; with too many main roads alone the trip is refused, not planned at any price
+        let main = rc.filter { $0 <= 2 || $0 == 255 }.count
+        r.config.long!.maxRoads = 1; r.config.long!.mostRoads = main
+        XCTAssertTrue(try XCTUnwrap(try r.route(req).response.route).warnings.contains { $0.code == "roads_left_out" })
+        r.config.long!.mostRoads = 0
+        XCTAssertThrowsError(try r.route(req)) { XCTAssertEqual(($0 as? RouteError)?.code, "too_many_roads") }
+    }
+
+    /// A node that lost a road to the thinning is not taken for a dead end (NAV-18's closed-in ends).
+    func testThinnedJoinsSayWhichNodesLostARoad() throws {
+        let s = try store(), row = s.index.allRows.filter { $0.level == "local" }.max { $0.edges < $1.edges }!, c = try XCTUnwrap(try s.cell("local", row.x, row.y))
+        var f = RoadFilter(); f.maxClass = 4
+        let (g, st) = try CellJoin.join([c], scratch: nil, filter: f), (whole, all) = try CellJoin.join([c])
+        XCTAssertTrue(all.cutNodes.isEmpty)
+        var degree: [UInt64: Int] = [:]
+        for u in 0..<whole.nodeCount { degree[whole.nodeOsmId(u)!, default: 0] += whole.outEdges(u).count }
+        var lost = 0
+        for u in 0..<g.nodeCount where g.outEdges(u).count < degree[g.nodeOsmId(u)!]! { lost += 1; XCTAssertTrue(st.partlyLoaded.contains(u)) }
+        XCTAssertGreaterThan(lost, 0)
+    }
+
     /// The distance to the route is measured at the point's own latitude: 30 km is 30 km at both ends of Miami to Seattle.
     func testNearnessDoesNotDependOnWhereTheRouteStarts() {
         let miami = (lat: 25.76, lon: -80.19), seattle = (lat: 47.61, lon: -122.33)

@@ -17,6 +17,11 @@ public struct LongTripConfig {
     public var firstClass: UInt8 = 3
     /// Every road is kept within this distance of a stop.
     public var stopKm = 10.0
+    /// The most roads the bound may keep away from the stops and the route: the memory of a route grows with them (about 150 MB a million). Over it, the smallest
+    /// classes go first, and the route, the best on the roads that are left, carries the warning `roads_left_out`. Only trips that avoid highways came near it.
+    public var maxRoads = 3_500_000
+    /// With only the highway level left (primary and up) still more roads than this: the trip is refused (`too_many_roads`) instead of using up the memory.
+    public var mostRoads = 4_500_000
     public init() {}
 }
 
@@ -67,7 +72,7 @@ extension CellRouter {
         var local = tilesNear(ends, zoom: zl, level: "local", config.end)
         for t in trips { for p in Self.densify(t.path.map { [$0.lon, $0.lat] }, step: 2) { local.insert(cellTile(lat: p.lat, lon: p.lon, zoom: zl)) } }
         local = local.filter { exists("local", $0) }
-        var widened = 0
+        var widened = 0, leftOut: UInt8?
         let away = Avoid(tolls: avoid.tolls, highways: avoid.highways, ferries: avoid.ferries)
         /// The longest time (ms, avoided roads at the search's price) of each leg that `filter.possible` was made for.
         var bounded = trips.map { _ in UInt64(0) }
@@ -87,7 +92,7 @@ extension CellRouter {
             let r0 = DispatchTime.now().uptimeNanoseconds
             var engine: Engine? = Engine(graph: g!)
             engine!.partlyLoaded = js.partlyLoaded
-            let resp = engine!.route(req, cancel: cancel)
+            var resp = engine!.route(req, cancel: cancel)
             stats.routeSeconds += Double(DispatchTime.now().uptimeNanoseconds - r0) / 1e9
             trace?("round \(it + 1): \(resp.route.map { "\($0.duration_s) s" } ?? resp.error?.code ?? "")")
             if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
@@ -116,7 +121,7 @@ extension CellRouter {
                         filter.highway!.tiles.formUnion(corridor().tiles)
                         hw = highwayCells(filter.highway!, zh)
                         filter.possible = try possibleRoads(stops, &local, hw, bounded, away, scale: req.traffic == nil ? 1 : 0.7,
-                                                                  delays: req.options?.intersection_costs != false && req.traffic == nil, cancel: cancel)
+                                                                  delays: req.options?.intersection_costs != false && req.traffic == nil, leftOut: &leftOut, cancel: cancel)
                     }
                 }
             } else {
@@ -125,13 +130,18 @@ extension CellRouter {
                 if widened > 3 { done = true } else {
                     for i in limit.indices { limit[i] *= 1.15 }
                     filter.highway!.tiles.formUnion(corridor().tiles)
-                    filter.maxClass = 255; filter.possible = nil
+                    // every road, when that fits in memory
+                    let all = local.reduce(0) { $0 + (store.index.row("local", $1.x, $1.y)?.edges ?? 0) }
+                    filter.maxClass = all <= long.maxRoads ? 255 : 4; filter.possible = nil
                     for t in local { for dx in -1...1 { for dy in -1...1 where exists("local", CellTile(t.x + dx, t.y + dy)) && ends.contains(where: {
                         let c = cellTile(lat: $0.lat, lon: $0.lon, zoom: zl); return abs(c.x - t.x) <= widened + 1 && abs(c.y - t.y) <= widened + 1
                     }) { local.insert(CellTile(t.x + dx, t.y + dy)) } } }
                 }
             }
             if !done { continue }
+            if let c = leftOut, resp.route != nil {
+                resp.route!.warnings.append(Warning(code: "roads_left_out", message: "This trip has too many possible roads to compare them all. In the middle of it only \(c <= 3 ? "highways and other primary" : c == 4 ? "main" : "through") roads were compared, so a quicker way on smaller roads may exist."))
+            }
             lastGraph = g; lastEngine = engine
             if resp.status == "ok" { routedLocal = local; routedFull = filter.full }
             stats.localCells = local.count; stats.hwCells = hw.count
@@ -156,17 +166,23 @@ extension CellRouter {
     }
 
     /// The roads that can be on a route of at most `limit` ms a leg. Adds to `local` the cells such a route could pass through, until there are none.
-    private func possibleRoads(_ stops: [Coordinate], _ local: inout Set<CellTile>, _ hw: Set<CellTile>, _ limit: [UInt64], _ away: Avoid, scale: Double, delays: Bool,
+    private func possibleRoads(_ stops: [Coordinate], _ local: inout Set<CellTile>, _ hw: Set<CellTile>, _ limit: [UInt64], _ away: Avoid, scale: Double, delays: Bool, leftOut: inout UInt8?,
                                cancel: CancelToken?) throws -> [String: [Bool]] {
         while true {
             defer { release() }
-            let g = try BoundGraph(try files(local, hw, cancel), avoid: away, scale: scale, delays: delays ? IntersectionParams() : nil)
+            let read = try files(local, hw, cancel)
+            let g = try BoundGraph(read, avoid: away, scale: scale, delays: delays ? IntersectionParams() : nil)
             var keep = [Bool](repeating: false, count: g.tgt.count), more = Set<CellTile>()
             for (i, ab) in zip(stops, stops.dropFirst()).enumerated() {
                 if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
                 more.formUnion(g.mark(ab.0, ab.1, limit: limit[i], into: &keep, zoom: store.index.levels["local"]!.zoom) { exists("local", $0) })
             }
             trace?("bound: \(keep.reduce(0) { $0 + ($1 ? 1 : 0) }) of \(keep.count) roads possible, \(more.count) more cells")
+            if more.isEmpty {
+                let got = try g.trim(&keep, read, to: config.long?.maxRoads ?? .max) { self.trace?($0) }
+                leftOut = got.class ?? leftOut
+                if got.left > max(config.long?.mostRoads ?? .max, config.long?.maxRoads ?? .max) { throw RouteError(code: "too_many_roads", message: "\(got.left) roads could be on this trip") }
+            }
             if more.isEmpty { return Dictionary(uniqueKeysWithValues: g.cells.map { ("\($0.local ? "local" : "hw")/\($0.key.x)/\($0.key.y)", Array(keep[$0.edges])) }) }
             local.formUnion(more)
         }
