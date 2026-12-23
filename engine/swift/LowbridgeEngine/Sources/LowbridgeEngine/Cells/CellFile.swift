@@ -35,7 +35,7 @@ public final class CellFile {
     public var byteCount: Int { data.count }
 
     public init(_ data: Data) throws {
-        let data = Data(data)  // indices from 0
+        let data = data.startIndex == 0 ? data : Data(data)  // indices from 0; a copy would pull a memory-mapped cell into memory
         guard data.count >= 12, data.prefix(4) == Data("LBCL".utf8) else { throw CellError.notACell }
         func u16(_ o: Int) -> UInt16 { data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o, as: UInt16.self) } }
         func u32(_ o: Int) -> UInt32 { data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o, as: UInt32.self) } }

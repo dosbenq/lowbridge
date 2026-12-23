@@ -101,6 +101,8 @@
 		AB1600000000000000003A1 /* RouteModel+FreeDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000003A2 /* RouteModel+FreeDrive.swift */; };
 		AB1600000000000000004A1 /* RouteModel+Reroute.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000004A2 /* RouteModel+Reroute.swift */; };
 		CB78000000000000000003A2 /* RouteModel+TrafficReroute.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB78000000000000000002A2 /* RouteModel+TrafficReroute.swift */; };
+		AB2100000000000000000A1 /* PlaceCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2100000000000000000A2 /* PlaceCard.swift */; };
+		AB2100000000000000000B1 /* MapTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2100000000000000000B2 /* MapTap.swift */; };
 		AB1600000000000000005A1 /* RouteModel+Trip.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000005A2 /* RouteModel+Trip.swift */; };
 		AB1600000000000000006A1 /* RouteModel+Alternatives.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000006A2 /* RouteModel+Alternatives.swift */; };
 /* End PBXBuildFile section */
@@ -200,6 +202,8 @@
 		AB1600000000000000003A2 /* RouteModel+FreeDrive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+FreeDrive.swift"; sourceTree = "<group>"; };
 		AB1600000000000000004A2 /* RouteModel+Reroute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Reroute.swift"; sourceTree = "<group>"; };
 		CB78000000000000000002A2 /* RouteModel+TrafficReroute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+TrafficReroute.swift"; sourceTree = "<group>"; };
+		AB2100000000000000000A2 /* PlaceCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaceCard.swift"; sourceTree = "<group>"; };
+		AB2100000000000000000B2 /* MapTap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MapTap.swift"; sourceTree = "<group>"; };
 		AB1600000000000000005A2 /* RouteModel+Trip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Trip.swift"; sourceTree = "<group>"; };
 		AB1600000000000000006A2 /* RouteModel+Alternatives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Alternatives.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -280,6 +284,8 @@
 				AB0000000000000000001404 /* VoiceSettingsView.swift */,
 				AB00000000000000000009A2 /* NavBackground.swift */,
 				AB1600000000000000006A2 /* RouteModel+Alternatives.swift */,
+				AB2100000000000000000A2 /* PlaceCard.swift */,
+				AB2100000000000000000B2 /* MapTap.swift */,
 				AB1600000000000000005A2 /* RouteModel+Trip.swift */,
 				AB1600000000000000004A2 /* RouteModel+Reroute.swift */,
 				CB78000000000000000002A2 /* RouteModel+TrafficReroute.swift */,
@@ -539,6 +545,8 @@
 				AB0000000000000000001403 /* VoiceSettingsView.swift in Sources */,
 				AB00000000000000000009A1 /* NavBackground.swift in Sources */,
 				AB1600000000000000006A1 /* RouteModel+Alternatives.swift in Sources */,
+				AB2100000000000000000A1 /* PlaceCard.swift in Sources */,
+				AB2100000000000000000B1 /* MapTap.swift in Sources */,
 				AB1600000000000000005A1 /* RouteModel+Trip.swift in Sources */,
 				AB1600000000000000004A1 /* RouteModel+Reroute.swift in Sources */,
 				CB78000000000000000003A2 /* RouteModel+TrafficReroute.swift in Sources */,

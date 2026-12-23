@@ -57,6 +57,7 @@ struct MapScreen: View {
     @State private var pen = SketchPen.shared  // PL-1
     @State private var trip = TripScreenState.shared  // PL-8
     @State private var world = WorldCoverage.shared  // WW-19: is the map looking somewhere search and routing do not cover
+    @State private var picker = PlacePick.shared  // NAV-21: the place card
     private var tiles: URL { MapStyle.tilesURL }
 
     var body: some View {
@@ -124,7 +125,12 @@ struct MapScreen: View {
                             }
                             FreeDriveButton(model: model).padding(.trailing, 12)  // LB-046: only while not navigating, so it never shares the corner with Recenter
                         }
-                        RoutePanel(model: model).padding(.horizontal, 8)
+                        if let n = picker.note { Text(n).font(Theme.Text.secondary).padding(8).background(.ultraThinMaterial, in: .capsule).padding(.horizontal, 8) }
+                        if picker.current != nil && !model.navigating && !model.searching {
+                            PlaceCard(pick: picker, model: model).padding(.horizontal, 8)  // NAV-21: replaces the route panel while a place is open
+                        } else {
+                            RoutePanel(model: model).padding(.horizontal, 8)
+                        }
                     }
                 }
                                 .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
@@ -168,10 +174,10 @@ extension MapScreen {
 
     private var overlay: MapView.RouteOverlay {
         .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
-              signs: model.mapSigns, country: model.country, next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion, camera: model.camera, follow: model.progress,
+              signs: model.mapSigns, country: model.country, next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion &* 31 &+ picker.version, camera: model.camera, follow: model.progress,
               followUser: model.freeDrive && !model.navigating && !GPXDrive.shared.active,
               lanes: model.laneStageOverlay, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
-              onLongPress: { model.longPress($0) }, onChoose: { model.choose($0) },
+              onLongPress: { model.longPress($0) }, onTap: { picker.tap($0) }, pin: picker.current.map(\.coord), onChoose: { model.choose($0) },
               onLocation: { NavBackground.shared.deliver($0, into: model) },  // LB-092: dropped while a simulated drive runs
               marker: model.positionMarker,
               pen: pen.overlay)
