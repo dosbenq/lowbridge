@@ -42,27 +42,46 @@ public struct SearchFloor {
 }
 
 extension Engine {
-    /// The floor of `req` with its own time of day. A later leg of a trip with stops has another: any time of day then.
-    func searchFloor(_ req: RouteRequest) -> SearchFloor {
-        let plain = req.options?.intersection_costs == false, hgv = req.vehicle?.hgv ?? false
-        guard !plain, !hgv, req.waypoints?.isEmpty != false else { return SearchFloor(intersectionParams, req) }
-        let d = req.departure_time.flatMap { ISO8601DateFormatter().date(from: $0) }
-        return SearchFloor(intersectionParams, at: d.map { intersections.timeOfDay($0, lon: req.origin.lon, km: dist((req.origin.lat, req.origin.lon), (req.destination.lat, req.destination.lon)) / 1000) } ?? .midday)
+    /// The searches `route` was made by: one a leg, each with its own departure time (Waypoints.swift), and the edges each used.
+    private func searches(_ route: Route, _ req: RouteRequest) -> [(req: RouteRequest, at: Date?, edges: Range<Int>)] {
+        let ids = route.edge_ids ?? [], points = (req.waypoints ?? []) + [req.destination]
+        guard let legs = route.legs, points.count > 1, legs.count == points.count else { return [(req, nil, ids.indices)] }
+        let depart = req.departure_time.flatMap { ISO8601DateFormatter().date(from: $0) } ?? Date()
+        var offset = 0.0, out: [(RouteRequest, Date?, Range<Int>)] = []
+        for (i, l) in legs.enumerated() {
+            guard let from = l.from, let edges = l.edges else { return [(req, nil, ids.indices)] }
+            var r = req
+            r.waypoints = nil; r.origin = from; r.destination = Coordinate(lat: points[i].lat, lon: points[i].lon)
+            out.append((r, depart.addingTimeInterval(offset), edges))
+            offset += l.duration_s
+        }
+        return out
     }
 
-    /// What the search charged for `route` on top of its `duration_s`, in ms: avoided roads, the minor-road preference, and for a heavy truck the difference between
-    /// the times it is chosen by and those reported (can be negative). With stops a leg does not know its share, so only what adds is counted and every leg may have cost it all.
-    func searchPriceMs(_ route: Route, _ req: RouteRequest) -> Int64 {
-        guard let ids = route.edge_ids, !ids.isEmpty else { return 0 }
+    /// The floor for finding a better route than `route`: with the time of day of its search; with stops, the fastest any leg had.
+    func searchFloor(_ route: Route, _ req: RouteRequest) -> SearchFloor {
+        if req.options?.intersection_costs == false || req.vehicle?.hgv == true { return SearchFloor(intersectionParams, req) }
+        guard let first = req.departure_time.flatMap({ ISO8601DateFormatter().date(from: $0) }) else { return SearchFloor(intersectionParams, at: .midday) }
+        let t = searches(route, req).map { s in
+            intersections.timeOfDay(s.at ?? first, lon: s.req.origin.lon, km: dist((s.req.origin.lat, s.req.origin.lon), (s.req.destination.lat, s.req.destination.lon)) / 1000)
+        }
+        return SearchFloor(intersectionParams, at: TimeOfDay(street: t.map(\.street).min()!, freeway: t.map(\.freeway).min()!))
+    }
+
+    /// What the search charged for each leg of `route` on top of its `duration_s`, in ms: avoided roads, the minor-road preference, and for a heavy truck the difference
+    /// between the times it is chosen by and those reported (can be negative). Never too little: a bound made from it must not leave out the best road.
+    func searchPriceMs(_ route: Route, _ req: RouteRequest) -> [Int64] {
         requestLock.lock(); defer { requestLock.unlock() }
-        guard let (dep, _, cm) = try? checkedOptions(req, at: nil),
-              let o = try? searchSetup(req, RequestContext(cancel: nil), departure: dep, cm: cm, at: nil).o, let s = o.searchCosts else { return 0 }
-        let whole = (route.legs?.count ?? 1) > 1
-        return ids.enumerated().reduce(0) { sum, x in
-            let d = Int64(s.wt[x.element]) - Int64(o.costs?.wt[x.element] ?? graph.weightMs(x.element))
-            return sum + (whole || x.offset == 0 || x.offset == ids.count - 1 ? max(d, 0) : d)  // the end roads are driven in part
+        let ids = route.edge_ids ?? []
+        return searches(route, req).map { x in
+            guard let (dep, _, cm) = try? checkedOptions(x.req, at: x.at),
+                  let o = try? searchSetup(x.req, RequestContext(cancel: nil), departure: dep, cm: cm, at: x.at).o, let s = o.searchCosts else { return 0 }
+            return x.edges.reduce(0) { sum, k in
+                let d = Int64(s.wt[ids[k]]) - Int64(o.costs?.wt[ids[k]] ?? graph.weightMs(ids[k]))
+                return sum + (k == x.edges.lowerBound || k == x.edges.upperBound - 1 ? max(d, 0) : d)  // the end roads are driven in part
+            }
         }
     }
     /// The same in seconds, for checking that no other route is better.
-    public func searchPrice(_ route: Route, _ req: RouteRequest) -> Double { Double(searchPriceMs(route, req)) / 1000 }
+    public func searchPrice(_ route: Route, _ req: RouteRequest) -> [Double] { searchPriceMs(route, req).map { Double($0) / 1000 } }
 }

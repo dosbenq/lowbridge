@@ -101,6 +101,9 @@ public struct RouteLeg: Codable, Equatable {
     public var distance_m: Double, duration_s: Double, arrive_maneuver_index: Int
     /// The stop that ends this leg (not on the last leg), as on its `arrive_waypoint` maneuver (#121).
     public var waypoint_index: Int? = nil, waypoint_number: Int? = nil, waypoint_label: String? = nil
+    /// Not part of the response: where the leg's search started, and its part of the route's `edge_ids` (SearchFloor.swift).
+    var from: Coordinate? = nil, edges: Range<Int>? = nil
+    enum CodingKeys: String, CodingKey { case distance_m, duration_s, arrive_maneuver_index, waypoint_index, waypoint_number, waypoint_label }
 }
 
 public struct Blocking: Codable { public var osm_way_id: UInt64, limit: String, value: Double, vehicle_value: Double?; public var location: Coordinate? = nil }
