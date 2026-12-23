@@ -49,7 +49,9 @@ struct BoundGraph {
 
     /// `avoid`: roads the request would rather not use cost what the search charges for them (Avoid.swift).
     /// `floor`: the least the search of this request charges for a road.
-    init(_ files: [CellFile], avoid: Avoid, floor: SearchFloor) throws {
+    /// `towns`: the squares known to be towns, also where the side streets are not loaded.
+    init(_ files: [CellFile], avoid: Avoid, floor: SearchFloor, towns: TownSquares? = nil) throws {
+        let towns = towns.flatMap { $0.density >= floor.urbanJunctionsPerKm2 ? $0 : nil }  // made for this rule or a stricter one
         let ordered = files.filter { $0.level == "local" } + files.filter { $0.level != "local" }
         let nLocal = ordered.filter { $0.level == "local" }.count
         // keys that another cell can name: border targets, and every node of the highway cells
@@ -123,7 +125,7 @@ struct BoundGraph {
             let at = cells[i].3.lowerBound
             for u in cells[i].2 {
                 let km2 = 1.1132 * cos(Double(ll[2 * u]) * 1e-7 * .pi / 180) * 1.1057
-                let town = floor.hasTowns && Double(junctions[grid(u)] ?? 0) / km2 >= floor.urbanJunctionsPerKm2
+                let sq = grid(u), town = floor.hasTowns && (towns?.squares.contains(sq) == true || Double(junctions[sq] ?? 0) / km2 >= floor.urbanJunctionsPerKm2)
                 for e in Int(first[u])..<Int(first[u + 1]) { w[e] = floor.weight(tw[e - at], roadClass: rc[e - at], flags: ef[e - at], town: town) }
             }
             if floor.signalMs > 0 || floor.stopMs > 0 || floor.giveWayMs > 0 {
@@ -186,6 +188,12 @@ struct BoundGraph {
             }
         }
         return t
+    }
+
+    /// The least time between two places over these roads, in ms; nil when it is over `limit`.
+    func least(_ a: Coordinate, _ b: Coordinate, limit: UInt64) -> UInt64? {
+        let f = times(a, b, limit: limit, forward: true), t = times(b, a, limit: limit, forward: false)
+        return f.indices.lazy.filter { f[$0] != .max && t[$0] != .max }.map { UInt64(f[$0]) + UInt64(t[$0]) }.min().flatMap { $0 <= limit ? $0 : nil }
     }
 
     /// Marks in `keep` every road that a route of at most `limit` ms from `a` to `b` can use, and returns the local cells that are not loaded and that such a

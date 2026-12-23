@@ -100,7 +100,8 @@ public final class IntersectionModel {
     let proj: Projection
     var vmaxCache: [Int: Double] = [:], vmaxGraph: Double? = nil
 
-    public init(_ g: Graph, _ p: IntersectionParams = .init()) {
+    /// `towns`: squares known to be towns, for a graph that does not have all their side streets.
+    public init(_ g: Graph, _ p: IntersectionParams = .init(), towns: TownSquares? = nil) {
         self.g = g; params = p
         let country = (g.metadata["country"] as? String ?? "US").uppercased()
         rightHand = p.driving_side.map { $0 != "left" } ?? !leftHandCountries.contains(country)
@@ -184,6 +185,7 @@ public final class IntersectionModel {
         }
         signalMs = sig.filter { $0.value > 0 }; stopMs = stop.filter { $0.value > 0 }
         // Town or country: junction density on a 0.01 degree grid.
+        let known = towns.flatMap { $0.density >= p.urban_junctions_per_km2 ? $0 : nil }
         var cells: [Int64: Int] = [:], kd = [UInt8](repeating: 11, count: m), nu = 0
         func cell(_ u: Int) -> Int64 { Self.densityCell(g.coord(node: u)) }
         for v in 0..<n where rd[v] >= 3 { cells[cell(v), default: 0] += 1 }
@@ -193,7 +195,8 @@ public final class IntersectionModel {
             if f & EdgeFlag.ferry != 0 { continue }
             kd[e] = f & EdgeFlag.link != 0 ? 10 : min(rc, 11)
             let km2 = 1.1132 * cos(g.coord(node: u).lat * .pi / 180) * 1.1057
-            if Double(cells[cell(u)] ?? 0) / km2 >= p.urban_junctions_per_km2 { kd[e] |= 16; nu += 1 }
+            let sq = cell(u)
+            if Double(cells[sq] ?? 0) / km2 >= p.urban_junctions_per_km2 || known?.squares.contains(sq) == true { kd[e] |= 16; nu += 1 }
         }
         kind = kd; urbanEdges = nu
         var la0 = 90.0, la1 = -90.0

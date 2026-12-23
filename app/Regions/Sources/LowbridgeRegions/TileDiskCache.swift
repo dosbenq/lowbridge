@@ -22,6 +22,7 @@ public final class TileDiskCache: @unchecked Sendable {
     private let pinRoot: URL?
     private var pins: [String: Int64]?
     private var recorded: Set<String>?
+    private var held: Set<String> = []
 
     public init(directory: URL, limitBytes: Int64 = TileDiskCache.defaultLimit, pinnedDirectory: URL? = nil) {
         root = directory
@@ -33,6 +34,10 @@ public final class TileDiskCache: @unchecked Sendable {
         get { lock.withLock { limit } }
         set { lock.withLock { limit = max(0, newValue); load(); evict() } }
     }
+
+    /// Keys that are not evicted, over the limit if need be, until `hold` is called with others: the roads of the trip being driven. They may be downloaded later.
+    /// A trip is fetched nearest first, so by age alone the roads needed soonest would go first.
+    public func hold(_ keys: Set<String>) { lock.withLock { held = keys; load(); evict() } }
 
     public var totalBytes: Int64 { lock.withLock { load(); return total } }
     public var count: Int { lock.withLock { load(); return index!.count } }
@@ -232,6 +237,7 @@ public final class TileDiskCache: @unchecked Sendable {
         let target = limit - limit / 10  // down to 90% so one write does not evict one file at a time
         for (k, e) in idx.sorted(by: { $0.value.used < $1.value.used }) {
             if total <= target { break }
+            if held.contains(k) { continue }
             try? FileManager.default.removeItem(at: file(k))
             idx[k] = nil; total -= e.size
         }

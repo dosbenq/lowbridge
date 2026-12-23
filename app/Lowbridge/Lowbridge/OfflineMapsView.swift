@@ -163,6 +163,7 @@ struct SaveTripRow: View {
     private var icon: String {
         switch prefetch.state {
         case .ready: return "checkmark.circle"
+        case .partly: return "circle.bottomhalf.filled"
         case .noSignal: return "antenna.radiowaves.left.and.right.slash"
         case .waitingForWiFi: return "wifi"
         default: return "arrow.down.circle"
