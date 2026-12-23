@@ -173,7 +173,7 @@ extension MapScreen {
 
     private var overlay: MapView.RouteOverlay {
         .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
-              signs: model.mapSigns, country: model.country, next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion &* 31 &+ picker.version, camera: model.camera, follow: model.progress,
+              signs: model.mapSigns, country: model.country, next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion &* 31 &+ picker.version, camera: model.camera, follow: model.arrivalSession.latched ? nil : model.progress,  // NAV-24: at the arrival the camera frames the car and the pin
               followUser: model.freeDrive && !model.navigating && !GPXDrive.shared.active,
               lanes: model.laneStageOverlay, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
               onLongPress: { model.longPress($0) }, onTap: { picker.tap($0) }, pin: picker.current.map(\.coord), onChoose: { model.choose($0) },
@@ -279,7 +279,7 @@ struct AboutView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Saved places") {
-                    Text("Recent, home, work and favourite destinations are kept only on this device.")
+                    Text("Recent, home, work and favourite destinations, and where you parked, are kept only on this device.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("Clear saved places", role: .destructive) { confirmClear = true }
                 }
@@ -304,8 +304,8 @@ struct AboutView: View {
             }
             .navigationTitle("About")
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog("Clear recents, home, work and favourites?", isPresented: $confirmClear, titleVisibility: .visible) {
-                Button("Clear", role: .destructive) { PlacesStore.shared.clearAll() }
+            .confirmationDialog("Clear recents, home, work, favourites and the saved parking spot?", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Clear", role: .destructive) { PlacesStore.shared.clearAll(); RouteModel.shared.arrivalSession.forgetParked() }
             }
         }
     }

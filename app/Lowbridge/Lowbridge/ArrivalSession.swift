@@ -1,0 +1,217 @@
+import CoreLocation
+import LowbridgeGuidance
+import LowbridgeSearch
+import MapKit
+import Observation
+import SwiftUI
+
+/// NAV-24 (US-27): what happens at the end of a drive. The first fix within 20 m of the end latches the arrival (it stays even if
+/// the car then creeps off the line in a car park, and no reroute starts from there): which side of the street the destination is on, the trip
+/// summary, parking near it, "Park here", and a walking handoff to Apple Maps. The logic is in `LowbridgeGuidance` (Arrival.swift); this
+/// is the state the views read.
+@MainActor @Observable
+final class ArrivalSession {
+    private(set) var latched = false
+    private(set) var reading: ArrivalSide.Reading?
+    var side: StreetSide? { reading?.side }
+    private(set) var summary: TripSummary?
+    private(set) var parking = ParkingResult.searching
+    /// The car's saved spot (one, kept on this device only); survives the app.
+    private(set) var parked = ParkedSpotStore.standard.load()
+    private(set) var destinationName: String?
+    @ObservationIgnored private(set) var destination: CLLocationCoordinate2D?
+    @ObservationIgnored private var odometer = TripOdometer()
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var routeID = -1
+
+    /// Guidance started: a new trip, nothing latched.
+    func begin() { reset() }
+
+    /// Guidance ended or the route was cleared.
+    func reset() {
+        task?.cancel(); task = nil
+        latched = false; reading = nil; cached = nil; summary = nil; parking = .searching; destinationName = nil; destination = nil
+        odometer.reset()
+    }
+
+    /// Every fix while navigating (before the arrival: afterwards the summary stays as it was).
+    func fix(_ loc: CLLocation) {
+        guard !latched else { return }
+        if !odometer.isRunning { odometer.begin(at: loc.timestamp) }
+        odometer.add(GeoPoint(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude), accuracy_m: loc.horizontalAccuracy, at: loc.timestamp)
+    }
+
+    /// Every fix's progress. The first one that has arrived latches; the side is read from the route as it ended.
+    func progress(_ p: GuidanceProgress, model: RouteModel, at: Date) {
+        guard p.arrived, !latched, model.route != nil, let d = model.destination else { return }
+        latched = true
+        destination = d; destinationName = model.destinationName
+        reading = sideOfStreet(model: model)
+        summary = odometer.summary(arrivedAt: at)
+        if let rd = reading { print(String(format: "ARRIVAL side=%@ lateral=%.1f m along=%.1f m", rd.side?.rawValue ?? "none", rd.lateral_m, rd.along_m)); fflush(stdout) }
+        else { print("ARRIVAL side=none"); fflush(stdout) }
+        model.trafficLoop?.cancel(); model.trafficLoop = nil  // no traffic reroute from the car park
+        model.camera = CameraCommand(id: (model.camera?.id ?? 0) + 1, coords: [model.here ?? d, d])  // the car and the pin in one frame
+        model.overlayVersion += 1
+        parking = .searching
+        task = Task { [weak self] in
+            let result = await PlaceSearch.shared.parking(near: d)
+            guard !Task.isCancelled else { return }
+            self?.parking = result
+        }
+    }
+
+    /// The side from the route's end, for the voice (which says the arrival 20 to 200 m before the latch) and for the latch itself. One reading per route.
+    func sideOfStreet(model: RouteModel) -> ArrivalSide.Reading? {
+        guard let r = model.route, let d = model.destination else { return nil }
+        if cached?.route == model.routeID { return cached?.reading }
+        let line = r.geometry.coordinates.suffix(200).map { GeoPoint(latitude: $0[1], longitude: $0[0]) }  // the last stretch gives the direction
+        let reading = ArrivalSide.side(route: line, destination: GeoPoint(latitude: d.latitude, longitude: d.longitude))
+        cached = (model.routeID, reading)
+        return reading
+    }
+    @ObservationIgnored private var cached: (route: Int, reading: ArrivalSide.Reading?)?
+
+    /// For the test status line.
+    var statusWord: String {
+        guard latched else { return "none" }
+        switch parking {
+        case .searching: return "searching"
+        case .options(let o): return "options\(o.count)"
+        case .noneNearby: return "none-nearby"
+        case .noData: return "no-data"
+        }
+    }
+
+    // MARK: park here
+
+    /// Saves where the car is now (the phone's position), not where the destination is.
+    func parkHere(at c: CLLocationCoordinate2D, note: String?) {
+        let s = ParkedSpot(point: GeoPoint(latitude: c.latitude, longitude: c.longitude), savedAt: .now, note: note ?? "")
+        ParkedSpotStore.standard.save(s); parked = s
+    }
+    func forgetParked() { ParkedSpotStore.standard.clear(); parked = nil }
+
+    // MARK: walking handoff
+
+    /// Apple Maps, walking directions from where the phone is to `c`.
+    static func walk(to c: CLLocationCoordinate2D, name: String?) {
+        let item = MKMapItem(placemark: MKPlacemark(coordinate: c))
+        item.name = name ?? "Destination"
+        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+    }
+}
+
+extension PlaceSearch {
+    /// Parking (OSM `amenity=parking`, from the search index) near `c`. Three answers, never mixed up: lots within walking range,
+    /// none within range (the data covers here), or no data to say (not installed, not downloaded, or the search failed).
+    func parking(near c: CLLocationCoordinate2D) async -> ParkingResult {
+        await opened()
+        let q = SearchQuery(text: "", focus: LowbridgeSearch.Coordinate(lat: c.latitude, lon: c.longitude), limit: 12, category: "parking")
+        let dest = GeoPoint(latitude: c.latitude, longitude: c.longitude)
+        do {
+            let a = try await finder.search(q)
+            let lots = a.results.map { ParkingCandidate(id: $0.id, name: $0.name, location: GeoPoint(latitude: $0.location.lat, longitude: $0.location.lon)) }
+            return ParkingRanker.result(lots, near: dest, hasData: a.isComplete && !a.isLayerMissing)
+        } catch { return .noData }
+    }
+}
+
+// MARK: views
+
+/// The arrival panel under the guidance card: side of street, summary, parking, "Park here" and the walk. Replaces the time-left row.
+struct ArrivalPanel: View {
+    var model: RouteModel
+    private var a: ArrivalSession { model.arrivalSession }
+    @State private var showParking = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let s = a.summary {
+                HStack(spacing: 6) {
+                    Image(systemName: "flag.checkered").foregroundStyle(.secondary)
+                    Text("\(RoutePanel.distance(s.distance_m)) · \(RoutePanel.duration(s.duration_s)) · arrived \(s.arrivedAt.formatted(date: .omitted, time: .shortened))")
+                        .font(Theme.Text.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .accessibilityElement(children: .combine).accessibilityIdentifier("arrival-summary")
+            }
+            HStack(spacing: 8) {
+                if let d = a.destination {
+                    Button { ArrivalSession.walk(to: d, name: a.destinationName) } label: { Label("Walk the last bit", systemImage: "figure.walk") }
+                        .buttonStyle(DriveButtonStyle()).accessibilityIdentifier("arrival-walk")
+                }
+                Button { model.arrivalSession.parkHere(at: model.here ?? a.destination ?? .init(), note: a.destinationName) } label: {
+                    Label(a.parked == nil ? "Park here" : "Parked", systemImage: a.parked == nil ? "parkingsign.circle" : "checkmark.circle.fill")
+                }
+                .buttonStyle(DriveButtonStyle(fill: Theme.routeEnd)).accessibilityIdentifier("arrival-park-here")
+                Spacer(minLength: 0)
+                Button("End") { model.stopNavigation(); model.reset() }.buttonStyle(DriveButtonStyle(fill: Theme.stopFill))  // the trip is over: the route and its pin go
+            }
+            ParkingList(model: model)
+        }
+    }
+}
+
+/// Parking near the destination. Says what it knows: lots, none in range, or that there is no place data here.
+struct ParkingList: View {
+    var model: RouteModel
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            switch model.arrivalSession.parking {
+            case .searching:
+                Label("Looking for parking…", systemImage: "parkingsign").font(Theme.Text.secondary).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("arrival-parking-state")
+            case .options(let lots):
+                Text("Parking nearby").font(Theme.Text.secondary.weight(.semibold))
+                ForEach(lots) { l in
+                    Button { go(l) } label: {
+                        HStack {
+                            Image(systemName: "parkingsign.circle.fill").foregroundStyle(Theme.poiAuto.color)
+                            Text(l.name).lineLimit(1)
+                            Spacer()
+                            Text(ParkingRanker.label(l.distance_m)).foregroundStyle(.secondary)
+                        }
+                        .font(Theme.Text.secondary).frame(minHeight: Theme.Size.minTap).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).accessibilityIdentifier("arrival-parking-option")
+                    .accessibilityLabel("\(l.name), \(ParkingRanker.label(l.distance_m)) from the destination. Drive there")
+                }
+            case .noneNearby(let r):
+                Label("No parking within \(ParkingRanker.label(r)) in the place data.", systemImage: "parkingsign")
+                    .font(Theme.Text.secondary).foregroundStyle(.secondary).accessibilityIdentifier("arrival-parking-state")
+            case .noData:
+                Label("No place data on this phone for here, so no parking to suggest.", systemImage: "parkingsign")
+                    .font(Theme.Text.secondary).foregroundStyle(.secondary).accessibilityIdentifier("arrival-parking-state")
+            }
+        }
+    }
+
+    /// Drive to the lot: this trip ends and a route to it is planned from here; Start begins it.
+    private func go(_ l: ParkingOption) {
+        let c = CLLocationCoordinate2D(latitude: l.location.latitude, longitude: l.location.longitude)
+        model.stopNavigation()
+        model.setDestination(c, name: l.name)
+    }
+}
+
+/// With no route: the saved car spot, with the way back to it and a way to forget it.
+struct ParkedCarRow: View {
+    var model: RouteModel
+    var body: some View {
+        if let p = model.arrivalSession.parked {
+            HStack(spacing: 10) {
+                Image(systemName: "parkingsign.circle.fill").foregroundStyle(Theme.poiAuto.color)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Your car").font(Theme.Text.secondary.weight(.semibold))
+                    Text(p.note.isEmpty ? p.age(now: .now) : "\(p.age(now: .now)) · near \(p.note)").font(Theme.Text.minimum).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Button { ArrivalSession.walk(to: .init(latitude: p.latitude, longitude: p.longitude), name: "Your car") } label: { Image(systemName: "figure.walk").minTap() }
+                    .accessibilityLabel("Walk to your car")
+                Button { model.arrivalSession.forgetParked() } label: { Image(systemName: "xmark.circle.fill").minTap() }
+                    .foregroundStyle(.secondary).accessibilityLabel("Forget where the car is")
+            }
+            .accessibilityIdentifier("parked-car-row")
+        }
+    }
+}

@@ -1,4 +1,5 @@
 import Foundation
+import LowbridgeGuidance
 import SwiftUI
 
 /// US-44: what the UI tests (`app/Lowbridge/UITests`) need from the app, all off unless the test passes the launch argument.
@@ -36,6 +37,7 @@ enum UITestHooks {
         }
         let entry: [String: Any] = ["id": regionID, "name": "Durham (UI tests)", "bbox": [-79.0, 35.94, -78.84, 36.06], "data_version": "local", "files": files]
         if let d = try? JSONSerialization.data(withJSONObject: entry) { try? d.write(to: region.appending(path: "installed.json")) }
+        ParkedSpotStore.standard.clear()  // NAV-24
         MainActor.assumeIsolated { PlacesStore.shared.clearAll() }  // launch runs on the main thread
     }
 }
@@ -65,6 +67,7 @@ struct UITestStatus: View {
         return "engine=\(ready ? "ready" : "not-ready") route=\(model.route != nil ? 1 : 0) navigating=\(model.navigating ? 1 : 0) "
             + "reroutes=\(reroutes) arrived=\(model.progress?.arrived == true ? 1 : 0) sim=\(sim.active ? 1 : 0) voiceMuted=\(model.voice.muted ? 1 : 0) "
             + "card=\(pick.current?.kind.rawValue ?? "none") start=\(model.start != nil ? 1 : 0) dest=\(model.destination != nil ? 1 : 0) "
-            + "routes=\(model.routes.count) selected=\(model.selected) preview=\(model.previewFits.map { $0 ? "fits" : "cut" } ?? "none")"
+            + "routes=\(model.routes.count) selected=\(model.selected) preview=\(model.previewFits.map { $0 ? "fits" : "cut" } ?? "none") "
+            + "arrivalSide=\(model.arrivalSession.side?.rawValue ?? "none") parking=\(model.arrivalSession.statusWord) parked=\(model.arrivalSession.parked != nil ? 1 : 0)"
     }
 }

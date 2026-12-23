@@ -17,7 +17,7 @@ test drive, allows location for the app and runs the scheme. A run takes a few m
 
 | Launch argument | What it does |
 |---|---|
-| `-uiFixture <dir>` | installs `durham-ui.graph` (the committed `tests/regression/durham.graph`) and `durham-ui.search.sqlite` (599 real Durham places, built from `app/TripPlanner/Tests/.../durham_places.json` by `make_fixture.py`) as the region `uitest-durham`, and clears saved places |
+| `-uiFixture <dir>` | installs `durham-ui.graph` (the committed `tests/regression/durham.graph`) and `durham-ui.search.sqlite` (599 real Durham places and two made-up parking lots near the test destination, built from `app/TripPlanner/Tests/.../durham_places.json` by `make_fixture.py`) as the region `uitest-durham`, and clears saved places |
 | `-activeRegion uitest-durham` | uses that region |
 | `-voiceMuted YES` | voice muted for the run (a launch argument is never saved, so the real setting is untouched) |
 | `-tilebase http://127.0.0.1:9 -cellbase http://127.0.0.1:9 -nocells YES` | network cut: the map and cell servers are a closed local port, so every request fails at once |

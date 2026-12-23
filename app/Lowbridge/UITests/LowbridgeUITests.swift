@@ -133,6 +133,40 @@ final class DriveTests: LowbridgeUITestCase {
         waitStatus(["arrived=1"], timeout: 300)
         XCTAssertTrue(app.staticTexts["You have arrived"].exists, "arrival card after the reroute")
     }
+
+    /// 7b. NAV-24 (US-27): the arrival says which side of the street the destination is on, summarises the trip, lists the parking
+    /// near it (the fixture has two made-up lots), saves where the car is, and the saved spot is there with no route until forgotten.
+    /// The side is not read back from the app's own output: `expectedSide` was checked on the map (see results/nav/NAV-24.md).
+    func testArrivalSideParkingAndParkHere() {
+        let expectedSide = "TODO"
+        launch(["-route", Self.drive, "-simDrive", "1", "-simSpeed", "8"])
+        waitStatus(["navigating=1", "sim=1"], timeout: 120)
+        waitStatus(["arrived=1"], timeout: 240)
+        XCTAssertTrue(app.staticTexts["You have arrived"].exists, "the existing arrival text stays")
+        waitStatus(["arrivalSide=\(expectedSide)"], timeout: 15)
+        let side = app.descendants(matching: .any)["arrival-side"]
+        XCTAssertTrue(side.waitForExistence(timeout: 10), "side-of-street line")
+        XCTAssertTrue(side.label.contains("on the \(expectedSide)"), "side line says \(side.label)")
+        let summary = app.descendants(matching: .any)["arrival-summary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 10), "trip summary")
+        XCTAssertTrue(summary.label.contains("mi") || summary.label.contains("ft"), "summary has a distance: \(summary.label)")
+        // parking: the two lots of the fixture, nearest first; the walking handoff is offered (not tapped: it leaves the app)
+        waitStatus(["parking=options2"], timeout: 60)
+        let lots = app.buttons.matching(identifier: "arrival-parking-option")
+        XCTAssertEqual(lots.count, 2)
+        XCTAssertTrue(lots.element(boundBy: 0).label.contains("UI test parking A"), "nearest lot first: \(lots.element(boundBy: 0).label)")
+        XCTAssertTrue(app.buttons["arrival-walk"].exists, "walk the last bit")
+        // park here
+        XCTAssertTrue(status.value is String && (status.value as! String).contains("parked=0"))
+        app.buttons["arrival-park-here"].tap()
+        waitStatus(["parked=1"], timeout: 10)
+        app.buttons["End"].tap()
+        waitStatus(["navigating=0", "route=0"], timeout: 15)
+        let row = app.descendants(matching: .any)["parked-car-row"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "the saved spot is offered with no route")
+        app.buttons["Forget where the car is"].tap()
+        waitStatus(["parked=0"], timeout: 10)
+    }
 }
 
 final class DiagnosticsTests: LowbridgeUITestCase {
