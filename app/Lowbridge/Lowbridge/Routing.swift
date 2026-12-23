@@ -17,7 +17,7 @@ final class RouteModel {
     /// A route was asked for while the map was still preparing; it is computed as soon as the engine is ready.
     private(set) var routeWaiting = false
     private(set) var here: CLLocationCoordinate2D?  // current (simulated) location: the default start
-    var start: CLLocationCoordinate2D?            // placed by long-press
+    var start: CLLocationCoordinate2D?            // set by "Directions from here" on the place card
     var destination: CLLocationCoordinate2D?
     /// The destination's name; any change also clears `destinationCredit`.
     var destinationName: String? { didSet { if destinationName != oldValue { destinationCredit = nil } } }
@@ -183,17 +183,11 @@ final class RouteModel {
         if args.double(forKey: "routeloop") > 0 { await flyTest(seconds: args.double(forKey: "routeloop"), routing: true) }
     }
 
-    /// First long-press sets the start, the second the destination; the next one starts over.
+    /// A long-press drops a pin with the address under it and the place card (NAV-21, US-18): Directions, From here, Add stop, Save, Share.
+    /// While adding a stop with a destination chosen, it adds the stop directly, as before.
     func longPress(_ c: CLLocationCoordinate2D) {
         if addingStop && destination != nil { return addStop(c, name: nil) }
-        overlayVersion += 1
-        if nextPressIsStart {
-            start = c; destination = nil; destinationName = nil; clearRoute()
-        } else {
-            destination = c; destinationName = nil
-            Task { await compute() }
-        }
-        nextPressIsStart.toggle()
+        PlacePick.shared.drop(c)
     }
 
     /// Location updates: keep only notable moves, so a stream of updates does not redraw SwiftUI.
