@@ -100,6 +100,7 @@
 		AB2100000000000000000A1 /* PlaceCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2100000000000000000A2 /* PlaceCard.swift */; };
 		AB2100000000000000000B1 /* MapTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2100000000000000000B2 /* MapTap.swift */; };
 		AB1600000000000000005A1 /* RouteModel+Trip.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000005A2 /* RouteModel+Trip.swift */; };
+		AB1B00000000000000005A1 /* RouteModel+FirstStretch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1B00000000000000005A2 /* RouteModel+FirstStretch.swift */; };
 		AB1600000000000000006A1 /* RouteModel+Alternatives.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000006A2 /* RouteModel+Alternatives.swift */; };
 /* End PBXBuildFile section */
 
@@ -197,6 +198,7 @@
 		AB2100000000000000000A2 /* PlaceCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaceCard.swift"; sourceTree = "<group>"; };
 		AB2100000000000000000B2 /* MapTap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MapTap.swift"; sourceTree = "<group>"; };
 		AB1600000000000000005A2 /* RouteModel+Trip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Trip.swift"; sourceTree = "<group>"; };
+		AB1B00000000000000005A2 /* RouteModel+FirstStretch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+FirstStretch.swift"; sourceTree = "<group>"; };
 		AB1600000000000000006A2 /* RouteModel+Alternatives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Alternatives.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -275,6 +277,7 @@
 				AB2100000000000000000A2 /* PlaceCard.swift */,
 				AB2100000000000000000B2 /* MapTap.swift */,
 				AB1600000000000000005A2 /* RouteModel+Trip.swift */,
+				AB1B00000000000000005A2 /* RouteModel+FirstStretch.swift */,
 				AB1600000000000000004A2 /* RouteModel+Reroute.swift */,
 				CB78000000000000000002A2 /* RouteModel+TrafficReroute.swift */,
 				AB1600000000000000003A2 /* RouteModel+FreeDrive.swift */,
@@ -532,6 +535,7 @@
 				AB2100000000000000000A1 /* PlaceCard.swift in Sources */,
 				AB2100000000000000000B1 /* MapTap.swift in Sources */,
 				AB1600000000000000005A1 /* RouteModel+Trip.swift in Sources */,
+				AB1B00000000000000005A1 /* RouteModel+FirstStretch.swift in Sources */,
 				AB1600000000000000004A1 /* RouteModel+Reroute.swift in Sources */,
 				CB78000000000000000003A2 /* RouteModel+TrafficReroute.swift in Sources */,
 				AB1600000000000000003A1 /* RouteModel+FreeDrive.swift in Sources */,

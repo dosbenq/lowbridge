@@ -18,8 +18,10 @@ struct RoutePanel: View {
             if let r = model.route, !model.navigating {
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Self.duration(r.duration_s)).font(Theme.Text.sheetTitle)
-                        Text("\(Self.distance(r.distance_m)) · arrive \(Date().addingTimeInterval(r.duration_s).formatted(date: .omitted, time: .shortened))")
+                        let more = model.stretch  // the rest of a long trip is an estimate until it is planned
+                        let s = r.duration_s + (more?.rest_s ?? 0)
+                        Text((more == nil ? "" : "About ") + Self.duration(s)).font(Theme.Text.sheetTitle)
+                        Text("\(Self.distance(r.distance_m + (more?.rest_m ?? 0))) · arrive \(more == nil ? "" : "about ")\(Date().addingTimeInterval(s).formatted(date: .omitted, time: .shortened))")
                             .font(Theme.Text.secondary).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
@@ -27,11 +29,12 @@ struct RoutePanel: View {
                     Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").minTap() }.foregroundStyle(.secondary).accessibilityLabel("Clear route")
                 }
                 if let n = model.destinationName { Text("To \(n)").font(.subheadline).lineLimit(1) }
-                if !model.searching { SaveTripRow(model: model) }  // NAV-5
+                if model.stretch != nil { Text("You can set off now: the first \(Self.distance(r.distance_m)) are ready.").font(Theme.Text.secondary).accessibilityIdentifier("first-stretch") }
+                if !model.searching && model.stretch == nil { SaveTripRow(model: model) }  // NAV-5
                 if let c = model.destinationCredit { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084
                 if let t = r.traffic { TrafficCredit(delay_s: t.delay_s) }  // LB-199: TomTom attribution whenever live traffic was used
                 if model.routes.count > 1 && !model.searching { RouteChoices(model: model) }
-                if !model.searching { TollCostCard(model: model, route: r) }  // NAV-12
+                if !model.searching && model.stretch == nil { TollCostCard(model: model, route: r) }  // NAV-12
                 if !model.searching { stopList(r) }  // folded while searching: results and saved places stay above the keyboard
                 ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
                     Label(w.message, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum).foregroundStyle(Theme.act.color)
@@ -105,7 +108,7 @@ struct RoutePanel: View {
                     TimelineView(.periodic(from: .now, by: 10)) { c in  // ticks between fixes too (LB-053: at least every 30 s)
                         Text(Self.duration(max(arrival.timeIntervalSince(c.date), 0))).font(Theme.Text.sheetTitle)
                     }
-                    Text("\(Self.distance(p.remaining_m)) · \(arrival.formatted(date: .omitted, time: .shortened))")
+                    Text("\(Self.distance(p.remaining_m + (model.stretch?.rest_m ?? 0))) · \(arrival.formatted(date: .omitted, time: .shortened))")
                         .font(Theme.Text.secondary).foregroundStyle(.secondary).lineLimit(1)
                 }
             }

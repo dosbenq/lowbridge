@@ -55,7 +55,8 @@ final class CellDirections: @unchecked Sendable {
 
     /// `reroute`: the car left a route planned here. The roads already loaded for that route are tried first, so most reroutes need
     /// neither the network nor a new join.
-    func route(_ req: RouteRequest, reroute: Bool = false, cancel: CancelToken?) async -> Outcome {
+    /// `early` gets the first stretch of a long trip as soon as it is known (CellFirstStretch.swift), `progress` how much of the trip's roads is read.
+    func route(_ req: RouteRequest, reroute: Bool = false, cancel: CancelToken?, early: ((FirstStretch) -> Void)? = nil, progress: ((CellPlanProgress) -> Void)? = nil) async -> Outcome {
         prefetcher.withLock { $0?.cancel(); $0 = nil }  // the request gets the connection to itself
         return await run { [self] in
             if cancel?.isCancelled == true { return .cancelled }
@@ -63,7 +64,14 @@ final class CellDirections: @unchecked Sendable {
             do {
                 let r = try open()
                 var plain = req; plain.traffic = nil  // an overlay is for the graph it was matched on; a new join has other edge ids (NAV-2)
-                let (resp, st) = try (reroute ? r.reroute(req, cancel: cancel) : nil) ?? r.route(plain, cancel: cancel)
+                r.progress = progress
+                defer { r.progress = nil }
+                var got = reroute ? try r.reroute(req, cancel: cancel) : nil
+                if got == nil {
+                    if let early, let f = try r.firstStretch(plain, cancel: cancel) { early(f) }
+                    got = try r.route(plain, cancel: cancel)
+                }
+                let (resp, st) = got!
                 NSLog("CELL_ROUTE %@ %@ %.1f s, %d local + %d %@ cells, %d rounds, %.1f MB read%@", reroute ? "reroute" : "route", resp.route != nil ? "ok" : resp.error?.code ?? "error",
                       CFAbsoluteTimeGetCurrent() - t0, st.localCells, st.hwCells, st.hwLevel, st.iterations, Double(st.fetchedBytes) / 1e6, st.iterations == 0 ? " (loaded roads)" : "")
                 if resp.error?.code == "cancelled" { return .cancelled }

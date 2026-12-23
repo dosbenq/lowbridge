@@ -34,16 +34,22 @@ extension RouteModel {
         if resp == nil {
             let cancel = RouteService.Cancel()
             cellCancel?.cancel(); cellCancel = cancel
-            let mine = seq
+            let mine = seq, t1 = Date.timeIntervalSinceReferenceDate
+            // on the first stretch the whole trip was still being planned from where it began: that is cancelled above, and planned from here instead
+            if stretch != nil { stretchWanted = mine; busy = true }
             var rq = service.request(from, d, vehicle: vehicle.request, options: avoid.request, heading: heading, via: via)
             rq.traffic = cellEngine != nil ? currentTraffic : nil  // NAV-2: the overlay goes only to a request answered on the loaded graph
-            let out = await CellDirections.shared.route(rq, reroute: cellEngine != nil, cancel: cancel)
+            let out = await CellDirections.shared.route(rq, reroute: cellEngine != nil && stretch == nil, cancel: cancel,
+                early: { f in Task { @MainActor [weak self] in await self?.showStretch(f, request: mine, began: t1) } },
+                progress: { p in Task { @MainActor [weak self] in self?.showProgress(p, request: mine) } })
+            busy = false; busyNote = nil; stretchWanted = nil
             guard navigating, mine == seq else { return }
             switch out {
             case .cancelled: return
             case .offline:
                 error = OfflineText.rerouteNeedsRoads
                 rerouteRetryAt = CACurrentMediaTime() + 10  // not on every fix
+                if stretch != nil { retryRest() }
                 return
             case .refused(let code, let message):
                 error = CellDirections.message(code: code, message, from: (from.latitude, from.longitude), to: (d.latitude, d.longitude))
@@ -62,6 +68,7 @@ extension RouteModel {
         seq += 1  // a route still being computed for the old origin must not replace this one
         StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)
         setRoute(r)
+        stretch = nil
         if cellEngine != nil { CorridorPrefetcher.shared.start(along: line) }
         estimator.reset()  // new route: its own estimate, no smoothing from the old one
         progress = tracker?.update(GPSFix(loc))?.progress

@@ -51,7 +51,10 @@ final class RouteModel {
     /// The engine over the joined graph cells the current route was planned on; nil while the route (if any) is the region graph's.
     /// Edge ids belong to one graph: the matcher, guidance and along-route search all follow this.
     @ObservationIgnored var cellEngine: Engine?
-    private(set) var busyNote: String?
+    var busyNote: String?
+    /// NAV-1b: set while the route shown is only the first stretch of a long trip whose rest is being planned (RouteModel+FirstStretch.swift).
+    var stretch: StretchInfo?
+    @ObservationIgnored var stretchWanted: Int?  // the request (`seq`) a first stretch may still be shown for
     @ObservationIgnored var cellCancel: RouteService.Cancel?
     @ObservationIgnored var rerouteRetryAt = 0.0
     // Live guidance (LB-027): `progress` changes on every fix while navigating.
@@ -237,7 +240,7 @@ final class RouteModel {
 
     func estimate(_ p: GuidanceProgress) -> Date {
         let now = Date.now.timeIntervalSinceReferenceDate
-        estimator.update(remaining_s: p.arrived ? 0 : p.remaining_s, at: now)
+        estimator.update(remaining_s: (p.arrived ? 0 : p.remaining_s) + (stretch?.rest_s ?? 0), at: now)
         return Date(timeIntervalSinceReferenceDate: estimator.arrival ?? now)
     }
 
@@ -290,7 +293,7 @@ final class RouteModel {
 
 
     func clearRoute() {
-        seq += 1; altsCancel?.cancel(); cellCancel?.cancel(); busyNote = nil; overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false; traffic = nil
+        seq += 1; altsCancel?.cancel(); cellCancel?.cancel(); busyNote = nil; overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false; traffic = nil; stretch = nil; stretchWanted = nil
         if navigating { stopNavigation() }
         if cellEngine != nil {  // back to the region graph for free drive, search and the voice planner; the joined roads are let go
             cellEngine = nil; matcher = nil; ahead = nil; CellDirections.shared.release()
@@ -334,7 +337,7 @@ final class RouteModel {
         let mine = seq
         let passed = navigating ? StopNumbering.passed(route: route, step: progress?.step ?? 0) : 0  // before the await: the route and step it reads are the ones the request was made for
         altsCancel?.cancel(); altsCancel = nil  // #145: alternatives for the old request are no longer wanted
-        cellCancel?.cancel(); cellCancel = nil; busyNote = nil
+        cellCancel?.cancel(); cellCancel = nil; busyNote = nil; stretch = nil; stretchWanted = nil
         busy = true; error = nil
         // #145: the best route first, without alternatives; they follow in the background.
         // #161: while navigating, stops already reached are not routed again and the rest keep their original numbers.
@@ -351,19 +354,26 @@ final class RouteModel {
             let cancel = RouteService.Cancel()
             cellCancel = cancel
             busyNote = "Getting the roads for this trip…"
-            let t0 = CACurrentMediaTime()
-            let out = await CellDirections.shared.route(service.request(o, d, vehicle: vehicle.request, options: avoid.request, heading: nil, via: via), cancel: cancel)
+            let t0 = CACurrentMediaTime(), t1 = Date.timeIntervalSinceReferenceDate
+            if !navigating { stretchWanted = mine }
+            let out = await CellDirections.shared.route(service.request(o, d, vehicle: vehicle.request, options: avoid.request, heading: nil, via: via), cancel: cancel,
+                early: { f in Task { @MainActor [weak self] in await self?.showStretch(f, request: mine, began: t1) } },
+                progress: { p in Task { @MainActor [weak self] in self?.showProgress(p, request: mine) } })
             guard mine == seq else { return }
+            stretchWanted = nil
             busyNote = nil; wallMs = (CACurrentMediaTime() - t0) * 1000
             switch out {
-            case .cancelled: busy = false; return
+            case .cancelled: if cellCancel === cancel { busy = false }; return  // else a reroute from the first stretch took over
             case .offline:
+                if stretch != nil, navigating { busy = false; error = OfflineText.rerouteNeedsRoads; retryRest(); return }  // already on the first stretch
+                stretch = nil
                 if regional == nil {
                     busy = false; route = nil; line = []; routes = []; overlayVersion += 1
                     error = CellDirections.offlineMessage
                     return
                 }  // inside the region's box with no connection: the region graph's own message below
             case .refused(let code, let message):
+                stretch = nil
                 if regional == nil || code == "trip_too_long" {
                     busy = false; route = nil; line = []; routes = []; overlayVersion += 1
                     error = CellDirections.message(code: code, message, from: (o.latitude, o.longitude), to: (d.latitude, d.longitude))
@@ -385,6 +395,7 @@ final class RouteModel {
             routes = [r]; selected = 0
             StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)  // reached stops are not routed again
             setRoute(r)
+            stretchDone()
             if let n = destinationName { PlacesStore.shared.addRecent(Place(name: n, coord: d)) }  // LB-054: recents
             if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
             if !navigating { traffic = nil }
