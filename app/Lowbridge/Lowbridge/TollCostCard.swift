@@ -18,14 +18,15 @@ struct TollCostCard: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Label(headline(line), systemImage: route.tolls?.has_toll == true ? "dollarsign.circle.fill" : "dollarsign.circle").font(.subheadline.weight(.semibold)).lineLimit(2)
+                    .accessibilityIdentifier("toll-headline")
                 Spacer(minLength: 8)
-                Toggle("Avoid tolls", isOn: Bindable(model).avoid.tolls).font(.subheadline).fixedSize()
+                Toggle("Avoid tolls", isOn: Bindable(model).avoid.tolls).font(.subheadline).fixedSize().accessibilityIdentifier("avoid-tolls-toggle")
             }
             if let t = route.tolls, t.has_toll {
                 Text(Self.where_(t.segments)).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                 if model.avoid.tolls { Text("No toll-free route was found, so this one still has tolls.").font(.caption).foregroundStyle(Theme.act.color) }
             } else if route.tolls != nil, model.avoid.tolls {
-                Text("Toll-free route.").font(.caption).foregroundStyle(.secondary)
+                Text("Toll-free route.").font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("toll-free-note")
             }
             if car {
                 Text(line.text + (line.fuelIsAssumed ? " (assumed 25 mpg, $3.50/gal)" : "") + ". Estimates, not exact prices.").font(.caption2).foregroundStyle(.secondary)
@@ -33,8 +34,6 @@ struct TollCostCard: View {
                 Text("Truck toll rates aren't available yet, so no price is shown.").font(.caption2).foregroundStyle(.secondary)
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("toll-cost-card")
     }
 
     private func headline(_ l: RouteCostLine) -> String {
