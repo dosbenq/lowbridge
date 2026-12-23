@@ -11,7 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 NAMES = "motorway trunk primary secondary tertiary unclassified residential living_street service track".split()
 BASE = {"urban_time_factor": {"tertiary": 1.15, "unclassified": 1.15, "residential": 1.25, "living_street": 1.25, "service": 1.25}, "rural_time_factor": {},
-        "urban_junctions_per_km2": 25, "traffic_signals_s": 2, "day_profile": {}}
+        "urban_junctions_per_km2": 25, "traffic_signals_s": 2, "day_profile": {},
+        "minor_road_s_per_km": 0, "minor_road_truck_s_per_km": 0}  # the last two only steer the engine's route choice
 
 
 def multipliers(p, depart, km):

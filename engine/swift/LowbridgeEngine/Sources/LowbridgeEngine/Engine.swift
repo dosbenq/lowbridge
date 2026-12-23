@@ -251,6 +251,7 @@ public final class Engine {
         o.hgv = req.vehicle?.hgv ?? false
         let avoid = Avoid(tolls: opt?.avoid_tolls ?? false, highways: opt?.avoid_highways ?? false, ferries: opt?.avoid_ferries ?? false)
         if avoid.any { o.searchCosts = avoidCosts(avoid, base: o.costs) }  // Avoid.swift
+        if let t = o.turns, let base = o.searchCosts ?? o.costs, let p = t.preferenceCosts(base, hgv: o.hgv) { o.searchCosts = p }  // NAV-3: minor roads, route choice only
         if let t = req.traffic { applyTraffic(t, req, &o, ctx) }  // LB-199: live speeds and closures on top (Traffic.swift)
         var vf = VehicleFilter(graph, req.vehicle, at: departure)
         vf.partlyLoaded = partlyLoaded

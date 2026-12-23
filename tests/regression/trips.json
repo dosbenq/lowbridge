@@ -52,18 +52,12 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car lakewood to roxboro", "request": {"origin": {"lat": 35.978, "lon": -78.925}, "destination": {"lat": 36.04, "lon": -78.899}},
-   "expected": {"status": "ok", "signature": "55e840c24eba", "distance_m": 15403, "duration_s": 1021, "warnings": [], "maneuvers": [
-      "depart | Head west on Nation Avenue | 910 m",
-      "turn/right | Turn right onto Vineyard Street | 109 m",
-      "turn/left | Turn left onto Chapel Hill Road | 118 m",
-      "turn/right | Turn right onto Pickett Road | 308 m",
-      "turn/right | Turn right onto West Cornwallis Road | 1802 m",
-      "on_ramp/slight_right | Take the ramp on the right onto US-15 / US-501 | 253 m",
-      "merge/straight | Merge onto US-15 / US-501 | 7894 m",
-      "off_ramp/slight_right | Take exit 176 for US-501 N toward Roxboro | 449 m",
-      "fork/slight_left | Keep left to take exit 176A onto US-501 | 369 m",
-      "fork/slight_right | Keep right to take exit 176B onto US-501 | 320 m",
-      "merge/slight_right | Merge onto North Duke Street | 2252 m",
+   "expected": {"status": "ok", "signature": "d7cdb0096e3d", "distance_m": 9166, "duration_s": 1028, "warnings": [], "maneuvers": [
+      "depart | Head west on Nation Avenue | 115 m",
+      "turn/left | Turn left onto James Street | 310 m",
+      "turn/left | Turn left onto Durham-Chapel Hill Boulevard | 2031 m",
+      "keep/slight_left | Keep left onto South Duke Street | 1484 m",
+      "continue/straight | Continue onto North Duke Street | 4606 m",
       "turn/right | Turn right onto West Carver Street | 589 m",
       "continue/straight | Continue onto East Carver Street | 32 m",
       "arrive | You have arrived | 0 m"
@@ -307,18 +301,15 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car cole_mill to hope_valley", "request": {"origin": {"lat": 36.01, "lon": -78.976}, "destination": {"lat": 35.95, "lon": -78.94}},
-   "expected": {"status": "ok", "signature": "9a707d770f05", "distance_m": 9526, "duration_s": 646, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "974d9577f61e", "distance_m": 10097, "duration_s": 659, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head southeast on Coach K Highway | 1650 m",
       "roundabout/straight | At the roundabout, take the 2nd exit onto Coach K Highway | 386 m",
       "on_ramp/right | Turn right onto the ramp onto US-15 / US-501 | 254 m",
       "merge/straight | Merge onto US-15 / US-501 | 2822 m",
       "off_ramp/slight_left | Take exit 105B for Martin Luther King Jr Parkway | 1271 m",
-      "continue/straight | Continue onto Martin Luther King Jr Parkway | 1349 m",
-      "turn/right | Turn right onto Old Chapel Hill Road | 240 m",
-      "turn/left | Turn left onto Cambridge Road | 605 m",
-      "keep/slight_left | Keep left onto Cambridge Road | 52 m",
-      "turn/left | Turn left onto Devon Road | 549 m",
-      "keep/slight_right | Keep right onto Devon Road | 348 m",
+      "continue/straight | Continue onto Martin Luther King Jr Parkway | 2591 m",
+      "turn/right | Turn right onto Hope Valley Road | 1020 m",
+      "turn/right | Turn right onto Devon Road | 103 m",
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car roxboro to cole_mill", "request": {"origin": {"lat": 36.04, "lon": -78.899}, "destination": {"lat": 36.01, "lon": -78.976}},
@@ -335,21 +326,15 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car club to nccu", "request": {"origin": {"lat": 36.015, "lon": -78.88}, "destination": {"lat": 35.974, "lon": -78.899}},
-   "expected": {"status": "ok", "signature": "3b7ef97aacc1", "distance_m": 6124, "duration_s": 731, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "59309a71c5ad", "distance_m": 6152, "duration_s": 754, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head west on I-85 / US-15 / US-70 | 357 m",
       "off_ramp/slight_right | Take exit 177 for US-15 Business / US-501 Business / NC-55 toward Downtown Durham | 339 m",
       "turn/left | Turn left onto Avondale Drive | 847 m",
       "on_ramp/slight_right | Take the ramp on the right | 125 m",
-      "continue/straight | Continue onto East Trinity Avenue | 416 m",
-      "turn/left | Turn left onto North Elizabeth Street | 1740 m",
-      "continue/straight | Continue onto Fayetteville Road | 294 m",
-      "turn/left | Turn left onto Ramseur Street | 319 m",
-      "on_ramp/straight | Take the ramp | 80 m",
-      "continue/straight | Continue onto Ramseur Street | 65 m",
-      "continue/straight | Continue onto Grant Street | 424 m",
-      "turn/right | Turn right onto Simmons Street | 104 m",
-      "continue/straight | Continue onto Lincoln Street | 649 m",
-      "turn/right | Turn right onto East Lawson Street | 80 m",
+      "continue/straight | Continue onto East Trinity Avenue | 75 m",
+      "turn/left | Turn left onto North Alston Avenue | 313 m",
+      "turn/right | Turn right onto North Alston Avenue | 3354 m",
+      "turn/right | Turn right onto East Lawson Street | 456 m",
       "turn/left | Turn left | 286 m",
       "arrive | You have arrived | 0 m"
     ]}},
@@ -433,7 +418,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "box truck 13 ft: i85_n to hope_valley", "request": {"origin": {"lat": 36.05, "lon": -78.9}, "destination": {"lat": 35.95, "lon": -78.94}, "vehicle": {"height_m": 3.96, "weight_kg": 9000, "hgv": true}},
-   "expected": {"status": "ok", "signature": "2ea54cbad840", "distance_m": 18407, "duration_s": 1200, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "cb2e41f827d7", "distance_m": 18977, "duration_s": 1214, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head west on Bobs Lane | 236 m",
       "turn/left | Turn left onto Denfield Street | 52 m",
       "continue/straight | Continue onto Horton Road | 168 m",
@@ -442,12 +427,9 @@
       "merge/straight | Merge onto I-85 / US-15 / US-70 / US-501 | 2679 m",
       "keep/slight_right | Keep right for US-15 S / US-501 S toward Chapel Hill | 6621 m",
       "off_ramp/slight_left | Take exit 105B for Martin Luther King Jr Parkway | 1271 m",
-      "continue/straight | Continue onto Martin Luther King Jr Parkway | 1349 m",
-      "turn/right | Turn right onto Old Chapel Hill Road | 240 m",
-      "turn/left | Turn left onto Cambridge Road | 605 m",
-      "keep/slight_left | Keep left onto Cambridge Road | 52 m",
-      "turn/left | Turn left onto Devon Road | 549 m",
-      "keep/slight_right | Keep right onto Devon Road | 348 m",
+      "continue/straight | Continue onto Martin Luther King Jr Parkway | 2591 m",
+      "turn/right | Turn right onto Hope Valley Road | 1020 m",
+      "turn/right | Turn right onto Devon Road | 103 m",
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "tall truck 4.4 m: ninth to duke_chapel", "request": {"origin": {"lat": 36.0072, "lon": -78.913}, "destination": {"lat": 36.002, "lon": -78.9392}, "vehicle": {"height_m": 4.4, "weight_kg": 20000, "hgv": true}},
@@ -468,11 +450,10 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "box truck 13 ft: hope_valley to guess_rd", "request": {"origin": {"lat": 35.95, "lon": -78.94}, "destination": {"lat": 36.031, "lon": -78.91}, "vehicle": {"height_m": 3.96, "weight_kg": 9000, "hgv": true}},
-   "expected": {"status": "ok", "signature": "c02538da56aa", "distance_m": 14594, "duration_s": 1012, "warnings": [], "maneuvers": [
-      "depart | Head west on Devon Road | 897 m",
-      "turn/right | Turn right onto Cambridge Road | 657 m",
-      "turn/right | Turn right onto Old Chapel Hill Road | 240 m",
-      "turn/left | Turn left onto Martin Luther King Jr Parkway | 1343 m",
+   "expected": {"status": "ok", "signature": "dfeed171bed3", "distance_m": 15180, "duration_s": 1045, "warnings": [], "maneuvers": [
+      "depart | Head east on Devon Road | 103 m",
+      "turn/left | Turn left onto Hope Valley Road | 1030 m",
+      "turn/left | Turn left onto Martin Luther King Jr Parkway | 2590 m",
       "on_ramp/straight | Take the ramp for US-15 N / US-501 N | 997 m",
       "fork/slight_left | Keep left | 460 m",
       "merge/straight | Merge onto US-15 / US-501 | 7715 m",
@@ -521,10 +502,10 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "tractor-trailer 4.15 m: hillandale to cole_mill", "request": {"origin": {"lat": 36.03, "lon": -78.95}, "destination": {"lat": 36.01, "lon": -78.976}, "vehicle": {"height_m": 4.15, "weight_kg": 36000, "hgv": true, "articulated": true, "length_m": 19}},
-   "expected": {"status": "ok", "signature": "5f51809a8743", "distance_m": 8068, "duration_s": 585, "warnings": ["far_snap", "far_snap", "restriction_detour", "destination_only"], "maneuvers": [
-      "depart | Head east on Farm Gate Avenue | 373 m",
-      "turn/right | Turn right onto Medford Road | 444 m",
-      "turn/left | Turn left onto Cole Mill Road | 561 m",
+   "expected": {"status": "ok", "signature": "1e817e8cb250", "distance_m": 8175, "duration_s": 594, "warnings": ["far_snap", "far_snap", "restriction_detour", "destination_only"], "maneuvers": [
+      "depart | Head east on Farm Gate Avenue | 119 m",
+      "turn/left | Turn left onto Farm Gate Avenue | 362 m",
+      "turn/left | Turn left onto Cole Mill Road | 1004 m",
       "on_ramp/slight_right | Take the ramp on the right | 50 m",
       "turn/slight_right | Bear right onto Hillsborough Road | 3694 m",
       "turn/left | Turn left onto NC-751 | 2946 m",
@@ -543,9 +524,10 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "tall truck 4.4 m: lakewood to hillandale", "request": {"origin": {"lat": 35.978, "lon": -78.925}, "destination": {"lat": 36.03, "lon": -78.95}, "vehicle": {"height_m": 4.4, "weight_kg": 20000, "hgv": true}},
-   "expected": {"status": "ok", "signature": "ca24439aeb69", "distance_m": 11220, "duration_s": 792, "warnings": ["far_snap", "restriction_detour"], "maneuvers": [
-      "depart | Head west on Nation Avenue | 1269 m",
-      "turn/right | Turn right onto Durham-Chapel Hill Boulevard | 2096 m",
+   "expected": {"status": "ok", "signature": "755382a0643b", "distance_m": 11356, "duration_s": 793, "warnings": ["far_snap", "restriction_detour"], "maneuvers": [
+      "depart | Head west on Nation Avenue | 115 m",
+      "turn/left | Turn left onto James Street | 310 m",
+      "turn/right | Turn right onto Durham-Chapel Hill Boulevard | 3077 m",
       "turn/right | Turn right onto Tower Boulevard | 124 m",
       "on_ramp/left | Turn left onto the ramp onto US-15 / US-501 | 497 m",
       "merge/straight | Merge onto US-15 / US-501 | 4441 m",

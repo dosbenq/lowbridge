@@ -68,6 +68,35 @@ final class TypicalSpeedTests: XCTestCase {
         XCTAssertEqual(s("2027-01-13T16:30:00-05:00"), pm)  // and again, after other tables replaced it in the cache
     }
 
+    /// Two ways from node 0 to node 3, each 2 km: a main road (secondary) of `main` seconds and a back road (unclassified) of `back` seconds.
+    func choice(main: Int, back: Int, preference: Double, truck: Double = 0, hgv: Bool = false, avoid: Bool = false) throws -> Route {
+        var f = Fixture()
+        f.nodes = [(36.0, -79.0), (36.004, -78.99), (35.996, -78.99), (36.0, -78.98)]
+        for (via, s, rc) in [(1, main, UInt8(3)), (2, back, UInt8(5))] {
+            for (a, b) in [(0, via), (via, 3)] { let (o, i) = f.road(a, b, UInt32(s * 500)); for e in [o, i] { f.edges[e].roadClass = rc; f.edges[e].lenDm = 10_000 } }
+        }
+        let path = tmpPath("minor-\(main)-\(back)-\(preference)-\(truck)-\(hgv)-\(avoid)"); try f.write(path)
+        var p = IntersectionParams.atTheLimit
+        p.minor_road_s_per_km = preference; p.minor_road_truck_s_per_km = truck
+        var r = RouteRequest(origin: Coordinate(lat: 36.0, lon: -79.0), destination: Coordinate(lat: 36.0, lon: -78.98))
+        if hgv { r.vehicle = Vehicle(height_m: 4, width_m: 2.5, length_m: 15, weight_kg: 20000, hgv: true, axles: 4) }
+        r.options = RouteOptions(avoid_tolls: avoid)
+        return try XCTUnwrap(Engine(graphPath: path, intersectionParams: p).route(r).route)
+    }
+
+    /// A back road must save `minor_road_s_per_km` for each km of it, and the preference never shows in a time.
+    func testMinorRoadPreferenceDecidesTheRouteAndNotTheTime() throws {
+        XCTAssertLessThan(try choice(main: 100, back: 80, preference: 0).duration_s, 90)     // without it: the back road, 20 s faster
+        let kept = try choice(main: 100, back: 80, preference: 30)                           // about 2 km of it must save about 60 s
+        XCTAssertGreaterThan(kept.duration_s, 99); XCTAssertLessThan(kept.duration_s, 115)   // the main road, at its own time
+        XCTAssertEqual(kept.maneuvers.reduce(0) { $0 + $1.duration_s }, kept.duration_s, accuracy: 0.2)
+        let worth = try choice(main: 200, back: 80, preference: 30)                          // 120 s saved: worth it
+        XCTAssertEqual(worth.duration_s, try choice(main: 200, back: 80, preference: 0).duration_s, accuracy: 0.001)  // and the penalty is not in the time
+        XCTAssertLessThan(try choice(main: 100, back: 80, preference: 0, truck: 30).duration_s, 90)  // a car ignores the truck value
+        XCTAssertGreaterThan(try choice(main: 100, back: 80, preference: 0, truck: 30, hgv: true).duration_s, 99)
+        XCTAssertGreaterThan(try choice(main: 100, back: 80, preference: 30, avoid: true).duration_s, 99)  // together with an avoid option
+    }
+
     /// The defaults in the code are the table ml/typical/typical_speeds.py computed.
     func testShippedDefaultsAreTheComputedTable() throws {
         struct Table: Decodable { var urban_junctions_per_km2, traffic_signals_s: Double; var rural_time_factor, urban_time_factor: [String: Double]; var day_profile: [String: DayProfile] }
@@ -86,6 +115,7 @@ extension IntersectionParams {
     static let atTheLimit: IntersectionParams = {
         var p = IntersectionParams()
         p.urban_time_factor = [:]; p.rural_time_factor = [:]; p.day_profile = [:]; p.traffic_signals_s = 2
+        p.minor_road_s_per_km = 0; p.minor_road_truck_s_per_km = 0
         return p
     }()
     /// LB-197's constants, the defaults before NAV-3: the same time all day, slower town streets.

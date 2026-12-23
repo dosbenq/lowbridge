@@ -102,7 +102,7 @@ final class IntersectionCostTests: XCTestCase {
         let top = f.edges.firstIndex { $0.u == 1 && $0.v == 3 }!, into1 = f.edges.firstIndex { $0.u == 0 && $0.v == 1 }!
         f.features = [(top, 1.0, 2, 1, ""), (into1, 1.0, 3, 2, "")]  // give-way at the end of 1->3; the signal at node 1
         let path = tmpPath(#function); try f.write(path)
-        var p = IntersectionParams(); p.give_way_s = 4; p.traffic_signals_s = 30
+        var p = IntersectionParams(); p.give_way_s = 4; p.traffic_signals_s = 30; p.minor_road_s_per_km = 0
         let eng = try Engine(graphPath: path, speedsPath: try speedsFile(), intersectionParams: p)
         func req(_ model: String?, _ ic: Bool) -> RouteRequest {
             var r = RouteRequest(origin: Coordinate(lat: 35.990, lon: -78.900), destination: Coordinate(lat: 35.990, lon: -78.898))

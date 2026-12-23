@@ -46,7 +46,7 @@ final class AvoidTests: XCTestCase {
         f.nodes = [(35.90, -78.90), (35.945, -78.90), (35.90, -78.899), (35.945, -78.899)]
         f.edge(2, 3, 100_000, flags: EdgeFlag.toll); f.road(0, 1, 5_000_000); f.road(2, 0, 1_000); f.road(3, 1, 1_000)
         let p = tmpPath("avoid2"); try f.write(p)
-        let r = try XCTUnwrap(Engine(graphPath: p).route(request(RouteOptions(avoid_tolls: true))).route)
+        let r = try XCTUnwrap(Engine(graphPath: p, intersectionParams: .atTheLimit).route(request(RouteOptions(avoid_tolls: true))).route)
         XCTAssertEqual(r.warnings.map { $0.code }, ["toll_not_avoided"])
         XCTAssertEqual(r.duration_s, 100, accuracy: 0.01)
     }
@@ -60,7 +60,7 @@ final class AvoidTests: XCTestCase {
             f.edge(2, 3, 1_500_000, name: "Ferry", flags: EdgeFlag.ferry, roadClass: 255)  // 5 min crossing + 20 min boarding
             f.road(0, 1, road - 2_000, name: "Road"); f.road(2, 0, 1_000); f.road(3, 1, 1_000)
             let p = tmpPath("ferry"); try f.write(p)
-            return try XCTUnwrap(Engine(graphPath: p).route(request(avoid ? RouteOptions(avoid_ferries: true) : nil)).route)
+            return try XCTUnwrap(Engine(graphPath: p, intersectionParams: .atTheLimit).route(request(avoid ? RouteOptions(avoid_ferries: true) : nil)).route)
         }
         XCTAssertEqual(try run(road: 1_600_000).duration_s, 1_500, accuracy: 0.01)  // the ferry still wins: 25 min vs 26.7
         XCTAssertEqual(try run(road: 1_400_000).duration_s, 1_400, accuracy: 0.01)  // a 23 min road beats a 5 min crossing + 20 min wait

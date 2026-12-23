@@ -34,6 +34,9 @@ public struct IntersectionParams: Codable, Equatable {
     public var rural_time_factor: [String: Double] = ["motorway": 0.97, "trunk": 0.96, "primary": 0.9, "secondary": 1.03, "tertiary": 1.03, "unclassified": 1.03]
     /// Travel time by hour relative to midday on urban edges, `weekday` and `weekend` (TypicalSpeeds.swift); empty: the same all day.
     public var day_profile: [String: DayProfile] = DayProfile.us
+    /// Route choice only, never part of a reported time: seconds a route must save for each extra km of minor road (unclassified, residential, living
+    /// street, service, track) it uses, for cars and for heavy trucks. Without it a few saved signals buy long back-road shortcuts (results/nav/NAV-3.md).
+    public var minor_road_s_per_km = 15.0, minor_road_truck_s_per_km = 45.0
     /// "right" or "left"; nil: from the graph's `METADATA.country`.
     public var driving_side: String? = nil
 
@@ -49,6 +52,7 @@ public struct IntersectionParams: Codable, Equatable {
         if let f = try c.decodeIfPresent([String: Double].self, forKey: .urban_time_factor) { p.urban_time_factor = f }
         if let f = try c.decodeIfPresent([String: Double].self, forKey: .rural_time_factor) { p.rural_time_factor = f }
         if let f = try c.decodeIfPresent([String: DayProfile].self, forKey: .day_profile) { p.day_profile = f }
+        try v(.minor_road_s_per_km, &p.minor_road_s_per_km); try v(.minor_road_truck_s_per_km, &p.minor_road_truck_s_per_km)
         p.driving_side = try c.decodeIfPresent(String.self, forKey: .driving_side)
         self = p
     }
@@ -90,6 +94,8 @@ public final class IntersectionModel {
     /// The last few base tables, newest last (one per time of day).
     var baseCache: [(at: TimeOfDay, costs: EdgeCosts)] = []
     var learnedCache: [Int: EdgeCosts] = [:]
+    /// The last two search tables with the minor-road preference, by the table they were made from and the vehicle.
+    var preferenceCache: [(key: String, costs: EdgeCosts)] = []
     /// Fixed linear projection of the graph's nodes to metres, for the search potentials (SearchTurns.swift).
     let proj: Projection
     var vmaxCache: [Int: Double] = [:], vmaxGraph: Double? = nil
@@ -272,6 +278,25 @@ public final class IntersectionModel {
                           endDelayMs: signalMs.merging(stopMs) { $0 + $1 }, freeMs: { Double(g.wt[$0]) * free[Int(kind[$0])] })
         if baseCache.count >= 2 { baseCache.removeFirst() }
         baseCache.append((t, c))
+        return c
+    }
+
+    /// What the search minimises: `base` plus the minor-road preference; nil when there is none. Times are still read from the costs behind `base`.
+    func preferenceCosts(_ base: EdgeCosts, hgv: Bool) -> EdgeCosts? {
+        let perKm = hgv ? params.minor_road_truck_s_per_km : params.minor_road_s_per_km
+        guard perKm > 0 else { return nil }
+        let key = "\(base.id)/\(hgv)"
+        if let i = preferenceCache.firstIndex(where: { $0.key == key }) {
+            let hit = preferenceCache.remove(at: i); preferenceCache.append(hit)
+            return hit.costs
+        }
+        var wt = base.wt
+        for e in 0..<wt.count where (5...9).contains(kind[e] & 15) {
+            wt[e] = UInt32(min(Double(wt[e]) + g.lengthM(e) * perKm, Double(UInt32.max / 4)).rounded())  // m x s/km = ms
+        }
+        let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: base.band, tripConstantS: base.tripConstantS, endDelayMs: base.endDelayMs)
+        if preferenceCache.count >= 2 { preferenceCache.removeFirst() }
+        preferenceCache.append((key, c))
         return c
     }
 
