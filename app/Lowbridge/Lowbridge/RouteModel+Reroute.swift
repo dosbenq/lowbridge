@@ -18,6 +18,7 @@ extension RouteModel {
         rerouting = true
         let bg = NavBackground.shared.beginTask("reroute"); NavBackground.shared.noteReroute()  // NAV-9: finish even if the app leaves the front now
         defer { rerouting = false; NavBackground.shared.endTask(bg) }
+        pendingWhole = nil; restTask?.cancel()  // NAV-1b: the car left the first stretch; the trip is planned from here
         altsCancel?.cancel(); altsCancel = nil  // #155: a background alternatives search must not hold the engine queue
 
         // Stops already reached are dropped; the reroute goes through the rest (LB-051).
@@ -39,7 +40,7 @@ extension RouteModel {
             if stretch != nil { stretchWanted = mine; busy = true }
             var rq = service.request(from, d, vehicle: vehicle.request, options: avoid.request, heading: heading, via: via)
             rq.traffic = cellEngine != nil ? currentTraffic : nil  // NAV-2: the overlay goes only to a request answered on the loaded graph
-            let out = await CellDirections.shared.route(rq, reroute: cellEngine != nil && stretch == nil, cancel: cancel,
+            let out = await CellDirections.shared.route(rq, reroute: cellEngine != nil && (stretch == nil || restLoaded), cancel: cancel,
                 early: { f in Task { @MainActor [weak self] in await self?.showStretch(f, request: mine, began: t1) } },
                 progress: { p in Task { @MainActor [weak self] in self?.showProgress(p, request: mine) } })
             busy = false; busyNote = nil; stretchWanted = nil
@@ -47,13 +48,12 @@ extension RouteModel {
             switch out {
             case .cancelled: return
             case .offline:
-                error = OfflineText.rerouteNeedsRoads
                 rerouteRetryAt = CACurrentMediaTime() + 10  // not on every fix
-                if stretch != nil { retryRest() }
+                if stretch != nil { restFailed(.noConnection) } else { error = OfflineText.rerouteNeedsRoads }
                 return
             case .refused(let code, let message):
-                error = CellDirections.message(code: code, message, from: (from.latitude, from.longitude), to: (d.latitude, d.longitude))
                 rerouteRetryAt = CACurrentMediaTime() + 10
+                if stretch != nil { restFailed(.refused) } else { error = CellDirections.message(code: code, message, from: (from.latitude, from.longitude), to: (d.latitude, d.longitude)) }
                 return
             case .answer(let answer, let e):
                 resp = answer; joined = e
@@ -68,7 +68,7 @@ extension RouteModel {
         seq += 1  // a route still being computed for the old origin must not replace this one
         StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)
         setRoute(r)
-        stretch = nil
+        stretch = nil; forgetRest()
         if cellEngine != nil { CorridorPrefetcher.shared.start(along: line) }
         estimator.reset()  // new route: its own estimate, no smoothing from the old one
         progress = tracker?.update(GPSFix(loc))?.progress

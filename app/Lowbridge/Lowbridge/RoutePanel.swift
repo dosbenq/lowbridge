@@ -47,7 +47,12 @@ struct RoutePanel: View {
                     } }.frame(maxHeight: 150).accessibilityIdentifier("route-details")
                 }
             }
-            if model.busy { HStack { ProgressView(); Text(model.busyNote ?? "Routing…") } }
+            if model.navigating, let n = model.stretchNote {  // NAV-1b: this is not the whole trip yet
+                Label { Text(n).fixedSize(horizontal: false, vertical: true) } icon: {
+                    if model.stretch?.state == .planning { ProgressView() } else { Image(systemName: model.stretch?.state == .waiting ? "checkmark.circle" : "exclamationmark.triangle.fill") }
+                }
+                .font(Theme.Text.secondary).accessibilityIdentifier("trip-provisional")
+            } else if model.busy { HStack { ProgressView(); Text(model.busyNote ?? "Routing…") } }
             if let e = model.error { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.stop.color).font(Theme.Text.secondary) }
             if model.isPreparing { PreparingMap(model: model) }
             else if model.route == nil && !model.busy && model.error == nil { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
@@ -107,9 +112,9 @@ struct RoutePanel: View {
             if let p = model.progress, let arrival = model.arrival {
                 VStack(alignment: .leading, spacing: 0) {
                     TimelineView(.periodic(from: .now, by: 10)) { c in  // ticks between fixes too (LB-053: at least every 30 s)
-                        Text(Self.duration(max(arrival.timeIntervalSince(c.date), 0))).font(Theme.Text.sheetTitle)
+                        Text((model.stretch == nil ? "" : "About ") + Self.duration(max(arrival.timeIntervalSince(c.date), 0))).font(Theme.Text.sheetTitle)
                     }
-                    Text("\(Self.distance(p.remaining_m + (model.stretch?.rest_m ?? 0))) · \(arrival.formatted(date: .omitted, time: .shortened))")
+                    Text("\(Self.distance(p.remaining_m + (model.stretch?.rest_m ?? 0))) · \(model.stretch == nil ? "" : "about ")\(arrival.formatted(date: .omitted, time: .shortened))")
                         .font(Theme.Text.secondary).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
