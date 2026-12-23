@@ -7,73 +7,111 @@ import LowbridgeSearch
 import LowbridgeTripPlanner
 import SwiftUI
 
-/// On-device place search (LowbridgeSearch), on its own serial queue. `nil` result: no index in Documents.
+/// NAV-4: the published US search shards this build reads: `<bucket>/search/<version>/`, through the same HTTP range reader and disk cache as
+/// the map tiles and graph cells. `-searchbase <url>` points it at another host, `-searchversion <v>` at another set.
+enum SearchShards {
+    static let defaultVersion = "us-20261217-v1"
+    static let cacheMB: Int64 = 400
+    static let archive: ShardArchive = {
+        let d = UserDefaults.standard, v = d.string(forKey: "searchversion") ?? defaultVersion
+        let root = (d.string(forKey: "searchbase").flatMap { URL(string: $0) } ?? TileSource.baseURL).appending(path: "search/\(v)")
+        // its own folder: the map's cache drops everything that is not the basemap's version when the basemap changes
+        let cache = TileDiskCache(directory: URL.cachesDirectory.appending(path: "searchcache", directoryHint: .isDirectory), limitBytes: cacheMB << 20,
+                                  pinnedDirectory: OfflineStorage.root.appending(path: "search", directoryHint: .isDirectory))
+        return ShardArchive(version: v, cache: cache) { HTTPByteSource(url: root.appending(path: $0), version: "search/\(v)") }
+    }()
+}
+
+/// Place search for the app: `PlaceFinder` over the installed region's index, the US shards and the bundled place list.
 final class PlaceSearch: @unchecked Sendable {
     static var url: URL { DataFiles.url(.search) }
-    struct Hit: Identifiable { var id: Int, name: String, context: String, line: String, coord: CLLocationCoordinate2D; var onRoute = false; var failed = false
+    struct Hit: Identifiable, Sendable { var id: Int, name: String, context: String, line: String, coord: CLLocationCoordinate2D; var onRoute = false; var failed = false
         var credit: String? = nil   // LB-084: places from Overture Maps Places carry a credit line
+        var distance: String? = nil
     }
+    struct Hits: Sendable { var hits: [Hit]; var isComplete = true }
     /// The current route for "coffee on my route" (LB-063): the route, the request it was made with and the metres already driven.
     struct Along { var route: Route, request: RouteRequest, from_m: Double, engine: Engine }
+    let finder = PlaceFinder(archive: SearchShards.archive)
+    /// Along-route stops and voice trips: the solvers are not thread safe and take long, so they stay off the finder's own queue.
     private let queue = DispatchQueue(label: "app.lowbridge.search", qos: .userInitiated)
-    private var index: SearchIndex?
-    private var finder: AlongRoute?  // holds `index` too: cleared with it
-    private var solver: TripSolver?  // LB-065: the voice planner's solver; holds `index` too, cleared with it
+    private let lock = NSLock()
+    private var opening: Task<Void, Never>?
     static let shared = PlaceSearch()
 
-    /// Releases the SQLite handle (a region update or delete, #133) once any search already queued has finished.
-    func close() async { await withCheckedContinuation { c in queue.async { [self] in index = nil; finder = nil; solver = nil; c.resume() } } }
+    /// Releases the region's index file (a region update or delete, #133) once any search already running has finished.
+    func close() async {
+        lock.withLock { opening = Task {} }   // stays closed until `warm()`
+        await finder.setInstalled(path: nil)
+        await withCheckedContinuation { c in queue.async { c.resume() } }
+    }
     /// Opens the active region's index now rather than at the next search.
-    func warm() async { await withCheckedContinuation { c in queue.async { [self] in index = try? SearchIndex(path: Self.url.path); c.resume() } } }
+    func warm() async { lock.withLock { opening = nil }; await opened() }
     /// Opens the index if it is not open yet, so the first letters typed do not wait for it.
-    func prepare() { queue.async { [self] in if index == nil { index = try? SearchIndex(path: Self.url.path) } } }
-    private let latest = NSLock()
-    private var generation = 0
-    private func nextGeneration() -> Int { latest.withLock { generation += 1; return generation } }
-    private func isLatest(_ g: Int) -> Bool { latest.withLock { g == generation } }
+    func prepare() { Task { await opened(); _ = try? await SearchShards.archive.manifest() } }
+    private func opened() async {
+        let t = lock.withLock { () -> Task<Void, Never> in
+            if let t = opening { return t }
+            let t = Task { [finder] in let u = Self.url; await finder.setInstalled(path: FileManager.default.fileExists(atPath: u.path) ? u.path : nil) }
+            opening = t
+            return t
+        }
+        await t.value
+    }
 
-    /// LB-065: solves a trip request on this queue (the solver is not thread safe and shares the search index). Nil: no search index.
+    /// LB-065: solves a trip request. Nil: there is no search data for where it is.
     func solve(_ request: TripRequest, context: SolveContext, engine: Engine) async -> Result<Plan, Error>? {
-        await withCheckedContinuation { c in
-            queue.async { [self] in
-                if index == nil { index = try? SearchIndex(path: Self.url.path) }
-                guard let index else { return c.resume(returning: nil) }
-                if solver == nil || solver?.engine !== engine { solver = TripSolver(engine: engine, index: index) }
-                c.resume(returning: Result { try solver!.solve(request, context: context) })
-            }
+        await opened()
+        let here = context.currentLocation.map { LowbridgeSearch.Coordinate(lat: $0.lat, lon: $0.lon) }
+        let named = finder.places(in: [request.origin, request.destination].compactMap { $0?.query } + request.stops.map(\.query), focus: here)
+        guard let index = try? await finder.index(around: (here.map { [$0] } ?? []) + named, km: PlaceFinder.homeKm), !index.parts.isEmpty else { return nil }
+        return await withCheckedContinuation { c in
+            queue.async { c.resume(returning: Result { try TripSolver(engine: engine, index: index).solve(request, context: context) }) }
         }
     }
 
     /// With `along` and a typed phrase such as "coffee on my route": the stops that add the fewest minutes to that route instead.
-    func search(_ text: String, near: CLLocationCoordinate2D?, along: Along? = nil) async -> [Hit]? {
-        let g = nextGeneration()
+    /// `update` gets what is on the phone already while the rest is fetched.
+    func search(_ text: String, near: CLLocationCoordinate2D?, along: Along? = nil, update: @escaping @Sendable (Hits) -> Void = { _ in }) async -> Hits {
+        await opened()
+        if let a = along, let q = AlongRouteQuery.parse(text) { return await alongRoute(a, q) }
+        let q = SearchQuery(text: text, focus: near.map { LowbridgeSearch.Coordinate(lat: $0.latitude, lon: $0.longitude) }, limit: 6)
+        do {
+            let r = try await finder.search(q) { update(Hits(hits: Self.hits($0.results), isComplete: false)) }
+            return Hits(hits: Self.hits(r.results), isComplete: r.isComplete)
+        } catch is CancellationError { return Hits(hits: []) } catch {
+            // LB-079: a failing query used to look like "No matches"; log it and show it as an error.
+            NSLog("SEARCH_ERROR %@: %@", text, "\(error)")
+            return Hits(hits: [Hit(id: -1, name: "Search failed", context: "", line: "\(error)", coord: .init(), failed: true)])
+        }
+    }
+
+    private static func hits(_ r: [LowbridgeSearch.SearchResult]) -> [Hit] {
+        zip(r, ResultLines.secondaryLines(for: r)).map { h, line in  // town / nearest place; duplicates always differ
+            Hit(id: h.id, name: h.name, context: h.context, line: line, coord: .init(latitude: h.location.lat, longitude: h.location.lon),
+                credit: h.attribution, distance: h.distanceLabel)
+        }
+    }
+
+    private func alongRoute(_ a: Along, _ q: StopQuery) async -> Hits {
+        // the shards along the road ahead: a point every 8 km, from where the driver is
+        var points: [LowbridgeSearch.Coordinate] = [], m = 0.0, next = a.from_m, last: LowbridgeSearch.Coordinate?
+        for p in a.route.geometry.coordinates {
+            let c = LowbridgeSearch.Coordinate(lat: p[1], lon: p[0])
+            if let l = last { m += CLLocation(latitude: l.lat, longitude: l.lon).distance(from: CLLocation(latitude: c.lat, longitude: c.lon)) }
+            last = c
+            if m >= next { points.append(c); next = m + 8000 }
+        }
+        guard let index = try? await finder.index(around: points, km: 8), !index.parts.isEmpty else { return Hits(hits: [], isComplete: false) }
         return await withCheckedContinuation { c in
-            queue.async { [self] in
-                guard isLatest(g) else { return c.resume(returning: []) }  // a newer keystroke is waiting: do not search for this one
-                if index == nil { index = try? SearchIndex(path: Self.url.path) }
-                guard let index else { return c.resume(returning: nil) }
-                if let a = along, let q = AlongRouteQuery.parse(text) {
-                    if finder == nil || finder?.engine !== a.engine { finder = AlongRoute(engine: a.engine, index: index) }
-                    let r = try? finder?.stopsAlongRoute(route: a.route, query: q, n: 5, maxDetourMin: 10, request: a.request,
-                                                         alongRangeM: a.from_m > 0 ? a.from_m...a.route.distance_m : nil)
-                    return c.resume(returning: (r?.stops ?? []).map { s in
-                        let mi = s.distance_along_route_m / 1609.344
-                        return Hit(id: s.id, name: s.name, context: "", line: "\(s.detourLabel) · \(s.categoryLabel ?? q.label) · \(String(format: "%.1f", mi)) mi ahead",
-                                   coord: .init(latitude: s.lat, longitude: s.lon), onRoute: true)
-                    })
-                }
-                let q = SearchQuery(text: text, focus: near.map { LowbridgeSearch.Coordinate(lat: $0.latitude, lon: $0.longitude) }, limit: 6)
-                let hits: [LowbridgeSearch.SearchResult]
-                do { hits = try index.search(q).results } catch {
-                    // LB-079: a failing query used to look like "No matches"; log it and show it as an error.
-                    NSLog("SEARCH_ERROR %@: %@", text, "\(error)")
-                    return c.resume(returning: [Hit(id: -1, name: "Search failed", context: "", line: "\(error)", coord: .init(), failed: true)])
-                }
-                let lines = ResultLines.secondaryLines(for: hits)  // town / nearest place; duplicates always differ
-                c.resume(returning: zip(hits, lines).map { h, line in
-                    Hit(id: h.id, name: h.name, context: h.context, line: line, coord: .init(latitude: h.location.lat, longitude: h.location.lon),
-                        credit: h.attribution)
-                })
+            queue.async {
+                let r = try? AlongRoute(engine: a.engine, index: index).stopsAlongRoute(route: a.route, query: q, n: 5, maxDetourMin: 10, request: a.request,
+                                                                                       alongRangeM: a.from_m > 0 ? a.from_m...a.route.distance_m : nil)
+                c.resume(returning: Hits(hits: (r?.stops ?? []).map { s in
+                    let mi = s.distance_along_route_m / 1609.344
+                    return Hit(id: s.id, name: s.name, context: "", line: "\(s.detourLabel) · \(s.categoryLabel ?? q.label) · \(String(format: "%.1f", mi)) mi ahead",
+                               coord: .init(latitude: s.lat, longitude: s.lon), onRoute: true)
+                }))
             }
         }
     }
@@ -85,6 +123,7 @@ struct SearchBar: View {
     @State private var text = ""
     @State private var hits: [PlaceSearch.Hit] = []
     @State private var note: String?
+    @State private var area: CLLocationCoordinate2D?  // "Search this area": around the map's centre instead of the user
     @FocusState private var focused: Bool
     private static let places = PlaceSearch.shared
 
@@ -92,6 +131,12 @@ struct SearchBar: View {
         if onRoute { text = ""; hits = []; focused = false; model.addStop(c, name: name); return }  // a stop along the route is added to the trip
         text = model.addingStop ? "" : name; hits = []; focused = false  // a stop adds to the route, the field starts over
         model.setDestination(c, name: name, credit: credit)  // routes to addStop() while adding a stop
+    }
+
+    /// The map's centre when it is somewhere else than where results are looked for (over 5 km).
+    private var movedMap: CLLocationCoordinate2D? {
+        guard let c = WorldCoverage.shared.mapCenter, let from = area ?? model.origin else { return nil }
+        return CLLocation(latitude: c.latitude, longitude: c.longitude).distance(from: CLLocation(latitude: from.latitude, longitude: from.longitude)) > 5000 ? c : nil
     }
 
     var body: some View {
@@ -106,6 +151,7 @@ struct SearchBar: View {
                 }
             }
             .padding(10)
+            if focused, text.isEmpty { CategoryChips { text = $0 } }
             if focused, text.isEmpty { PlacesList { p in pick(p.name, p.coord) } }
             if focused, let note { Text(note).font(.footnote).foregroundStyle(.secondary).padding(.bottom, 8) }
             if focused, !hits.isEmpty {
@@ -114,7 +160,11 @@ struct SearchBar: View {
                     Button { pick(h.name, h.coord, onRoute: h.onRoute, credit: h.credit) } label: {
                         VStack(alignment: .leading) {
                             Text(h.name).foregroundStyle(.primary)
-                            Text(h.line).font(.caption).foregroundStyle(.secondary)
+                            HStack {
+                                Text(h.line)
+                                if let d = h.distance, !h.line.hasSuffix(d) { Spacer(); Text(d).monospacedDigit() }
+                            }
+                            .font(.caption).foregroundStyle(.secondary)
                             if let c = h.credit { Text(c).font(.caption2).foregroundStyle(.tertiary) }  // LB-084
                         }
                         .multilineTextAlignment(.leading)
@@ -125,21 +175,49 @@ struct SearchBar: View {
                     .contextMenu { PlaceMenu(place: Place(name: h.name, coord: h.coord)) }
                 }
             }
+            if focused, text.count >= 2, let c = movedMap {
+                Button { area = c } label: { Label("Search this area", systemImage: "map").font(.footnote).padding(.vertical, 8) }
+            }
         }
         .background(.regularMaterial, in: .rect(cornerRadius: 12))
         .onChange(of: focused) { _, f in model.searching = f; if f { Self.places.prepare() } }
         .onChange(of: model.destinationName) { _, name in if name == nil { text = "" } }  // cleared or long-pressed
-        .task(id: "\(text)|\(focused)|\(WorldCoverage.shared.viewOutside)") {  // WW-19: also when the map moves out of or into the coverage
+        .onChange(of: text) { _, t in if t.isEmpty { area = nil } }
+        .task(id: "\(text)|\(focused)|\(WorldCoverage.shared.viewOutside)|\(area?.latitude ?? 0),\(area?.longitude ?? 0)") {  // WW-19: also when the map moves out of or into the coverage
             if focused, WorldCoverage.shared.viewOutside { hits = []; note = OutsideCoverage.search; return }  // no search data outside the coverage
             guard text.count >= 2, focused else { hits = []; note = nil; return }
             try? await Task.sleep(for: .milliseconds(150))  // debounce typing
             guard !Task.isCancelled else { return }
             let a = model.alongRoute, e = model.engine
-            let r = await Self.places.search(text, near: model.origin ?? WorldCoverage.shared.mapCenter, along: a.flatMap { x in e.map { .init(route: x.route, request: x.request, from_m: x.from_m, engine: $0) } })
+            let typed = text, near = area ?? model.origin ?? WorldCoverage.shared.mapCenter
+            let r = await Self.places.search(typed, near: near, along: a.flatMap { x in e.map { .init(route: x.route, request: x.request, from_m: x.from_m, engine: $0) } }) { part in
+                Task { @MainActor in if typed == text, focused, !part.hits.isEmpty { hits = part.hits; note = nil } }  // on the phone already; the rest is on its way
+            }
             guard !Task.isCancelled else { return }
-            if let f = r?.first(where: \.failed) { hits = []; note = "\(f.name): \(f.line)"; return }
-            hits = r ?? []
-            note = r == nil ? "Search index missing: run app/scripts/sim_data.sh" : (r!.isEmpty ? (AlongRouteQuery.parse(text) != nil ? (model.route == nil ? "No route yet" : "Nothing on your route") : "No matches") : nil)
+            if let f = r.hits.first(where: \.failed) { hits = []; note = "\(f.name): \(f.line)"; return }
+            hits = r.hits
+            if !r.hits.isEmpty { note = r.isComplete ? nil : "No connection: showing what is on this phone" }
+            else if AlongRouteQuery.parse(typed) != nil { note = model.route == nil ? "No route yet" : "Nothing on your route" }
+            else { note = r.isComplete ? "No matches" : "No connection, and nothing on this phone matches" }
+        }
+    }
+}
+
+/// Kinds of stops to tap instead of typing; each is a phrase `StopCategories` knows, so it is the same search as typing it.
+private struct CategoryChips: View {
+    var pick: (String) -> Void
+    private static let chips = [("Gas", "fuelpump.fill", "gas station"), ("Food", "fork.knife", "restaurant"), ("Coffee", "cup.and.saucer.fill", "coffee"),
+                                ("Parking", "parkingsign", "parking"), ("Hotels", "bed.double.fill", "hotel"), ("EV charging", "bolt.car.fill", "ev charging"),
+                                ("Rest areas", "toilet.fill", "rest area"), ("Pharmacy", "cross.case.fill", "pharmacy")]
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Self.chips, id: \.0) { label, icon, phrase in
+                    Button { pick(phrase) } label: { Label(label, systemImage: icon).font(.footnote).padding(.horizontal, 10).padding(.vertical, 7) }
+                        .buttonStyle(.plain).background(.quaternary, in: .capsule)
+                }
+            }
+            .padding(.horizontal, 10).padding(.bottom, 8)
         }
     }
 }
