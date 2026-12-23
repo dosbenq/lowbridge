@@ -8,7 +8,8 @@ import XCTest
 final class TrafficRerouterTests: XCTestCase {
     static let engine = LiveTrafficTests.engine
 
-    func request(_ traffic: TrafficOverlay? = nil, from o: Coordinate = Coordinate(lat: 35.945, lon: -78.87)) -> RouteRequest {
+    func request(_ traffic: TrafficOverlay? = nil, from o: Coordinate = Coordinate(lat: 35.945, lon: -78.87)) -> RouteRequest { Self.makeRequest(traffic, from: o) }
+    static func makeRequest(_ traffic: TrafficOverlay? = nil, from o: Coordinate = Coordinate(lat: 35.945, lon: -78.87)) -> RouteRequest {
         var r = RouteRequest(origin: o, destination: Coordinate(lat: 36.04, lon: -78.899))
         r.options = RouteOptions(intersection_costs: true); r.traffic = traffic
         return r
@@ -90,7 +91,7 @@ final class FixtureTrafficTests: XCTestCase {
         final class Clock: @unchecked Sendable { var t = 100.0 }
         let c = Clock()
         let fx = FixtureTraffic(spec, clock: { c.t })
-        let route = TrafficRerouterTests.engine.route(TrafficRerouterTests().request()).route!
+        let route = TrafficRerouterTests.engine.route(TrafficRerouterTests.makeRequest()).route!
         fx.arm(route: route)
         let lt = LiveTraffic(transport: fx.transport, clock: { c.t })
         let eng = TrafficRerouterTests.engine
