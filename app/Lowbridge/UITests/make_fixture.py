@@ -21,7 +21,7 @@ def build_search(places, dst):
     db = sqlite3.connect(dst)
     db.executescript("""
     CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
-    INSERT INTO meta VALUES('format','lowbridge-search'),('version','1'),('version_minor','2'),('region','durham-ui'),
+    INSERT INTO meta VALUES('format','lowbridge-search'),('version','1'),('version_minor','2'),('region','north-carolina'),
       ('osm_timestamp','2026-12-14T21:21:00Z'),('built_at','ui-tests');
     CREATE TABLE place(id INTEGER PRIMARY KEY, kind INTEGER NOT NULL, name TEXT NOT NULL, context TEXT NOT NULL, detail TEXT NOT NULL,
       lat_e7 INTEGER NOT NULL, lon_e7 INTEGER NOT NULL, rank INTEGER NOT NULL, osm_type TEXT NOT NULL, osm_id INTEGER NOT NULL);
