@@ -186,14 +186,14 @@ final class OfflineSaver {
                 return DownloadJob(id: it.key, bytes: it.bytes, km: it.km, have: { tiles.isPinned(it.key) }, run: {
                     guard let reader else { throw URLError(.notConnectedToInternet) }
                     let d = try await reader.tile(z: t.z, x: t.x, y: t.y) ?? Data()  // an empty value says "the basemap has no tile here"
-                    tiles.pin(it.key, d)
+                    guard tiles.pin(it.key, d) else { throw CocoaError(.fileWriteUnknown) }
                     return d.count
                 })
             }
             let key = "\(version)/\(it.key)"
             return DownloadJob(id: key, bytes: it.bytes, km: it.km, have: { cells.isPinned(key) }, run: {
                 let d = try await archive.file(it.path ?? it.key + ".cell.xz")
-                cells.pinFromCache(key)
+                guard cells.pinFromCache(key) || cells.pin(key, d) else { throw CocoaError(.fileWriteUnknown) }  // the cache may have let go of it
                 return d.count
             })
         }
@@ -212,12 +212,39 @@ final class OfflineSaver {
         tasks[id] = nil
         guard var a = store.area(id) else { return }
         a.savedBytes = Int(tileCache.pinnedBytes + cellCache.pinnedBytes)  // all saved data; per-area bytes are the plan's while complete
-        a.state = r.complete ? .complete : r.cancelled ? .paused : r.deferred > 0 && r.failed == 0 ? .waitingForWiFi : .failed
-        if r.complete { a.savedBytes = a.plannedBytes }
+        let left = r.complete ? a.missing(tiles: tileCache, cells: cellCache, plan: planItems(id)).count : 0  // complete is what is on disk, not what was counted
+        let complete = r.complete && left == 0
+        a.state = complete ? .complete : r.cancelled ? .paused : r.deferred > 0 && r.failed == 0 ? .waitingForWiFi : .failed
+        if complete { a.savedBytes = a.plannedBytes }
         store.upsert(a); areas = store.all
-        progress[id] = r.complete ? nil : Progress(done: total - r.failed - r.deferred, total: total, bytes: r.bytes, plannedBytes: a.plannedBytes,
+        progress[id] = complete ? nil : Progress(done: total - r.failed - r.deferred - left, total: total, bytes: r.bytes, plannedBytes: a.plannedBytes,
                                                    note: r.deferred > 0 ? "\(mbString(Int64(r.deferredBytes))) waits for Wi-Fi" : r.firstError.map { _ in "No connection. Resume when you are back online." })
-        NSLog("OFFLINE_SAVE %@ %@ done=%d skipped=%d deferred=%d failed=%d bytes=%d", a.name, a.state.rawValue, r.done, r.skipped, r.deferred, r.failed, r.bytes)
+        NSLog("OFFLINE_SAVE %@ %@ done=%d skipped=%d deferred=%d failed=%d missing=%d bytes=%d", a.name, a.state.rawValue, r.done, r.skipped, r.deferred, r.failed, left, r.bytes)
+    }
+
+    private func planItems(_ id: String) -> [SaveItem] {
+        (try? Data(contentsOf: OfflineStorage.planFile(id))).flatMap { try? JSONDecoder().decode([SaveItem].self, from: $0) } ?? []
+    }
+
+    /// At launch: saves called complete whose files are not all there (an earlier build could do that) are shown as paused. The rest is
+    /// downloaded at once on Wi-Fi; on a metered connection, or with none, the driver presses Resume.
+    func repair() async {
+        let done = store.all.filter { $0.state == .complete && $0.cellVersion == CellSource.version }  // `updateCells` is for the other versions
+        guard !done.isEmpty else { return }
+        let plans = Dictionary(uniqueKeysWithValues: done.map { ($0.id, planItems($0.id)) }), tiles = tileCache, cells = cellCache
+        let found = await Task.detached(priority: .utility) { done.map { ($0.id, $0.missing(tiles: tiles, cells: cells, plan: plans[$0.id] ?? [])) } }.value
+        for (id, items) in found where !items.isEmpty {
+            guard var a = store.area(id), a.state == .complete, tasks[id] == nil else { continue }  // deleted or started again meanwhile
+            let total = a.tileKeys.count + a.cellKeys.count
+            cells.unpin(items.filter { $0.kind == .cell }.map { "\(CellSource.version)/\($0.key)" })  // one of the wrong size would be skipped
+            a.state = .paused; store.upsert(a); areas = store.all
+            let go = NetState.shared.isOnlineNow && !NetState.shared.isExpensiveNow
+            NSLog("OFFLINE_REPAIR %@: %d of %d files missing, %@", a.name, items.count, total, go ? "downloading" : "paused")
+            guard go else { continue }
+            a.state = .downloading; store.upsert(a); areas = store.all
+            run(a, items)
+        }
+        NSLog("OFFLINE_REPAIR checked %d saves, %d incomplete", done.count, found.filter { !$0.1.isEmpty }.count)
     }
 
     /// Cells saved for a version the app no longer reads: only the ones whose hash changed are fetched again.

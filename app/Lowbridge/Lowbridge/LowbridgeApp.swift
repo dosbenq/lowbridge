@@ -11,6 +11,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         RegionManager.shared.reconnect()
         Task { @MainActor in Diagnostics.start() }  // US-43: MetricKit payloads and counters, on this device only
         StreamBench.setUp()  // WW-0: network meter when tiles stream or the bench runs
+        Task { @MainActor in  // saves that only look complete; after the first map and network state
+            try? await Task.sleep(for: .seconds(5))
+            await OfflineSaver.shared.repair()
+        }
         OfflineBench.runIfRequested()  // NAV-5: only with -offlineBench save|check
         CellBench.runIfRequested()  // WW-7: only with -cellBench YES
         SearchBench.runIfRequested()  // only with -searchBench YES

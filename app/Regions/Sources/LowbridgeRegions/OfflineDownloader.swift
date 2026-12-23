@@ -80,21 +80,23 @@ public enum OfflineDownloader {
         var report = DownloadReport()
         var next = jobs.makeIterator()
         await withTaskGroup(of: (DownloadJob, Result<Int, Error>?).self) { group in
-            func add() -> Bool {
+            func pick() -> DownloadJob? {
                 while let j = next.next() {
                     if j.have() { report.skipped += 1; continue }
                     if !policy.allows(km: j.km, onExpensive: onExpensive()) { report.deferred += 1; report.deferredBytes += j.bytes; continue }
-                    group.addTask {
-                        if Task.isCancelled || state.stopped { return (j, nil) }
-                        await budget.reserve(j.bytes)
-                        if Task.isCancelled || state.stopped { return (j, nil) }
-                        do { return (j, .success(try await j.run())) } catch { return (j, .failure(error)) }
-                    }
-                    return true
+                    return j
                 }
-                return false
+                return nil
             }
-            for _ in 0..<policy.maxParallel { if !add() { break } }
+            // Keep this out of `group.addTask { }`: with the do-catch written there, a release build (Swift 6.4.4) returned from here while jobs
+            // were still running, which lost them from the report or crashed. `testRunWaitsForEveryJob` in a release build shows it.
+            let work: @Sendable (DownloadJob) async -> (DownloadJob, Result<Int, Error>?) = { j in
+                if Task.isCancelled || state.stopped { return (j, nil) }
+                await budget.reserve(j.bytes)
+                if Task.isCancelled || state.stopped { return (j, nil) }
+                do { return (j, .success(try await j.run())) } catch { return (j, .failure(error)) }
+            }
+            for _ in 0..<policy.maxParallel { guard let j = pick() else { break }; group.addTask { await work(j) } }
             while let (j, r) = await group.next() {
                 switch r {
                 case .success(let n)?: report.done += 1; report.bytes += n
@@ -104,7 +106,7 @@ public enum OfflineDownloader {
                 case nil: if Task.isCancelled { report.cancelled = true } else { report.failed += 1 }; _ = j
                 }
                 progress?(report)
-                if !state.stopped, !Task.isCancelled { _ = add() }
+                if !state.stopped, !Task.isCancelled, let j = pick() { group.addTask { await work(j) } }
             }
         }
         if Task.isCancelled { report.cancelled = true }
@@ -143,6 +145,30 @@ public struct SavedArea: Codable, Identifiable, Sendable, Equatable {
                 plannedBytes: Int = 0, savedBytes: Int = 0, tileKeys: [String] = [], cellKeys: [String] = [], cellSha: [String: String] = [:], cellVersion: String? = nil) {
         self.id = id; self.name = name; self.kind = kind; self.bbox = bbox; self.createdAt = createdAt; self.state = state
         self.plannedBytes = plannedBytes; self.savedBytes = savedBytes; self.tileKeys = tileKeys; self.cellKeys = cellKeys; self.cellSha = cellSha; self.cellVersion = cellVersion
+    }
+}
+
+extension SavedArea {
+    /// What this area should have on the phone and does not, by the pinned files themselves and not by `state`: a build of 2026-12 could
+    /// call a save complete with next to nothing downloaded. A cell whose size is not the planned one counts as missing (its bytes were
+    /// checked against its sha256 before it was kept). `plan` gives the sizes; without it only presence is checked.
+    public func missing(tiles: TileDiskCache, cells: TileDiskCache, plan: [SaveItem] = []) -> [SaveItem] {
+        var known: [String: SaveItem] = [:]
+        for i in plan { known[i.key] = i }
+        var out: [SaveItem] = []
+        for k in tileKeys where !tiles.isPinned(k) {
+            let p = k.split(separator: "/").compactMap { Int($0) }  // t/z/x/y
+            guard p.count == 3 else { continue }
+            out.append(known[k] ?? SaveItem(kind: .tile, key: k, tile: TileID(z: p[0], x: p[1], y: p[2]), path: nil, bytes: 0, km: 0, sha256: nil))
+        }
+        for full in cellKeys {
+            guard let slash = full.firstIndex(of: "/") else { continue }
+            let k = String(full[full.index(after: slash)...]), sha = cellSha[k]
+            let planned = known[k].flatMap { $0.sha256 == sha ? $0 : nil }  // an updated area's plan file is the old version's
+            if let size = cells.pinnedSize(full), planned == nil || size == Int64(planned!.bytes) { continue }
+            out.append(planned ?? SaveItem(kind: .cell, key: k, tile: nil, path: nil, bytes: 0, km: 0, sha256: sha))
+        }
+        return out
     }
 }
 

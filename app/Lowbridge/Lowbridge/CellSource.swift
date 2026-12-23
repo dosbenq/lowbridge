@@ -61,16 +61,7 @@ final class CellSource: CellFetcher, @unchecked Sendable {
 
     func prefetch(_ paths: [String], cancel: CancelToken?) throws {
         let a = archive, n = parallel
-        let got = try wait(cancel) {
-            _ = try await a.index()  // once, before the reads that check against it
-            return try await withThrowingTaskGroup(of: (String, Data).self) { group in
-                var out: [String: Data] = [:], next = paths.makeIterator()
-                func add() { if let p = next.next() { group.addTask { (p, try await a.file(p)) } } }
-                for _ in 0..<n { add() }
-                while let (p, d) = try await group.next() { out[p] = d; add() }
-                return out
-            }
-        }
+        let got = try wait(cancel) { try await a.files(paths, parallel: n) }
         lock.withLock { ready.merge(got) { $1 } }
     }
 
