@@ -15,7 +15,7 @@ public struct PositionKeeper: Equatable {
     public struct Config: Equatable {
         public var maxAccuracy_m = 65.0
         public var dropout_s = 2.5
-        public var maxDeadReckon_s = 60.0
+        public var maxDeadReckon_s = 75.0
         public var minSpeed_mps = 3.0
         /// A fix this far beyond what the speed allows is not plausible (m), and recovery fixes within this of the estimate are taken at once.
         public var slack_m = 120.0

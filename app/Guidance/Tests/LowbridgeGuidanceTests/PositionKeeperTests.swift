@@ -59,8 +59,8 @@ final class PositionKeeperTests: XCTestCase {
 
     func testDropoutLongerThanTheCapHoldsThePositionAndDoesNotInventOne() {
         let r = run(seconds: 260) { t, p in (100..<200).contains(t) ? nil : Fix(t: t, p: p, accuracy: 8) }
-        XCTAssertEqual(r.states[170], .lost)
-        let held = r.shown.filter { $0.t > 165 && $0.t < 200 }.map(\.p)
+        XCTAssertEqual(r.states[190], .lost)
+        let held = r.shown.filter { $0.t > 180 && $0.t < 200 }.map(\.p)
         XCTAssertTrue(held.allSatisfy { $0 == held.first })  // stays where the last estimate put it
         // (past the cap the car may be a kilometre or more beyond the tracker's window: a reroute from where it really is is the right answer)
         XCTAssertTrue(r.used.contains(200))  // and picks up with the first fix after
