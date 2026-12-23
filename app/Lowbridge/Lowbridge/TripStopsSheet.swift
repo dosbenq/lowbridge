@@ -64,6 +64,11 @@ struct TripStopsSheet: View {
     @State private var picking = false
     @State private var along = false
 
+    /// Updating while a request runs; unavailable (said plainly) when it failed and no schedule is coming.
+    private func times(_ s: TripSchedule?) -> TripTimesState {
+        .of(hasSchedule: s != nil, busy: model.busy, hasRoute: model.route != nil, hasError: model.error != nil)
+    }
+
     var body: some View {
         let sched = model.tripSchedule(), text = ScheduleText(), now = Date()
         VStack(alignment: .leading, spacing: 10) {
@@ -72,8 +77,8 @@ struct TripStopsSheet: View {
                     Text("YOUR TRIP").font(Theme.Text.minimum.weight(.bold)).tracking(1).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
                     // the layout does not change when the route (and with it the times) arrives: a drag in progress must not be cancelled by a reflow
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(sched.map { RoutePanel.duration($0.totalS) } ?? "…").font(Theme.Text.sheetTitle).accessibilityIdentifier("trip-total")
-                        Text("\(sched.map { RoutePanel.distance($0.distanceM) } ?? "…") · \(model.stops.count) stop\(model.stops.count == 1 ? "" : "s")")
+                        Text(sched.map { RoutePanel.duration($0.totalS) } ?? (times(sched) == .unavailable ? "—" : "…")).font(Theme.Text.sheetTitle).accessibilityIdentifier("trip-total")
+                        Text("\(sched.map { RoutePanel.distance($0.distanceM) } ?? (times(sched) == .unavailable ? "—" : "…")) · \(model.stops.count) stop\(model.stops.count == 1 ? "" : "s")")
                             .font(Theme.Text.secondary).foregroundStyle(.secondary)
                     }
                 }
@@ -113,7 +118,12 @@ struct TripStopsSheet: View {
     private var deadlineChip: String { isArriveBy ? model.tripTime.label : "Arrive by…" }
 
     @ViewBuilder private func deadline(_ s: TripSchedule?, _ text: ScheduleText, _ now: Date) -> some View {
-        if s == nil, isArriveBy {  // same place and about the same height as the banner it becomes
+        if s == nil, times(s) == .unavailable {  // the request failed: say so instead of waiting for ever
+            Label(model.error.map { "The times could not be worked out: \($0)" } ?? "The times could not be worked out.", systemImage: "exclamationmark.triangle.fill")
+                .font(Theme.Text.secondary.weight(.semibold)).foregroundStyle(Theme.stop.color).fixedSize(horizontal: false, vertical: true)
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Theme.stop.color.opacity(0.12), in: .rect(cornerRadius: 12))
+                .accessibilityIdentifier("trip-times-unavailable")
+        } else if s == nil, isArriveBy {  // same place and about the same height as the banner it becomes
             Label("Checking the deadline…", systemImage: "clock").font(Theme.Text.secondary.weight(.semibold)).foregroundStyle(.secondary)
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Color.secondary.opacity(0.12), in: .rect(cornerRadius: 12))
                 .accessibilityIdentifier("trip-deadline-pending")
@@ -154,7 +164,7 @@ struct TripStopsSheet: View {
                     icon(st.symbol ?? "mappin.circle.fill", Theme.act.color)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(st.name).font(.body.weight(.semibold)).lineLimit(1)
-                        Text(r.map { "Arrive \(text.clock($0.arrive, now: s?.departure ?? now)) · stop 5 min" } ?? "Updating times…").font(Theme.Text.minimum).foregroundStyle(.secondary)
+                        Text(r.map { "Arrive \(text.clock($0.arrive, now: s?.departure ?? now)) · stop 5 min" } ?? (times(s) == .unavailable ? "Times unavailable" : "Updating times…")).font(Theme.Text.minimum).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if let m = st.addedMin { Text(m < 0.5 ? "on route" : "+\(Int(m.rounded())) min").font(Theme.Text.cue).monospacedDigit() }
@@ -171,10 +181,10 @@ struct TripStopsSheet: View {
                 icon("flag.checkered", Theme.go.color)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(model.destinationName ?? "Destination").font(.body.weight(.semibold)).lineLimit(1)
-                    Text(d.map(Self.leg) ?? "…").font(Theme.Text.minimum).foregroundStyle(.secondary)
+                    Text(d.map(Self.leg) ?? (times(s) == .unavailable ? "—" : "…")).font(Theme.Text.minimum).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text(d.map { text.clock($0.arrive, now: s?.departure ?? now) } ?? "…").font(Theme.Text.cue).monospacedDigit()
+                Text(d.map { text.clock($0.arrive, now: s?.departure ?? now) } ?? (times(s) == .unavailable ? "—" : "…")).font(Theme.Text.cue).monospacedDigit()
             }
             .listRowBackground(Color.clear).moveDisabled(true).deleteDisabled(true).accessibilityIdentifier("trip-destination")
         }
