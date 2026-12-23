@@ -68,6 +68,7 @@ struct MapView: UIViewRepresentable {
         context.coordinator.route = route
         context.coordinator.penLayer.setEnabled(route.pen.enabled, map, onStroke: route.pen.onStroke)
         if StreamBench.enabled { StreamBench.shared.attach(map) }  // WW-0
+        TrafficMapDriver.shared.attach(map)  // NAV-23
         // WW-2: a new map version, or the cache was cleared: build the style again so MapLibre asks for the tiles afresh.
         NotificationCenter.default.addObserver(forName: TileSource.changed, object: nil, queue: .main) { [weak map, weak c = context.coordinator] _ in
             guard let map, let c, let s = c.shown else { return }
@@ -176,6 +177,7 @@ struct MapView: UIViewRepresentable {
             RoadSignLayer.install(style, dark: night, us: RoadWarningSettings.usStyle(route.country), imperial: RoadWarningSettings.imperial(route.country))
             RoadSignLayer.update(style, signs: route.signs)
             ApproxPositionLayer.install(style)  // NAV-17
+            MainActor.assumeIsolated { TrafficMapDriver.shared.styleLoaded(style, dark: night) }  // NAV-23
             landmarks = nil  // the old style took its layer with it
             if Landmarks.enabled && bench == nil { _ = setLandmarks(style, on: true) }
         }
@@ -292,6 +294,7 @@ struct MapView: UIViewRepresentable {
 
         func mapView(_ map: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
             reportView(map)
+            if !reason.isDisjoint(with: Self.userMoves) { MainActor.assumeIsolated { TrafficMapDriver.shared.touched() } }  // NAV-23: the driver moved the map: look for traffic there
             guard puck != nil, !reason.isDisjoint(with: Self.userMoves) else { return }
             camera.gestureEnded(at: CACurrentMediaTime())
         }
@@ -317,8 +320,14 @@ struct MapView: UIViewRepresentable {
             for c in cam.coords { s = min(s, c.latitude); n = max(n, c.latitude); w = min(w, c.longitude); e = max(e, c.longitude) }
             let pad = 0.0025  // a single point ends up around zoom 16
             let bounds = MLNCoordinateBounds(sw: .init(latitude: s - pad, longitude: w - pad), ne: .init(latitude: n + pad, longitude: e + pad))
-            let insets = UIEdgeInsets(top: 120, left: 40, bottom: map.bounds.height * 0.45 + 20, right: 40)
-            map.setVisibleCoordinateBounds(bounds, edgePadding: insets, animated: true, completionHandler: nil)
+            let insets = UIEdgeInsets(top: 120, left: 40, bottom: cam.bottom.map { $0 + 20 } ?? map.bounds.height * 0.45 + 20, right: 40)
+            let uiTest = UITestHooks.enabled, coords = cam.coords
+            map.setVisibleCoordinateBounds(bounds, edgePadding: insets, animated: true) { [weak map] in
+                guard uiTest, let map else { return }  // NAV-22: tests ask whether every point is inside the part of the map the panel leaves free
+                let free = map.bounds.inset(by: insets).insetBy(dx: -2, dy: -2)
+                let ok = coords.allSatisfy { free.contains(map.convert($0, toPointTo: map)) }
+                Task { @MainActor in RouteModel.shared.previewFits = ok }
+            }
         }
 
         func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {

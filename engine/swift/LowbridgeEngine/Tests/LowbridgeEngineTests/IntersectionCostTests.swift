@@ -62,7 +62,7 @@ final class IntersectionCostTests: XCTestCase {
                       (e["E0"]!, 1.0, 1, 0, ""), (e["W0"]!, 1.0, 1, 0, ""), (e["N0"]!, 1.0, 1, 0, ""),  // untagged stop at the junction
                       (e["0N"]!, 0.2, 2, 0, ""), (e["0E"]!, 0.8, 2, 0, "")]  // untagged give-way inside an edge: near which end?
         var p = IntersectionParams()
-        p.traffic_signals_s = 9; p.stop_s = 6; p.give_way_s = 3
+        p.traffic_signals_s = 9; p.stop_s = 6; p.give_way_s = 3; p.rural_time_factor = [:]
         let id = f.ids, (m, _) = try model(f, p), w = m.baseCosts().wt
         func s(_ k: String) -> Double { Double(w[id[e[k]!]]) / 1000 }
         XCTAssertEqual(s("S0"), 19)  // tagged forward: northbound pays
@@ -102,7 +102,7 @@ final class IntersectionCostTests: XCTestCase {
         let top = f.edges.firstIndex { $0.u == 1 && $0.v == 3 }!, into1 = f.edges.firstIndex { $0.u == 0 && $0.v == 1 }!
         f.features = [(top, 1.0, 2, 1, ""), (into1, 1.0, 3, 2, "")]  // give-way at the end of 1->3; the signal at node 1
         let path = tmpPath(#function); try f.write(path)
-        var p = IntersectionParams(); p.give_way_s = 4; p.traffic_signals_s = 30
+        var p = IntersectionParams(); p.give_way_s = 4; p.traffic_signals_s = 30; p.minor_road_s_per_km = 0
         let eng = try Engine(graphPath: path, speedsPath: try speedsFile(), intersectionParams: p)
         func req(_ model: String?, _ ic: Bool) -> RouteRequest {
             var r = RouteRequest(origin: Coordinate(lat: 35.990, lon: -78.900), destination: Coordinate(lat: 35.990, lon: -78.898))

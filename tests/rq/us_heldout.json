@@ -1,0 +1,5190 @@
+{
+"seed": 32,
+"source": "nodes of the us-20261215-v1 graph cells (OpenStreetMap, ODbL); scripts/nav3/make_trips.py",
+"trips": [
+{
+"id": "h001",
+"stratum": "metro_short",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.720855,
+"lon": -73.962554
+},
+"destination": {
+"lat": 40.706571,
+"lon": -73.925144
+},
+"straight_km": 3.5
+},
+{
+"id": "h002",
+"stratum": "metro_short",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.826434,
+"lon": -73.972011
+},
+"destination": {
+"lat": 40.800889,
+"lon": -74.047243
+},
+"straight_km": 6.9
+},
+{
+"id": "h003",
+"stratum": "metro_short",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.639172,
+"lon": -73.916033
+},
+"destination": {
+"lat": 40.610442,
+"lon": -73.925926
+},
+"straight_km": 3.3
+},
+{
+"id": "h004",
+"stratum": "metro_short",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.806096,
+"lon": -74.001763
+},
+"destination": {
+"lat": 40.773685,
+"lon": -74.016886
+},
+"straight_km": 3.8
+},
+{
+"id": "h005",
+"stratum": "metro_short",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.77032,
+"lon": -73.894688
+},
+"destination": {
+"lat": 40.771974,
+"lon": -73.87614
+},
+"straight_km": 1.6
+},
+{
+"id": "h006",
+"stratum": "metro_short",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.804389,
+"lon": -74.006797
+},
+"destination": {
+"lat": 40.79115,
+"lon": -74.001937
+},
+"straight_km": 1.5
+},
+{
+"id": "h007",
+"stratum": "metro_short",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.839797,
+"lon": -73.981392
+},
+"destination": {
+"lat": 40.858705,
+"lon": -73.971006
+},
+"straight_km": 2.3
+},
+{
+"id": "h008",
+"stratum": "metro_short",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.731836,
+"lon": -73.926053
+},
+"destination": {
+"lat": 40.704794,
+"lon": -73.949069
+},
+"straight_km": 3.6
+},
+{
+"id": "h009",
+"stratum": "metro_medium",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.748525,
+"lon": -73.956893
+},
+"destination": {
+"lat": 40.607666,
+"lon": -73.998673
+},
+"straight_km": 16.0
+},
+{
+"id": "h010",
+"stratum": "metro_medium",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.740185,
+"lon": -74.038784
+},
+"destination": {
+"lat": 40.707769,
+"lon": -74.244605
+},
+"straight_km": 17.7
+},
+{
+"id": "h011",
+"stratum": "metro_medium",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.885518,
+"lon": -73.783633
+},
+"destination": {
+"lat": 40.863321,
+"lon": -73.566858
+},
+"straight_km": 18.4
+},
+{
+"id": "h012",
+"stratum": "metro_medium",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.734669,
+"lon": -73.765205
+},
+"destination": {
+"lat": 40.854736,
+"lon": -73.827994
+},
+"straight_km": 14.3
+},
+{
+"id": "h013",
+"stratum": "metro_medium",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.817073,
+"lon": -73.955816
+},
+"destination": {
+"lat": 40.931359,
+"lon": -74.026248
+},
+"straight_km": 14.0
+},
+{
+"id": "h014",
+"stratum": "metro_medium",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.657294,
+"lon": -73.853053
+},
+"destination": {
+"lat": 40.62146,
+"lon": -73.648259
+},
+"straight_km": 17.7
+},
+{
+"id": "h015",
+"stratum": "metro_medium",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.702129,
+"lon": -73.714784
+},
+"destination": {
+"lat": 40.705839,
+"lon": -73.862274
+},
+"straight_km": 12.5
+},
+{
+"id": "h016",
+"stratum": "metro_medium",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.741505,
+"lon": -74.063929
+},
+"destination": {
+"lat": 40.775924,
+"lon": -73.953165
+},
+"straight_km": 10.1
+},
+{
+"id": "h017",
+"stratum": "metro_long",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.755602,
+"lon": -73.976065
+},
+"destination": {
+"lat": 40.886177,
+"lon": -74.538853
+},
+"straight_km": 49.6
+},
+{
+"id": "h018",
+"stratum": "metro_long",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.944992,
+"lon": -73.942209
+},
+"destination": {
+"lat": 41.381006,
+"lon": -73.850917
+},
+"straight_km": 48.8
+},
+{
+"id": "h019",
+"stratum": "metro_long",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.775594,
+"lon": -73.93614
+},
+"destination": {
+"lat": 41.036601,
+"lon": -73.873676
+},
+"straight_km": 29.3
+},
+{
+"id": "h020",
+"stratum": "metro_long",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.760044,
+"lon": -73.688229
+},
+"destination": {
+"lat": 41.120596,
+"lon": -73.927036
+},
+"straight_km": 44.6
+},
+{
+"id": "h021",
+"stratum": "metro_long",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.700308,
+"lon": -73.819616
+},
+"destination": {
+"lat": 40.275908,
+"lon": -74.050145
+},
+"straight_km": 50.8
+},
+{
+"id": "h022",
+"stratum": "metro_long",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.822288,
+"lon": -74.077291
+},
+"destination": {
+"lat": 40.403779,
+"lon": -74.33704
+},
+"straight_km": 51.2
+},
+{
+"id": "h023",
+"stratum": "metro_short",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.515268,
+"lon": -112.097902
+},
+"destination": {
+"lat": 33.543573,
+"lon": -112.041574
+},
+"straight_km": 6.1
+},
+{
+"id": "h024",
+"stratum": "metro_short",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.40743,
+"lon": -111.960793
+},
+"destination": {
+"lat": 33.412751,
+"lon": -111.995859
+},
+"straight_km": 3.3
+},
+{
+"id": "h025",
+"stratum": "metro_short",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.54917,
+"lon": -112.081514
+},
+"destination": {
+"lat": 33.559584,
+"lon": -112.03626
+},
+"straight_km": 4.4
+},
+{
+"id": "h026",
+"stratum": "metro_short",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.45483,
+"lon": -112.060533
+},
+"destination": {
+"lat": 33.44945,
+"lon": -112.041226
+},
+"straight_km": 1.9
+},
+{
+"id": "h027",
+"stratum": "metro_short",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.427511,
+"lon": -112.155743
+},
+"destination": {
+"lat": 33.40288,
+"lon": -112.142252
+},
+"straight_km": 3.0
+},
+{
+"id": "h028",
+"stratum": "metro_short",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.419211,
+"lon": -111.969543
+},
+"destination": {
+"lat": 33.437573,
+"lon": -111.951897
+},
+"straight_km": 2.6
+},
+{
+"id": "h029",
+"stratum": "metro_short",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.451356,
+"lon": -112.064291
+},
+"destination": {
+"lat": 33.401385,
+"lon": -112.090523
+},
+"straight_km": 6.0
+},
+{
+"id": "h030",
+"stratum": "metro_short",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.445625,
+"lon": -112.062102
+},
+"destination": {
+"lat": 33.412106,
+"lon": -112.038772
+},
+"straight_km": 4.3
+},
+{
+"id": "h031",
+"stratum": "metro_medium",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.451369,
+"lon": -112.06516
+},
+"destination": {
+"lat": 33.400126,
+"lon": -111.962791
+},
+"straight_km": 11.1
+},
+{
+"id": "h032",
+"stratum": "metro_medium",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.514693,
+"lon": -111.969964
+},
+"destination": {
+"lat": 33.412865,
+"lon": -111.901578
+},
+"straight_km": 12.9
+},
+{
+"id": "h033",
+"stratum": "metro_medium",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.579703,
+"lon": -111.857899
+},
+"destination": {
+"lat": 33.453542,
+"lon": -111.965951
+},
+"straight_km": 17.2
+},
+{
+"id": "h034",
+"stratum": "metro_medium",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.647072,
+"lon": -112.193541
+},
+"destination": {
+"lat": 33.71669,
+"lon": -112.148074
+},
+"straight_km": 8.8
+},
+{
+"id": "h035",
+"stratum": "metro_medium",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.444015,
+"lon": -111.909471
+},
+"destination": {
+"lat": 33.348456,
+"lon": -111.847535
+},
+"straight_km": 12.0
+},
+{
+"id": "h036",
+"stratum": "metro_medium",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.315716,
+"lon": -112.012773
+},
+"destination": {
+"lat": 33.258338,
+"lon": -111.847042
+},
+"straight_km": 16.7
+},
+{
+"id": "h037",
+"stratum": "metro_medium",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.445187,
+"lon": -112.038997
+},
+"destination": {
+"lat": 33.403134,
+"lon": -111.96077
+},
+"straight_km": 8.6
+},
+{
+"id": "h038",
+"stratum": "metro_medium",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.491475,
+"lon": -112.080497
+},
+"destination": {
+"lat": 33.568645,
+"lon": -112.056826
+},
+"straight_km": 8.8
+},
+{
+"id": "h039",
+"stratum": "metro_long",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.46685,
+"lon": -111.93209
+},
+"destination": {
+"lat": 33.770569,
+"lon": -111.700202
+},
+"straight_km": 39.9
+},
+{
+"id": "h040",
+"stratum": "metro_long",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.479048,
+"lon": -112.284696
+},
+"destination": {
+"lat": 33.77491,
+"lon": -112.529927
+},
+"straight_km": 39.8
+},
+{
+"id": "h041",
+"stratum": "metro_long",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.433182,
+"lon": -112.071699
+},
+"destination": {
+"lat": 33.246952,
+"lon": -112.46992
+},
+"straight_km": 42.4
+},
+{
+"id": "h042",
+"stratum": "metro_long",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.513512,
+"lon": -112.2313
+},
+"destination": {
+"lat": 33.710904,
+"lon": -111.919486
+},
+"straight_km": 36.2
+},
+{
+"id": "h043",
+"stratum": "metro_long",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.566174,
+"lon": -112.086936
+},
+"destination": {
+"lat": 33.830201,
+"lon": -112.020291
+},
+"straight_km": 29.8
+},
+{
+"id": "h044",
+"stratum": "metro_long",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.464774,
+"lon": -112.089199
+},
+"destination": {
+"lat": 33.087506,
+"lon": -111.996785
+},
+"straight_km": 42.6
+},
+{
+"id": "h045",
+"stratum": "metro_short",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.745173,
+"lon": -95.352717
+},
+"destination": {
+"lat": 29.732729,
+"lon": -95.341744
+},
+"straight_km": 1.7
+},
+{
+"id": "h046",
+"stratum": "metro_short",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.755315,
+"lon": -95.398948
+},
+"destination": {
+"lat": 29.78254,
+"lon": -95.428921
+},
+"straight_km": 4.2
+},
+{
+"id": "h047",
+"stratum": "metro_short",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.758273,
+"lon": -95.372823
+},
+"destination": {
+"lat": 29.764895,
+"lon": -95.321245
+},
+"straight_km": 5.0
+},
+{
+"id": "h048",
+"stratum": "metro_short",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.731385,
+"lon": -95.38516
+},
+"destination": {
+"lat": 29.709918,
+"lon": -95.38221
+},
+"straight_km": 2.4
+},
+{
+"id": "h049",
+"stratum": "metro_short",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.738652,
+"lon": -95.402012
+},
+"destination": {
+"lat": 29.746797,
+"lon": -95.386
+},
+"straight_km": 1.8
+},
+{
+"id": "h050",
+"stratum": "metro_short",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.781107,
+"lon": -95.314282
+},
+"destination": {
+"lat": 29.780109,
+"lon": -95.260273
+},
+"straight_km": 5.2
+},
+{
+"id": "h051",
+"stratum": "metro_short",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.758194,
+"lon": -95.25374
+},
+"destination": {
+"lat": 29.792675,
+"lon": -95.218715
+},
+"straight_km": 5.1
+},
+{
+"id": "h052",
+"stratum": "metro_short",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.840861,
+"lon": -95.342852
+},
+"destination": {
+"lat": 29.82742,
+"lon": -95.409193
+},
+"straight_km": 6.6
+},
+{
+"id": "h053",
+"stratum": "metro_medium",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.951394,
+"lon": -95.341176
+},
+"destination": {
+"lat": 29.937808,
+"lon": -95.234954
+},
+"straight_km": 10.4
+},
+{
+"id": "h054",
+"stratum": "metro_medium",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.732954,
+"lon": -95.34926
+},
+"destination": {
+"lat": 29.692865,
+"lon": -95.224893
+},
+"straight_km": 12.8
+},
+{
+"id": "h055",
+"stratum": "metro_medium",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.751595,
+"lon": -95.310193
+},
+"destination": {
+"lat": 29.832505,
+"lon": -95.361286
+},
+"straight_km": 10.2
+},
+{
+"id": "h056",
+"stratum": "metro_medium",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.65852,
+"lon": -95.460092
+},
+"destination": {
+"lat": 29.627603,
+"lon": -95.382708
+},
+"straight_km": 8.2
+},
+{
+"id": "h057",
+"stratum": "metro_medium",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.902537,
+"lon": -95.329894
+},
+"destination": {
+"lat": 29.911375,
+"lon": -95.244202
+},
+"straight_km": 8.3
+},
+{
+"id": "h058",
+"stratum": "metro_medium",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.736006,
+"lon": -95.564181
+},
+"destination": {
+"lat": 29.714189,
+"lon": -95.675839
+},
+"straight_km": 11.1
+},
+{
+"id": "h059",
+"stratum": "metro_medium",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.870359,
+"lon": -95.520657
+},
+"destination": {
+"lat": 29.721711,
+"lon": -95.592416
+},
+"straight_km": 17.8
+},
+{
+"id": "h060",
+"stratum": "metro_medium",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.924981,
+"lon": -95.246906
+},
+"destination": {
+"lat": 29.912136,
+"lon": -95.147503
+},
+"straight_km": 9.7
+},
+{
+"id": "h061",
+"stratum": "metro_long",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.744576,
+"lon": -95.275211
+},
+"destination": {
+"lat": 29.69936,
+"lon": -95.02404
+},
+"straight_km": 24.8
+},
+{
+"id": "h062",
+"stratum": "metro_long",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.768582,
+"lon": -95.346251
+},
+"destination": {
+"lat": 29.664134,
+"lon": -95.098063
+},
+"straight_km": 26.6
+},
+{
+"id": "h063",
+"stratum": "metro_long",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.972262,
+"lon": -95.326338
+},
+"destination": {
+"lat": 30.246391,
+"lon": -95.578346
+},
+"straight_km": 38.8
+},
+{
+"id": "h064",
+"stratum": "metro_long",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.92359,
+"lon": -95.429605
+},
+"destination": {
+"lat": 30.255695,
+"lon": -95.394105
+},
+"straight_km": 36.9
+},
+{
+"id": "h065",
+"stratum": "metro_long",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.775189,
+"lon": -95.372472
+},
+"destination": {
+"lat": 29.379744,
+"lon": -95.330782
+},
+"straight_km": 43.9
+},
+{
+"id": "h066",
+"stratum": "metro_long",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.78184,
+"lon": -95.335844
+},
+"destination": {
+"lat": 29.691442,
+"lon": -95.878402
+},
+"straight_km": 53.4
+},
+{
+"id": "h067",
+"stratum": "metro_short",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.978477,
+"lon": -75.108481
+},
+"destination": {
+"lat": 40.008606,
+"lon": -75.164739
+},
+"straight_km": 5.8
+},
+{
+"id": "h068",
+"stratum": "metro_short",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.956543,
+"lon": -75.153596
+},
+"destination": {
+"lat": 39.938668,
+"lon": -75.1421
+},
+"straight_km": 2.2
+},
+{
+"id": "h069",
+"stratum": "metro_short",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.931618,
+"lon": -75.157849
+},
+"destination": {
+"lat": 39.95148,
+"lon": -75.168774
+},
+"straight_km": 2.4
+},
+{
+"id": "h070",
+"stratum": "metro_short",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.985208,
+"lon": -75.172312
+},
+"destination": {
+"lat": 40.008536,
+"lon": -75.234673
+},
+"straight_km": 5.9
+},
+{
+"id": "h071",
+"stratum": "metro_short",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.976354,
+"lon": -75.311753
+},
+"destination": {
+"lat": 39.960156,
+"lon": -75.294367
+},
+"straight_km": 2.3
+},
+{
+"id": "h072",
+"stratum": "metro_short",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.943482,
+"lon": -75.206896
+},
+"destination": {
+"lat": 39.918227,
+"lon": -75.209003
+},
+"straight_km": 2.8
+},
+{
+"id": "h073",
+"stratum": "metro_short",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.987664,
+"lon": -75.166984
+},
+"destination": {
+"lat": 39.943674,
+"lon": -75.196445
+},
+"straight_km": 5.5
+},
+{
+"id": "h074",
+"stratum": "metro_short",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.921654,
+"lon": -75.298856
+},
+"destination": {
+"lat": 39.909129,
+"lon": -75.354004
+},
+"straight_km": 4.9
+},
+{
+"id": "h075",
+"stratum": "metro_medium",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.938329,
+"lon": -75.27182
+},
+"destination": {
+"lat": 39.821187,
+"lon": -75.155119
+},
+"straight_km": 16.3
+},
+{
+"id": "h076",
+"stratum": "metro_medium",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.893604,
+"lon": -75.21044
+},
+"destination": {
+"lat": 39.793191,
+"lon": -75.324979
+},
+"straight_km": 14.8
+},
+{
+"id": "h077",
+"stratum": "metro_medium",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.1232,
+"lon": -75.224138
+},
+"destination": {
+"lat": 40.25378,
+"lon": -75.305874
+},
+"straight_km": 16.0
+},
+{
+"id": "h078",
+"stratum": "metro_medium",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.964033,
+"lon": -75.244388
+},
+"destination": {
+"lat": 40.003092,
+"lon": -75.071687
+},
+"straight_km": 15.4
+},
+{
+"id": "h079",
+"stratum": "metro_medium",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.991327,
+"lon": -75.152763
+},
+"destination": {
+"lat": 39.828998,
+"lon": -75.285377
+},
+"straight_km": 21.2
+},
+{
+"id": "h080",
+"stratum": "metro_medium",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.039919,
+"lon": -75.016211
+},
+"destination": {
+"lat": 40.085972,
+"lon": -75.178601
+},
+"straight_km": 14.7
+},
+{
+"id": "h081",
+"stratum": "metro_medium",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.895449,
+"lon": -75.233418
+},
+"destination": {
+"lat": 39.885932,
+"lon": -75.425225
+},
+"straight_km": 16.4
+},
+{
+"id": "h082",
+"stratum": "metro_medium",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.045624,
+"lon": -75.395749
+},
+"destination": {
+"lat": 40.100098,
+"lon": -75.622304
+},
+"straight_km": 20.2
+},
+{
+"id": "h083",
+"stratum": "metro_long",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.822223,
+"lon": -75.143735
+},
+"destination": {
+"lat": 40.307686,
+"lon": -75.263187
+},
+"straight_km": 54.6
+},
+{
+"id": "h084",
+"stratum": "metro_long",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.951046,
+"lon": -75.218679
+},
+"destination": {
+"lat": 39.796603,
+"lon": -75.598628
+},
+"straight_km": 36.7
+},
+{
+"id": "h085",
+"stratum": "metro_long",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.956333,
+"lon": -75.170939
+},
+"destination": {
+"lat": 39.63333,
+"lon": -75.358856
+},
+"straight_km": 39.2
+},
+{
+"id": "h086",
+"stratum": "metro_long",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.934268,
+"lon": -75.16657
+},
+"destination": {
+"lat": 40.022906,
+"lon": -75.514431
+},
+"straight_km": 31.3
+},
+{
+"id": "h087",
+"stratum": "metro_long",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.93339,
+"lon": -75.309327
+},
+"destination": {
+"lat": 40.265725,
+"lon": -75.331107
+},
+"straight_km": 36.8
+},
+{
+"id": "h088",
+"stratum": "metro_long",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.002799,
+"lon": -75.137847
+},
+"destination": {
+"lat": 40.072924,
+"lon": -75.506044
+},
+"straight_km": 32.3
+},
+{
+"id": "h089",
+"stratum": "metro_short",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 44.935784,
+"lon": -93.220408
+},
+"destination": {
+"lat": 44.899761,
+"lon": -93.258987
+},
+"straight_km": 5.0
+},
+{
+"id": "h090",
+"stratum": "metro_short",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 45.004842,
+"lon": -93.383935
+},
+"destination": {
+"lat": 44.989143,
+"lon": -93.382754
+},
+"straight_km": 1.7
+},
+{
+"id": "h091",
+"stratum": "metro_short",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 45.008509,
+"lon": -93.110036
+},
+"destination": {
+"lat": 44.968984,
+"lon": -93.171816
+},
+"straight_km": 6.5
+},
+{
+"id": "h092",
+"stratum": "metro_short",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 44.953841,
+"lon": -93.233114
+},
+"destination": {
+"lat": 45.005245,
+"lon": -93.257556
+},
+"straight_km": 6.0
+},
+{
+"id": "h093",
+"stratum": "metro_short",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 44.96174,
+"lon": -93.224485
+},
+"destination": {
+"lat": 44.941355,
+"lon": -93.235924
+},
+"straight_km": 2.4
+},
+{
+"id": "h094",
+"stratum": "metro_short",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 44.93775,
+"lon": -93.228273
+},
+"destination": {
+"lat": 44.968914,
+"lon": -93.267654
+},
+"straight_km": 4.6
+},
+{
+"id": "h095",
+"stratum": "metro_short",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 45.013414,
+"lon": -93.11968
+},
+"destination": {
+"lat": 44.991853,
+"lon": -93.10967
+},
+"straight_km": 2.5
+},
+{
+"id": "h096",
+"stratum": "metro_short",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 45.038102,
+"lon": -93.167079
+},
+"destination": {
+"lat": 45.064619,
+"lon": -93.199453
+},
+"straight_km": 3.9
+},
+{
+"id": "h097",
+"stratum": "metro_medium",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 45.178259,
+"lon": -93.263051
+},
+"destination": {
+"lat": 45.120556,
+"lon": -93.422082
+},
+"straight_km": 14.0
+},
+{
+"id": "h098",
+"stratum": "metro_medium",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 44.880994,
+"lon": -93.152204
+},
+"destination": {
+"lat": 44.729768,
+"lon": -93.070851
+},
+"straight_km": 17.9
+},
+{
+"id": "h099",
+"stratum": "metro_medium",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 45.004915,
+"lon": -93.025192
+},
+"destination": {
+"lat": 45.000133,
+"lon": -93.136267
+},
+"straight_km": 8.8
+},
+{
+"id": "h100",
+"stratum": "metro_medium",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 44.844394,
+"lon": -93.189221
+},
+"destination": {
+"lat": 44.921577,
+"lon": -93.211483
+},
+"straight_km": 8.7
+},
+{
+"id": "h101",
+"stratum": "metro_medium",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 44.978708,
+"lon": -93.228099
+},
+"destination": {
+"lat": 44.89009,
+"lon": -93.272938
+},
+"straight_km": 10.4
+},
+{
+"id": "h102",
+"stratum": "metro_medium",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 44.98079,
+"lon": -93.328795
+},
+"destination": {
+"lat": 44.958285,
+"lon": -93.21933
+},
+"straight_km": 9.0
+},
+{
+"id": "h103",
+"stratum": "metro_medium",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 44.795777,
+"lon": -93.258151
+},
+"destination": {
+"lat": 44.876677,
+"lon": -93.409279
+},
+"straight_km": 14.9
+},
+{
+"id": "h104",
+"stratum": "metro_medium",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 45.021263,
+"lon": -93.417587
+},
+"destination": {
+"lat": 45.137723,
+"lon": -93.422441
+},
+"straight_km": 12.9
+},
+{
+"id": "h105",
+"stratum": "metro_long",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 44.992042,
+"lon": -93.001252
+},
+"destination": {
+"lat": 45.347885,
+"lon": -93.36894
+},
+"straight_km": 48.8
+},
+{
+"id": "h106",
+"stratum": "metro_long",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 44.9454,
+"lon": -93.126265
+},
+"destination": {
+"lat": 44.663388,
+"lon": -93.318485
+},
+"straight_km": 34.7
+},
+{
+"id": "h107",
+"stratum": "metro_long",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 44.99561,
+"lon": -93.110907
+},
+"destination": {
+"lat": 45.454411,
+"lon": -92.963586
+},
+"straight_km": 52.0
+},
+{
+"id": "h108",
+"stratum": "metro_long",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 45.018646,
+"lon": -93.230713
+},
+"destination": {
+"lat": 45.348657,
+"lon": -93.223748
+},
+"straight_km": 36.5
+},
+{
+"id": "h109",
+"stratum": "metro_long",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 45.091099,
+"lon": -93.517476
+},
+"destination": {
+"lat": 45.011255,
+"lon": -94.068568
+},
+"straight_km": 44.2
+},
+{
+"id": "h110",
+"stratum": "metro_long",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 45.013493,
+"lon": -93.099927
+},
+"destination": {
+"lat": 44.703058,
+"lon": -93.176748
+},
+"straight_km": 34.9
+},
+{
+"id": "h111",
+"stratum": "metro_short",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.878565,
+"lon": -80.287579
+},
+"destination": {
+"lat": 25.846918,
+"lon": -80.325769
+},
+"straight_km": 5.2
+},
+{
+"id": "h112",
+"stratum": "metro_short",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.820705,
+"lon": -80.248811
+},
+"destination": {
+"lat": 25.811111,
+"lon": -80.197426
+},
+"straight_km": 5.3
+},
+{
+"id": "h113",
+"stratum": "metro_short",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.802204,
+"lon": -80.221528
+},
+"destination": {
+"lat": 25.787442,
+"lon": -80.211003
+},
+"straight_km": 1.9
+},
+{
+"id": "h114",
+"stratum": "metro_short",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.74607,
+"lon": -80.195821
+},
+"destination": {
+"lat": 25.716418,
+"lon": -80.152661
+},
+"straight_km": 5.4
+},
+{
+"id": "h115",
+"stratum": "metro_short",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.68688,
+"lon": -80.269388
+},
+"destination": {
+"lat": 25.725632,
+"lon": -80.290269
+},
+"straight_km": 4.8
+},
+{
+"id": "h116",
+"stratum": "metro_short",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.795098,
+"lon": -80.186936
+},
+"destination": {
+"lat": 25.758746,
+"lon": -80.19401
+},
+"straight_km": 4.1
+},
+{
+"id": "h117",
+"stratum": "metro_short",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.820811,
+"lon": -80.122772
+},
+"destination": {
+"lat": 25.782923,
+"lon": -80.132883
+},
+"straight_km": 4.3
+},
+{
+"id": "h118",
+"stratum": "metro_short",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.807475,
+"lon": -80.291742
+},
+"destination": {
+"lat": 25.83164,
+"lon": -80.33396
+},
+"straight_km": 5.0
+},
+{
+"id": "h119",
+"stratum": "metro_medium",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.690785,
+"lon": -80.359965
+},
+"destination": {
+"lat": 25.757015,
+"lon": -80.448765
+},
+"straight_km": 11.5
+},
+{
+"id": "h120",
+"stratum": "metro_medium",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.893439,
+"lon": -80.388077
+},
+"destination": {
+"lat": 26.02701,
+"lon": -80.361493
+},
+"straight_km": 15.0
+},
+{
+"id": "h121",
+"stratum": "metro_medium",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.957062,
+"lon": -80.119847
+},
+"destination": {
+"lat": 25.964431,
+"lon": -80.265241
+},
+"straight_km": 14.6
+},
+{
+"id": "h122",
+"stratum": "metro_medium",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.75179,
+"lon": -80.34383
+},
+"destination": {
+"lat": 25.871081,
+"lon": -80.283741
+},
+"straight_km": 14.5
+},
+{
+"id": "h123",
+"stratum": "metro_medium",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.808277,
+"lon": -80.265778
+},
+"destination": {
+"lat": 25.779168,
+"lon": -80.130909
+},
+"straight_km": 13.9
+},
+{
+"id": "h124",
+"stratum": "metro_medium",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.709288,
+"lon": -80.278718
+},
+"destination": {
+"lat": 25.835047,
+"lon": -80.354157
+},
+"straight_km": 15.8
+},
+{
+"id": "h125",
+"stratum": "metro_medium",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.879772,
+"lon": -80.295949
+},
+"destination": {
+"lat": 26.014606,
+"lon": -80.407144
+},
+"straight_km": 18.6
+},
+{
+"id": "h126",
+"stratum": "metro_medium",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.941854,
+"lon": -80.281381
+},
+"destination": {
+"lat": 26.031253,
+"lon": -80.385332
+},
+"straight_km": 14.3
+},
+{
+"id": "h127",
+"stratum": "metro_long",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.778545,
+"lon": -80.313605
+},
+"destination": {
+"lat": 26.093275,
+"lon": -80.224057
+},
+"straight_km": 35.9
+},
+{
+"id": "h128",
+"stratum": "metro_long",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.888396,
+"lon": -80.299717
+},
+"destination": {
+"lat": 25.581166,
+"lon": -80.527073
+},
+"straight_km": 40.9
+},
+{
+"id": "h129",
+"stratum": "metro_long",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.807265,
+"lon": -80.23951
+},
+"destination": {
+"lat": 26.100894,
+"lon": -80.377557
+},
+"straight_km": 35.3
+},
+{
+"id": "h130",
+"stratum": "metro_long",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.867263,
+"lon": -80.314858
+},
+"destination": {
+"lat": 26.133468,
+"lon": -80.176121
+},
+"straight_km": 32.5
+},
+{
+"id": "h131",
+"stratum": "metro_long",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.771359,
+"lon": -80.296193
+},
+"destination": {
+"lat": 26.044098,
+"lon": -80.428916
+},
+"straight_km": 33.0
+},
+{
+"id": "h132",
+"stratum": "metro_long",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.793825,
+"lon": -80.297714
+},
+"destination": {
+"lat": 25.572579,
+"lon": -80.534214
+},
+"straight_km": 34.1
+},
+{
+"id": "h133",
+"stratum": "metro_short",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.808849,
+"lon": -122.315252
+},
+"destination": {
+"lat": 37.807035,
+"lon": -122.322135
+},
+"straight_km": 0.6
+},
+{
+"id": "h134",
+"stratum": "metro_short",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.69563,
+"lon": -122.186527
+},
+"destination": {
+"lat": 37.679599,
+"lon": -122.13694
+},
+"straight_km": 4.7
+},
+{
+"id": "h135",
+"stratum": "metro_short",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.756762,
+"lon": -122.256739
+},
+"destination": {
+"lat": 37.744182,
+"lon": -122.195225
+},
+"straight_km": 5.6
+},
+{
+"id": "h136",
+"stratum": "metro_short",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.649054,
+"lon": -122.409115
+},
+"destination": {
+"lat": 37.617554,
+"lon": -122.384867
+},
+"straight_km": 4.1
+},
+{
+"id": "h137",
+"stratum": "metro_short",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.794386,
+"lon": -122.393364
+},
+"destination": {
+"lat": 37.787166,
+"lon": -122.389082
+},
+"straight_km": 0.9
+},
+{
+"id": "h138",
+"stratum": "metro_short",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.776405,
+"lon": -122.286405
+},
+"destination": {
+"lat": 37.78925,
+"lon": -122.286672
+},
+"straight_km": 1.4
+},
+{
+"id": "h139",
+"stratum": "metro_short",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.628644,
+"lon": -122.375896
+},
+"destination": {
+"lat": 37.585701,
+"lon": -122.378004
+},
+"straight_km": 4.8
+},
+{
+"id": "h140",
+"stratum": "metro_short",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.762316,
+"lon": -122.271453
+},
+"destination": {
+"lat": 37.803127,
+"lon": -122.317757
+},
+"straight_km": 6.1
+},
+{
+"id": "h141",
+"stratum": "metro_medium",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.738805,
+"lon": -122.180325
+},
+"destination": {
+"lat": 37.829552,
+"lon": -122.216513
+},
+"straight_km": 10.5
+},
+{
+"id": "h142",
+"stratum": "metro_medium",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.834358,
+"lon": -122.474704
+},
+"destination": {
+"lat": 37.820418,
+"lon": -122.297641
+},
+"straight_km": 15.6
+},
+{
+"id": "h143",
+"stratum": "metro_medium",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.711292,
+"lon": -122.485415
+},
+"destination": {
+"lat": 37.803127,
+"lon": -122.317757
+},
+"straight_km": 17.9
+},
+{
+"id": "h144",
+"stratum": "metro_medium",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.818251,
+"lon": -122.146521
+},
+"destination": {
+"lat": 37.876402,
+"lon": -122.285029
+},
+"straight_km": 13.8
+},
+{
+"id": "h145",
+"stratum": "metro_medium",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.823286,
+"lon": -122.247969
+},
+"destination": {
+"lat": 37.97281,
+"lon": -122.321086
+},
+"straight_km": 17.7
+},
+{
+"id": "h146",
+"stratum": "metro_medium",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.825504,
+"lon": -122.207748
+},
+"destination": {
+"lat": 37.930805,
+"lon": -122.294751
+},
+"straight_km": 13.9
+},
+{
+"id": "h147",
+"stratum": "metro_medium",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.904448,
+"lon": -122.219744
+},
+"destination": {
+"lat": 37.987594,
+"lon": -122.35555
+},
+"straight_km": 15.1
+},
+{
+"id": "h148",
+"stratum": "metro_medium",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.723179,
+"lon": -122.431649
+},
+"destination": {
+"lat": 37.793471,
+"lon": -122.45413
+},
+"straight_km": 8.0
+},
+{
+"id": "h149",
+"stratum": "metro_long",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.776706,
+"lon": -122.41412
+},
+"destination": {
+"lat": 37.584986,
+"lon": -122.029138
+},
+"straight_km": 40.0
+},
+{
+"id": "h150",
+"stratum": "metro_long",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.786989,
+"lon": -122.288962
+},
+"destination": {
+"lat": 37.343729,
+"lon": -122.19513
+},
+"straight_km": 49.7
+},
+{
+"id": "h151",
+"stratum": "metro_long",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.713851,
+"lon": -122.404482
+},
+"destination": {
+"lat": 37.738221,
+"lon": -122.076323
+},
+"straight_km": 29.0
+},
+{
+"id": "h152",
+"stratum": "metro_long",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.755474,
+"lon": -122.242965
+},
+"destination": {
+"lat": 37.986453,
+"lon": -121.735192
+},
+"straight_km": 51.4
+},
+{
+"id": "h153",
+"stratum": "metro_long",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.845533,
+"lon": -122.236475
+},
+"destination": {
+"lat": 38.24353,
+"lon": -122.421618
+},
+"straight_km": 46.9
+},
+{
+"id": "h154",
+"stratum": "metro_long",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.711555,
+"lon": -122.45356
+},
+"destination": {
+"lat": 37.897534,
+"lon": -122.08061
+},
+"straight_km": 38.7
+},
+{
+"id": "h155",
+"stratum": "metro_short",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.219073,
+"lon": -86.870829
+},
+"destination": {
+"lat": 36.207691,
+"lon": -86.819856
+},
+"straight_km": 4.7
+},
+{
+"id": "h156",
+"stratum": "metro_short",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.149528,
+"lon": -86.784545
+},
+"destination": {
+"lat": 36.183292,
+"lon": -86.841975
+},
+"straight_km": 6.4
+},
+{
+"id": "h157",
+"stratum": "metro_short",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.166194,
+"lon": -86.931286
+},
+"destination": {
+"lat": 36.154892,
+"lon": -86.885534
+},
+"straight_km": 4.3
+},
+{
+"id": "h158",
+"stratum": "metro_short",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.144081,
+"lon": -86.634656
+},
+"destination": {
+"lat": 36.085316,
+"lon": -86.624558
+},
+"straight_km": 6.6
+},
+{
+"id": "h159",
+"stratum": "metro_short",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.208806,
+"lon": -86.744265
+},
+"destination": {
+"lat": 36.215892,
+"lon": -86.760906
+},
+"straight_km": 1.7
+},
+{
+"id": "h160",
+"stratum": "metro_short",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.236584,
+"lon": -86.7493
+},
+"destination": {
+"lat": 36.240368,
+"lon": -86.69049
+},
+"straight_km": 5.3
+},
+{
+"id": "h161",
+"stratum": "metro_short",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.157868,
+"lon": -86.79965
+},
+"destination": {
+"lat": 36.195741,
+"lon": -86.795592
+},
+"straight_km": 4.2
+},
+{
+"id": "h162",
+"stratum": "metro_short",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.140914,
+"lon": -86.835693
+},
+"destination": {
+"lat": 36.119589,
+"lon": -86.795609
+},
+"straight_km": 4.3
+},
+{
+"id": "h163",
+"stratum": "metro_medium",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 35.987378,
+"lon": -86.879132
+},
+"destination": {
+"lat": 35.95179,
+"lon": -86.798565
+},
+"straight_km": 8.3
+},
+{
+"id": "h164",
+"stratum": "metro_medium",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.121625,
+"lon": -87.03074
+},
+"destination": {
+"lat": 36.150048,
+"lon": -87.234352
+},
+"straight_km": 18.6
+},
+{
+"id": "h165",
+"stratum": "metro_medium",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.165976,
+"lon": -86.699624
+},
+"destination": {
+"lat": 36.053983,
+"lon": -86.605965
+},
+"straight_km": 15.0
+},
+{
+"id": "h166",
+"stratum": "metro_medium",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.085931,
+"lon": -87.025356
+},
+"destination": {
+"lat": 36.000804,
+"lon": -87.080351
+},
+"straight_km": 10.6
+},
+{
+"id": "h167",
+"stratum": "metro_medium",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.168313,
+"lon": -86.781974
+},
+"destination": {
+"lat": 36.118035,
+"lon": -86.956715
+},
+"straight_km": 16.7
+},
+{
+"id": "h168",
+"stratum": "metro_medium",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.020722,
+"lon": -86.745074
+},
+"destination": {
+"lat": 36.185154,
+"lon": -86.752862
+},
+"straight_km": 18.2
+},
+{
+"id": "h169",
+"stratum": "metro_medium",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.112674,
+"lon": -86.568746
+},
+"destination": {
+"lat": 36.229634,
+"lon": -86.737935
+},
+"straight_km": 20.0
+},
+{
+"id": "h170",
+"stratum": "metro_medium",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.079063,
+"lon": -86.823061
+},
+"destination": {
+"lat": 36.172212,
+"lon": -86.739976
+},
+"straight_km": 12.7
+},
+{
+"id": "h171",
+"stratum": "metro_long",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.05538,
+"lon": -86.6195
+},
+"destination": {
+"lat": 35.787055,
+"lon": -87.086167
+},
+"straight_km": 51.5
+},
+{
+"id": "h172",
+"stratum": "metro_long",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.231488,
+"lon": -86.616855
+},
+"destination": {
+"lat": 36.548126,
+"lon": -86.359692
+},
+"straight_km": 41.9
+},
+{
+"id": "h173",
+"stratum": "metro_long",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.217383,
+"lon": -86.819853
+},
+"destination": {
+"lat": 35.843152,
+"lon": -87.157075
+},
+"straight_km": 51.3
+},
+{
+"id": "h174",
+"stratum": "metro_long",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 35.954547,
+"lon": -86.713684
+},
+"destination": {
+"lat": 36.374559,
+"lon": -86.832405
+},
+"straight_km": 47.7
+},
+{
+"id": "h175",
+"stratum": "metro_long",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.034736,
+"lon": -86.9795
+},
+"destination": {
+"lat": 35.634817,
+"lon": -87.137524
+},
+"straight_km": 46.5
+},
+{
+"id": "h176",
+"stratum": "metro_long",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.038107,
+"lon": -86.842312
+},
+"destination": {
+"lat": 36.254619,
+"lon": -86.375646
+},
+"straight_km": 48.3
+},
+{
+"id": "h177",
+"stratum": "metro_short",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.597195,
+"lon": -90.359363
+},
+"destination": {
+"lat": 38.578167,
+"lon": -90.422482
+},
+"straight_km": 5.9
+},
+{
+"id": "h178",
+"stratum": "metro_short",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.695901,
+"lon": -90.226069
+},
+"destination": {
+"lat": 38.721969,
+"lon": -90.25
+},
+"straight_km": 3.6
+},
+{
+"id": "h179",
+"stratum": "metro_short",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.695354,
+"lon": -90.312554
+},
+"destination": {
+"lat": 38.683418,
+"lon": -90.292101
+},
+"straight_km": 2.2
+},
+{
+"id": "h180",
+"stratum": "metro_short",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.643117,
+"lon": -90.253794
+},
+"destination": {
+"lat": 38.661767,
+"lon": -90.245267
+},
+"straight_km": 2.2
+},
+{
+"id": "h181",
+"stratum": "metro_short",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.558982,
+"lon": -90.243003
+},
+"destination": {
+"lat": 38.607746,
+"lon": -90.214741
+},
+"straight_km": 5.9
+},
+{
+"id": "h182",
+"stratum": "metro_short",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.642173,
+"lon": -90.288113
+},
+"destination": {
+"lat": 38.644681,
+"lon": -90.326419
+},
+"straight_km": 3.3
+},
+{
+"id": "h183",
+"stratum": "metro_short",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.6264,
+"lon": -90.233755
+},
+"destination": {
+"lat": 38.597479,
+"lon": -90.1986
+},
+"straight_km": 4.4
+},
+{
+"id": "h184",
+"stratum": "metro_short",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.646062,
+"lon": -90.233583
+},
+"destination": {
+"lat": 38.608702,
+"lon": -90.249075
+},
+"straight_km": 4.3
+},
+{
+"id": "h185",
+"stratum": "metro_medium",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.511184,
+"lon": -90.388364
+},
+"destination": {
+"lat": 38.528749,
+"lon": -90.598453
+},
+"straight_km": 18.4
+},
+{
+"id": "h186",
+"stratum": "metro_medium",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.602772,
+"lon": -90.038193
+},
+"destination": {
+"lat": 38.76397,
+"lon": -90.068552
+},
+"straight_km": 18.0
+},
+{
+"id": "h187",
+"stratum": "metro_medium",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.644377,
+"lon": -89.987248
+},
+"destination": {
+"lat": 38.48561,
+"lon": -90.060067
+},
+"straight_km": 18.7
+},
+{
+"id": "h188",
+"stratum": "metro_medium",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.491378,
+"lon": -90.346585
+},
+"destination": {
+"lat": 38.618287,
+"lon": -90.220191
+},
+"straight_km": 17.8
+},
+{
+"id": "h189",
+"stratum": "metro_medium",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.678768,
+"lon": -90.308214
+},
+"destination": {
+"lat": 38.698149,
+"lon": -90.176963
+},
+"straight_km": 11.6
+},
+{
+"id": "h190",
+"stratum": "metro_medium",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.606797,
+"lon": -90.230842
+},
+"destination": {
+"lat": 38.550664,
+"lon": -90.34509
+},
+"straight_km": 11.7
+},
+{
+"id": "h191",
+"stratum": "metro_medium",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.747415,
+"lon": -90.157671
+},
+"destination": {
+"lat": 38.82634,
+"lon": -89.982457
+},
+"straight_km": 17.5
+},
+{
+"id": "h192",
+"stratum": "metro_medium",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.641931,
+"lon": -90.274923
+},
+"destination": {
+"lat": 38.643939,
+"lon": -90.115939
+},
+"straight_km": 13.8
+},
+{
+"id": "h193",
+"stratum": "metro_long",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.815544,
+"lon": -90.372589
+},
+"destination": {
+"lat": 39.027352,
+"lon": -90.112261
+},
+"straight_km": 32.5
+},
+{
+"id": "h194",
+"stratum": "metro_long",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.463776,
+"lon": -90.084259
+},
+"destination": {
+"lat": 38.177813,
+"lon": -90.132887
+},
+"straight_km": 31.9
+},
+{
+"id": "h195",
+"stratum": "metro_long",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.559593,
+"lon": -90.220474
+},
+"destination": {
+"lat": 38.637398,
+"lon": -89.771179
+},
+"straight_km": 40.0
+},
+{
+"id": "h196",
+"stratum": "metro_long",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.628617,
+"lon": -90.251861
+},
+"destination": {
+"lat": 38.618751,
+"lon": -90.594727
+},
+"straight_km": 29.8
+},
+{
+"id": "h197",
+"stratum": "metro_long",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.658655,
+"lon": -90.094359
+},
+"destination": {
+"lat": 38.366492,
+"lon": -89.967383
+},
+"straight_km": 34.1
+},
+{
+"id": "h198",
+"stratum": "metro_long",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.476003,
+"lon": -90.287947
+},
+"destination": {
+"lat": 38.712027,
+"lon": -90.153051
+},
+"straight_km": 28.6
+},
+{
+"id": "h199",
+"stratum": "metro_short",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.896801,
+"lon": -78.978901
+},
+"destination": {
+"lat": 35.945483,
+"lon": -78.93759
+},
+"straight_km": 6.5
+},
+{
+"id": "h200",
+"stratum": "metro_short",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.971686,
+"lon": -78.890009
+},
+"destination": {
+"lat": 35.987887,
+"lon": -78.890266
+},
+"straight_km": 1.8
+},
+{
+"id": "h201",
+"stratum": "metro_short",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.951856,
+"lon": -78.933865
+},
+"destination": {
+"lat": 35.915289,
+"lon": -78.891546
+},
+"straight_km": 5.6
+},
+{
+"id": "h202",
+"stratum": "metro_short",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.823969,
+"lon": -78.795579
+},
+"destination": {
+"lat": 35.868483,
+"lon": -78.829273
+},
+"straight_km": 5.8
+},
+{
+"id": "h203",
+"stratum": "metro_short",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.962488,
+"lon": -78.727632
+},
+"destination": {
+"lat": 35.978682,
+"lon": -78.780326
+},
+"straight_km": 5.1
+},
+{
+"id": "h204",
+"stratum": "metro_short",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.977042,
+"lon": -78.826257
+},
+"destination": {
+"lat": 35.959739,
+"lon": -78.826491
+},
+"straight_km": 1.9
+},
+{
+"id": "h205",
+"stratum": "metro_short",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.844948,
+"lon": -78.858201
+},
+"destination": {
+"lat": 35.887196,
+"lon": -78.913426
+},
+"straight_km": 6.8
+},
+{
+"id": "h206",
+"stratum": "metro_short",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.9901,
+"lon": -78.786623
+},
+"destination": {
+"lat": 35.956796,
+"lon": -78.741359
+},
+"straight_km": 5.5
+},
+{
+"id": "h207",
+"stratum": "metro_medium",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.901335,
+"lon": -79.031844
+},
+"destination": {
+"lat": 35.995546,
+"lon": -79.180861
+},
+"straight_km": 17.0
+},
+{
+"id": "h208",
+"stratum": "metro_medium",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.845909,
+"lon": -79.034411
+},
+"destination": {
+"lat": 36.00261,
+"lon": -78.997548
+},
+"straight_km": 17.6
+},
+{
+"id": "h209",
+"stratum": "metro_medium",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.977838,
+"lon": -78.749926
+},
+"destination": {
+"lat": 35.914876,
+"lon": -78.819267
+},
+"straight_km": 9.4
+},
+{
+"id": "h210",
+"stratum": "metro_medium",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.913834,
+"lon": -78.806319
+},
+"destination": {
+"lat": 35.879864,
+"lon": -78.957939
+},
+"straight_km": 14.2
+},
+{
+"id": "h211",
+"stratum": "metro_medium",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.829131,
+"lon": -78.900334
+},
+"destination": {
+"lat": 35.824518,
+"lon": -79.071694
+},
+"straight_km": 15.5
+},
+{
+"id": "h212",
+"stratum": "metro_medium",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 36.103598,
+"lon": -78.93824
+},
+"destination": {
+"lat": 36.157618,
+"lon": -79.087239
+},
+"straight_km": 14.7
+},
+{
+"id": "h213",
+"stratum": "metro_medium",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.745682,
+"lon": -78.702965
+},
+"destination": {
+"lat": 35.589941,
+"lon": -78.614844
+},
+"straight_km": 19.0
+},
+{
+"id": "h214",
+"stratum": "metro_medium",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 36.079033,
+"lon": -78.76655
+},
+"destination": {
+"lat": 36.113373,
+"lon": -78.859452
+},
+"straight_km": 9.2
+},
+{
+"id": "h215",
+"stratum": "metro_long",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.911532,
+"lon": -78.767442
+},
+"destination": {
+"lat": 35.671101,
+"lon": -78.816065
+},
+"straight_km": 26.9
+},
+{
+"id": "h216",
+"stratum": "metro_long",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.748563,
+"lon": -78.905301
+},
+"destination": {
+"lat": 35.500149,
+"lon": -78.934605
+},
+"straight_km": 27.6
+},
+{
+"id": "h217",
+"stratum": "metro_long",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.945162,
+"lon": -78.834407
+},
+"destination": {
+"lat": 36.212906,
+"lon": -78.557337
+},
+"straight_km": 38.7
+},
+{
+"id": "h218",
+"stratum": "metro_long",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.889596,
+"lon": -79.00102
+},
+"destination": {
+"lat": 36.240267,
+"lon": -78.874634
+},
+"straight_km": 40.4
+},
+{
+"id": "h219",
+"stratum": "metro_long",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.931827,
+"lon": -78.841199
+},
+"destination": {
+"lat": 35.763945,
+"lon": -79.401729
+},
+"straight_km": 53.9
+},
+{
+"id": "h220",
+"stratum": "metro_long",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 36.004317,
+"lon": -78.939578
+},
+"destination": {
+"lat": 36.011945,
+"lon": -78.605008
+},
+"straight_km": 30.1
+},
+{
+"id": "h221",
+"stratum": "town_short",
+"place": "State College",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.822419,
+"lon": -77.823015
+},
+"destination": {
+"lat": 40.880937,
+"lon": -77.793346
+},
+"straight_km": 6.9
+},
+{
+"id": "h222",
+"stratum": "town_short",
+"place": "State College",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.809658,
+"lon": -77.893007
+},
+"destination": {
+"lat": 40.811383,
+"lon": -77.865678
+},
+"straight_km": 2.3
+},
+{
+"id": "h223",
+"stratum": "rural",
+"place": "State College",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.825507,
+"lon": -77.857782
+},
+"destination": {
+"lat": 40.869406,
+"lon": -77.261685
+},
+"straight_km": 50.4
+},
+{
+"id": "h224",
+"stratum": "rural",
+"place": "State College",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.993167,
+"lon": -78.081277
+},
+"destination": {
+"lat": 41.181606,
+"lon": -78.34613
+},
+"straight_km": 30.5
+},
+{
+"id": "h225",
+"stratum": "rural",
+"place": "State College",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.779353,
+"lon": -78.145917
+},
+"destination": {
+"lat": 40.615408,
+"lon": -77.999787
+},
+"straight_km": 21.9
+},
+{
+"id": "h226",
+"stratum": "town_short",
+"place": "Fargo",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 46.906377,
+"lon": -96.822561
+},
+"destination": {
+"lat": 46.858573,
+"lon": -96.777267
+},
+"straight_km": 6.3
+},
+{
+"id": "h227",
+"stratum": "town_short",
+"place": "Fargo",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 46.865764,
+"lon": -96.811375
+},
+"destination": {
+"lat": 46.919698,
+"lon": -96.861333
+},
+"straight_km": 7.1
+},
+{
+"id": "h228",
+"stratum": "rural",
+"place": "Fargo",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 46.572255,
+"lon": -96.927395
+},
+"destination": {
+"lat": 46.25082,
+"lon": -96.503173
+},
+"straight_km": 48.2
+},
+{
+"id": "h229",
+"stratum": "rural",
+"place": "Fargo",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 46.543739,
+"lon": -96.67721
+},
+"destination": {
+"lat": 46.15218,
+"lon": -97.115366
+},
+"straight_km": 54.8
+},
+{
+"id": "h230",
+"stratum": "rural",
+"place": "Fargo",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 46.963197,
+"lon": -97.198935
+},
+"destination": {
+"lat": 46.905837,
+"lon": -97.933287
+},
+"straight_km": 56.2
+},
+{
+"id": "h231",
+"stratum": "town_short",
+"place": "Eugene",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 44.063456,
+"lon": -123.105638
+},
+"destination": {
+"lat": 44.044092,
+"lon": -123.049046
+},
+"straight_km": 5.0
+},
+{
+"id": "h232",
+"stratum": "town_short",
+"place": "Eugene",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 44.027518,
+"lon": -123.084632
+},
+"destination": {
+"lat": 43.999579,
+"lon": -123.004004
+},
+"straight_km": 7.2
+},
+{
+"id": "h233",
+"stratum": "rural",
+"place": "Eugene",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 44.204123,
+"lon": -123.01019
+},
+"destination": {
+"lat": 44.158468,
+"lon": -122.624831
+},
+"straight_km": 31.2
+},
+{
+"id": "h234",
+"stratum": "rural",
+"place": "Eugene",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 43.750774,
+"lon": -122.987682
+},
+"destination": {
+"lat": 44.048992,
+"lon": -123.461333
+},
+"straight_km": 50.3
+},
+{
+"id": "h235",
+"stratum": "rural",
+"place": "Eugene",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 44.163454,
+"lon": -123.411634
+},
+"destination": {
+"lat": 44.068377,
+"lon": -122.803129
+},
+"straight_km": 49.8
+},
+{
+"id": "h236",
+"stratum": "town_short",
+"place": "Bakersfield",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 35.343934,
+"lon": -119.00692
+},
+"destination": {
+"lat": 35.305354,
+"lon": -119.017336
+},
+"straight_km": 4.4
+},
+{
+"id": "h237",
+"stratum": "town_short",
+"place": "Bakersfield",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 35.33221,
+"lon": -118.994296
+},
+"destination": {
+"lat": 35.308604,
+"lon": -119.011263
+},
+"straight_km": 3.0
+},
+{
+"id": "h238",
+"stratum": "rural",
+"place": "Bakersfield",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 35.414305,
+"lon": -119.117965
+},
+"destination": {
+"lat": 35.480196,
+"lon": -118.973539
+},
+"straight_km": 15.0
+},
+{
+"id": "h239",
+"stratum": "rural",
+"place": "Bakersfield",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 35.47701,
+"lon": -118.876272
+},
+"destination": {
+"lat": 35.955238,
+"lon": -118.576191
+},
+"straight_km": 59.4
+},
+{
+"id": "h240",
+"stratum": "rural",
+"place": "Bakersfield",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 35.318604,
+"lon": -119.057338
+},
+"destination": {
+"lat": 35.235717,
+"lon": -119.446141
+},
+"straight_km": 36.5
+},
+{
+"id": "h241",
+"stratum": "town_short",
+"place": "Knoxville",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.943508,
+"lon": -83.882808
+},
+"destination": {
+"lat": 35.992439,
+"lon": -83.877112
+},
+"straight_km": 5.4
+},
+{
+"id": "h242",
+"stratum": "town_short",
+"place": "Knoxville",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.951332,
+"lon": -83.948226
+},
+"destination": {
+"lat": 35.917049,
+"lon": -83.920686
+},
+"straight_km": 4.5
+},
+{
+"id": "h243",
+"stratum": "rural",
+"place": "Knoxville",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.995901,
+"lon": -83.801449
+},
+"destination": {
+"lat": 35.985479,
+"lon": -83.632323
+},
+"straight_km": 15.3
+},
+{
+"id": "h244",
+"stratum": "rural",
+"place": "Knoxville",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.897829,
+"lon": -84.015296
+},
+"destination": {
+"lat": 36.376988,
+"lon": -83.78415
+},
+"straight_km": 56.9
+},
+{
+"id": "h245",
+"stratum": "rural",
+"place": "Knoxville",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 36.171535,
+"lon": -83.770224
+},
+"destination": {
+"lat": 35.974644,
+"lon": -83.922227
+},
+"straight_km": 25.7
+},
+{
+"id": "h246",
+"stratum": "town_short",
+"place": "Lubbock",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 33.567501,
+"lon": -101.853097
+},
+"destination": {
+"lat": 33.628171,
+"lon": -101.838199
+},
+"straight_km": 6.8
+},
+{
+"id": "h247",
+"stratum": "town_short",
+"place": "Lubbock",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 33.620347,
+"lon": -101.831394
+},
+"destination": {
+"lat": 33.596671,
+"lon": -101.821596
+},
+"straight_km": 2.8
+},
+{
+"id": "h248",
+"stratum": "rural",
+"place": "Lubbock",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 33.360069,
+"lon": -101.61877
+},
+"destination": {
+"lat": 32.877898,
+"lon": -101.597022
+},
+"straight_km": 53.4
+},
+{
+"id": "h249",
+"stratum": "rural",
+"place": "Lubbock",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 33.465458,
+"lon": -101.844703
+},
+"destination": {
+"lat": 33.282987,
+"lon": -101.779634
+},
+"straight_km": 21.1
+},
+{
+"id": "h250",
+"stratum": "rural",
+"place": "Lubbock",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 33.704249,
+"lon": -102.191593
+},
+"destination": {
+"lat": 33.479847,
+"lon": -101.900158
+},
+"straight_km": 36.7
+},
+{
+"id": "h251",
+"stratum": "town_short",
+"place": "Burlington",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 44.453056,
+"lon": -73.211028
+},
+"destination": {
+"lat": 44.405268,
+"lon": -73.177938
+},
+"straight_km": 5.9
+},
+{
+"id": "h252",
+"stratum": "town_short",
+"place": "Burlington",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 44.497,
+"lon": -73.186638
+},
+"destination": {
+"lat": 44.53045,
+"lon": -73.175336
+},
+"straight_km": 3.8
+},
+{
+"id": "h253",
+"stratum": "rural",
+"place": "Burlington",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 44.470592,
+"lon": -73.200439
+},
+"destination": {
+"lat": 44.668401,
+"lon": -73.334898
+},
+"straight_km": 24.3
+},
+{
+"id": "h254",
+"stratum": "rural",
+"place": "Burlington",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 44.465335,
+"lon": -73.156268
+},
+"destination": {
+"lat": 44.833651,
+"lon": -73.543083
+},
+"straight_km": 51.0
+},
+{
+"id": "h255",
+"stratum": "rural",
+"place": "Burlington",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 44.28661,
+"lon": -73.521685
+},
+"destination": {
+"lat": 43.968855,
+"lon": -73.164263
+},
+"straight_km": 45.3
+},
+{
+"id": "h256",
+"stratum": "town_short",
+"place": "Grand Junction",
+"tz": "America/Denver",
+"mode": "car",
+"origin": {
+"lat": 39.067352,
+"lon": -108.576119
+},
+"destination": {
+"lat": 39.073218,
+"lon": -108.626384
+},
+"straight_km": 4.4
+},
+{
+"id": "h257",
+"stratum": "town_short",
+"place": "Grand Junction",
+"tz": "America/Denver",
+"mode": "car",
+"origin": {
+"lat": 39.059361,
+"lon": -108.528662
+},
+"destination": {
+"lat": 39.0412,
+"lon": -108.487431
+},
+"straight_km": 4.1
+},
+{
+"id": "h258",
+"stratum": "rural",
+"place": "Grand Junction",
+"tz": "America/Denver",
+"mode": "car",
+"origin": {
+"lat": 39.178786,
+"lon": -108.65571
+},
+"destination": {
+"lat": 39.595983,
+"lon": -108.823205
+},
+"straight_km": 48.3
+},
+{
+"id": "h259",
+"stratum": "rural",
+"place": "Grand Junction",
+"tz": "America/Denver",
+"mode": "car",
+"origin": {
+"lat": 39.033351,
+"lon": -108.570505
+},
+"destination": {
+"lat": 39.024821,
+"lon": -108.84763
+},
+"straight_km": 24.0
+},
+{
+"id": "h260",
+"stratum": "rural",
+"place": "Grand Junction",
+"tz": "America/Denver",
+"mode": "car",
+"origin": {
+"lat": 39.063429,
+"lon": -108.555978
+},
+"destination": {
+"lat": 38.940957,
+"lon": -107.8973
+},
+"straight_km": 58.6
+},
+{
+"id": "h261",
+"stratum": "town_short",
+"place": "Lafayette",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 30.224654,
+"lon": -92.016948
+},
+"destination": {
+"lat": 30.192461,
+"lon": -92.035759
+},
+"straight_km": 4.0
+},
+{
+"id": "h262",
+"stratum": "town_short",
+"place": "Lafayette",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 30.208444,
+"lon": -92.006974
+},
+"destination": {
+"lat": 30.157521,
+"lon": -91.991024
+},
+"straight_km": 5.8
+},
+{
+"id": "h263",
+"stratum": "rural",
+"place": "Lafayette",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 30.151501,
+"lon": -92.022413
+},
+"destination": {
+"lat": 30.049832,
+"lon": -92.275938
+},
+"straight_km": 26.9
+},
+{
+"id": "h264",
+"stratum": "rural",
+"place": "Lafayette",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 30.294051,
+"lon": -92.159359
+},
+"destination": {
+"lat": 30.153443,
+"lon": -92.345304
+},
+"straight_km": 23.7
+},
+{
+"id": "h265",
+"stratum": "rural",
+"place": "Lafayette",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 30.304726,
+"lon": -91.984593
+},
+"destination": {
+"lat": 30.546824,
+"lon": -92.248326
+},
+"straight_km": 36.8
+},
+{
+"id": "h266",
+"stratum": "town_short",
+"place": "Springfield MO",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 37.208865,
+"lon": -93.286603
+},
+"destination": {
+"lat": 37.237559,
+"lon": -93.326021
+},
+"straight_km": 4.7
+},
+{
+"id": "h267",
+"stratum": "town_short",
+"place": "Springfield MO",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 37.238843,
+"lon": -93.283876
+},
+"destination": {
+"lat": 37.256478,
+"lon": -93.364237
+},
+"straight_km": 7.4
+},
+{
+"id": "h268",
+"stratum": "rural",
+"place": "Springfield MO",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 37.20914,
+"lon": -93.248115
+},
+"destination": {
+"lat": 37.259682,
+"lon": -92.890995
+},
+"straight_km": 32.1
+},
+{
+"id": "h269",
+"stratum": "rural",
+"place": "Springfield MO",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 37.357576,
+"lon": -93.104553
+},
+"destination": {
+"lat": 37.341324,
+"lon": -92.70903
+},
+"straight_km": 35.0
+},
+{
+"id": "h270",
+"stratum": "rural",
+"place": "Springfield MO",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 37.201195,
+"lon": -93.303522
+},
+"destination": {
+"lat": 37.178708,
+"lon": -93.621
+},
+"straight_km": 28.3
+},
+{
+"id": "h271",
+"stratum": "town_short",
+"place": "Charleston WV",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 38.34133,
+"lon": -81.681369
+},
+"destination": {
+"lat": 38.364414,
+"lon": -81.75292
+},
+"straight_km": 6.7
+},
+{
+"id": "h272",
+"stratum": "town_short",
+"place": "Charleston WV",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 38.359393,
+"lon": -81.612995
+},
+"destination": {
+"lat": 38.364547,
+"lon": -81.584151
+},
+"straight_km": 2.6
+},
+{
+"id": "h273",
+"stratum": "rural",
+"place": "Charleston WV",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 38.674031,
+"lon": -81.424037
+},
+"destination": {
+"lat": 38.972984,
+"lon": -81.439425
+},
+"straight_km": 33.1
+},
+{
+"id": "h274",
+"stratum": "rural",
+"place": "Charleston WV",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 38.644726,
+"lon": -81.808962
+},
+"destination": {
+"lat": 39.016043,
+"lon": -81.811835
+},
+"straight_km": 41.1
+},
+{
+"id": "h275",
+"stratum": "rural",
+"place": "Charleston WV",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 38.476234,
+"lon": -81.737526
+},
+"destination": {
+"lat": 38.152555,
+"lon": -82.235256
+},
+"straight_km": 56.3
+},
+{
+"id": "h276",
+"stratum": "town_short",
+"place": "Sioux Falls",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 43.561453,
+"lon": -96.743687
+},
+"destination": {
+"lat": 43.545064,
+"lon": -96.76585
+},
+"straight_km": 2.5
+},
+{
+"id": "h277",
+"stratum": "town_short",
+"place": "Sioux Falls",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 43.549929,
+"lon": -96.726823
+},
+"destination": {
+"lat": 43.514283,
+"lon": -96.644439
+},
+"straight_km": 7.7
+},
+{
+"id": "h278",
+"stratum": "rural",
+"place": "Sioux Falls",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 43.301081,
+"lon": -96.668364
+},
+"destination": {
+"lat": 43.259345,
+"lon": -96.996488
+},
+"straight_km": 27.0
+},
+{
+"id": "h279",
+"stratum": "rural",
+"place": "Sioux Falls",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 43.630043,
+"lon": -97.208572
+},
+"destination": {
+"lat": 43.487624,
+"lon": -97.481143
+},
+"straight_km": 27.0
+},
+{
+"id": "h280",
+"stratum": "rural",
+"place": "Sioux Falls",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 43.601835,
+"lon": -96.656803
+},
+"destination": {
+"lat": 43.60174,
+"lon": -95.933667
+},
+"straight_km": 58.3
+},
+{
+"id": "h281",
+"stratum": "highway",
+"place": "State College",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.749702,
+"lon": -77.867458
+},
+"destination": {
+"lat": 41.808418,
+"lon": -79.159265
+},
+"straight_km": 159.3
+},
+{
+"id": "h282",
+"stratum": "highway",
+"place": "State College",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.785741,
+"lon": -78.104132
+},
+"destination": {
+"lat": 39.753269,
+"lon": -83.252998
+},
+"straight_km": 452.0
+},
+{
+"id": "h283",
+"stratum": "highway",
+"place": "Fargo",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 46.883155,
+"lon": -96.789447
+},
+"destination": {
+"lat": 47.831621,
+"lon": -98.268642
+},
+"straight_km": 153.1
+},
+{
+"id": "h284",
+"stratum": "highway",
+"place": "Fargo",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 46.991817,
+"lon": -96.922006
+},
+"destination": {
+"lat": 48.372701,
+"lon": -102.583359
+},
+"straight_km": 450.9
+},
+{
+"id": "h285",
+"stratum": "highway",
+"place": "Eugene",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 43.963265,
+"lon": -122.875056
+},
+"destination": {
+"lat": 42.742736,
+"lon": -124.496632
+},
+"straight_km": 188.3
+},
+{
+"id": "h286",
+"stratum": "highway",
+"place": "Eugene",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 44.034657,
+"lon": -122.950294
+},
+"destination": {
+"lat": 46.8965,
+"lon": -118.692789
+},
+"straight_km": 458.9
+},
+{
+"id": "h287",
+"stratum": "highway",
+"place": "Bakersfield",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 35.352728,
+"lon": -118.976473
+},
+"destination": {
+"lat": 36.438915,
+"lon": -120.338585
+},
+"straight_km": 171.8
+},
+{
+"id": "h288",
+"stratum": "highway",
+"place": "Bakersfield",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 35.466916,
+"lon": -118.87704
+},
+"destination": {
+"lat": 37.222827,
+"lon": -117.175044
+},
+"straight_km": 247.0
+},
+{
+"id": "h289",
+"stratum": "highway",
+"place": "Knoxville",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.895285,
+"lon": -83.775466
+},
+"destination": {
+"lat": 36.906573,
+"lon": -82.633803
+},
+"straight_km": 151.6
+},
+{
+"id": "h290",
+"stratum": "highway",
+"place": "Knoxville",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 35.924105,
+"lon": -83.7162
+},
+"destination": {
+"lat": 32.186745,
+"lon": -86.040646
+},
+"straight_km": 465.6
+},
+{
+"id": "h291",
+"stratum": "highway",
+"place": "Lubbock",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 33.563147,
+"lon": -102.061077
+},
+"destination": {
+"lat": 32.685812,
+"lon": -100.031161
+},
+"straight_km": 212.7
+},
+{
+"id": "h292",
+"stratum": "highway",
+"place": "Lubbock",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 33.592718,
+"lon": -101.766389
+},
+"destination": {
+"lat": 35.280932,
+"lon": -104.77914
+},
+"straight_km": 333.7
+},
+{
+"id": "h293",
+"stratum": "highway",
+"place": "Burlington",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 44.434341,
+"lon": -73.021076
+},
+"destination": {
+"lat": 44.652618,
+"lon": -74.956607
+},
+"straight_km": 155.4
+},
+{
+"id": "h294",
+"stratum": "highway",
+"place": "Burlington",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 44.3866,
+"lon": -73.116798
+},
+"destination": {
+"lat": 41.436264,
+"lon": -73.357305
+},
+"straight_km": 326.8
+},
+{
+"id": "h295",
+"stratum": "highway",
+"place": "Grand Junction",
+"tz": "America/Denver",
+"mode": "car",
+"origin": {
+"lat": 39.074215,
+"lon": -108.529853
+},
+"destination": {
+"lat": 38.046892,
+"lon": -108.23294
+},
+"straight_km": 116.5
+},
+{
+"id": "h296",
+"stratum": "highway",
+"place": "Grand Junction",
+"tz": "America/Denver",
+"mode": "car",
+"origin": {
+"lat": 39.091806,
+"lon": -108.544162
+},
+"destination": {
+"lat": 35.302831,
+"lon": -108.652759
+},
+"straight_km": 419.1
+},
+{
+"id": "h297",
+"stratum": "highway",
+"place": "Lafayette",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 30.269439,
+"lon": -92.044622
+},
+"destination": {
+"lat": 30.787279,
+"lon": -94.208628
+},
+"straight_km": 215.3
+},
+{
+"id": "h298",
+"stratum": "highway",
+"place": "Lafayette",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 30.124593,
+"lon": -92.066139
+},
+"destination": {
+"lat": 33.5596,
+"lon": -94.772508
+},
+"straight_km": 458.0
+},
+{
+"id": "h299",
+"stratum": "highway",
+"place": "Springfield MO",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 37.092851,
+"lon": -93.268579
+},
+"destination": {
+"lat": 38.058971,
+"lon": -93.284195
+},
+"straight_km": 106.8
+},
+{
+"id": "h300",
+"stratum": "highway",
+"place": "Springfield MO",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 37.19717,
+"lon": -93.319124
+},
+"destination": {
+"lat": 40.891338,
+"lon": -92.073871
+},
+"straight_km": 422.4
+},
+{
+"id": "h301",
+"stratum": "highway",
+"place": "Charleston WV",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 38.212301,
+"lon": -81.488563
+},
+"destination": {
+"lat": 37.757998,
+"lon": -82.687272
+},
+"straight_km": 116.6
+},
+{
+"id": "h302",
+"stratum": "highway",
+"place": "Charleston WV",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 38.319741,
+"lon": -81.639687
+},
+"destination": {
+"lat": 41.549658,
+"lon": -80.900054
+},
+"straight_km": 362.7
+},
+{
+"id": "h303",
+"stratum": "highway",
+"place": "Sioux Falls",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 43.591913,
+"lon": -96.78314
+},
+"destination": {
+"lat": 43.645403,
+"lon": -94.974434
+},
+"straight_km": 145.9
+},
+{
+"id": "h304",
+"stratum": "highway",
+"place": "Sioux Falls",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 43.593776,
+"lon": -96.797752
+},
+"destination": {
+"lat": 44.087663,
+"lon": -93.908806
+},
+"straight_km": 238.3
+},
+{
+"id": "h305",
+"stratum": "highway",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.732433,
+"lon": -74.010095
+},
+"destination": {
+"lat": 40.51308,
+"lon": -76.337079
+},
+"straight_km": 198.1
+},
+{
+"id": "h306",
+"stratum": "highway",
+"place": "New York",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 40.611206,
+"lon": -74.107648
+},
+"destination": {
+"lat": 42.06198,
+"lon": -71.691108
+},
+"straight_km": 257.9
+},
+{
+"id": "h307",
+"stratum": "highway",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.329775,
+"lon": -112.011503
+},
+"destination": {
+"lat": 34.555172,
+"lon": -111.28733
+},
+"straight_km": 151.1
+},
+{
+"id": "h308",
+"stratum": "highway",
+"place": "Phoenix",
+"tz": "America/Phoenix",
+"mode": "car",
+"origin": {
+"lat": 33.392841,
+"lon": -111.951159
+},
+"destination": {
+"lat": 33.897494,
+"lon": -114.425181
+},
+"straight_km": 236.0
+},
+{
+"id": "h309",
+"stratum": "highway",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.664867,
+"lon": -95.442234
+},
+"destination": {
+"lat": 28.826477,
+"lon": -96.192165
+},
+"straight_km": 117.9
+},
+{
+"id": "h310",
+"stratum": "highway",
+"place": "Houston",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 29.862305,
+"lon": -95.249943
+},
+"destination": {
+"lat": 33.319412,
+"lon": -92.728312
+},
+"straight_km": 450.9
+},
+{
+"id": "h311",
+"stratum": "highway",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.877438,
+"lon": -75.13611
+},
+"destination": {
+"lat": 40.837156,
+"lon": -73.917848
+},
+"straight_km": 148.1
+},
+{
+"id": "h312",
+"stratum": "highway",
+"place": "Philadelphia",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 39.968208,
+"lon": -75.19587
+},
+"destination": {
+"lat": 43.335673,
+"lon": -73.307065
+},
+"straight_km": 404.1
+},
+{
+"id": "h313",
+"stratum": "highway",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 44.953781,
+"lon": -93.228366
+},
+"destination": {
+"lat": 45.822414,
+"lon": -91.540393
+},
+"straight_km": 163.2
+},
+{
+"id": "h314",
+"stratum": "highway",
+"place": "Minneapolis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 44.968506,
+"lon": -93.341235
+},
+"destination": {
+"lat": 47.512617,
+"lon": -93.640936
+},
+"straight_km": 282.3
+},
+{
+"id": "h315",
+"stratum": "highway",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.803862,
+"lon": -80.198829
+},
+"destination": {
+"lat": 24.547381,
+"lon": -81.791903
+},
+"straight_km": 212.3
+},
+{
+"id": "h316",
+"stratum": "highway",
+"place": "Miami",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 25.808039,
+"lon": -80.21314
+},
+"destination": {
+"lat": 27.871784,
+"lon": -80.65223
+},
+"straight_km": 232.3
+},
+{
+"id": "h317",
+"stratum": "highway",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.736626,
+"lon": -122.4038
+},
+"destination": {
+"lat": 38.638904,
+"lon": -121.378385
+},
+"straight_km": 134.2
+},
+{
+"id": "h318",
+"stratum": "highway",
+"place": "San Francisco",
+"tz": "America/Los_Angeles",
+"mode": "car",
+"origin": {
+"lat": 37.562927,
+"lon": -122.326908
+},
+"destination": {
+"lat": 39.363707,
+"lon": -120.994913
+},
+"straight_km": 230.5
+},
+{
+"id": "h319",
+"stratum": "highway",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.044912,
+"lon": -86.728193
+},
+"destination": {
+"lat": 35.076221,
+"lon": -88.346008
+},
+"straight_km": 181.5
+},
+{
+"id": "h320",
+"stratum": "highway",
+"place": "Nashville",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 36.148505,
+"lon": -86.793492
+},
+"destination": {
+"lat": 32.91406,
+"lon": -86.171266
+},
+"straight_km": 362.2
+},
+{
+"id": "h321",
+"stratum": "highway",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.545947,
+"lon": -90.1868
+},
+"destination": {
+"lat": 38.080958,
+"lon": -91.841267
+},
+"straight_km": 153.4
+},
+{
+"id": "h322",
+"stratum": "highway",
+"place": "St. Louis",
+"tz": "America/Chicago",
+"mode": "car",
+"origin": {
+"lat": 38.577879,
+"lon": -90.457975
+},
+"destination": {
+"lat": 39.406314,
+"lon": -86.35482
+},
+"straight_km": 366.6
+},
+{
+"id": "h323",
+"stratum": "highway",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 36.084213,
+"lon": -78.824073
+},
+"destination": {
+"lat": 35.354829,
+"lon": -80.286206
+},
+"straight_km": 154.8
+},
+{
+"id": "h324",
+"stratum": "highway",
+"place": "Durham-Raleigh",
+"tz": "America/New_York",
+"mode": "car",
+"origin": {
+"lat": 36.089107,
+"lon": -78.901694
+},
+"destination": {
+"lat": 33.583927,
+"lon": -82.751962
+},
+"straight_km": 447.8
+}
+]
+}

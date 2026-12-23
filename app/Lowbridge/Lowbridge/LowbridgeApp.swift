@@ -67,7 +67,7 @@ struct MapScreen: View {
     var body: some View {
         Group { content }
             .overlay(alignment: .topLeading) { UITestStatus() }  // US-44: nothing unless -uiTest
-            .sheet(isPresented: $showAbout) { AboutView() }  // on the outside: the Regions screen stays up while the map is swapped
+            .sheet(isPresented: $showAbout, onDismiss: { TrafficMapDriver.shared.refreshAvailability() }) { AboutView() }  // on the outside: the Regions screen stays up while the map is swapped
     }
 
     @ViewBuilder private var content: some View {
@@ -105,6 +105,7 @@ struct MapScreen: View {
                             .background(.ultraThinMaterial, in: .capsule)
                             PenButton(pen: pen)  // PL-1
                             TripButton(state: trip)  // PL-8
+                            TrafficMapControls(driver: TrafficMapDriver.shared)  // NAV-23: toggle and legend, only with a TomTom key
                         }
                     }
                     if !model.searching { FreeDriveChip(model: model); ApproxPositionChip(model: model); SignalAheadPill(model: model) }  // LB-046: free drive's warning or curve, under the search bar; LB-099: next traffic light

@@ -1,0 +1,308 @@
+{
+ "queries": {
+  "fhwa": {
+   "url": "https://datahub.transportation.gov/resource/ra4w-8xud.csv",
+   "soql": "select f_system, area, time_period, avg(median_speed) as mph, count(*) as months where vehicle_type = 'Passenger' and year = '2025' group by f_system, area, time_period order by f_system, area, time_period"
+  },
+  "austin_weekday": {
+   "url": "https://datahub.austintexas.gov/resource/v7zg-5jg9.csv",
+   "soql": "select date_extract_hh(timestamp) as h, sum(segment_length_miles) as mi, sum(average_travel_time_seconds) as s, count(*) as n where timestamp between '2017-10-02T00:00:00' and '2017-10-29T23:59:59' and number_samples >= 3 and date_extract_dow(timestamp) between 1 and 5 group by h order by h"
+  },
+  "nyc_dense_weekday": {
+   "url": "https://data.cityofnewyork.us/resource/i4gi-tjb9.csv",
+   "soql": "select date_extract_hh(data_as_of) as h, avg(speed::number) as mph, count(*) as n where data_as_of between '2026-10-05T00:00:00' and '2026-10-18T23:59:59' and speed != '0' and borough in ('Bronx', 'Brooklyn', 'Queens') and date_extract_dow(data_as_of) between 1 and 5 group by h order by h"
+  },
+  "nyc_suburban_weekday": {
+   "url": "https://data.cityofnewyork.us/resource/i4gi-tjb9.csv",
+   "soql": "select date_extract_hh(data_as_of) as h, avg(speed::number) as mph, count(*) as n where data_as_of between '2026-10-05T00:00:00' and '2026-10-18T23:59:59' and speed != '0' and borough = 'Staten Island' and date_extract_dow(data_as_of) between 1 and 5 group by h order by h"
+  },
+  "chicago_weekday": {
+   "url": "https://data.cityofchicago.org/resource/4g9f-3jbs.csv",
+   "soql": "select hour, avg(speed) as mph, count(*) as n where speed > 0 and day_of_week between 2 and 6 and month = 10 group by hour order by hour"
+  },
+  "austin_weekend": {
+   "url": "https://datahub.austintexas.gov/resource/v7zg-5jg9.csv",
+   "soql": "select date_extract_hh(timestamp) as h, sum(segment_length_miles) as mi, sum(average_travel_time_seconds) as s, count(*) as n where timestamp between '2017-10-02T00:00:00' and '2017-10-29T23:59:59' and number_samples >= 3 and date_extract_dow(timestamp) in (0, 6) group by h order by h"
+  },
+  "nyc_dense_weekend": {
+   "url": "https://data.cityofnewyork.us/resource/i4gi-tjb9.csv",
+   "soql": "select date_extract_hh(data_as_of) as h, avg(speed::number) as mph, count(*) as n where data_as_of between '2026-10-05T00:00:00' and '2026-10-18T23:59:59' and speed != '0' and borough in ('Bronx', 'Brooklyn', 'Queens') and date_extract_dow(data_as_of) in (0, 6) group by h order by h"
+  },
+  "nyc_suburban_weekend": {
+   "url": "https://data.cityofnewyork.us/resource/i4gi-tjb9.csv",
+   "soql": "select date_extract_hh(data_as_of) as h, avg(speed::number) as mph, count(*) as n where data_as_of between '2026-10-05T00:00:00' and '2026-10-18T23:59:59' and speed != '0' and borough = 'Staten Island' and date_extract_dow(data_as_of) in (0, 6) group by h order by h"
+  },
+  "chicago_weekend": {
+   "url": "https://data.cityofchicago.org/resource/4g9f-3jbs.csv",
+   "soql": "select hour, avg(speed) as mph, count(*) as n where speed > 0 and day_of_week in (1, 7) and month = 10 group by hour order by hour"
+  }
+ },
+ "fhwa_mph": {
+  "1 Rural": {
+   "AM": 73.97,
+   "PM": 73.25
+  },
+  "1 Urban": {
+   "AM": 56.67,
+   "PM": 50.48
+  },
+  "2 Rural": {
+   "AM": 66.68,
+   "PM": 66.22
+  },
+  "2 Urban": {
+   "AM": 51.04,
+   "PM": 46.02
+  },
+  "3 Rural": {
+   "AM": 54.42,
+   "PM": 54.19
+  },
+  "3 Urban": {
+   "AM": 26.55,
+   "PM": 23.1
+  },
+  "4 Rural": {
+   "AM": 46.25,
+   "PM": 45.41
+  },
+  "4 Urban": {
+   "AM": 24.37,
+   "PM": 21.21
+  },
+  "5 Rural": {
+   "AM": 47.08,
+   "PM": 46.37
+  },
+  "5 Urban": {
+   "AM": 20.87,
+   "PM": 17.78
+  },
+  "6 Rural": {
+   "AM": 37.97,
+   "PM": 32.43
+  },
+  "6 Urban": {
+   "AM": 28.12,
+   "PM": 23.95
+  },
+  "7 Rural": {
+   "AM": 43.82,
+   "PM": 49.14
+  },
+  "7 Urban": {
+   "AM": 22.32,
+   "PM": 18.52
+  }
+ },
+ "hourly_mph": {
+  "austin_weekday": {
+   "0": 27.57,
+   "1": 25.4,
+   "2": 23.66,
+   "3": 29.24,
+   "4": 35.44,
+   "5": 38.08,
+   "6": 33.65,
+   "7": 24.59,
+   "8": 21.26,
+   "9": 25.07,
+   "10": 28.28,
+   "11": 26.95,
+   "12": 25.22,
+   "13": 24.93,
+   "14": 25.6,
+   "15": 23.3,
+   "16": 20.25,
+   "17": 17.73,
+   "18": 21.13,
+   "19": 26.6,
+   "20": 29.53,
+   "21": 30.46,
+   "22": 30.68,
+   "23": 29.63
+  },
+  "nyc_dense_weekday": {
+   "0": 37.97,
+   "1": 38.92,
+   "2": 40.06,
+   "3": 42.52,
+   "4": 43.28,
+   "5": 40.42,
+   "6": 31.96,
+   "7": 28.71,
+   "8": 26.87,
+   "9": 29.32,
+   "10": 29.48,
+   "11": 29.61,
+   "12": 30.31,
+   "13": 29.8,
+   "14": 27.47,
+   "15": 24.76,
+   "16": 23.53,
+   "17": 24.16,
+   "18": 25.77,
+   "19": 29.49,
+   "20": 33.69,
+   "21": 35.67,
+   "22": 36.79,
+   "23": 37.09
+  },
+  "nyc_suburban_weekday": {
+   "0": 55.46,
+   "1": 56.58,
+   "2": 57.68,
+   "3": 57.98,
+   "4": 59.62,
+   "5": 57.41,
+   "6": 46.35,
+   "7": 41.24,
+   "8": 42.26,
+   "9": 46.45,
+   "10": 48.53,
+   "11": 49.4,
+   "12": 50.49,
+   "13": 49.76,
+   "14": 44.43,
+   "15": 38.99,
+   "16": 38.39,
+   "17": 37.75,
+   "18": 39.19,
+   "19": 43.64,
+   "20": 50.61,
+   "21": 54.23,
+   "22": 54.4,
+   "23": 54.42
+  },
+  "chicago_weekday": {
+   "0": 25.98,
+   "1": 25.97,
+   "2": 25.88,
+   "3": 26.76,
+   "4": 26.42,
+   "5": 26.16,
+   "6": 25.63,
+   "7": 24.82,
+   "8": 24.76,
+   "9": 25.33,
+   "10": 25.32,
+   "11": 25.06,
+   "12": 24.87,
+   "13": 24.76,
+   "14": 24.55,
+   "15": 23.93,
+   "16": 23.71,
+   "17": 23.75,
+   "18": 24.0,
+   "19": 24.57,
+   "20": 25.08,
+   "21": 25.33,
+   "22": 25.59,
+   "23": 25.9
+  },
+  "austin_weekend": {
+   "0": 27.91,
+   "1": 27.24,
+   "2": 24.61,
+   "3": 25.12,
+   "4": 30.52,
+   "5": 35.1,
+   "6": 36.84,
+   "7": 36.28,
+   "8": 34.21,
+   "9": 31.56,
+   "10": 29.57,
+   "11": 27.21,
+   "12": 26.0,
+   "13": 25.36,
+   "14": 26.13,
+   "15": 25.99,
+   "16": 26.8,
+   "17": 28.14,
+   "18": 28.69,
+   "19": 29.0,
+   "20": 29.72,
+   "21": 29.0,
+   "22": 27.94,
+   "23": 26.85
+  },
+  "nyc_dense_weekend": {
+   "0": 38.35,
+   "1": 39.91,
+   "2": 40.74,
+   "3": 42.64,
+   "4": 42.95,
+   "5": 43.68,
+   "6": 43.52,
+   "7": 43.83,
+   "8": 41.53,
+   "9": 38.73,
+   "10": 36.27,
+   "11": 32.88,
+   "12": 31.81,
+   "13": 31.17,
+   "14": 30.83,
+   "15": 30.69,
+   "16": 30.42,
+   "17": 29.79,
+   "18": 29.08,
+   "19": 30.47,
+   "20": 32.35,
+   "21": 34.22,
+   "22": 35.76,
+   "23": 38.18
+  },
+  "nyc_suburban_weekend": {
+   "0": 56.03,
+   "1": 56.85,
+   "2": 56.98,
+   "3": 57.28,
+   "4": 57.96,
+   "5": 58.79,
+   "6": 57.84,
+   "7": 56.72,
+   "8": 53.16,
+   "9": 50.3,
+   "10": 47.41,
+   "11": 44.22,
+   "12": 42.93,
+   "13": 43.43,
+   "14": 43.51,
+   "15": 44.11,
+   "16": 42.94,
+   "17": 42.9,
+   "18": 42.96,
+   "19": 45.16,
+   "20": 47.53,
+   "21": 49.7,
+   "22": 53.79,
+   "23": 55.27
+  },
+  "chicago_weekend": {
+   "0": 26.01,
+   "1": 26.21,
+   "2": 26.08,
+   "3": 26.78,
+   "4": 26.27,
+   "5": 25.91,
+   "6": 26.26,
+   "7": 26.64,
+   "8": 26.64,
+   "9": 26.29,
+   "10": 25.91,
+   "11": 25.64,
+   "12": 25.42,
+   "13": 25.35,
+   "14": 25.26,
+   "15": 25.16,
+   "16": 25.19,
+   "17": 25.21,
+   "18": 24.88,
+   "19": 25.01,
+   "20": 25.29,
+   "21": 25.5,
+   "22": 25.63,
+   "23": 25.88
+  }
+ }
+}

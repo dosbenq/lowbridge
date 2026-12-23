@@ -79,7 +79,7 @@ case "skeleton":
 case "bound":
     // lowbridge-cells bound <us48.graph> <trips.json> <answers dir> [--only id,id]: next to each <id>.json, the cells a route at least that fast can use
     // (<id>.tiles, Bound.swift). `trips <cells dir> ... --all-roads <answers dir>` then routes on every road of those cells.
-    let g = try MappedGraph(path: a[2])
+    let g = try MappedGraph(path: a[2]), junctions = g.junctions()
     let tj = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[3])!) as! [String: Any]
     let only = opt("--only").map { Set($0.split(separator: ",").map(String.init)) }
     for t in tj["trips"] as! [[String: Any]] {
@@ -90,11 +90,11 @@ case "bound":
         let secs = route.duration_s
         let req = tripRequest(t, truck: nil), t0 = Date(), stops = [req.origin] + (req.waypoints ?? []) + [req.destination]
         let stat = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[4] + "/\(id).stats.json")!) as! [String: Any]
-        // a trip with stops is bounded leg by leg; the price of avoided roads is the whole trip's for each leg, which only makes the bound wider
-        let price = stat["avoid_price_s"] as? Double ?? 0, legs = route.legs?.map(\.duration_s) ?? [secs]
+        // a trip with stops is bounded leg by leg; what the search charges beyond the clock is the whole trip's for each leg, which only makes the bound wider
+        let price = stat["search_price_s"] as? Double ?? 0, legs = route.legs?.map(\.duration_s) ?? [secs]
         var r = (tiles: Set<CellTile>(), least: 0.0, edges: 0)
         for (i, ab) in zip(stops, stops.dropFirst()).enumerated() {
-            let x = tilesOfRoutes(g, ab.0, ab.1, within: (legs[i] + price + 1) * 1000, avoid: req.options)
+            let x = tilesOfRoutes(g, ab.0, ab.1, within: (legs[i] + price + 1) * 1000, avoid: req.options, floor: SearchFloor(IntersectionParams(), req), junctions: junctions)
             r.tiles.formUnion(x.tiles); r.least += x.least; r.edges += x.edges
         }
         try r.tiles.sorted().map { "\($0.x)/\($0.y)" }.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
@@ -128,17 +128,17 @@ case "trips":
             let (g, js) = try CellJoin.join(try r.store.cells(tiles), scratch: r.store.scratchDirectory)
             let whole = Engine(graph: g)
             resp = whole.route(req)
-            price = resp.route.map { whole.avoidPrice($0, req.options) } ?? 0
+            price = resp.route.map { whole.searchPrice($0, req) } ?? 0
             st.localCells = js.cells; st.nodes = js.nodes; st.edges = js.edges; st.unresolvedRestrictions = js.unresolvedRestrictions
             r.store.clearCache()
         } else if let w = whole { resp = w.route(req) } else {
             (resp, st) = try router!.route(req)
-            price = resp.route.flatMap { r in router!.lastEngine?.avoidPrice(r, req.options) } ?? 0
+            price = resp.route.flatMap { r in router!.lastEngine?.searchPrice(r, req) } ?? 0
         }
         try enc.encode(resp).write(to: URL(fileURLWithPath: a[4] + "/\(id).json"))
         let row: [String: Any] = ["id": id, "status": resp.error?.code ?? "ok", "wall_s": Date().timeIntervalSince(t0), "cpu_s": Double(clock() - c0) / Double(CLOCKS_PER_SEC), "peak_mb": footprintMB().peak,
                                   "local_cells": st.localCells, "hw_cells": st.hwCells, "rounds": st.iterations, "nodes": st.nodes, "edges": st.edges, "fetched_mb": Double(st.fetchedBytes) / 1e6,
-                                  "read_s": st.fetchSeconds, "decode_s": st.decodeSeconds, "join_s": st.joinSeconds, "route_s": st.routeSeconds, "unresolved": st.unresolvedRestrictions, "avoid_price_s": price]
+                                  "read_s": st.fetchSeconds, "decode_s": st.decodeSeconds, "join_s": st.joinSeconds, "route_s": st.routeSeconds, "unresolved": st.unresolvedRestrictions, "search_price_s": price]
         try json(row).write(toFile: a[4] + "/\(id).stats.json", atomically: true, encoding: .utf8)
         print(json(row)); fflush(stdout)
     }
@@ -317,6 +317,52 @@ case "gate":
                                   "peak_rss_mb": peakRSSMB(), "warm": warm]
     try json(summary).write(toFile: out + "/summary.json", atomically: true, encoding: .utf8)
     print(json(summary))
+case "calibrate":
+    // lowbridge-cells calibrate <cells dir> <trips.json> <out.jsonl> [--params a.json,b.json] [--slice i/n]: route every trip from cells and write, per
+    // trip and parameter file, time, km, geometry and the per-edge trace (NAV-3, scripts/nav3). The corridor is the first parameter
+    // set's; the others are routed on the same joined graph (good for comparing, not for a final answer: run them alone for that).
+    guard a.count >= 5 else { print("usage: lowbridge-cells calibrate <cells dir> <trips.json> <out.jsonl> ..."); exit(2) }
+    let tj = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[3])!) as! [String: Any]
+    var trips = tj["trips"] as! [[String: Any]]
+    // Trips `x`, `x@am`, `x@pm` are one trip at several times: same slice, and routed on the roads loaded for the first.
+    func base(_ t: [String: Any]) -> String { String((t["id"] as! String).split(separator: "@")[0]) }
+    if let s = opt("--slice") {
+        let p = s.split(separator: "/").map { Int($0)! }
+        var order: [String: Int] = [:]
+        for t in trips where order[base(t)] == nil { order[base(t)] = order.count }
+        trips = trips.filter { order[base($0)]! % p[1] == p[0] }
+    }
+    var loadedFor = ""
+    let sets = try (opt("--params")?.split(separator: ",").map(String.init) ?? [""]).map { p in (p, p.isEmpty ? IntersectionParams() : try IntersectionParams.load(path: p)) }
+    let truck = try tj["truck_profile"].map { try JSONDecoder().decode(Vehicle.self, from: JSONSerialization.data(withJSONObject: $0)) }
+    let store = try CellStore(root: URL(fileURLWithPath: a[2]))
+    let router = CellRouter(store: store, config: config)
+    router.intersectionParams = sets[0].1
+    FileManager.default.createFile(atPath: a[4], contents: nil)
+    let fh = FileHandle(forWritingAtPath: a[4])!
+    for (n, t) in trips.enumerated() {
+        autoreleasepool {
+            let o = t["origin"] as! [String: Double], d = t["destination"] as! [String: Double]
+            var req = RouteRequest(origin: Coordinate(lat: o["lat"]!, lon: o["lon"]!), destination: Coordinate(lat: d["lat"]!, lon: d["lon"]!))
+            req.departure_time = t["depart"] as? String ?? DEPART; req.options = RouteOptions(cost_model: "base")
+            if t["mode"] as? String == "truck" { req.vehicle = truck }
+            let again = loadedFor == base(t) && router.lastEngine != nil
+            if !again { store.clearCache() }
+            loadedFor = base(t)
+            for (i, s) in sets.enumerated() {
+                var row: [String: Any] = ["id": t["id"]!, "params": s.0]
+                do {
+                    if i > 0 && router.lastEngine == nil { continue }
+                    let resp = try i == 0 && !again ? router.route(req).response : { router.lastEngine!.intersectionParams = s.1; return router.lastEngine!.route(req) }()
+                    if let r = resp.route, let eng = router.lastEngine {
+                        row["s"] = r.duration_s; row["km"] = r.distance_m / 1000; row["line"] = r.geometry.coordinates; row["trace"] = eng.intersections.trace(r)
+                    } else { row["error"] = resp.error?.code ?? "error" }
+                } catch { row["error"] = "\(error)" }
+                fh.write(Data((json(row) + "\n").utf8))
+            }
+        }
+        if n % 10 == 9 { print("\(n + 1)/\(trips.count)"); fflush(stdout) }
+    }
 case "batch":
     // lowbridge-cells batch <cells dir> <trips.json> [--config c] [--maxkm n]: NAV-7. Routes every trip of the file and prints one JSON line each
     // (status, error, distance, time, snapped ends, warnings, maneuver kinds, the route's edges as [way id, source osm id, target osm id,

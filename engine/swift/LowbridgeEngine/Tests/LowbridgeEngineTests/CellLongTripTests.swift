@@ -42,15 +42,16 @@ final class CellLongTripTests: XCTestCase {
     /// The bound itself: no road of the whole graph's route is ever ruled out, at the time of that route.
     func testTheBoundKeepsEveryRoadOfTheBestRoute() throws {
         let s = try store(), files = s.index.allRows.filter { $0.level != "mid" }.sorted { $0.key < $1.key }.map { try! s.cell($0.level, $0.x, $0.y)! }
-        let g = try BoundGraph(files, avoid: Avoid(), scale: 1, delays: IntersectionParams())
-        XCTAssertTrue(g.frontier.isEmpty, "every local cell is loaded")
+        let car = try BoundGraph(files, avoid: Avoid(), floor: SearchFloor()), truck = try BoundGraph(files, avoid: Avoid(), floor: SearchFloor(hgv: true))
+        XCTAssertTrue(car.frontier.isEmpty, "every local cell is loaded")
         var way: [UInt64] = []
-        for c in g.cells { way += try s.cell(c.local ? "local" : "hw", c.key.x, c.key.y)!.array("e_way", as: UInt64.self) }
+        for c in car.cells { way += try s.cell(c.local ? "local" : "hw", c.key.x, c.key.y)!.array("e_way", as: UInt64.self) }
         var some = 0
         for (i, req) in CellTests.trips.enumerated() {
             guard let r = CellTests.whole.route(req).route, let ids = r.edge_ids else { continue }
+            let g = req.vehicle?.hgv == true ? truck : car
             var keep = [Bool](repeating: false, count: g.tgt.count)
-            let more = g.mark(req.origin, req.destination, limit: UInt64(r.duration_s * 1000) + 1, into: &keep, zoom: 13) { _ in true }
+            let more = g.mark(req.origin, req.destination, limit: UInt64(Int64(r.duration_s * 1000) + CellTests.whole.searchPriceMs(r, req)) + 1, into: &keep, zoom: 13) { _ in true }
             XCTAssertTrue(more.isEmpty)
             let kept = Set(keep.indices.filter { keep[$0] }.map { way[$0] })
             // the first and last road are driven in part, so their whole time does not count against the route's
@@ -58,6 +59,24 @@ final class CellLongTripTests: XCTestCase {
             if kept.count < Set(way).count / 2 { some += 1 }
         }
         XCTAssertGreaterThan(some, 0, "and on some trips it rules out most roads")
+    }
+
+    /// No road costs the search less than its floor: cars at any hour, trucks, avoided roads, live traffic.
+    func testTheSearchNeverChargesLessThanTheFloor() throws {
+        let e = CellTests.whole, g = e.graph
+        for hgv in [false, true] { for dep in [nil, "2027-01-13T03:00:00-05:00", "2027-01-13T17:00:00-05:00"] as [String?] { for live in [false, true] {
+            var req = CellTests.trips[0]
+            req.vehicle = hgv ? Vehicle(height_m: 4, weight_kg: 20000, hgv: true) : nil; req.departure_time = dep
+            req.traffic = live ? TrafficOverlay(edges: stride(from: 0, to: g.edgeCount, by: 2).map { [$0, 100] }, age_s: 0) : nil
+            let (d, _, cm) = try e.checkedOptions(req, at: nil), o = try e.searchSetup(req, RequestContext(cancel: nil), departure: d, cm: cm, at: nil).o
+            let w = (o.searchCosts ?? o.costs)!.wt, f = e.searchFloor(req), m = e.intersections
+            var under = 0
+            for x in 0..<g.edgeCount {
+                let least = f.weight(g.weightMs(x), roadClass: g.roadClass(x), flags: g.flags(x), town: m.density(x) >= m.params.urban_junctions_per_km2) + f.preference(lengthDm: UInt32(g.lengthM(x) * 10), roadClass: g.roadClass(x), flags: g.flags(x))
+                if least > w[x] + 1 { under += 1 }  // rounding
+            }
+            XCTAssertEqual(under, 0, "hgv \(hgv), \(dep ?? "midday"), live \(live)")
+        } } }
     }
 
     func testThinningKeepsWholeRowsForTheRoadsItKeeps() throws {
@@ -168,7 +187,7 @@ final class CellLongTripTests: XCTestCase {
     /// Over the road budget the smallest classes go first, and there is still a route.
     func testTheRoadBudgetHolds() throws {
         let s = try store(), files = s.index.allRows.filter { $0.level != "mid" }.sorted { $0.key < $1.key }.map { try! s.cell($0.level, $0.x, $0.y)! }
-        let g = try BoundGraph(files, avoid: Avoid(), scale: 1)
+        let g = try BoundGraph(files, avoid: Avoid(), floor: SearchFloor(plain: true))
         var keep = [Bool](repeating: true, count: g.tgt.count), rc: [UInt8] = []
         for c in g.cells { rc += try s.cell(c.local ? "local" : "hw", c.key.x, c.key.y)!.array("e_rc", as: UInt8.self) }
         try g.trim(&keep, files, to: keep.count) { _ in }

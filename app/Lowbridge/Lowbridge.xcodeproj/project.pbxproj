@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AB2200000000000000000021 /* RouteChoiceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2200000000000000000022 /* RouteChoiceViews.swift */; };
+		AB2200000000000000000011 /* RouteModel+Timing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2200000000000000000012 /* RouteModel+Timing.swift */; };
+		AB2200000000000000000001 /* TripTiming.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2200000000000000000002 /* TripTiming.swift */; };
 		NV1300000000000000000101 /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = NV1300000000000000000201 /* Diagnostics.swift */; };
 		NV1300000000000000000102 /* UITestHooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = NV1300000000000000000202 /* UITestHooks.swift */; };
 		NV1300000000000000000111 /* LowbridgeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = NV1300000000000000000301 /* LowbridgeUITests.swift */; };
@@ -27,6 +30,10 @@
 		CB4100000000000000000101 /* RoadWarningChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4100000000000000000201 /* RoadWarningChip.swift */; };
 		CB1990000000000000000101 /* LiveTrafficSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1990000000000000000201 /* LiveTrafficSettings.swift */; };
 		CB9900000000000000000101 /* RoadSignLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9900000000000000000201 /* RoadSignLayer.swift */; };
+		CB2300000000000000000104 /* TrafficMapControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2300000000000000000204 /* TrafficMapControls.swift */; };
+		CB2300000000000000000103 /* TrafficMapFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2300000000000000000203 /* TrafficMapFixture.swift */; };
+		CB2300000000000000000102 /* TrafficMapLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2300000000000000000202 /* TrafficMapLayer.swift */; };
+		CB2300000000000000000101 /* Theme+Traffic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2300000000000000000201 /* Theme+Traffic.swift */; };
 		AB0000000000000000001401 /* TripResume.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000001402 /* TripResume.swift */; };
 		AB0000000000000000001403 /* VoiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000001404 /* VoiceSettingsView.swift */; };
 		AB00000000000000000009A1 /* NavBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB00000000000000000009A2 /* NavBackground.swift */; };
@@ -115,6 +122,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		AB2200000000000000000022 /* RouteChoiceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteChoiceViews.swift"; sourceTree = "<group>"; };
+		AB2200000000000000000012 /* RouteModel+Timing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Timing.swift"; sourceTree = "<group>"; };
+		AB2200000000000000000002 /* TripTiming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TripTiming.swift"; sourceTree = "<group>"; };
 		NV1300000000000000000201 /* Diagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics.swift; sourceTree = "<group>"; };
 		NV1300000000000000000202 /* UITestHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestHooks.swift; sourceTree = "<group>"; };
 		NV1300000000000000000301 /* LowbridgeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LowbridgeUITests.swift; sourceTree = "<group>"; };
@@ -136,6 +146,10 @@
 		CB4100000000000000000201 /* RoadWarningChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadWarningChip.swift; sourceTree = "<group>"; };
 		CB1990000000000000000201 /* LiveTrafficSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTrafficSettings.swift; sourceTree = "<group>"; };
 		CB9900000000000000000201 /* RoadSignLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadSignLayer.swift; sourceTree = "<group>"; };
+		CB2300000000000000000204 /* TrafficMapControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TrafficMapControls.swift"; sourceTree = "<group>"; };
+		CB2300000000000000000203 /* TrafficMapFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TrafficMapFixture.swift"; sourceTree = "<group>"; };
+		CB2300000000000000000202 /* TrafficMapLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TrafficMapLayer.swift"; sourceTree = "<group>"; };
+		CB2300000000000000000201 /* Theme+Traffic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme+Traffic.swift"; sourceTree = "<group>"; };
 		AB0000000000000000001402 /* TripResume.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripResume.swift; sourceTree = "<group>"; };
 		AB0000000000000000001404 /* VoiceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSettingsView.swift; sourceTree = "<group>"; };
 		AB00000000000000000009A2 /* NavBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavBackground.swift; sourceTree = "<group>"; };
@@ -269,6 +283,10 @@
 				CB4100000000000000000201 /* RoadWarningChip.swift */,
 				CB1990000000000000000201 /* LiveTrafficSettings.swift */,
 				CB9900000000000000000201 /* RoadSignLayer.swift */,
+				CB2300000000000000000204 /* TrafficMapControls.swift */,
+				CB2300000000000000000203 /* TrafficMapFixture.swift */,
+				CB2300000000000000000202 /* TrafficMapLayer.swift */,
+				CB2300000000000000000201 /* Theme+Traffic.swift */,
 				AB0000000000000000000241 /* VoiceGuide.swift */,
 				AB0000000000000000001402 /* TripResume.swift */,
 				AB0000000000000000001404 /* VoiceSettingsView.swift */,
@@ -319,6 +337,9 @@
 				CB8000000000000000000202 /* VoicePlanCard.swift */,
 				CB8000000000000000000203 /* ManualTripSheet.swift */,
 				AB0000000000000000000209 /* RoutePanel.swift */,
+				AB2200000000000000000022 /* RouteChoiceViews.swift */,
+				AB2200000000000000000012 /* RouteModel+Timing.swift */,
+				AB2200000000000000000002 /* TripTiming.swift */,
 				CB7000000000000000000201 /* MotionRecorder.swift */,
 				CB9200000000000000000201 /* SimDrive.swift */,
 				CB9100000000000000000201 /* LaneMotion.swift */,
@@ -527,6 +548,10 @@
 				CB4100000000000000000101 /* RoadWarningChip.swift in Sources */,
 				CB1990000000000000000101 /* LiveTrafficSettings.swift in Sources */,
 				CB9900000000000000000101 /* RoadSignLayer.swift in Sources */,
+				CB2300000000000000000104 /* TrafficMapControls.swift in Sources */,
+				CB2300000000000000000103 /* TrafficMapFixture.swift in Sources */,
+				CB2300000000000000000102 /* TrafficMapLayer.swift in Sources */,
+				CB2300000000000000000101 /* Theme+Traffic.swift in Sources */,
 				AB0000000000000000000141 /* VoiceGuide.swift in Sources */,
 				AB0000000000000000001401 /* TripResume.swift in Sources */,
 				AB0000000000000000001403 /* VoiceSettingsView.swift in Sources */,
@@ -575,6 +600,9 @@
 				CB6800000000000000000101 /* LaneStageLayers.swift in Sources */,
 				CB7500000000000000000101 /* Theme.swift in Sources */,
 				AB0000000000000000000109 /* RoutePanel.swift in Sources */,
+				AB2200000000000000000021 /* RouteChoiceViews.swift in Sources */,
+				AB2200000000000000000011 /* RouteModel+Timing.swift in Sources */,
+				AB2200000000000000000001 /* TripTiming.swift in Sources */,
 				CB7000000000000000000101 /* MotionRecorder.swift in Sources */,
 				CB9200000000000000000101 /* SimDrive.swift in Sources */,
 				CB9100000000000000000101 /* LaneMotion.swift in Sources */,

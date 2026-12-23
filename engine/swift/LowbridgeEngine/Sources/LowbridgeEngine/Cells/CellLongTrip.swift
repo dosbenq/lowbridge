@@ -49,9 +49,10 @@ extension CellRouter {
               let zl = store.index.levels["local"]?.zoom, let zh = store.index.levels["hw"]?.zoom, zl >= zh else { return nil }
         let t0 = DispatchTime.now().uptimeNanoseconds
         let avoid = (tolls: req.options?.avoid_tolls ?? false, highways: req.options?.avoid_highways ?? false, ferries: req.options?.avoid_ferries ?? false)
+        let floor = SearchFloor(intersectionParams, req)
         var trips: [CellSkeleton.Trip] = []
         for (a, b) in zip(stops, stops.dropFirst()) {
-            guard let t = sk.trip(a, b, avoid: avoid, reachKm: long.reachKm) else { return nil }
+            guard let t = sk.trip(a, b, avoid: avoid, floor: floor, reachKm: long.reachKm) else { return nil }
             trips.append(t)
         }
         lastGraph = nil; lastEngine = nil; routedLocal = []; routedFull = nil; wideEngine = nil; wideGraph = nil
@@ -97,7 +98,7 @@ extension CellRouter {
             stats.unresolvedRestrictions = js.unresolvedRestrictions; stats.droppedBorder = js.droppedBorder
             trace?("round \(it + 1): \(local.count) local and \(hw.count) hw cells, \(js.nodes) nodes, \(js.edges) edges joined")
             let r0 = DispatchTime.now().uptimeNanoseconds
-            var engine: Engine? = Engine(graph: g!)
+            var engine: Engine? = Engine(graph: g!, intersectionParams: intersectionParams)
             engine!.partlyLoaded = js.partlyLoaded
             var resp = engine!.route(req, cancel: cancel)
             stats.routeSeconds += Double(DispatchTime.now().uptimeNanoseconds - r0) / 1e9
@@ -112,10 +113,11 @@ extension CellRouter {
                 filter.full.tiles.formUnion(band.tiles)
                 let around = band.tiles.map { CellTile($0.x >> (band.zoom - zl), $0.y >> (band.zoom - zl)) } + js.frontier.filter { on.contains($0.node) }.map(\.tile)
                 let new = Set(around).filter { exists("local", $0) }.subtracting(local)
-                // what the search paid for each leg: its time, and the price of the avoided roads (of the whole trip: a leg does not know its share)
+                // what the search paid for each leg: its time, and what the search charges beyond the clock (SearchFloor.swift)
                 let legs = route.legs?.map(\.duration_s) ?? [route.duration_s]
-                let price = away.any ? engine!.price(of: away, on: route.edge_ids ?? []) : 0
-                let paid = trips.indices.map { UInt64(((legs.count == trips.count ? legs[$0] : route.duration_s) * 1000).rounded(.up)) + price }
+                let price = engine!.searchPriceMs(route, req)
+                let paid = trips.indices.map { UInt64(max(0, Int64(((legs.count == trips.count ? legs[$0] : route.duration_s) * 1000).rounded(.up)) + price)) }
+                let floor = engine!.searchFloor(req)
                 let holds = filter.possible != nil && zip(paid, bounded).allSatisfy { $0 <= $1 }
                 done = holds && new.isEmpty && filter.full.tiles.count == tiles
                 trace?("round \(it + 1): \(new.count) new cells, \(filter.full.tiles.count - tiles) new full tiles, bound \(holds ? "holds" : "grows")")
@@ -127,8 +129,7 @@ extension CellRouter {
                         for i in paid.indices { bounded[i] = max(bounded[i], paid[i] + 10_000); limit[i] = max(limit[i], Double(bounded[i]) / 1000 * margin) }
                         filter.highway!.tiles.formUnion(corridor().tiles)
                         hw = highwayCells(filter.highway!, zh)
-                        filter.possible = try possibleRoads(stops, &local, hw, bounded, away, scale: req.traffic == nil ? 1 : 0.7,
-                                                                  delays: req.options?.intersection_costs != false && req.traffic == nil, leftOut: &leftOut, cancel: cancel)
+                        filter.possible = try possibleRoads(stops, &local, hw, bounded, away, floor: floor, leftOut: &leftOut, cancel: cancel)
                     }
                 }
             } else {
@@ -176,9 +177,10 @@ extension CellRouter {
               let zl = store.index.levels["local"]?.zoom, let zh = store.index.levels["hw"]?.zoom else { return nil }
         let t0 = DispatchTime.now().uptimeNanoseconds, avoid = (tolls: req.options?.avoid_tolls ?? false, highways: req.options?.avoid_highways ?? false, ferries: req.options?.avoid_ferries ?? false)
         let away = Avoid(tolls: avoid.tolls, highways: avoid.highways, ferries: avoid.ferries), legs = Array(zip(stops, stops.dropFirst()))
+        let floor = lastEngine?.searchFloor(req) ?? SearchFloor(intersectionParams, req)
         var tiles = TileSet(zoom: zl)
         for ((a, b), ms) in zip(legs, routedMs) {
-            guard let t = sk.trip(a, b, avoid: avoid, reachKm: long.reachKm) else { return nil }
+            guard let t = sk.trip(a, b, avoid: avoid, floor: floor, reachKm: long.reachKm) else { return nil }
             tiles.tiles.formUnion(t.corridor(within: Double(ms) / 1000 * long.alternativeStretch, zoom: zl).tiles)
         }
         let hw = highwayCells(tiles, zh), local = routedLocal
@@ -188,7 +190,7 @@ extension CellRouter {
         planned = .init(bytesRead: 0, bytesWanted: 0)
         /// The roads, by cell, for the widest stretch that fits. In a function of its own, so that the times are gone before the join.
         func roads() throws -> [String: [Bool]]? {
-            let read = try files(local, hw, cancel), g = try BoundGraph(read, avoid: away, scale: 1, delays: req.options?.intersection_costs != false ? IntersectionParams() : nil)
+            let read = try files(local, hw, cancel), g = try BoundGraph(read, avoid: away, floor: floor)
             var over = long.alternativeStretch - 1
             for _ in 0..<4 {
                 if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
@@ -209,7 +211,7 @@ extension CellRouter {
         var made: (graph: Graph, stats: JoinStats)? = try joined(local: local, hw: hw, filter: filter, cancel: cancel)
         let g = made!.graph, js = made!.stats
         made = nil
-        let engine = Engine(graph: g)
+        let engine = Engine(graph: g, intersectionParams: intersectionParams)
         engine.partlyLoaded = js.partlyLoaded
         var resp = engine.route(req, cancel: cancel)
         if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
@@ -235,12 +237,12 @@ extension CellRouter {
     }
 
     /// The roads that can be on a route of at most `limit` ms a leg. Adds to `local` the cells such a route could pass through, until there are none.
-    private func possibleRoads(_ stops: [Coordinate], _ local: inout Set<CellTile>, _ hw: Set<CellTile>, _ limit: [UInt64], _ away: Avoid, scale: Double, delays: Bool, leftOut: inout UInt8?,
+    private func possibleRoads(_ stops: [Coordinate], _ local: inout Set<CellTile>, _ hw: Set<CellTile>, _ limit: [UInt64], _ away: Avoid, floor: SearchFloor, leftOut: inout UInt8?,
                                cancel: CancelToken?) throws -> [String: [Bool]] {
         while true {
             defer { release() }
             let read = try files(local, hw, cancel)
-            let g = try BoundGraph(read, avoid: away, scale: scale, delays: delays ? IntersectionParams() : nil)
+            let g = try BoundGraph(read, avoid: away, floor: floor)
             var keep = [Bool](repeating: false, count: g.tgt.count), more = Set<CellTile>()
             for (i, ab) in zip(stops, stops.dropFirst()).enumerated() {
                 if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
@@ -257,11 +259,11 @@ extension CellRouter {
         }
     }
 
-    /// Adds the ground a route's cost depends on: the junctions it passes, and for tertiary and smaller roads the junction density around them
-    /// (0.01 degree cells, TurnCosts.swift), which needs a wider band. Tiles at zoom 15 are 0.011 degrees wide, about 0.9 km.
+    /// Adds the ground a route's cost depends on: the junctions it passes and the junction density around its roads, of every class since NAV-3
+    /// (0.01 degree cells, TurnCosts.swift). Tiles at zoom 15 are 0.011 degrees wide, about 0.9 km.
     static func surround(_ route: Route, on g: Graph, with full: inout TileSet) {
         guard let ids = route.edge_ids else { full.insert(densify(route.geometry.coordinates, step: 0.25), ring: 2); return }
-        for e in ids { full.insert(densify(g.shape(e).map { [$0.lon, $0.lat] }, step: 0.25), ring: g.roadClass(e) <= 3 ? 1 : 2) }
+        for e in ids { full.insert(densify(g.shape(e).map { [$0.lon, $0.lat] }, step: 0.25), ring: 2) }
     }
 
     /// Fetches the cells and joins what `filter` keeps of them.

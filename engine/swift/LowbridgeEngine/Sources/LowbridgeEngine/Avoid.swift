@@ -18,27 +18,16 @@ struct Avoid {
 extension Engine {
     /// Search weights with the penalty added, on top of `base` (learned costs) or the graph weights.
     func avoidCosts(_ a: Avoid, base: EdgeCosts?) -> EdgeCosts {
-        let k = a.key + (base.map { "\(ObjectIdentifier($0).hashValue)" } ?? "")
+        let k = a.key + (base.map { "\($0.id)" } ?? "")
         if let c = avoidCache[k] { return c }
         let g = graph, w = base?.wt ?? g.wt
         var wt = w
         for e in 0..<g.edgeCount where a.hits(g, e) { wt[e] = UInt32(min(Int(w[e]) * 10 + 60_000, Avoid.capMs)) }
+        if avoidCache.count >= 4 { avoidCache.removeAll() }  // tables of other times of day
         let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: base?.band ?? "base", tripConstantS: base?.tripConstantS ?? 0,
                           endDelayMs: base?.endDelayMs ?? [:])
         avoidCache[k] = c
         return c
-    }
-
-    /// What the search charged for the roads `options` avoid on `route` (edge ids of this graph), in seconds, on top of `duration_s`: for checking that no other route is better.
-    public func avoidPrice(_ route: Route, _ options: RouteOptions?) -> Double {
-        let a = Avoid(tolls: options?.avoid_tolls ?? false, highways: options?.avoid_highways ?? false, ferries: options?.avoid_ferries ?? false)
-        return a.any ? Double(price(of: a, on: route.edge_ids ?? [])) / 1000 : 0
-    }
-
-    /// What the search charged for the avoided roads among `edges`, in ms, on top of their time (NAV-1, long trips from cells).
-    func price(of a: Avoid, on edges: [Int]) -> UInt64 {
-        let c = avoidCosts(a, base: intersections.baseCosts()), b = intersections.baseCosts()
-        return edges.reduce(0) { $0 + UInt64(c.wt[$1] - min(b.wt[$1], c.wt[$1])) }
     }
 
     /// NAV-6: a route that is not avoiding tolls says which toll roads it uses (one `toll_road` warning per road name), so the driver is not surprised at a plaza.

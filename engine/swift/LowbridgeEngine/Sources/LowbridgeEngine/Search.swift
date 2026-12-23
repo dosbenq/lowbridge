@@ -14,6 +14,10 @@
 public struct SearchOptions {
     public var turnRestrictions = true, hgv = false
     public var costs: EdgeCosts? = nil  // nil: graph weight_ms (speed limits)
+    /// The travel times the route is chosen by, when they are not the ones reported (`costs`): heavy trucks (TurnCosts.swift, `truckChoice`). nil: `costs`.
+    var choice: EdgeCosts? = nil
+    /// The table whose fastest edge bounds the turn search's potentials (`choice` or `costs` before live traffic, which only slows). nil: `costs`.
+    var bound: EdgeCosts? = nil
     public var searchCosts: EdgeCosts? = nil  // when set, the weights the search minimises (costs + avoid penalties, Avoid.swift)
     /// Vehicle filter (VehicleFilter.swift): edges closed to the vehicle, turn restrictions that do not apply.
     public var blocked = Set<UInt32>(), inactiveRestrictions = Set<Int>()

@@ -21,7 +21,7 @@ struct RoutePanel: View {
                         let more = model.stretch  // the rest of a long trip is an estimate until it is planned
                         let s = r.duration_s + (more?.rest_s ?? 0)
                         Text((more == nil ? "" : "About ") + Self.duration(s)).font(Theme.Text.sheetTitle)
-                        Text("\(Self.distance(r.distance_m + (more?.rest_m ?? 0))) · arrive \(more == nil ? "" : "about ")\(Date().addingTimeInterval(s).formatted(date: .omitted, time: .shortened))")
+                        Text("\(Self.distance(r.distance_m + (more?.rest_m ?? 0))) · arrive \(more == nil ? "" : "about ")\(model.departureDate.addingTimeInterval(s).formatted(date: .omitted, time: .shortened))")
                             .font(Theme.Text.secondary).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
@@ -33,18 +33,17 @@ struct RoutePanel: View {
                 if !model.searching && model.stretch == nil { SaveTripRow(model: model) }  // NAV-5
                 if let c = model.destinationCredit { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084
                 if let t = r.traffic { TrafficCredit(delay_s: t.delay_s) }  // LB-199: TomTom attribution whenever live traffic was used
-                if model.routes.count > 1 && !model.searching { RouteChoices(model: model) }
-                if !model.searching && model.stretch == nil { TollCostCard(model: model, route: r) }  // NAV-12
-                if !model.searching { stopList(r) }  // folded while searching: results and saved places stay above the keyboard
+                if !model.searching && model.stretch == nil { RouteChoiceBlock(model: model) }  // NAV-22: depart/arrive, cards, tags, why
+                if !model.searching {  // NAV-22: the details scroll in a short window, so the map keeps the route in view while choosing
+                    ScrollView { VStack(alignment: .leading, spacing: 8) {
+                if model.stretch == nil { TollCostCard(model: model, route: r) }  // NAV-12
+                stopList(r)
                 ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
                     Label(w.message, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum).foregroundStyle(Theme.act.color)
                 }
                 RouteWarningSummary(model: model)  // LB-041: signs, crossings and vehicle limits on this route
-                if !model.searching {
-                    ViewThatFits(in: .vertical) {  // short lists show whole; long ones scroll
-                        sheetList(r)
-                        ScrollView { sheetList(r) }.frame(maxHeight: 280)
-                    }
+                sheetList(r)
+                    } }.frame(maxHeight: 150).accessibilityIdentifier("route-details")
                 }
             }
             if model.busy { HStack { ProgressView(); Text(model.busyNote ?? "Routing…") } }
@@ -56,6 +55,7 @@ struct RoutePanel: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .drivePanel()
+        .background(GeometryReader { g in Color.clear.onAppear { model.panelHeightChanged(g.size.height) }.onChange(of: g.size.height) { _, h in model.panelHeightChanged(h) } })  // NAV-22: the map fits the route above the panel
     }
 
     /// The lane moments and, folded away by default, the turn list.
@@ -159,34 +159,6 @@ private struct TurnRow: View {
     }
 }
 
-/// One card per route (LB-050): time, distance and the difference from the fastest; tap to choose.
-private struct RouteChoices: View {
-    var model: RouteModel
-    var body: some View {
-        HStack(spacing: 8) {
-            ForEach(Array(model.routes.enumerated()), id: \.offset) { i, r in
-                let extra = Int(((r.duration_s - model.routes[0].duration_s) / 60).rounded())
-                Button { model.choose(i) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(RoutePanel.duration(r.duration_s)).font(.subheadline.bold())
-                        Text(RoutePanel.distance(r.distance_m)).font(.caption)
-                        Text(i == 0 ? "Fastest" : "+\(extra) min").font(.caption).foregroundStyle(.secondary)
-                        if let t = r.tolls { Text(t.has_toll ? "Tolls" : "No tolls").font(.caption2).foregroundStyle(.secondary) }  // NAV-12
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(8)
-                    .background(i == model.selected ? Theme.go.color.opacity(0.18) : Color.secondary.opacity(0.08), in: .rect(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(i == model.selected ? Theme.go.color : .clear, lineWidth: 1.5))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-}
-
-private extension Array {
-    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
-}
-
 /// "Preparing map" while the engine opens the road graph and builds its snap index (seconds in Release, minutes in an
 /// unoptimised build). The map stays usable; a route asked for meanwhile starts when this goes away (#182).
 struct PreparingMap: View {
@@ -207,4 +179,8 @@ struct PreparingMap: View {
         if case .preparing(let f) = model.engineState, f > 0 { return " \(Int(f * 100))%" }
         return "…"
     }
+}
+
+private extension Array {
+    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
 }

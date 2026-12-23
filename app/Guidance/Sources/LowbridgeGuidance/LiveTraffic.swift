@@ -17,9 +17,10 @@ public actor LiveTraffic {
     private let transport: Transport
     private let clock: @Sendable () -> Double
     public private(set) var requests = 0  // tile requests sent (tests, budget logs)
+    private let quota: TrafficQuota?  // NAV-23: the month's count of every request sent, kept across launches
 
-    public init(transport: @escaping Transport, clock: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 }) {
-        self.transport = transport; self.clock = clock
+    public init(transport: @escaping Transport, clock: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 }, quota: TrafficQuota? = nil) {
+        self.transport = transport; self.clock = clock; self.quota = quota
     }
 
     /// Seconds a response may be kept: Cache-Control max-age, 0 without one or with no-store / no-cache.
@@ -45,17 +46,30 @@ public actor LiveTraffic {
 
     /// Fetches the tiles not in the cache (at most `parallel` at a time); a failed tile is left out.
     func tiles(_ ids: [TileID], key: String) async -> [(id: TileID, data: Data, fetched: Double)] {
+        await fetch(ids, key: key).tiles.map { ($0.id, $0.data, $0.fetched) }
+    }
+
+    /// `tiles`, and how many requests this call sent (cache hits are free). NAV-23: the map layer counts its own requests from this, as
+    /// a difference of `requests` would also count the reroute loop's concurrent fetches.
+    /// `renew`: ask again even for a tile still in the cache (the map renews a tile just before its max-age ends, so the lines do not lapse).
+    /// `expires` is when max-age ends (equal to `fetched` when the response may not be kept). `forMap`: the map layer is asking, which the
+    /// monthly allowance stops earlier than rerouting; `blocked` says the allowance held a request back.
+    func fetch(_ ids: [TileID], key: String, forMap: Bool = false, renew: Bool = false) async
+        -> (tiles: [(id: TileID, data: Data, fetched: Double, expires: Double)], sent: Int, blocked: Bool) {
+        var sent = 0, blocked = false
         let now = clock()
         cache = cache.filter { $0.value.expires > now }  // past max-age: gone
-        var out: [(id: TileID, data: Data, fetched: Double)] = []
+        var out: [(id: TileID, data: Data, fetched: Double, expires: Double)] = []
         var todo: [TileID] = []
-        for id in ids { if let e = cache[id] { out.append((id, e.data, e.fetched)) } else { todo.append(id) } }
+        for id in ids { if !renew, let e = cache[id] { out.append((id, e.data, e.fetched, e.expires)) } else { todo.append(id) } }
         let t = transport
         var i = 0
         while i < todo.count {
             let batch = todo[i..<min(i + Self.parallel, todo.count)]
             i += batch.count
-            requests += batch.count
+            if let q = quota, !q.allows(batch.count, map: forMap, now: now) { blocked = true; break }
+            quota?.add(batch.count, now: now)
+            requests += batch.count; sent += batch.count
             let results = await withTaskGroup(of: (TileID, (Data, String?)?).self) { g in
                 for id in batch { g.addTask { (id, try? await t(id, key)) } }
                 var r: [(TileID, (Data, String?)?)] = []
@@ -67,10 +81,16 @@ public actor LiveTraffic {
                 guard let (data, cc) = res else { continue }
                 let age = Self.maxAge(cc)
                 if age > 0 { cache[id] = Entry(data: data, fetched: at, expires: at + age) }
-                out.append((id, data, at))
+                out.append((id, data, at, at + age))
             }
         }
-        return out.sorted { $0.id < $1.id }
+        return (out.sorted { $0.id < $1.id }, sent, blocked)
+    }
+
+    /// The cached tiles among `ids` that are still within max-age: no request (NAV-23: the map redraws from what rerouting just fetched).
+    func cachedTiles(_ ids: [TileID]) -> [(id: TileID, data: Data, fetched: Double, expires: Double)] {
+        let now = clock()
+        return ids.compactMap { id in cache[id].flatMap { $0.expires > now ? (id, $0.data, $0.fetched, $0.expires) : nil } }
     }
 
     /// Drops every cached tile (key removed, live traffic turned off).
