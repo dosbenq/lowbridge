@@ -120,7 +120,7 @@ public enum CellJoin {
 
         // 2. Edges: source, target and where the record comes from. A highway-level edge whose source node is in a loaded local cell is
         // the same edge as the local cell's (same key): left out. Parallel roads between the same two nodes are different edges and stay.
-        var eSrc: [UInt32] = [], eTgt: [UInt32] = [], eCell: [Int32] = [], eLoc: [Int32] = []
+        var eSrc: [UInt32] = [], eTgt: [UInt32] = []
         var edgeGlobalTmp: [[Int32]] = []  // per cell: local edge -> position in the unsorted list, -1 if left out
         var loadedLocal = Set<CellTile>(), loadedHw = Set<CellTile>()
         for c in ordered { if c.level == "local" { loadedLocal.insert(CellTile(c.x, c.y)) } else { loadedHw.insert(CellTile(c.x, c.y)) } }
@@ -150,7 +150,7 @@ public enum CellJoin {
                     t = id
                 } else if a.tgt[j] != NONE { t = nodeGlobal[ci][Int(a.tgt[j])] } else { throw CellError.corrupt("border edge without a border row") }
                 map[j] = Int32(eSrc.count)
-                eSrc.append(s); eTgt.append(t); eCell.append(Int32(ci)); eLoc.append(Int32(j))
+                eSrc.append(s); eTgt.append(t)
             }
             edgeGlobalTmp.append(map)
         }
@@ -172,7 +172,9 @@ public enum CellJoin {
         var attrs = [UInt32](repeating: 0, count: 8), labels = [UInt32](repeating: 0, count: 4), signs = [UInt32](repeating: 0, count: 2)
         var lanes: [UInt16] = [], conds: [UInt8] = [], weeks: [UInt8] = []
         var zones: [String] = []
-        for (ai, a) in A.enumerated() {
+        for ai in A.indices {
+            let a = A[ai]
+            A[ai].strings = []; A[ai].attrs = []; A[ai].lanes = []; A[ai].labels = []; A[ai].signs = []; A[ai].tgt = []  // copied below, not read again
             // this cell's zone indices -> indices into the joined list; a cell without the field is read as before (index 0)
             var zoneMap: [UInt8] = []
             for z in ordered[ai].meta["timezones"] as? [String] ?? [] {
@@ -243,27 +245,25 @@ public enum CellJoin {
         runOf.reserveCapacity(A.count)
         var wayIds = [UInt64](repeating: 0, count: m), kord = [UInt8](repeating: 0, count: m)
         var edgeRec = [UInt8](repeating: 0, count: 32 * m)
-        edgeRec.withUnsafeMutableBytes { rec in
-            let o = Out(p: rec.baseAddress!)
-            for f in 0..<m {
-                let u = Int(final[f]), ci = Int(eCell[u]), j = Int(eLoc[u]), a = A[ci]
-                let b = 32 * f
-                o.put(eTgt[u], b); o.put(a.w[j], b + 4); o.put(a.len[j], b + 8)
-                let cnt = a.gc[j]
-                o.put(a.gf[j] == NONE || cnt == 0 ? NONE : run(ci, a.gf[j], Int(cnt)), b + 12)
-                o.put(attrMap[ci][Int(a.attr[j])], b + 16); o.put(labelMap[ci][Int(a.label[j])], b + 20)
-                o.put(cnt, b + 24); o.put(a.eflags[j], b + 26); o.put(a.rc[j], b + 28); o.put(a.sp[j], b + 29)
-                wayIds[f] = a.way[j]; kord[f] = a.kord[j]
+        // Cell by cell, and a cell's edge columns and shape points go as soon as they are written: together they are the most a join holds.
+        for ci in A.indices {
+            edgeRec.withUnsafeMutableBytes { rec in
+                let o = Out(p: rec.baseAddress!)
+                for j in edgeGlobalTmp[ci].indices where edgeGlobalTmp[ci][j] >= 0 {
+                    let u = Int(edgeGlobalTmp[ci][j]), f = Int(newPos[u]), b = 32 * f
+                    o.put(eTgt[u], b); o.put(A[ci].w[j], b + 4); o.put(A[ci].len[j], b + 8)
+                    let cnt = A[ci].gc[j]
+                    o.put(A[ci].gf[j] == NONE || cnt == 0 ? NONE : run(ci, A[ci].gf[j], Int(cnt)), b + 12)
+                    o.put(attrMap[ci][Int(A[ci].attr[j])], b + 16); o.put(labelMap[ci][Int(A[ci].label[j])], b + 20)
+                    o.put(cnt, b + 24); o.put(A[ci].eflags[j], b + 26); o.put(A[ci].rc[j], b + 28); o.put(A[ci].sp[j], b + 29)
+                    wayIds[f] = A[ci].way[j]; kord[f] = A[ci].kord[j]
+                }
             }
+            A[ci].w = []; A[ci].len = []; A[ci].eflags = []; A[ci].rc = []; A[ci].sp = []; A[ci].way = []; A[ci].kord = []
+            A[ci].gf = []; A[ci].gc = []; A[ci].attr = []; A[ci].label = []; A[ci].geom = []
+            attrMap[ci] = []; labelMap[ci] = []; runOf[ci] = [:]
         }
-        // the edge columns and shape points of the cells are in the output now
-        runs = [:]; runOf = []
-        for i in A.indices {
-            A[i].w = []; A[i].len = []; A[i].eflags = []; A[i].rc = []; A[i].sp = []; A[i].way = []; A[i].kord = []
-            A[i].gf = []; A[i].gc = []; A[i].attr = []; A[i].label = []; A[i].geom = []; A[i].tgt = []
-            A[i].strings = []; A[i].attrs = []; A[i].lanes = []; A[i].labels = []; A[i].signs = []
-        }
-        attrMap = []; labelMap = []; eCell = []; eLoc = []
+        runs = [:]; runOf = []; attrMap = []; labelMap = []
         // reverse CSR
         var revFirst = [UInt32](repeating: 0, count: n + 1)
         for u in 0..<m { revFirst[Int(eTgt[Int(final[u])]) + 1] += 1 }
