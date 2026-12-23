@@ -70,6 +70,6 @@ struct UITestStatus: View {
             + "card=\(pick.current?.kind.rawValue ?? "none") start=\(model.start != nil ? 1 : 0) dest=\(model.destination != nil ? 1 : 0) "
             + "routes=\(model.routes.count) selected=\(model.selected) preview=\(model.previewFits.map { $0 ? "fits" : "cut" } ?? "none") "
             + "arrivalSide=\(model.arrivalSession.side?.rawValue ?? "none") parking=\(model.arrivalSession.statusWord) parked=\(model.arrivalSession.parked != nil ? 1 : 0) "
-            + "along=\(along.text) stops=\(model.stops.map(\.name).joined(separator: ";"))"
+            + "busy=\(model.busy ? 1 : 0) along=\(along.text) stops=\(model.stops.map(\.name).joined(separator: ";"))"
     }
 }

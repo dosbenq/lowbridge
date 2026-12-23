@@ -603,9 +603,14 @@ final class TripStopsUITests: LowbridgeUITestCase {
         let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
         XCTAssertTrue(handles.element(boundBy: 1).waitForExistence(timeout: 10), "reorder handles")
         let from = handles.element(boundBy: 1), to = handles.element(boundBy: 0)
+        // diagnostics for #373-style "the drag did nothing": the state and the handles just before the drag
+        let attachInfo = XCTAttachment(string: "before drag: \(status.value ?? "") | from \(from.frame) hittable=\(from.isHittable) | to \(to.frame)")
+        attachInfo.name = "reorder-before"; attachInfo.lifetime = .keepAlways; add(attachInfo)
+        shot("reorder-before")
         from.press(forDuration: 0.6, thenDragTo: to)
         let swapped = names[1] + ";" + names[0]
         let ok = status.waitFor(timeout: 90) { $0.hasSuffix("stops=" + swapped) }
+        if !ok { shot("reorder-after-failed") }
         XCTAssertTrue(ok, "stops now \(swapped): \(status.value ?? "")")
     }
 }
