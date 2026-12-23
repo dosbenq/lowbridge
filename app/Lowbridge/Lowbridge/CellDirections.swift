@@ -69,6 +69,10 @@ final class CellDirections: @unchecked Sendable {
                 var got = reroute ? try r.reroute(req, cancel: cancel) : nil
                 if got == nil {
                     if let early, let f = try r.firstStretch(plain, cancel: cancel) { early(f) }
+                    if RefuseRest.isOn {  // test-only (-cellRefuseFile)
+                        NSLog("CELL_ROUTE refused too_many_roads (test file)")
+                        return .refused(code: "too_many_roads", message: "Too many roads for this trip (test).")
+                    }
                     got = try r.route(plain, cancel: cancel)
                 }
                 let (resp, st) = got!
