@@ -47,6 +47,7 @@ final class CellDirections: @unchecked Sendable {
         if let u = Bundle.main.url(forResource: "us-highways.lbsk", withExtension: "xz", subdirectory: "MapAssets"),
            let k = try? CellSkeleton(data: Data(contentsOf: u)) { r.skeleton = k }
         r.maxTripKm = Self.maxOrdinaryTripKm
+        r.availableMemory = { let n = os_proc_available_memory(); return n > 0 ? n : nil }  // 0 in the simulator
         if let u = Bundle.main.url(forResource: "cell-components", withExtension: "json", subdirectory: "MapAssets"),
            let t = try? CellConnectivity(json: Data(contentsOf: u)) { r.connectivity = t }
         router = r
