@@ -53,10 +53,10 @@ final class NewDriverCuesTests: XCTestCase {
         func m(_ t: String, _ mod: String?, exit: Int? = nil, signal: Bool = false, nyc: Bool = false) -> String? {
             Coaching.maneuverLine(type: t, modifier: mod, roundaboutExit: exit, signal: signal, inNYC: nyc)
         }
-        XCTAssertEqual(m("turn", "right", signal: true), "Right at the light. If red, stop first.")
+        XCTAssertEqual(m("turn", "right", signal: true), "If red, stop. Look for No Turn sign.")
         XCTAssertEqual(m("turn", "right", signal: true, nyc: true), "New York City: no right on red.")
         XCTAssertNil(m("turn", "right"))  // no signal on the map: no right-on-red coaching
-        XCTAssertEqual(m("turn", "left"), "Left turn. Give way to oncoming cars.")
+        XCTAssertEqual(m("turn", "left"), "Left turn. Yield to oncoming cars.")
         XCTAssertNil(m("turn", "slight right", signal: true)); XCTAssertNil(m("turn", "straight")); XCTAssertNil(m("arrive", nil))
         XCTAssertEqual(m("roundabout", nil, exit: 2), "Roundabout. Yield, take the second exit.")
         XCTAssertEqual(m("merge", nil), "Merging. Match traffic speed. Signal.")
@@ -118,7 +118,7 @@ final class NewDriverCuesTests: XCTestCase {
     func testRightAtTheLightIsCoachedOnceInTheGapAfterTheFirstPrompt() {
         for level in [DriverLevel.newToUS, .beginner] {
             let r = drive(level: level, warnings: [warning(.signals, at: 1000)])
-            XCTAssertEqual(r.map(\.text), ["Right at the light. If red, stop first."])
+            XCTAssertEqual(r.map(\.text), ["If red, stop. Look for No Turn sign."])
             XCTAssertTrue(r[0].d < 250 && r[0].d > 60)
         }
     }
