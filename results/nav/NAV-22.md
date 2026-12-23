@@ -24,7 +24,7 @@ Depart at / arrive by, per-route tags, a plain sentence on why an alternative is
 
 ## Tests
 - Engine: `RouteChoiceTests` 8 pass.
-- UI (new): `RouteChoiceUITests` (depart-at, arrive-by, alternatives with tags/sentence/selection/preview, avoid-highways chip) and `CellsRouteChoiceUITests` (Chicago to Milwaukee, needs network). Full suite result: see the PR.
+- UI (new): `RouteChoiceUITests` (depart-at, arrive-by, alternatives with tags/sentence/selection/preview, avoid-highways chip) and `CellsRouteChoiceUITests` (Chicago to Milwaukee, needs network). After the final rebase onto origin/main (NAV-1 and the place card merged): full UI suite 19 tests, 0 failures (includes the network cells tests); engine package `swift test` 237 XCTest tests, 0 failures. Debug build, loaded Mac (other agents building).
 
 ## Not done / not verified
 - **Hour-dependent ETA.** On this base, `departure_time` changes the arrival clock and conditional restrictions only; hour-of-day speeds come with NAV-3 (PR 350). So depart-at and arrive-by were not seen changing a duration in the app; the solver's convergence is proven only by the unit test. Re-check after NAV-3 merges.
