@@ -208,8 +208,8 @@ Weird-route detectors (LB-193) and overlap on the 500 NC trips (`scripts/nav3/nc
 
 ## Cells
 
-`lowbridge-cells gate` on the NC cells (`data/ww6`) against the whole NC graph, with the app's rule `auto,end4,pop30`: **424 of 424 trips identical** (same edges, time, distance, geometry, maneuvers and
-warnings). That is 408 car trips (all city, suburban and highway trips and 70 of 112 cross-state) and 16 of the 50 truck trips; the other 76 were not run, to free the shared Mac.
+`lowbridge-cells gate` with the final engine on the NC cells (`data/ww6`) against the whole NC graph, with the app's rule `auto,end4,pop30`: **500 of 500 trips identical** (450 cars and 50 trucks; same
+edges, time, distance, geometry, maneuvers and warnings).
 
 ## Regression suite (#198)
 
