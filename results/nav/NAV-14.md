@@ -60,5 +60,14 @@ forced-speaker option (iOS only allows overriding to the speaker in a record-cap
 "Mute during calls" off lets a prompt try to play during an interruption; its effect on a real call is untested.
 No language choice other than English voices; no Siri/music-mixing option beyond the ducking NAV-9 set.
 
+## UI tests (NAV-13's target, `app/scripts/ui_tests.sh`)
+`ResumeAndVoiceTests`, run on the tree merged with main after the Routing.swift split (this also builds the app for the simulator): both pass.
+| Test | Result |
+|---|---|
+| `testResumeNavigationAfterKill`: drive, `app.terminate()`, relaunch with no route arguments, tap "Resume navigation", guidance is back, End clears the saved trip (no offer after another relaunch) | passed, 112 s |
+| `testVoiceSettingPersistsAfterRelaunch`: About > Voice, switch "Alerts only" on, kill, relaunch, still on, switch back | passed, 63 s |
+This supersedes the earlier statements above that the Resume button and About > Voice were not exercised.
+While writing it a real problem showed: About took over 60 s to open because the Voice section listed the phone's speech voices on the main thread at every view update; it now loads them once off the main thread.
+
 ## Tests
-See the PR body for the post-rebase build and `swift test` result.
+`swift test` in `app/Guidance` after merging main: 212 tests, 4 skipped, 0 failures.
