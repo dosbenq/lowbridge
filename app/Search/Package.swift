@@ -5,12 +5,14 @@ let package = Package(
     name: "LowbridgeSearch",
     platforms: [.iOS(.v16), .macOS(.v13)],
     products: [.library(name: "LowbridgeSearch", targets: ["LowbridgeSearch"])],
+    dependencies: [.package(path: "../Regions")],  // ShardArchive: the PMTiles reader and disk cache the map and the graph cells use
     targets: [
-        .target(name: "LowbridgeSearch"),  // uses the system SQLite3 (import SQLite3), no dependencies
+        // uses the system SQLite3 (import SQLite3); us-places.sqlite is made by scripts/ww/build_gazetteer.py
+        .target(name: "LowbridgeSearch", dependencies: [.product(name: "LowbridgeRegions", package: "Regions")], resources: [.copy("us-places.sqlite")]),
         .executableTarget(name: "search-bench", dependencies: ["LowbridgeSearch"]),
         .testTarget(name: "LowbridgeSearchTests", dependencies: ["LowbridgeSearch"],
                     resources: [.copy("durham_queries.json"), .copy("stop_queries.json"),
                                 .copy("restaurant_queries.json"), .copy("restaurant_places.json"),
-                                .copy("overture_queries.json")]),
+                                .copy("overture_queries.json"), .copy("us-set")]),
     ]
 )

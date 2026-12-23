@@ -1,16 +1,16 @@
 import Foundation
 
 /// Types follow docs/interfaces/search.md. All are Codable: the JSON form uses the snake_case keys of the contract.
-public struct Coordinate: Codable, Equatable {
+public struct Coordinate: Codable, Equatable, Sendable {
     public var lat: Double, lon: Double
     public init(lat: Double, lon: Double) { self.lat = lat; self.lon = lon }
 }
 
-public enum Kind: String, Codable, CaseIterable {
+public enum Kind: String, Codable, CaseIterable, Sendable {
     case address, street, place, poi   // raw index values 0...3 in place.kind
 }
 
-public struct SearchQuery: Codable {
+public struct SearchQuery: Codable, Sendable {
     public var text: String
     public var focus: Coordinate?
     public var bbox: [Double]?        // [min_lon, min_lat, max_lon, max_lat]
@@ -29,7 +29,7 @@ public struct SearchQuery: Codable {
 }
 
 /// Raw OSM tags of a POI (search.md v1.1); empty strings are left out of the JSON as null.
-public struct PoiTags: Codable, Equatable {
+public struct PoiTags: Codable, Equatable, Sendable {
     public var amenity: String?, shop: String?, cuisine: String?, brand: String?, brandWikidata: String?
     public var tourism: String? = nil   // v1.2; nil in older indexes
     enum CodingKeys: String, CodingKey { case amenity, shop, cuisine, brand, brandWikidata = "brand_wikidata", tourism }
@@ -41,7 +41,7 @@ public struct PoiTags: Codable, Equatable {
     }
 }
 
-public struct SearchResult: Codable {
+public struct SearchResult: Codable, Sendable {
     public var id: Int
     public var kind: Kind
     public var name: String

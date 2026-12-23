@@ -4,9 +4,11 @@
     python3 -I scripts/ww/search_shards.py eval  INDEX.search.sqlite SHARD_DIR QUERIES_DIR OUT.json
 
 A shard is one Web Mercator tile at zoom 8 (about 0.5 x 0.4 degrees; 150 km wide at the equator, 110 km at NC's latitude). It is a
-whole `lowbridge-search` file in today's schema (search.md v1.3): meta, place, poi_tag, overture_place, place_fts, brand_fts. Row ids
-are kept, so a result id means the same row in a shard and in the whole index. Each shard adds meta keys `shard_zoom`, `shard_x`,
-`shard_y`. A place belongs to the tile that holds its point.
+whole `lowbridge-search` file in today's schema (search.md v1.4): meta, place, poi_tag, overture_place, place_fts, brand_fts and, from a
+v1.4 index, addr_street and addr_fts. Row ids are kept, so a result id means the same row in a shard and in the whole index. Each shard
+adds meta keys `shard_zoom`, `shard_x`, `shard_y`. A place belongs to the tile that holds its point, and so does each house number: an
+address street that crosses a tile edge is one row (same id) in each shard, with that shard's house numbers. The published US set is
+built by scripts/ww/us_search.py.
 
 eval is a PROXY for the app's ranking, not the Swift code: the real SearchIndex.swift (typo and split variants, brand step, category
 lists) cannot run here. This ranks the same way on the whole index and on the shard set (name words as an FTS prefix match, then the
@@ -14,6 +16,8 @@ nearest to the focus first, exact name first), so it measures what the cut chang
 real-code run is `app/Search` search-bench on the Mac, see results/ww/WW-12.md.
 """
 import json, lzma, math, os, re, sqlite3, statistics, sys, time, unicodedata
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python -I leaves the script folder off the path
+from addr_points import pack, unpack
 
 Z = int(os.environ.get("SHARD_ZOOM", "8"))
 
@@ -45,6 +49,16 @@ def cut(index, out):
     for row in src.execute("SELECT * FROM place"):
         d = dict(zip(cols, row))
         groups.setdefault(tile(d["lat_e7"] / 1e7, d["lon_e7"] / 1e7), []).append(row)
+    addr = {}
+    has_addr = bool(src.execute("SELECT 1 FROM sqlite_master WHERE name='addr_street'").fetchone())
+    if has_addr:
+        for i, nm, ctx, loc, a, b, blob in src.execute("SELECT * FROM addr_street"):
+            parts = {}
+            for p in unpack(a, b, blob):
+                parts.setdefault(tile(p[1] / 1e5, p[2] / 1e5), []).append(p)
+            for t, pts in parts.items():
+                addr.setdefault(t, []).append((i, nm, ctx, loc, *pack(pts), len(pts)))
+                groups.setdefault(t, [])
     stats = []
     for (x, y), rows in sorted(groups.items()):
         path = os.path.join(out, f"{Z}_{x}_{y}.search.sqlite")
@@ -71,7 +85,16 @@ def cut(index, out):
         db.execute("""CREATE VIRTUAL TABLE place_fts USING fts5(name, context, content='place', content_rowid='id',
             tokenize='unicode61 remove_diacritics 2', prefix='2 3')""")
         db.execute("INSERT INTO place_fts(rowid,name,context) SELECT id,name,context FROM place")
-        db.executemany("INSERT INTO meta VALUES(?,?)", list(meta.items()) + [("shard_zoom", str(Z)), ("shard_x", str(x)), ("shard_y", str(y))])
+        own = {"shard_zoom": str(Z), "shard_x": str(x), "shard_y": str(y)}
+        if has_addr:
+            a = addr.get((x, y), [])
+            db.execute(src.execute("SELECT sql FROM sqlite_master WHERE name='addr_street'").fetchone()[0])
+            db.execute(src.execute("SELECT sql FROM sqlite_master WHERE name='addr_fts'").fetchone()[0])
+            db.executemany("INSERT INTO addr_street VALUES(?,?,?,?,?,?,?)", [r[:7] for r in a])
+            db.execute("INSERT INTO addr_fts(addr_fts) VALUES('rebuild')")
+            db.execute("INSERT INTO addr_fts(addr_fts) VALUES('optimize')")
+            own |= {"address_points": str(sum(r[7] for r in a)), "address_streets": str(len(a))}
+        db.executemany("INSERT INTO meta VALUES(?,?)", list((meta | own).items()))
         db.commit()
         db.execute("INSERT INTO place_fts(place_fts) VALUES('optimize')"); db.execute("INSERT INTO brand_fts(brand_fts) VALUES('optimize')")
         db.commit(); db.execute("VACUUM"); db.close()
