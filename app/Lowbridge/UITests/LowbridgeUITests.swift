@@ -138,7 +138,7 @@ final class DriveTests: LowbridgeUITestCase {
     /// near it (the fixture has two made-up lots), saves where the car is, and the saved spot is there with no route until forgotten.
     /// The side is not read back from the app's own output: `expectedSide` was checked on the map (see results/nav/NAV-24.md).
     func testArrivalSideParkingAndParkHere() {
-        let expectedSide = "TODO"
+        let expectedSide = "right"
         launch(["-route", Self.drive, "-simDrive", "1", "-simSpeed", "8"])
         waitStatus(["navigating=1", "sim=1"], timeout: 120)
         waitStatus(["arrived=1"], timeout: 240)

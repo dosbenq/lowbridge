@@ -137,18 +137,27 @@ struct ArrivalPanel: View {
             }
             HStack(spacing: 8) {
                 if let d = a.destination {
-                    Button { ArrivalSession.walk(to: d, name: a.destinationName) } label: { Label("Walk the last bit", systemImage: "figure.walk") }
-                        .buttonStyle(DriveButtonStyle()).accessibilityIdentifier("arrival-walk")
+                    Button { ArrivalSession.walk(to: d, name: a.destinationName) } label: { Label("Walk", systemImage: "figure.walk") }
+                        .buttonStyle(ArrivalButtonStyle()).accessibilityLabel("Walk the last bit in Apple Maps").accessibilityIdentifier("arrival-walk")
                 }
                 Button { model.arrivalSession.parkHere(at: model.here ?? a.destination ?? .init(), note: a.destinationName) } label: {
                     Label(a.parked == nil ? "Park here" : "Parked", systemImage: a.parked == nil ? "parkingsign.circle" : "checkmark.circle.fill")
                 }
-                .buttonStyle(DriveButtonStyle(fill: Theme.routeEnd)).accessibilityIdentifier("arrival-park-here")
-                Spacer(minLength: 0)
-                Button("End") { model.stopNavigation(); model.reset() }.buttonStyle(DriveButtonStyle(fill: Theme.stopFill))  // the trip is over: the route and its pin go
+                .buttonStyle(ArrivalButtonStyle(fill: Theme.routeEnd)).accessibilityIdentifier("arrival-park-here")
+                Button("End") { model.stopNavigation(); model.reset() }.buttonStyle(ArrivalButtonStyle(fill: Theme.stopFill))  // the trip is over: the route and its pin go
             }
             ParkingList(model: model)
         }
+    }
+}
+
+/// Three buttons share the width of the panel (the drive style is fixed-size and too wide for three).
+private struct ArrivalButtonStyle: ButtonStyle {
+    var fill = Theme.goFill
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(Theme.Text.cue).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: Theme.Size.driveButton).padding(.horizontal, 6)
+            .background(fill.color.opacity(configuration.isPressed ? 0.8 : 1), in: .capsule)
     }
 }
 

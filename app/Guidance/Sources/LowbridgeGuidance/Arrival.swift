@@ -121,7 +121,7 @@ public enum ParkingRanker {
 // MARK: trip summary
 
 /// Distance driven and time taken, summed from the fixes (so a reroute or a detour counts what was driven, not what was planned).
-public struct TripOdometer: Equatable, Sendable {
+public struct TripOdometer {
     public private(set) var distance_m = 0.0
     public private(set) var startedAt: Date?
     private var last: (p: GeoPoint, at: Date)?
