@@ -23,7 +23,7 @@ final class TrafficRerouterTests: XCTestCase {
     }
 
     /// Drives the trip at 1 s steps; from `appearsAt` the made-up condition exists and every refresh sees it.
-    func drive(rel: Double, closed: Bool, from f: Double, to t: Double, appearsAt: Double) -> (reroutes: [Double], final: Route, first: Route, rr: TrafficRerouter) {
+    func drive(rel: Double, closed: Bool, from f: Double, to t: Double, appearsAt: Double, flaky: Bool = false, duration_s: Double = .infinity) -> (reroutes: [Double], final: Route, first: Route, rr: TrafficRerouter) {
         let first = Self.engine.route(request()).route!
         let pieces = SyntheticFlow.stretch(of: first, fromM: first.distance_m * f, toM: first.distance_m * t, rel: rel, closed: closed, id: "x")
         var cfg = TrafficRerouteConfig(); cfg.refresh_s = 20
@@ -34,6 +34,7 @@ final class TrafficRerouterTests: XCTestCase {
         while let fix = sim.step() {
             let now = fix.t
             guard now >= appearsAt, rr.due(now: now) else { continue }
+            if flaky && rr.checks + rr.misses > 0 && (rr.checks + rr.misses) % 2 == 1 { rr.missed(now: now, tiles: 0); continue }  // every other refresh gets no data
             let ov = overlay(pieces)
             rr.record(now: now, tiles: 4)
             let req = request(ov, from: Coordinate(lat: fix.point.latitude, lon: fix.point.longitude))
@@ -67,6 +68,34 @@ final class TrafficRerouterTests: XCTestCase {
         var rr = TrafficRerouter()
         for i in 0..<5 { rr.record(now: Double(i) * 180, tiles: 6) }  // every 3 min, 6 tiles
         XCTAssertEqual(rr.tilesPerHour(), 30.0 / (720.0 / 3600), accuracy: 0.01)
+    }
+
+    func testARefreshThatGetsNoDataNeverFlipsTheRouteBackAndForth() {
+        // A jam appears, the route changes once; from then on every other refresh fails (typical speeds, nothing decided) for the rest of
+        // the drive. The route must not change again.
+        let r = drive(rel: 0.1, closed: false, from: 0.3, to: 0.7, appearsAt: 30, flaky: true)
+        XCTAssertEqual(r.reroutes.count, 1)
+        XCTAssertGreaterThan(r.rr.misses, 0)
+        XCTAssertNotEqual(r.final.edge_ids, r.first.edge_ids)
+    }
+
+    func testAfterAMissASavingNeedsTwoFreshRefreshesButAClosureDoesNot() {
+        var rr = TrafficRerouter()
+        let r = Self.engine.route(request()).route!
+        func rem(_ s: Double, closed: Int = 0) -> RemainingTime { RemainingTime(duration_s: s, typical_s: s, closedAhead: closed, covered_m: 0) }
+        var faster = r; faster.duration_s = 1000
+        rr.missed(now: 0, tiles: 0)
+        rr.record(now: 50, tiles: 4)
+        XCTAssertEqual(rr.decide(now: 50, old: rem(1500), new: faster, newClosed: 0), .stay, "first fresh refresh after a miss: wait")
+        rr.record(now: 100, tiles: 4)
+        XCTAssertEqual(rr.decide(now: 100, old: rem(1500), new: faster, newClosed: 0), .reroute(saving_s: 500, closure: false), "second one: go")
+        var rr2 = TrafficRerouter()
+        rr2.missed(now: 0, tiles: 0); rr2.record(now: 50, tiles: 4)
+        XCTAssertEqual(rr2.decide(now: 50, old: rem(900, closed: 1), new: faster, newClosed: 0), .reroute(saving_s: -100, closure: true), "a closure is taken at once")
+    }
+
+    func testDefaultRefreshIsInsideTheTilesMaxAge() {
+        XCTAssertLessThan(TrafficRerouteConfig().refresh_s, 60)
     }
 
     func testDecisionRules() {

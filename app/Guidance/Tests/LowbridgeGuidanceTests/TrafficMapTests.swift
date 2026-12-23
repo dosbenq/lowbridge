@@ -256,15 +256,16 @@ final class TrafficMapTests: XCTestCase {
         let route = Self.highway()
         var along = 0.0, h = Hour(), mapCalls = 0
         let start = clk.t
-        var step = 0
+        var step = 0, gate = TrafficRefreshGate()
         while clk.t - start < 3600 {
             clk.t += 1; step += 1
             if moving { along += 29 }
+            gate.note(along_m: along, now: clk.t)
             let (lat, lon) = (41.88, -88.4 + along / (111_320 * cos(41.88 * .pi / 180)))
-            if step % rerouteEvery == 1 {
+            if step % rerouteEvery == 1, gate.moving(now: clk.t) {  // rerouting refreshes only while the car moves (NAV-23b)
                 let ids = Array(Engine.corridorTiles(route: route, from_m: along).prefix(LiveTraffic.maxTiles))
                 let before = c.calls
-                _ = await live.tiles(ids, key: "k")
+                _ = await live.fetch(ids, key: "k", reuseWithin_s: rerouteEvery >= 180 ? .infinity : LiveTraffic.reuse_s)  // as `overlay(for:)` does today
                 h.reroute += c.calls - before
                 if mapOn { _ = await store.update(live: live, key: "k", view: view(zoom: zoom, half_m: halfSpan_m, lat: lat, lon: lon), active: moving, peekOnly: true) }
             }
@@ -280,18 +281,17 @@ final class TrafficMapTests: XCTestCase {
     }
 
     func testRequestsPerDrivingHourWithTheMapLayerOn() async {
-        let alone = await drive(mapOn: false, halfSpan_m: 0)
-        let follow = await drive(mapOn: true, halfSpan_m: 2500)               // follow camera, z15, a pitched view 2.5 km around the car
-        let wide = await drive(mapOn: true, halfSpan_m: 14_000, zoom: 13)     // a wide view: 14 km around the car, z13
-        let parked = await drive(mapOn: true, halfSpan_m: 2500, moving: false)
-        let strict = await drive(mapOn: false, halfSpan_m: 0, rerouteEvery: 60)  // audit: rerouting refreshed within max-age
-        let strictMap = await drive(mapOn: true, halfSpan_m: 2500, rerouteEvery: 60)
-        print("NAV23_BUDGET reroute-alone(180s)=\(alone.reroute) follow: reroute=\(follow.reroute) map=\(follow.map) total=\(follow.reroute + follow.map) wide: reroute=\(wide.reroute) map=\(wide.map) total=\(wide.reroute + wide.map) parked: reroute=\(parked.reroute) map=\(parked.map) | reroute-every-60s alone=\(strict.reroute) with-map-follow: reroute=\(strictMap.reroute) map=\(strictMap.map)")
-        XCTAssertGreaterThan(alone.reroute, 150)  // sanity: the route loop alone is in the PR 346 range
+        let before = await drive(mapOn: false, halfSpan_m: 0, rerouteEvery: 180)  // rerouting as it was (NAV-2: every 180 s)
+        let alone = await drive(mapOn: false, halfSpan_m: 0, rerouteEvery: 50)    // NAV-23b: every 50 s, inside the tiles' 60 s max-age
+        let follow = await drive(mapOn: true, halfSpan_m: 2500, rerouteEvery: 50)          // follow camera, z15, 2.5 km around the car
+        let wide = await drive(mapOn: true, halfSpan_m: 14_000, zoom: 13, rerouteEvery: 50) // a wide view: 14 km around the car, z13
+        let parked = await drive(mapOn: true, halfSpan_m: 2500, moving: false, rerouteEvery: 50)
+        print("NAV23B_BUDGET rerouting every 180 s alone=\(before.reroute) | every 50 s alone=\(alone.reroute) | with map follow: reroute=\(follow.reroute) map=\(follow.map) total=\(follow.reroute + follow.map) | with map wide: reroute=\(wide.reroute) map=\(wide.map) total=\(wide.reroute + wide.map) | parked: reroute=\(parked.reroute) map=\(parked.map)")
+        XCTAssertGreaterThan(before.reroute, 150)
+        XCTAssertGreaterThan(alone.reroute, before.reroute)
         XCTAssertLessThanOrEqual(follow.map, TrafficMapPolicy().hourlyCap)
         XCTAssertLessThanOrEqual(wide.map, TrafficMapPolicy().hourlyCap)
-        XCTAssertLessThan(follow.reroute + follow.map, 700)
-        XCTAssertLessThan(wide.reroute + wide.map, 800)
-        XCTAssertLessThanOrEqual(parked.map, 8, "a parked phone with the map open asks for its view once")
+        XCTAssertLessThanOrEqual(parked.reroute, 160, "a parked car: only the refreshes of its first 10 minutes")
+        XCTAssertLessThanOrEqual(parked.map, 8)
     }
 }
