@@ -60,6 +60,28 @@ public enum ArrivalSide {
     }
 }
 
+/// When the arrival counts (NAV-24b). `GuidanceProgress.arrived` alone is one fix snapped within 20 m of the end, and a latch stops rerouting,
+/// so one bad fix (a multipath jump, a dead-reckoned estimate, accuracy 40 m) must not set it. A fix whose accuracy is `good_m` or better
+/// latches at once: 25 m is the 20 m arrival radius plus a little, tighter than the 65 m the position keeper still uses. A less accurate fix
+/// (up to `usable_m`, the keeper's limit) latches only as the second `arrived` fix in a row. An invalid accuracy (negative) or worse than `usable_m` never counts.
+public struct ArrivalLatch: Equatable, Sendable {
+    public static let good_m = 25.0, usable_m = 65.0, streakNeeded = 2
+    private var streak = 0
+    public init() {}
+
+    /// Once per fix: whether this fix latches the arrival.
+    public mutating func latches(arrived: Bool, accuracy_m: Double) -> Bool {
+        guard arrived, accuracy_m >= 0, accuracy_m <= Self.usable_m else { streak = 0; return false }
+        if accuracy_m <= Self.good_m { streak = 0; return true }
+        streak += 1
+        return streak >= Self.streakNeeded
+    }
+    public mutating func reset() { streak = 0 }
+
+    /// The accuracy the latch is fed for a fix: a position that is only estimated (dead reckoning, `approximate`) is not a fix, so it gets -1 and never counts.
+    public static func accuracy(approximate: Bool, horizontalAccuracy: Double) -> Double { approximate ? -1 : horizontalAccuracy }
+}
+
 // MARK: parking
 
 public struct ParkingCandidate: Equatable, Sendable {
