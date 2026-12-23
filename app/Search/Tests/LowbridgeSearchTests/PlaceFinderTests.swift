@@ -174,6 +174,18 @@ final class PlaceFinderTests: XCTestCase {
         XCTAssertFalse(r.isComplete)
     }
 
+    func testMissingSearchDataIsNotCalledOffline() async throws {
+        let gone = Server(pack.appending(path: "nowhere")), off = Server(pack)   // the server has no such file; there is no connection
+        off.offline = true
+        let a = try await PlaceFinder(archive: archive(gone)).search(SearchQuery(text: "coffee in austin", focus: seattle, limit: 6))
+        XCTAssertEqual(a.results.first?.name, "Austin")
+        XCTAssertTrue(a.isLayerMissing)
+        let b = try await PlaceFinder(archive: archive(off)).search(SearchQuery(text: "coffee in austin", focus: seattle, limit: 6))
+        XCTAssertEqual(b.results.first?.name, "Austin")
+        XCTAssertFalse(b.isLayerMissing)
+        XCTAssertFalse(b.isComplete)
+    }
+
     func testWhatIsOnThePhoneComesFirst() async throws {
         final class Box: @unchecked Sendable { var got: [PlaceFinder.Answer] = [] }
         let box = Box()
@@ -210,6 +222,54 @@ final class PlaceFinderTests: XCTestCase {
         s.lock.withLock { s.corrupt = false }
         _ = try await a.file(k)
         XCTAssertNotNil(a.cached(k))
+    }
+
+    // MARK: address layers
+
+    func layers(_ s: Server, off: Set<String> = []) -> AddressLayers {
+        AddressLayers(version: "a1", cache: TileDiskCache(directory: dir.appending(path: "a")), off: off) { Server.Source(server: s, name: "addresses/" + $0) }
+    }
+
+    func testAddressLayersAnswerNextToTheShards() async throws {
+        let f = PlaceFinder(archive: archive(Server(pack)), addresses: layers(Server(pack)))
+        let r = try await f.search(SearchQuery(text: "2100 barton springs rd austin tx", focus: seattle, limit: 6)).results
+        XCTAssertEqual(r.first?.name, "2100 Barton Springs Road")
+        XCTAssertEqual(r.first?.attribution, "Addresses: tx-two")
+        // a door both sources have is listed once
+        let both = try await f.search(SearchQuery(text: "1100 congress ave austin", focus: seattle, limit: 6)).results.filter { $0.kind == .address }
+        XCTAssertEqual(both.count, 1)
+        // places still come from the search set, without a credit of an address source
+        let coffee = try await f.search(SearchQuery(text: "coffee in austin", focus: seattle, limit: 6)).results
+        XCTAssertEqual(coffee.filter { $0.category == "coffee" }.count, 3)
+        XCTAssertNil(coffee.first?.attribution)
+        let at = try await f.address(at: Coordinate(lat: 30.26401, lon: -97.77001))
+        XCTAssertEqual(at?.attribution, "Addresses: tx-two")
+    }
+
+    func testOneSourceOff() async throws {
+        let f = PlaceFinder(archive: archive(Server(pack)), addresses: layers(Server(pack), off: ["tx-two"]))
+        let gone = try await f.search(SearchQuery(text: "2100 barton springs rd austin tx", focus: seattle, limit: 6)).results
+        XCTAssertFalse(gone.contains { $0.kind == .address })
+        let kept = try await f.search(SearchQuery(text: "1200 congress ave austin tx", focus: seattle, limit: 6)).results
+        XCTAssertEqual(kept.first?.attribution, "Addresses: tx-one")
+    }
+
+    func testSearchGoesOnWithoutTheLayers() async throws {
+        let s = Server(pack)
+        s.offline = true
+        let a = try await PlaceFinder(archive: archive(Server(pack)), addresses: layers(s)).search(SearchQuery(text: "500 pine st", focus: seattle, limit: 6))
+        XCTAssertEqual(a.results.first?.name, "500 Pine Street")
+        XCTAssertTrue(a.isComplete)
+    }
+
+    func testEveryAddressSourceIsCredited() {
+        XCTAssertGreaterThan(AddressSource.all.count, 60)
+        for s in AddressSource.all {
+            XCTAssertTrue(s.credit.hasPrefix("Addresses: "), s.id)
+            XCTAssertNotNil(URL(string: s.link), s.id)
+        }
+        let ids = Set(AddressSource.all.map(\.id))
+        for out in ["us/fl/hillsborough", "us/fl/manatee", "us/id/ada", "us/mi/muskegon", "us/co/statewide"] { XCTAssertFalse(ids.contains(out), out) }
     }
 
     // MARK: installed region, indexes for other callers, reverse lookup

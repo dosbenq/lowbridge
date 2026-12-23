@@ -28,6 +28,7 @@ final class SmartSearchTests: XCTestCase {
             (9, 0, "115 South Elm Street", "Columbia 27925", "", 35.9170, -76.2510, 10),
             (10, 1, "Vine Street", "Durham 27703", "residential", 35.9800, -78.8500, 30),
             (11, 0, "1130 Vine Street", "Greensboro 27405", "", 36.0900, -79.7500, 10),
+            (13, 0, "100 Saint Clair Street", "Durham 27701", "", 36.0100, -78.9000, 10),
             (12, 3, "Unit 2 Brewing", "Durham 27701", "craft=brewery", 35.9960, -78.9010, 15),
         ]
         var sql = """
@@ -54,6 +55,7 @@ final class SmartSearchTests: XCTestCase {
                 (3, "South Columbia Street", "Chapel Hill 27514", [(101, 35.9120, -79.0550), (115, 35.9110, -79.0552)]),
                 (4, "Cross Street", "Durham 27701", [(932, 35.9990, -78.8900)]),
                 (5, "South Cross Street", "Angier 27501", [(10, 35.5000, -78.7400)]),
+                (6, "Saint Clair Street", "Sanford 27330", [(7, 35.4800, -79.1800)]),
             ]
             for s in streets {
                 let b = pack(s.3)
@@ -133,6 +135,12 @@ final class SmartSearchTests: XCTestCase {
         XCTAssertEqual(clean("Floor and Decor 5th Floor"), "Floor and Decor 5th Floor")
         XCTAssertEqual(clean("500 Pine St, Seattle, WA"), "500 Pine St, Seattle")
         XCTAssertEqual(clean("500 Pine St, Washington"), "500 Pine St, Washington")   // the city as often as the state
+    }
+
+    func testSaintIsNotAStreet() throws {
+        XCTAssertEqual(SearchIndex.matchExpression("st clair st "), #"("st" OR "street" OR "saint") AND "clair" AND ("st" OR "street")"#)
+        // the door is an OSM row; the address list has a street of that name elsewhere, without the number
+        for q in ["100 St Clair St", "100 saint clair st", "100 St. Clair Street, Durham"] { XCTAssertEqual(try first(try makeIndex(), q)?.name, "100 Saint Clair Street", q) }
     }
 
     func testPackedPoints() {

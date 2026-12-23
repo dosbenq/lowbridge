@@ -1,0 +1,820 @@
+{
+ "format": "lowbridge-address-sources",
+ "format_major": 1,
+ "overture_release": "2026-11-18.0",
+ "note": "One entry per address source outside the search shards. `n` fixes the ids of a source's rows: never reuse or reorder, append new sources at the end. To drop a source set \"off\": true (or leave it out of the manifest); nothing else is rebuilt.",
+ "sources": [
+  {
+   "n": 0,
+   "id": "us/ma/statewide",
+   "slug": "ma-statewide",
+   "name": "Massachusetts",
+   "state": "MA",
+   "credit": "Addresses: MassGIS (Bureau of Geographic Information), Commonwealth of Massachusetts EOTSS",
+   "licence": "Public record, free to use with credit",
+   "link": "https://www.arcgis.com/sharing/rest/content/items/c33281538f854507a90351760c3468fc?f=json",
+   "notice": ""
+  },
+  {
+   "n": 1,
+   "id": "us/or/statewide",
+   "slug": "or-statewide",
+   "name": "Oregon",
+   "state": "OR",
+   "credit": "Addresses: Oregon 9-1-1 PSAPs, Oregon OEM and Oregon DAS (Oregon GEOHub)",
+   "licence": "Free to use, no written agreement needed",
+   "link": "https://geohub.oregon.gov/pages/terms-of-use",
+   "notice": ""
+  },
+  {
+   "n": 2,
+   "id": "us/mn/statewide",
+   "slug": "mn-statewide",
+   "name": "Minnesota (participating counties)",
+   "state": "MN",
+   "credit": "Addresses: Minnesota Geospatial Information Office (MnGeo) and participating counties",
+   "licence": "Free to use for any purpose",
+   "link": "https://mn.gov/mngeo/gis-data-and-maps/disclaimer.jsp",
+   "notice": ""
+  },
+  {
+   "n": 3,
+   "id": "us/ms/statewide-east",
+   "slug": "ms-statewide-east",
+   "name": "Mississippi (east)",
+   "state": "MS",
+   "credit": "Addresses: Mississippi Automated Resource Information System (MARIS)",
+   "licence": "No restrictions on use",
+   "link": "https://maris.mississippi.edu/HTML/DATA/data_Cadastral/DataDisclaimer_2026.pdf",
+   "notice": ""
+  },
+  {
+   "n": 4,
+   "id": "us/ms/statewide-west",
+   "slug": "ms-statewide-west",
+   "name": "Mississippi (west)",
+   "state": "MS",
+   "credit": "Addresses: Mississippi Automated Resource Information System (MARIS)",
+   "licence": "No restrictions on use",
+   "link": "https://maris.mississippi.edu/HTML/DATA/data_Cadastral/DataDisclaimer_2026.pdf",
+   "notice": ""
+  },
+  {
+   "n": 5,
+   "id": "us/mi/oakland",
+   "slug": "mi-oakland",
+   "name": "Oakland County, Michigan",
+   "state": "MI",
+   "credit": "Addresses: Oakland County, Michigan",
+   "licence": "Free to copy, modify and distribute for any lawful purpose",
+   "link": "https://www.arcgis.com/sharing/rest/content/items/32a0c4826b8f44bd9a33712320626ef3?f=json",
+   "notice": ""
+  },
+  {
+   "n": 6,
+   "id": "us/nv/carson_city",
+   "slug": "nv-carson-city",
+   "name": "Carson City, Nevada",
+   "state": "NV",
+   "credit": "Addresses: Carson City, Nevada",
+   "licence": "Free to use with credit and notices",
+   "link": "https://www.arcgis.com/sharing/rest/content/items/9664c726767d4c16a86c919477c996c8?f=json",
+   "notice": "Carson City is not responsible for the accuracy of this data. It was modified for this app without the involvement or knowledge of Carson City."
+  },
+  {
+   "n": 7,
+   "id": "us/fl/miami-dade",
+   "slug": "fl-miami-dade",
+   "name": "Miami-Dade County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Miami-Dade County, Florida",
+   "licence": "Public domain by county policy",
+   "link": "https://www.arcgis.com/sharing/rest/content/items/2b91577ca9fb44a289b6d74ec884fd5b?f=json",
+   "notice": ""
+  },
+  {
+   "n": 8,
+   "id": "us/fl/lee",
+   "slug": "fl-lee",
+   "name": "Lee County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Lee County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://www.arcgis.com/sharing/rest/content/items/b24a3cc7733742d78647867977dc7e9c?f=json",
+   "notice": ""
+  },
+  {
+   "n": 9,
+   "id": "us/fl/duval",
+   "slug": "fl-duval",
+   "name": "Duval County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Duval County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 10,
+   "id": "us/fl/pinellas",
+   "slug": "fl-pinellas",
+   "name": "Pinellas County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Pinellas County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://www.arcgis.com/sharing/rest/content/items/f46d9cb065724442800646101e619f56?f=json",
+   "notice": ""
+  },
+  {
+   "n": 11,
+   "id": "us/fl/broward",
+   "slug": "fl-broward",
+   "name": "Broward County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Broward County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://www.arcgis.com/sharing/rest/content/items/40a2da92e1fc48a3a86984be0238764f?f=json",
+   "notice": ""
+  },
+  {
+   "n": 12,
+   "id": "us/fl/polk",
+   "slug": "fl-polk",
+   "name": "Polk County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Polk County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 13,
+   "id": "us/fl/pasco",
+   "slug": "fl-pasco",
+   "name": "Pasco County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Pasco County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 14,
+   "id": "us/fl/sarasota",
+   "slug": "fl-sarasota",
+   "name": "Sarasota County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Sarasota County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://www.arcgis.com/sharing/rest/content/items/e152b7e75fef41788905846c03906305?f=json",
+   "notice": ""
+  },
+  {
+   "n": 15,
+   "id": "us/fl/brevard",
+   "slug": "fl-brevard",
+   "name": "Brevard County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Brevard County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 16,
+   "id": "us/fl/charlotte",
+   "slug": "fl-charlotte",
+   "name": "Charlotte County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Charlotte County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 17,
+   "id": "us/fl/collier",
+   "slug": "fl-collier",
+   "name": "Collier County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Collier County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 18,
+   "id": "us/fl/volusia",
+   "slug": "fl-volusia",
+   "name": "Volusia County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Volusia County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://www.arcgis.com/sharing/rest/content/items/98740ddce63e4ba5b19cc3fe505faad1?f=json",
+   "notice": ""
+  },
+  {
+   "n": 19,
+   "id": "us/fl/lake",
+   "slug": "fl-lake",
+   "name": "Lake County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Lake County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 20,
+   "id": "us/fl/seminole",
+   "slug": "fl-seminole",
+   "name": "Seminole County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Seminole County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 21,
+   "id": "us/fl/st-lucie",
+   "slug": "fl-st-lucie",
+   "name": "St. Lucie County, Florida",
+   "state": "FL",
+   "credit": "Addresses: St. Lucie County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 22,
+   "id": "us/fl/osceola",
+   "slug": "fl-osceola",
+   "name": "Osceola County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Osceola County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 23,
+   "id": "us/fl/citrus",
+   "slug": "fl-citrus",
+   "name": "Citrus County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Citrus County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 24,
+   "id": "us/fl/st-johns",
+   "slug": "fl-st-johns",
+   "name": "St. Johns County, Florida",
+   "state": "FL",
+   "credit": "Addresses: St. Johns County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 25,
+   "id": "us/fl/escambia",
+   "slug": "fl-escambia",
+   "name": "Escambia County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Escambia County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 26,
+   "id": "us/fl/marion",
+   "slug": "fl-marion",
+   "name": "Marion County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Marion County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 27,
+   "id": "us/fl/alachua",
+   "slug": "fl-alachua",
+   "name": "Alachua County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Alachua County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 28,
+   "id": "us/fl/leon",
+   "slug": "fl-leon",
+   "name": "Leon County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Leon County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://www.arcgis.com/sharing/rest/content/items/4ebd27a421a7430eb71f3ee3e29bb2db?f=json",
+   "notice": ""
+  },
+  {
+   "n": 29,
+   "id": "us/fl/bay",
+   "slug": "fl-bay",
+   "name": "Bay County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Bay County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 30,
+   "id": "us/fl/highlands",
+   "slug": "fl-highlands",
+   "name": "Highlands County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Highlands County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 31,
+   "id": "us/fl/hernando",
+   "slug": "fl-hernando",
+   "name": "Hernando County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Hernando County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 32,
+   "id": "us/fl/okaloosa",
+   "slug": "fl-okaloosa",
+   "name": "Okaloosa County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Okaloosa County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 33,
+   "id": "us/fl/sumter",
+   "slug": "fl-sumter",
+   "name": "Sumter County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Sumter County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 34,
+   "id": "us/fl/indian_river",
+   "slug": "fl-indian-river",
+   "name": "Indian River County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Indian River County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 35,
+   "id": "us/fl/santa_rosa",
+   "slug": "fl-santa-rosa",
+   "name": "Santa Rosa County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Santa Rosa County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 36,
+   "id": "us/fl/martin",
+   "slug": "fl-martin",
+   "name": "Martin County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Martin County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 37,
+   "id": "us/fl/flagler",
+   "slug": "fl-flagler",
+   "name": "Flagler County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Flagler County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 38,
+   "id": "us/fl/clay",
+   "slug": "fl-clay",
+   "name": "Clay County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Clay County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 39,
+   "id": "us/fl/putnam",
+   "slug": "fl-putnam",
+   "name": "Putnam County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Putnam County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 40,
+   "id": "us/fl/walton",
+   "slug": "fl-walton",
+   "name": "Walton County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Walton County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 41,
+   "id": "us/fl/nassau",
+   "slug": "fl-nassau",
+   "name": "Nassau County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Nassau County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 42,
+   "id": "us/fl/monroe",
+   "slug": "fl-monroe",
+   "name": "Monroe County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Monroe County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 43,
+   "id": "us/fl/columbia",
+   "slug": "fl-columbia",
+   "name": "Columbia County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Columbia County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 44,
+   "id": "us/fl/hendry",
+   "slug": "fl-hendry",
+   "name": "Hendry County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Hendry County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 45,
+   "id": "us/fl/levy",
+   "slug": "fl-levy",
+   "name": "Levy County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Levy County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 46,
+   "id": "us/fl/gadsden",
+   "slug": "fl-gadsden",
+   "name": "Gadsden County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Gadsden County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 47,
+   "id": "us/fl/suwannee",
+   "slug": "fl-suwannee",
+   "name": "Suwannee County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Suwannee County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 48,
+   "id": "us/fl/desoto",
+   "slug": "fl-desoto",
+   "name": "DeSoto County, Florida",
+   "state": "FL",
+   "credit": "Addresses: DeSoto County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 49,
+   "id": "us/fl/okeechobee",
+   "slug": "fl-okeechobee",
+   "name": "Okeechobee County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Okeechobee County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 50,
+   "id": "us/fl/gulf",
+   "slug": "fl-gulf",
+   "name": "Gulf County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Gulf County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 51,
+   "id": "us/fl/hardee",
+   "slug": "fl-hardee",
+   "name": "Hardee County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Hardee County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 52,
+   "id": "us/fl/baker",
+   "slug": "fl-baker",
+   "name": "Baker County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Baker County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 53,
+   "id": "us/fl/glades",
+   "slug": "fl-glades",
+   "name": "Glades County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Glades County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 54,
+   "id": "us/fl/wakulla",
+   "slug": "fl-wakulla",
+   "name": "Wakulla County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Wakulla County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 55,
+   "id": "us/fl/franklin",
+   "slug": "fl-franklin",
+   "name": "Franklin County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Franklin County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 56,
+   "id": "us/fl/dixie",
+   "slug": "fl-dixie",
+   "name": "Dixie County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Dixie County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 57,
+   "id": "us/fl/madison",
+   "slug": "fl-madison",
+   "name": "Madison County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Madison County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 58,
+   "id": "us/fl/bradford",
+   "slug": "fl-bradford",
+   "name": "Bradford County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Bradford County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 59,
+   "id": "us/fl/washington",
+   "slug": "fl-washington",
+   "name": "Washington County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Washington County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 60,
+   "id": "us/fl/calhoun",
+   "slug": "fl-calhoun",
+   "name": "Calhoun County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Calhoun County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 61,
+   "id": "us/fl/taylor",
+   "slug": "fl-taylor",
+   "name": "Taylor County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Taylor County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 62,
+   "id": "us/fl/gilchrist",
+   "slug": "fl-gilchrist",
+   "name": "Gilchrist County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Gilchrist County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 63,
+   "id": "us/fl/union",
+   "slug": "fl-union",
+   "name": "Union County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Union County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 64,
+   "id": "us/fl/liberty",
+   "slug": "fl-liberty",
+   "name": "Liberty County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Liberty County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 65,
+   "id": "us/fl/hamilton",
+   "slug": "fl-hamilton",
+   "name": "Hamilton County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Hamilton County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 66,
+   "id": "us/fl/jefferson",
+   "slug": "fl-jefferson",
+   "name": "Jefferson County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Jefferson County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 67,
+   "id": "us/fl/lafayette",
+   "slug": "fl-lafayette",
+   "name": "Lafayette County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Lafayette County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://docs.overturemaps.org/attribution/",
+   "notice": ""
+  },
+  {
+   "n": 68,
+   "id": "us/fl/palm_beach",
+   "slug": "fl-palm-beach",
+   "name": "Palm Beach County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Palm Beach County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://www.arcgis.com/sharing/rest/content/items/064ab55bcb01401386c07a598e620fc6?f=json",
+   "notice": ""
+  },
+  {
+   "n": 69,
+   "id": "us/fl/orange",
+   "slug": "fl-orange",
+   "name": "Orange County, Florida",
+   "state": "FL",
+   "credit": "Addresses: Orange County, Florida",
+   "licence": "Public record of a Florida county; not subject to copyright under Microdecisions, Inc. v. Skinner, 889 So. 2d 871 (Fla. 2d DCA 2004)",
+   "link": "https://www.arcgis.com/sharing/rest/content/items/f68552fa78914e47a28e8229b60ab820?f=json",
+   "notice": ""
+  }
+ ],
+ "left_out": [
+  {
+   "id": "us/fl/hillsborough",
+   "reason": "CC BY 4.0; not confirmed that it combines with OpenStreetMap data; owner asked by name"
+  },
+  {
+   "id": "us/fl/manatee",
+   "reason": "tagged CC BY 4.0, the county's own licence field is empty; owner asked by name"
+  },
+  {
+   "id": "us/ga/dekalb",
+   "reason": "CC BY 4.0; not confirmed that it combines with OpenStreetMap data"
+  },
+  {
+   "id": "us/ga/clarke",
+   "reason": "CC BY 4.0; not confirmed that it combines with OpenStreetMap data"
+  },
+  {
+   "id": "us/id/ada",
+   "reason": "the publisher forbids redistribution"
+  },
+  {
+   "id": "us/mi/muskegon",
+   "reason": "the agreement reserves altering the data to the county"
+  },
+  {
+   "id": "us/mi/kent",
+   "reason": "terms not readable"
+  },
+  {
+   "id": "us/mi/allegan",
+   "reason": "terms not readable"
+  },
+  {
+   "id": "us/co/statewide",
+   "reason": "no grant found"
+  },
+  {
+   "id": "us/ms/<county lists>",
+   "reason": "no licence text found"
+  }
+ ]
+}
