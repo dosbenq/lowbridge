@@ -50,19 +50,33 @@ extension Engine {
         return SearchFloor(intersectionParams, at: d.map { intersections.timeOfDay($0, lon: req.origin.lon, km: dist((req.origin.lat, req.origin.lon), (req.destination.lat, req.destination.lon)) / 1000) } ?? .midday)
     }
 
-    /// What the search charged for `route` on top of its `duration_s`, in ms: avoided roads, the minor-road preference, and for a heavy truck the difference between
-    /// the times it is chosen by and those reported (can be negative). With stops a leg does not know its share, so only what adds is counted and every leg may have cost it all.
-    func searchPriceMs(_ route: Route, _ req: RouteRequest) -> Int64 {
-        guard let ids = route.edge_ids, !ids.isEmpty else { return 0 }
+    /// What the search charged for each leg of `route` on top of its `duration_s`, in ms: avoided roads, the minor-road preference, and for a heavy truck the difference
+    /// between the times it is chosen by and those reported (can be negative). Never too little: a bound made from it must not leave out the best road.
+    func searchPriceMs(_ route: Route, _ req: RouteRequest) -> [Int64] {
+        let legs = route.legs ?? [], n = max(legs.count, 1)
+        guard let ids = route.edge_ids, !ids.isEmpty else { return [Int64](repeating: 0, count: n) }
         requestLock.lock(); defer { requestLock.unlock() }
         guard let (dep, _, cm) = try? checkedOptions(req, at: nil),
-              let o = try? searchSetup(req, RequestContext(cancel: nil), departure: dep, cm: cm, at: nil).o, let s = o.searchCosts else { return 0 }
-        let whole = (route.legs?.count ?? 1) > 1
-        return ids.enumerated().reduce(0) { sum, x in
-            let d = Int64(s.wt[x.element]) - Int64(o.costs?.wt[x.element] ?? graph.weightMs(x.element))
-            return sum + (whole || x.offset == 0 || x.offset == ids.count - 1 ? max(d, 0) : d)  // the end roads are driven in part
+              let setup = try? searchSetup(req, RequestContext(cancel: nil), departure: dep, cm: cm, at: nil), let s = setup.o.searchCosts else { return [Int64](repeating: 0, count: n) }
+        func over(_ c: EdgeCosts?, _ e: Int) -> Int64 { Int64(s.wt[e]) - Int64(c?.wt[e] ?? graph.weightMs(e)) }
+        if n == 1 {  // the end roads are driven in part
+            return [ids.enumerated().reduce(0) { $0 + ($1.offset == 0 || $1.offset == ids.count - 1 ? max(over(setup.o.costs, $1.element), 0) : over(setup.o.costs, $1.element)) }]
         }
+        // Later legs leave at another time of day: a truck's difference is largest at free flow. The price of an avoided road grows with its time, so there every leg may have cost it all.
+        let base = setup.o.choice != nil ? intersections.baseCosts(IntersectionModel.freeFlow(intersections.params)) : setup.o.costs
+        let each = ids.map { max(over(base, $0), 0) }
+        if setup.avoid.any { return [Int64](repeating: each.reduce(0, +), count: n) }
+        // Which roads a leg used, by distance; roads near its ends count for both legs, as a stop in the middle of a road shifts the count.
+        let pad = 5000 + 2 * (ids.map { graph.lengthM($0) }.max() ?? 0)
+        var out: [Int64] = [], from = 0.0
+        for l in legs {
+            let to = from + l.distance_m
+            var at = -(route.start_offset_m ?? 0), sum: Int64 = 0
+            for (k, e) in ids.enumerated() { let end = at + graph.lengthM(e); if end > from - pad && at < to + pad { sum += each[k] }; at = end }
+            out.append(sum); from = to
+        }
+        return out
     }
     /// The same in seconds, for checking that no other route is better.
-    public func searchPrice(_ route: Route, _ req: RouteRequest) -> Double { Double(searchPriceMs(route, req)) / 1000 }
+    public func searchPrice(_ route: Route, _ req: RouteRequest) -> [Double] { searchPriceMs(route, req).map { Double($0) / 1000 } }
 }

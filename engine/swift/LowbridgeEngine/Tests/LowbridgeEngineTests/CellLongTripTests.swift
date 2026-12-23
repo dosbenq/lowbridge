@@ -51,7 +51,7 @@ final class CellLongTripTests: XCTestCase {
             guard let r = CellTests.whole.route(req).route, let ids = r.edge_ids else { continue }
             let g = req.vehicle?.hgv == true ? truck : car
             var keep = [Bool](repeating: false, count: g.tgt.count)
-            let more = g.mark(req.origin, req.destination, limit: UInt64(Int64(r.duration_s * 1000) + CellTests.whole.searchPriceMs(r, req)) + 1, into: &keep, zoom: 13) { _ in true }
+            let more = g.mark(req.origin, req.destination, limit: UInt64(Int64(r.duration_s * 1000) + CellTests.whole.searchPriceMs(r, req)[0]) + 1, into: &keep, zoom: 13) { _ in true }
             XCTAssertTrue(more.isEmpty)
             let kept = Set(keep.indices.filter { keep[$0] }.map { way[$0] })
             // the first and last road are driven in part, so their whole time does not count against the route's
@@ -77,6 +77,32 @@ final class CellLongTripTests: XCTestCase {
             }
             XCTAssertEqual(under, 0, "hgv \(hgv), \(dep ?? "midday"), live \(live)")
         } } }
+    }
+
+    /// The price of a trip with stops is split over its legs, and never adds up to less than the legs routed one by one.
+    func testEachLegKnowsWhatTheSearchChargedIt() throws {
+        let e = CellTests.whole, a = CellTests.trips.filter { $0.vehicle == nil && e.route($0).route != nil }
+        var checked = 0
+        for (x, y) in zip(a, a.dropFirst()).prefix(12) {
+            var trip = RouteRequest(origin: x.origin, destination: y.destination); trip.waypoints = [x.destination]
+            guard let r = e.route(trip).route, r.legs?.count == 2 else { continue }
+            let price = e.searchPriceMs(r, trip)
+            for (i, req) in [RouteRequest(origin: x.origin, destination: x.destination), RouteRequest(origin: x.destination, destination: y.destination)].enumerated() {
+                guard let one = e.route(req).route, abs(one.distance_m - r.legs![i].distance_m) < 1 else { continue }
+                XCTAssertGreaterThanOrEqual(price[i] + 1, e.searchPriceMs(one, req)[0]); checked += 1
+            }
+        }
+        XCTAssertGreaterThan(checked, 8)
+    }
+
+    /// A road that bulges out past the outermost junction used to crash the snap index (Milwaukee ferry trips).
+    func testSnapGridTakesPointsOutsideTheJunctions() {
+        let s = CellTests.whole.snapIndex, all = 0..<(s.rows * s.cols)
+        for p in [(s.minLat - 1, s.minLon - 1), (s.minLat + 10, s.minLon + 10), (s.minLat - 1, s.minLon + 10)] as [LL] {
+            XCTAssertTrue(all.contains(SnapIndex.key(p, s.minLat, s.minLon, s.rows, s.cols)))
+            _ = s.near(p)
+        }
+        XCTAssertEqual(CellTests.whole.route(RouteRequest(origin: Coordinate(lat: 40, lon: -90), destination: CellTests.trips[0].destination)).status, "error")
     }
 
     func testThinningKeepsWholeRowsForTheRoadsItKeeps() throws {
