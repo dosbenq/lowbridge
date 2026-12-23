@@ -37,18 +37,29 @@ extension CellRouter {
         var km = CellSkeleton.km((stops[0].lat, stops[0].lon), way[0]), at = 0
         while at < way.count - 2 && km < stretchKm { at += 1; km += CellSkeleton.km(way[at - 1], way[at]) }
         guard at > 0, at < way.count - 2 else { return nil }
-        let toward = bearing(way[at], way[at + 1])
         // the cells at the start and under the way to it, and no others: every one of them is needed for the whole trip too
         var local = tilesNear([(stops[0].lat, stops[0].lon)], zoom: zl, level: "local", .km(2))
         let line = Self.densify(([(lat: stops[0].lat, lon: stops[0].lon)] + way[0...(at + 1)]).map { [$0.lon, $0.lat] }, step: 1)
         for p in line { local.insert(cellTile(lat: p.lat, lon: p.lon, zoom: zl)) }
         local = local.filter { exists("local", $0) }
         store.resetCounters()
-        for round in 1...3 {
+        var tried = 0
+        for round in 1...6 {
             if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
             let (g, js) = try CellJoin.join(try store.cells(local.sorted().map { ("local", $0) }, cancel: cancel), scratch: store.scratchDirectory)
             let engine = Engine(graph: g)
             engine.partlyLoaded = js.partlyLoaded
+            /// This junction does not do (a ramp, a bend, a bridge above the road): the next one down the way.
+            func next(_ why: String) -> Bool {
+                trace?("first stretch: \(why) at junction \(at), \(Int(km)) km")
+                tried += 1
+                guard tried < 5, at < way.count - 3 else { return false }
+                at += 1; km += CellSkeleton.km(way[at - 1], way[at])
+                for p in Self.densify([way[at - 1], way[at], way[at + 1]].map { [$0.lon, $0.lat] }, step: 1) { local.insert(cellTile(lat: p.lat, lon: p.lon, zoom: zl)) }
+                local = local.filter { exists("local", $0) }
+                return true
+            }
+            let toward = bearing(way[at], way[at + 1])
             // The skeleton's point lies between the two carriageways of a motorway: go to the middle of the nearest main road that runs the right way.
             var best: (d: Double, p: (lat: Double, lon: Double))?
             for e in engine.snapIndex.near(way[at]) where g.roadClass(e) <= 2 && g.flags(e) & (EdgeFlag.link | EdgeFlag.ferry) == 0 {
@@ -57,17 +68,17 @@ extension CellRouter {
                 let d = CellSkeleton.km(way[at], c)
                 if d < best?.d ?? 1.5 { best = (d, c) }
             }
-            guard let to = best?.p else { return nil }
+            guard let to = best?.p else { if next("no main road the right way") { continue }; return nil }
             var ask = req
             ask.waypoints = nil; ask.traffic = nil; ask.options?.alternatives = nil
             ask.destination = Coordinate(lat: to.lat, lon: to.lon)
             var resp = engine.route(ask, cancel: cancel)
             if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
-            guard var r = resp.route else { return nil }
+            guard var r = resp.route else { if next(resp.error?.code ?? "no route") { continue }; return nil }
             // it must lie in cells that were read, and be about as long as the way says: a detour means something is missing here
             let under = Set(Self.densify(r.geometry.coordinates, step: 0.25).map { cellTile(lat: $0.lat, lon: $0.lon, zoom: zl) }).filter { exists("local", $0) }
-            if !under.isSubset(of: local) { local.formUnion(under); if round < 3 { continue }; return nil }
-            guard r.distance_m / 1000 <= 1.4 * km + 5 else { return nil }
+            if !under.isSubset(of: local) { local.formUnion(under); continue }
+            guard r.distance_m / 1000 <= 1.4 * km + 5 else { if next("\(Int(r.distance_m / 1000)) km") { continue }; return nil }
             r.maneuvers[r.maneuvers.count - 1].instruction = FirstStretch.handoverText
             resp.route = r; resp.routes = nil
             var restKm = 0.0

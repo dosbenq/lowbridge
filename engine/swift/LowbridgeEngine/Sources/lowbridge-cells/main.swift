@@ -153,6 +153,7 @@ case "stretch":
             let id = t["id"] as! String, store = try CellStore(root: URL(fileURLWithPath: a[2]))
             store.scratchDirectory = FileManager.default.temporaryDirectory
             let r = CellRouter(store: store, config: config); r.skeleton = try skeleton()
+            r.trace = { print("  \(id): \($0)") }
             guard let full = FileManager.default.contents(atPath: a[4] + "/\(id).json").flatMap({ try? JSONDecoder().decode(RouteResponse.self, from: $0).route }) else { return }
             let t0 = Date()
             var row: [String: Any] = ["id": id, "full_s": full.duration_s]
