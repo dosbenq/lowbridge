@@ -35,6 +35,19 @@ func footprintMB() -> (now: Double, peak: Double) {
     return (0, 0)
     #endif
 }
+/// A trip of a list: `origin`, `destination`, `mode`, and where given `stops` (points) and `avoid` ("tolls", "highways", "ferries").
+func tripRequest(_ t: [String: Any], truck: Vehicle?) -> RouteRequest {
+    func point(_ p: Any?) -> Coordinate { let c = p as! [String: Double]; return Coordinate(lat: c["lat"]!, lon: c["lon"]!) }
+    var req = RouteRequest(origin: point(t["origin"]), destination: point(t["destination"]))
+    req.departure_time = DEPART; req.options = RouteOptions(cost_model: "base")
+    let avoid = t["avoid"] as? [String] ?? []
+    if avoid.contains("tolls") { req.options!.avoid_tolls = true }
+    if avoid.contains("highways") { req.options!.avoid_highways = true }
+    if avoid.contains("ferries") { req.options!.avoid_ferries = true }
+    if let s = t["stops"] as? [[String: Double]] { req.waypoints = s.map { point($0) } }
+    if t["mode"] as? String == "truck" { req.vehicle = truck }
+    return req
+}
 /// `--skeleton file`: the highway skeleton that long trips need (`lowbridge-cells skeleton` writes one).
 func skeleton() throws -> CellSkeleton? { try opt("--skeleton").map { try CellSkeleton(data: Data(contentsOf: URL(fileURLWithPath: $0))) } }
 func json(_ o: Any) -> String { String(decoding: try! JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]), as: UTF8.self) }
@@ -73,9 +86,17 @@ case "bound":
         let id = t["id"] as! String, out = a[4] + "/\(id).tiles"
         if let o = only, !o.contains(id) { continue }
         guard !FileManager.default.fileExists(atPath: out), let d = FileManager.default.contents(atPath: a[4] + "/\(id).json"),
-              let secs = try JSONDecoder().decode(RouteResponse.self, from: d).route?.duration_s else { continue }
-        let o = t["origin"] as! [String: Double], e = t["destination"] as! [String: Double], t0 = Date()
-        let r = tilesOfRoutes(g, Coordinate(lat: o["lat"]!, lon: o["lon"]!), Coordinate(lat: e["lat"]!, lon: e["lon"]!), within: (secs + 1) * 1000)
+              let route = try JSONDecoder().decode(RouteResponse.self, from: d).route else { continue }
+        let secs = route.duration_s
+        let req = tripRequest(t, truck: nil), t0 = Date(), stops = [req.origin] + (req.waypoints ?? []) + [req.destination]
+        let stat = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[4] + "/\(id).stats.json")!) as! [String: Any]
+        // a trip with stops is bounded leg by leg; the price of avoided roads is the whole trip's for each leg, which only makes the bound wider
+        let price = stat["avoid_price_s"] as? Double ?? 0, legs = route.legs?.map(\.duration_s) ?? [secs]
+        var r = (tiles: Set<CellTile>(), least: 0.0, edges: 0)
+        for (i, ab) in zip(stops, stops.dropFirst()).enumerated() {
+            let x = tilesOfRoutes(g, ab.0, ab.1, within: (legs[i] + price + 1) * 1000, avoid: req.options)
+            r.tiles.formUnion(x.tiles); r.least += x.least; r.edges += x.edges
+        }
         try r.tiles.sorted().map { "\($0.x)/\($0.y)" }.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
         print("\(id): \(secs) s from cells, at least \(r.least) s; \(r.edges) roads can be on a route as fast, in \(r.tiles.count) tiles; \(Int(Date().timeIntervalSince(t0))) s, \(Int(footprintMB().peak)) MB"); fflush(stdout)
     }
@@ -98,25 +119,26 @@ case "trips":
     for t in tj["trips"] as! [[String: Any]] {
         let id = t["id"] as! String
         if let o = only, !o.contains(id) { continue }
-        let o = t["origin"] as! [String: Double], d = t["destination"] as! [String: Double]
-        var req = RouteRequest(origin: Coordinate(lat: o["lat"]!, lon: o["lon"]!), destination: Coordinate(lat: d["lat"]!, lon: d["lon"]!))
-        req.departure_time = DEPART; req.options = RouteOptions(cost_model: "base")
-        if t["mode"] as? String == "truck" { req.vehicle = truck }
-        let t0 = Date(), c0 = clock()
-        var st = CellRouteStats(), resp: RouteResponse
+        let req = tripRequest(t, truck: truck), t0 = Date(), c0 = clock()
+        var st = CellRouteStats(), resp: RouteResponse, price = 0.0
         if let dir = opt("--all-roads"), let r = router {
             let tiles = try String(contentsOfFile: dir + "/\(id).tiles", encoding: .utf8).split(separator: "\n").map { l -> (level: String, tile: CellTile) in
                 let p = l.split(separator: "/"); return ("local", CellTile(Int(p[0])!, Int(p[1])!))
             }
             let (g, js) = try CellJoin.join(try r.store.cells(tiles), scratch: r.store.scratchDirectory)
-            resp = Engine(graph: g).route(req)
+            let whole = Engine(graph: g)
+            resp = whole.route(req)
+            price = resp.route.map { whole.avoidPrice($0, req.options) } ?? 0
             st.localCells = js.cells; st.nodes = js.nodes; st.edges = js.edges; st.unresolvedRestrictions = js.unresolvedRestrictions
             r.store.clearCache()
-        } else if let w = whole { resp = w.route(req) } else { (resp, st) = try router!.route(req) }
+        } else if let w = whole { resp = w.route(req) } else {
+            (resp, st) = try router!.route(req)
+            price = resp.route.flatMap { r in router!.lastEngine?.avoidPrice(r, req.options) } ?? 0
+        }
         try enc.encode(resp).write(to: URL(fileURLWithPath: a[4] + "/\(id).json"))
         let row: [String: Any] = ["id": id, "status": resp.error?.code ?? "ok", "wall_s": Date().timeIntervalSince(t0), "cpu_s": Double(clock() - c0) / Double(CLOCKS_PER_SEC), "peak_mb": footprintMB().peak,
                                   "local_cells": st.localCells, "hw_cells": st.hwCells, "rounds": st.iterations, "nodes": st.nodes, "edges": st.edges, "fetched_mb": Double(st.fetchedBytes) / 1e6,
-                                  "read_s": st.fetchSeconds, "decode_s": st.decodeSeconds, "join_s": st.joinSeconds, "route_s": st.routeSeconds, "unresolved": st.unresolvedRestrictions]
+                                  "read_s": st.fetchSeconds, "decode_s": st.decodeSeconds, "join_s": st.joinSeconds, "route_s": st.routeSeconds, "unresolved": st.unresolvedRestrictions, "avoid_price_s": price]
         try json(row).write(toFile: a[4] + "/\(id).stats.json", atomically: true, encoding: .utf8)
         print(json(row)); fflush(stdout)
     }

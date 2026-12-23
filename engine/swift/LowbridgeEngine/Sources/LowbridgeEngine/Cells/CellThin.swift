@@ -68,6 +68,7 @@ extension CellArrays {
         if let p = possible, p.count != tgt.count { throw CellError.corrupt("road flags of \(c.level)/\(c.x)/\(c.y)") }
         let nn = osm.count, ne = tgt.count, borderTo = try c.array("b_latlon", as: Int32.self)
         guard borderTo.count == 2 * bEdge.count else { throw CellError.corrupt("border table") }
+        var lost = [Bool](repeating: false, count: nn)
         var keep = [Bool](repeating: false, count: ne), nodeKept = [Bool](repeating: false, count: nn), k = 0, kept = 0
         for u in 0..<nn {
             for j in Int(first[u])..<Int(first[u + 1]) {
@@ -80,6 +81,7 @@ extension CellArrays {
                     if on { nodeKept[Int(tgt[j])] = true }
                 }
                 if on { keep[j] = true; nodeKept[u] = true; kept += 1 }
+                else { lost[u] = true; if tgt[j] != NONE { lost[Int(tgt[j])] = true } }
             }
         }
         if kept == ne { return }
@@ -173,6 +175,7 @@ extension CellArrays {
             withUnsafeBytes(of: try string(text)) { for i in 0..<4 { newFeat[at + 4 + i] = $0[i] } }
         }
         feat = newFeat; strings = pool
+        cut = (0..<nn).filter { nodeKept[$0] }.map { lost[$0] }
         thinned = true
     }
 }

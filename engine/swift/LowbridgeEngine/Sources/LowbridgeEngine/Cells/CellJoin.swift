@@ -19,7 +19,9 @@ public struct JoinStats {
     /// The same for the highway-level cells that were joined: border edges that lead to a highway-level cell which is not loaded.
     public var hwFrontier: [(node: UInt32, tile: CellTile)] = []
     /// For the engine of the joined graph (`Engine.partlyLoaded`): every engine made from a join needs it.
-    var partlyLoaded: PartlyLoaded { PartlyLoaded(localNodes: localNodes, frontier: Set(frontier.map { Int($0.node) })) }
+    var partlyLoaded: PartlyLoaded { PartlyLoaded(localNodes: localNodes, frontier: Set(frontier.map { Int($0.node) }), cut: cutNodes) }
+    /// One flag per node: a road of it was left out by the filter (CellThin.swift). Empty for a join without one.
+    var cutNodes: [Bool] = []
 }
 
 /// The arrays of one cell, decoded.
@@ -28,6 +30,8 @@ struct CellArrays {
     var eflags: [UInt16], rc: [UInt8], sp: [UInt8], way: [UInt64], kord: [UInt8], gf: [UInt32], gc: [UInt16], attr: [UInt32], label: [UInt32]
     /// Some of the cell's roads were left out (CellThin.swift).
     var thinned = false
+    /// One flag per node: `thin` left out a road of it. Empty when it left out none.
+    var cut: [Bool] = []
     var bEdge: [UInt32], bOsm: [UInt64], bCell: [UInt32], geom: [Int32], attrs: [UInt32], lanes: [UInt16], conds: [UInt8], weeks: [UInt8]
     var labels: [UInt32], signs: [UInt32], strings: [UInt8], feat: [UInt8], trMeta: [UInt32], trKeys: [UInt64], trCell: [UInt32]
 
@@ -102,6 +106,10 @@ public enum CellJoin {
                 nodeMap[a.osm[i]] = id
                 nOsm.append(a.osm[i]); nLL.append(a.latlon[2 * i]); nLL.append(a.latlon[2 * i + 1]); nFlags.append(a.nflags[i])
                 g[i] = id
+            }
+            if !a.cut.isEmpty {
+                st.cutNodes.append(contentsOf: [Bool](repeating: false, count: nOsm.count - st.cutNodes.count))
+                for i in a.cut.indices where a.cut[i] { st.cutNodes[Int(g[i])] = true }
             }
             nodeGlobal.append(g)
         }

@@ -86,6 +86,7 @@ extension CellRouter {
             trace?("round \(it + 1): \(local.count) local and \(hw.count) hw cells, \(js.nodes) nodes, \(js.edges) edges joined")
             let r0 = DispatchTime.now().uptimeNanoseconds
             var engine: Engine? = Engine(graph: g!)
+            engine!.partlyLoaded = js.partlyLoaded
             let resp = engine!.route(req, cancel: cancel)
             stats.routeSeconds += Double(DispatchTime.now().uptimeNanoseconds - r0) / 1e9
             trace?("round \(it + 1): \(resp.route.map { "\($0.duration_s) s" } ?? resp.error?.code ?? "")")

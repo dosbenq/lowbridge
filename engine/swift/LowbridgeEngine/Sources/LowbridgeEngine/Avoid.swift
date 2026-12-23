@@ -29,6 +29,12 @@ extension Engine {
         return c
     }
 
+    /// What the search charged for the roads `options` avoid on `route` (edge ids of this graph), in seconds, on top of `duration_s`: for checking that no other route is better.
+    public func avoidPrice(_ route: Route, _ options: RouteOptions?) -> Double {
+        let a = Avoid(tolls: options?.avoid_tolls ?? false, highways: options?.avoid_highways ?? false, ferries: options?.avoid_ferries ?? false)
+        return a.any ? Double(price(of: a, on: route.edge_ids ?? [])) / 1000 : 0
+    }
+
     /// What the search charged for the avoided roads among `edges`, in ms, on top of their time (NAV-1, long trips from cells).
     func price(of a: Avoid, on edges: [Int]) -> UInt64 {
         let c = avoidCosts(a, base: intersections.baseCosts()), b = intersections.baseCosts()

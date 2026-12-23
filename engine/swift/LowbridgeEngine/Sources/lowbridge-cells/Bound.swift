@@ -43,8 +43,17 @@ struct WordHeap {
 
 /// The zoom-10 tiles that can hold a road of a route from `o` to `d` of at most `ms`, or that such a road's costs depend on
 /// (within 1.1 km, and wherever another road of its junctions leads).
-func tilesOfRoutes(_ g: MappedGraph, _ o: Coordinate, _ d: Coordinate, within ms: Double) -> (tiles: Set<CellTile>, least: Double, edges: Int) {
+/// `avoid`: roads the trip would rather not use count at the search's price, ten times their time and a minute (Avoid.swift); `ms` then holds that price too.
+func tilesOfRoutes(_ g: MappedGraph, _ o: Coordinate, _ d: Coordinate, within ms: Double, avoid: RouteOptions? = nil) -> (tiles: Set<CellTile>, least: Double, edges: Int) {
     let nodes = g.off[1]!, first = g.off[3]!, edges = g.off[4]!, revFirst = g.off[5]!, rev = g.off[6]!
+    let tolls = avoid?.avoid_tolls ?? false, highways = avoid?.avoid_highways ?? false, ferries = avoid?.avoid_ferries ?? false, any = tolls || highways || ferries
+    func weight(_ e: Int) -> UInt64 {
+        let at = edges + 32 * e, w = UInt64(g.u32(at + 4))
+        if !any { return w }
+        let flags = g.p.loadUnaligned(fromByteOffset: at + 26, as: UInt16.self), rc = g.p.loadUnaligned(fromByteOffset: at + 28, as: UInt8.self)
+        let hit = (tolls && flags & EdgeFlag.toll != 0) || (highways && rc == 0) || (ferries && flags & EdgeFlag.ferry != 0)
+        return hit ? min(w * 10 + 60_000, 50_000_000) : w
+    }
     func at(_ u: Int) -> (lat: Double, lon: Double) {
         (Double(g.p.loadUnaligned(fromByteOffset: nodes + 8 * u, as: Int32.self)) * 1e-7, Double(g.p.loadUnaligned(fromByteOffset: nodes + 8 * u + 4, as: Int32.self)) * 1e-7)
     }
@@ -62,7 +71,7 @@ func tilesOfRoutes(_ g: MappedGraph, _ o: Coordinate, _ d: Coordinate, within ms
         let x = h.pop(), t = x >> 32, u = Int(x & 0xFFFF_FFFF)
         if t > UInt64(f[u]) { continue }
         for e in Int(g.u32(first + 4 * u))..<Int(g.u32(first + 4 * u + 4)) {
-            let v = Int(g.u32(edges + 32 * e)), nt = t + UInt64(g.u32(edges + 32 * e + 4))
+            let v = Int(g.u32(edges + 32 * e)), nt = t + weight(e)
             if nt <= most && nt < UInt64(f[v]) { f[v] = UInt32(nt); h.push(nt << 32 | UInt64(v)) }
         }
     }
@@ -89,7 +98,7 @@ func tilesOfRoutes(_ g: MappedGraph, _ o: Coordinate, _ d: Coordinate, within ms
         let x = h.pop(), t = x >> 32, v = Int(x & 0xFFFF_FFFF)
         if t > UInt64(b[v]) { continue }
         for i in Int(g.u32(revFirst + 4 * v))..<Int(g.u32(revFirst + 4 * v + 4)) {
-            let u = Int(g.u32(rev + 8 * i)), e = Int(g.u32(rev + 8 * i + 4)), nt = t + UInt64(g.u32(edges + 32 * e + 4))
+            let u = Int(g.u32(rev + 8 * i)), e = Int(g.u32(rev + 8 * i + 4)), nt = t + weight(e)
             guard f[u] != .max, nt + UInt64(f[u]) <= most else { continue }
             count += 1; mark(u); mark(v)
             if nt < UInt64(b[u]) { b[u] = UInt32(nt); h.push(nt << 32 | UInt64(u)) }
