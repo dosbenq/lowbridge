@@ -39,7 +39,7 @@ final class PlaceSearch: @unchecked Sendable {
         var credit: String? = nil   // LB-084: places from Overture Maps Places carry a credit line
         var distance: String? = nil
     }
-    struct Hits: Sendable { var hits: [Hit]; var isComplete = true }
+    struct Hits: Sendable { var hits: [Hit]; var isComplete = true, isLayerMissing = false }
     /// The current route for "coffee on my route" (LB-063): the route, the request it was made with and the metres already driven.
     struct Along { var route: Route, request: RouteRequest, from_m: Double, engine: Engine }
     let finder = PlaceFinder(archive: SearchShards.archive, addresses: SearchShards.addresses)
@@ -88,7 +88,7 @@ final class PlaceSearch: @unchecked Sendable {
         let q = SearchQuery(text: text, focus: near.map { LowbridgeSearch.Coordinate(lat: $0.latitude, lon: $0.longitude) }, limit: 6)
         do {
             let r = try await finder.search(q) { update(Hits(hits: Self.hits($0.results), isComplete: false)) }
-            return Hits(hits: Self.hits(r.results), isComplete: r.isComplete)
+            return Hits(hits: Self.hits(r.results), isComplete: r.isComplete, isLayerMissing: r.isLayerMissing)
         } catch is CancellationError { return Hits(hits: []) } catch {
             // LB-079: a failing query used to look like "No matches"; log it and show it as an error.
             NSLog("SEARCH_ERROR %@: %@", text, "\(error)")
@@ -206,7 +206,8 @@ struct SearchBar: View {
             guard !Task.isCancelled else { return }
             if let f = r.hits.first(where: \.failed) { hits = []; note = "\(f.name): \(f.line)"; return }
             hits = r.hits
-            if !r.hits.isEmpty { note = r.isComplete ? nil : "No connection: showing what is on this phone" }
+            if r.isLayerMissing { note = "Only cities, states and ZIP codes can be searched right now" }  // the search layer is optional, the place list is in the app
+            else if !r.hits.isEmpty { note = r.isComplete ? nil : "No connection: showing what is on this phone" }
             else if AlongRouteQuery.parse(typed) != nil { note = model.route == nil ? "No route yet" : "Nothing on your route" }
             else { note = r.isComplete ? "No matches" : "No connection, and nothing on this phone matches" }
         }

@@ -95,11 +95,11 @@ does not have still finds the place, more street abbreviations and floors, and b
 |---|--:|--:|
 | Before | 91.1 | 91.2 |
 | Now, the same index file | 91.7 | 92.5 |
-| Now, as the app searches with the region installed | 91.8 | 92.6 |
-| Now, from the shards, nothing installed | 89.2 | 89.5 |
+| Now, as the app searches with the region installed | 91.8 | 92.7 |
+| Now, from the shards, nothing installed | 90.6 | 91.4 |
 
-From the shards a name typed without its town has the whole country as candidates, so places far away in the state are found less often (79.5 against 91.0 for that class) and
-a small town can lose to a larger namesake (91.3 against 100). Misspelled towns were 4.9 against 95.1; the place list now corrects one wrong letter, which gives 69.2 for that class. The table is from before that change
+From the shards a name typed without its town has the whole country as candidates, so places far away in the state are found less often (79.5 against 91.0 for that class),
+a small town can lose to a larger namesake (91.3 against 100), and misspelled towns are the weakest class (69.2 against 95.1).
 
 Before the ranking fixes, the search over several files gave the very same results as the old code for all 5,957 queries on one file.
 

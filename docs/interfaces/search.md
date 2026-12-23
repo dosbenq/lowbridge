@@ -164,7 +164,7 @@ CREATE TABLE town(key TEXT NOT NULL, n INTEGER NOT NULL,  -- key: lowercase word
 |---|---|
 | `PlaceFinder(archive:addresses:gazetteer:)` | thread-safe; `addresses` is below; `archive` is a `ShardArchive` (`LowbridgeRegions`: version, disk cache, byte source) or nil |
 | `setInstalled(path:)` | the installed region's whole index: used where the user is in that region, with nothing fetched. nil closes it |
-| `search(_ q:update:) -> Answer` | `results`, `isComplete` (false: some shards could not be fetched), `shards`, `fetched`. `update` gets what the phone already has while the rest is fetched |
+| `search(_ q:update:) -> Answer` | `results`, `isComplete` (false: some shards could not be fetched), `isLayerMissing` (the server has no search data: only the place list and an installed region were searched), `shards`, `fetched`. `update` gets what the phone already has while the rest is fetched |
 | `address(at:withinM:) -> SearchResult?` | reverse lookup: the nearest door (150 m by default) |
 | `index(around:km:maxShards:) -> SearchIndex` | an index over the shards around some points, for along-route stops and the trip planner |
 | `places(in:focus:) -> [Coordinate]` | the towns named in some texts |

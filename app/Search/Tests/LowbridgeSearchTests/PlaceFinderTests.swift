@@ -174,6 +174,18 @@ final class PlaceFinderTests: XCTestCase {
         XCTAssertFalse(r.isComplete)
     }
 
+    func testMissingSearchDataIsNotCalledOffline() async throws {
+        let gone = Server(pack.appending(path: "nowhere")), off = Server(pack)   // the server has no such file; there is no connection
+        off.offline = true
+        let a = try await PlaceFinder(archive: archive(gone)).search(SearchQuery(text: "coffee in austin", focus: seattle, limit: 6))
+        XCTAssertEqual(a.results.first?.name, "Austin")
+        XCTAssertTrue(a.isLayerMissing)
+        let b = try await PlaceFinder(archive: archive(off)).search(SearchQuery(text: "coffee in austin", focus: seattle, limit: 6))
+        XCTAssertEqual(b.results.first?.name, "Austin")
+        XCTAssertFalse(b.isLayerMissing)
+        XCTAssertFalse(b.isComplete)
+    }
+
     func testWhatIsOnThePhoneComesFirst() async throws {
         final class Box: @unchecked Sendable { var got: [PlaceFinder.Answer] = [] }
         let box = Box()

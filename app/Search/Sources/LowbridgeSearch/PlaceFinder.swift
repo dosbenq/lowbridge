@@ -13,6 +13,9 @@ public final class PlaceFinder: @unchecked Sendable {
         public var isComplete: Bool
         /// Shards searched, and how many of them this query had to fetch.
         public var shards = 0, fetched = 0
+        /// True when the server answered but has no search data (the search layer is not published): only the place list, and an installed
+        /// region if there is one, were searched. False without a connection.
+        public var isLayerMissing = false
     }
 
     public static let homeKm = 25.0
@@ -29,7 +32,7 @@ public final class PlaceFinder: @unchecked Sendable {
     private var stateNear: (at: Coordinate, state: String?)?
     // under `lock`
     private let lock = NSLock()
-    private var manifestFailed = Date.distantPast
+    private var manifestFailed = Date.distantPast, layerMissing = false
 
     /// `addresses`: more house numbers, one file per source; nil to search without them.
     public init(archive: ShardArchive?, addresses: AddressLayers? = nil, gazetteer: Gazetteer? = .bundled) {
@@ -261,7 +264,8 @@ public final class PlaceFinder: @unchecked Sendable {
                 return true
             }
             let room = max(limit - lead.count - last.count, 1)
-            return Answer(results: Array((lead + out.prefix(room) + last).prefix(limit)), isComplete: complete, shards: shards, fetched: fetched)
+            return Answer(results: Array((lead + out.prefix(room) + last).prefix(limit)), isComplete: complete, shards: shards, fetched: fetched,
+                          isLayerMissing: !complete && lock.withLock { layerMissing })
         }
     }
 
@@ -323,9 +327,12 @@ public final class PlaceFinder: @unchecked Sendable {
         if set.isReady { return true }
         guard lock.withLock({ Date().timeIntervalSince(manifestFailed) > 30 }) else { return false }
         if !set.manifestIsCached { await waiting() }
-        if (try? await set.load()) != nil { return true }
-        lock.withLock { manifestFailed = Date() }
-        return false
+        do { try await set.load() } catch {
+            if !(error is CancellationError) { lock.withLock { manifestFailed = Date(); layerMissing = !(error is URLError) } }
+            return false
+        }
+        lock.withLock { layerMissing = false }
+        return true
     }
 
     /// How many of `keys` arrived.
