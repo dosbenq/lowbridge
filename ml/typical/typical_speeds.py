@@ -6,7 +6,7 @@ Level. For each FHWA functional system and area, the measured AM and PM medians 
 of a road class is (measured time per km - our signal delay per km) / speed-limit time per km, where limit time and signals per km are the length-weighted
 means of that class and area on the US graph. FHWA's speeds include the stops at signals; the engine charges those one by one, so they are taken out.
 Shape. Hourly travel time relative to midday (10-14): streets from Austin and Chicago, freeways from New York, the dense boroughs and
-suburban Staten Island with equal weight. Each is raised to the power that gives the
+suburban Staten Island (weight SUBURBAN). Each is raised to the power that gives the
 national PM/AM ratio FHWA measured, because one city is not the country.
 """
 import json

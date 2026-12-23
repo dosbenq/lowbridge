@@ -8,24 +8,8 @@
   North Carolina trips the median error went from 6.8% to 7.8%, although city trips there halved (18.3% to 9.3%).
 - Trips on TomTom's roads: up on the US set (58% to 63%), down on the North Carolina set (68% to 64%).
 
-## Work in progress: paused 2026-12-23, do not merge yet
-
-The tables below are from before these two changes, which are committed but not fully checked:
-
-1. **Minor-road preference** (route choice only, reported times untouched): 15 s per km for cars, 45 s for trucks. Checked with the old freeway table: 69 to 44 changed trips scored worse,
-   all five rejected sample routes repaired, no illegal route. The car value comes from the tuning half by criteria set beforehand; the truck value is a judgement (the criteria gave 0).
-2. **Midday freeway speed in town** 63 mph instead of 60 (`SUBURBAN = 0.7` in `ml/typical/typical_speeds.py`; the rush-hour speeds stay at FHWA's). Median error on 100 check trips: North Carolina
-   cross-state 10.1% to 7.5%, US highway 5.1% to 4.1%. Those trips had been seen before in aggregate, so they are a check, not a clean held-out set.
-
-TomTom calls: 1,486 of 1,500. No more are planned.
-
-Next steps, one heavy job at a time, on the merged tree (`main` is in up to #358):
-- [ ] Build the engine (release), run the engine tests
-- [ ] Re-record the regression suite with it, check the changed trips against Valhalla, run the detectors
-- [ ] Cells gate on 80 NC trips (16 trucks, 50 cars whose road the preference changed, 14 others)
-- [ ] Judge the 20-trip sample and all 500 NC trips again under the new freeway table
-- [ ] Guidance, TripPlanner, AlongRoute and Python tests; app build in the shared derived-data folder
-- [ ] Replace this section and the tables, update the PR body and the review comment (add: read TomTom's and the cities' terms before a public release), check the macOS CI job
+**Two late changes came after the main measurement** ([below](#after-the-review-minor-roads-and-freeways)): minor roads must now earn their place in a route, and town freeways are a little
+faster at midday. The large tables here are from before them. Re-measured since, on 100 long trips: NC cross-state 10.1% to 7.5%, US highway 5.1% to 4.1%.
 
 ## What changed
 
@@ -39,13 +23,13 @@ Next steps, one heavy job at a time, on the merged tree (`main` is in up to #358
 
 | Road | Time factor, country | Time factor, town, midday |
 |---|---|---|
-| motorway | 0.97 | 1.08 |
-| trunk | 0.96 | 1.06 |
+| motorway | 0.97 | 1.02 |
+| trunk | 0.96 | 1.00 |
 | primary | 0.90 | 1.21 |
 | secondary, tertiary, unclassified | 1.03 | 1.38 |
 | residential, living street, service | 1 | 1.25 |
 
-Town: 15 or more junctions per km2 (was 25). Against midday, both streets and freeways in town take about 1.2 times as long between 16:00 and 18:00.
+Town: 15 or more junctions per km2 (was 25). Against midday, streets in town take about 1.2 times as long between 16:00 and 18:00, and freeways 1.2 to 1.3 times.
 
 ## How it was measured
 
@@ -54,8 +38,8 @@ Town: 15 or more junctions per km2 (was 25). Against midday, both streets and fr
   225 North Carolina car trips LB-197 held out. Both sides choose their own route; "same roads" is the share of trips with 80% of our route within 15 m of TomTom's.
 - **TomTom's part.** No shipped number is computed from a TomTom answer. Its aggregates over the tuning trips did inform two choices, made before any held-out result was seen: the signal
   delay (2, 5, 8, 12 and 15 s were compared; 12 s is inside the Highway Capacity Manual's 10 to 20 s for level of service B, 15 s scored slightly better) and splitting New York's
-  freeways into dense and suburban halves after urban freeways came out 7 to 8% slow. Whether that much use fits their terms (LB-196, clause 11.4) is the owner's call.
-- **Calls:** 1,286 of the 1,500 budget (434 tuning, 545 held out, 227 North Carolina cars, 50 trucks, 28 regression trips, 2 for the compare page). Answers stayed in the memory of
+  freeways into dense and suburban halves after urban freeways came out 7 to 8% slow. The owner has said this is fine within the API limits; reading TomTom's terms in full stays on the list before a public release.
+- **Calls:** 1,486 of the 1,500 budget (434 tuning, 545 held out, 227 North Carolina cars, 50 trucks, 28 regression trips, 2 for the compare page, 200 for the freeway change). Answers stayed in the memory of
   `scripts/nav3/yardstick.py`; only aggregates over 8 or more trips were written.
 - **"Before"** on the held-out sets is LB-197's constants routed inside the cells the new model loaded.
 - The Mac was heavily loaded throughout (load average 100 to 1,000), so nothing here is a timing result.
@@ -157,24 +141,70 @@ says. The model was not adjusted after seeing this, because these trips are the 
 | peak trips / am | 55 | 0.79 (0.55 to 0.95) | 1.00 (0.81 to 1.15) | 21.3% | 9.6% | 18% | 51% | 86% | 49% | 49% |
 | peak trips / pm | 55 | 0.71 (0.45 to 0.86) | 1.01 (0.68 to 1.18) | 31.6% | 13.0% | 4% | 42% | 69% | 31% | 31% |
 
+## After the review: minor roads and freeways
+
+**Minor roads.** The first version sometimes took long back roads to dodge signals and save almost nothing. The search now counts 15 s for every km of unclassified, residential or service road
+(45 s for heavy trucks). It is never part of a reported time.
+
+- **How the values were chosen:** on the 250 even-numbered NC trips, without TomTom, by rules written down first (fewest trips worse than the old route while keeping at least 80% of the better ones; then the
+  smallest value). They pick 15 s for cars. For trucks they pick 0, because leaving a back road costs a little time and the rules count that as a loss. 45 s is a judgement: it takes a tractor-trailer off nearly all of them.
+- **New route against the old one,** each priced under both models (rules in the PR 350 review comment):
+
+| | better | equal | worse |
+|---|---|---|---|
+| All changed NC trips, first version (249) | 50 | 130 | 69 |
+| All changed NC trips, final (251) | 55 | 152 | 44 |
+| Review sample of 20, first version | 6 | 6 | 8 |
+| Review sample of 20, final | 9 | 9 | 2 |
+
+- Minor road per trip: cars 3.1 km to 2.0 km (2.8 km before NAV-3), trucks 1.6 km to 0.2 km (1.1 km before). The odd-numbered half, not used for the choice, improves as much as the even one.
+- Changed trips worse than Valhalla's route: 43 before the fix, 18 after. No route is illegal.
+
+**Freeways in town.** FHWA measures only the two rush hours; the midday speed between them comes from the shape of New York's day. With suburban and dense boroughs at equal weight that shape had to be rescaled to
+match the national evening-to-morning ratio. At 70% suburban it matches by itself, and midday comes out at 63 mph instead of 60. The rush-hour speeds stay where FHWA measured them.
+
+| 100 long trips, midday, against TomTom | median ratio before | after | median error before | after |
+|---|---|---|---|---|
+| Tuning: NC cross-state, even ids (56) | 1.07 | 1.05 | 6.9% | 5.4% |
+| Tuning: US highway (44) | 1.05 | 1.04 | 5.7% | 4.2% |
+| Check: NC cross-state, odd ids (56) | 1.10 | 1.07 | 10.1% | 7.5% |
+| Check: US highway, held out (44) | 1.05 | 1.04 | 5.1% | 4.1% |
+
+The check trips had already been seen in aggregate, and they are what prompted the change, so this is a check and not a clean held-out result. Times here are re-computed on existing routes.
+
+**What both changes did to the held-out times.** The 324 US trips (544 with the peaks) were routed again with the final engine and compared with our own times from the main measurement. They were not
+sent to TomTom again.
+
+| | runs | our time moved, median | p10 to p90 | on other roads |
+|---|---|---|---|---|
+| midday, all | 324 | -1.0% | -3.2% to +0.0% | 81 |
+| metro, up to 7 km | 80 | +0.0% | -1.6% to +0.4% | 21 |
+| metro, 8 to 20 km | 80 | -2.2% | -3.2% to +0.0% | 22 |
+| metro, 25 to 55 km | 60 | -2.8% | -3.9% to -0.8% | 14 |
+| small towns | 24 | +0.0% | -1.8% to +0.1% | 4 |
+| rural | 36 | -0.1% | -1.7% to +1.1% | 8 |
+| highway | 44 | -1.0% | -2.8% to -0.3% | 12 |
+| 7:30, metro | 110 | -0.1% | -1.9% to +0.0% | 26 |
+| 16:30, metro | 110 | -0.2% | -0.6% to +0.0% | 22 |
+
 ## Route quality
 
 Weird-route detectors (LB-193) and overlap on the 500 NC trips (`scripts/nav3/nc_quality.py`):
 
 | | before | after |
 |---|---|---|
-| Trips with a detector hit | 36 | 36 |
-| motorway_hop / u_turn / service_edges / detour_ratio / banned | 17 / 8 / 9 / 2 / 0 | 17 / 7 / 10 / 2 / 0 |
-| Car trips with 80% of their road on Valhalla's or OSRM's route | 92% | 85% |
-| Truck trips, the same | 90% | 70% |
-| Car time over Valhalla's, median | 1.00 | 1.07 |
+| Trips with a detector hit | 36 | 34 |
+| motorway_hop / u_turn / service_edges / detour_ratio / banned | 17 / 8 / 9 / 2 / 0 | 14 / 8 / 10 / 2 / 0 |
+| Car trips with 80% of their road on Valhalla's or OSRM's route | 92% | 86% |
+| Truck trips, the same | 90% | 66% |
+| Car time over Valhalla's, median | 1.00 | 1.05 |
 
-- The total is unchanged but the trips are not the same: 7 lost a hit and 7 gained one (gained: c172, c296, c368, c378, c385, c422, t499).
+- 6 trips lost a hit and 4 gained one (gained: c172, c296, c368, c428).
 - **Agreement with Valhalla and OSRM fell.** LB-197's constants were tuned to those two, and neither knows typical traffic. Against TomTom, which does, agreement rose on the US held-out trips (58% to 63%) and fell on the North Carolina ones (68% to 64%).
-- **Trucks** (the 50 LB-192 tractor-trailer trips against TomTom's truck routing, midday): median error 10.1% before, 6.7% after; median ratio 0.90, then 0.95. Routes on TomTom's roads: 36%
+- **Trucks**, before the minor-road change (the 50 LB-192 tractor-trailer trips against TomTom's truck routing, midday): median error 10.1% before, 6.7% after; median ratio 0.90, then 0.95. Routes on TomTom's roads: 36%
   before, 32% after (2 trips fewer), low both times. The times are better; the truck routes are not, and why they differ this much from TomTom's was not looked into.
-- In CI, three new hits on two of the 50 regression trips are allowlisted with their reason: both trips start or end at Northgate, a point that snaps onto the I-85 carriageway, so the route must
-  turn round at an interchange (the allowlist already had this cause). One of them, Brightleaf to Northgate, grew from 7.0 to 12.2 km. Please look at these in review.
+- In CI, four new hits on three of the 50 regression trips are allowlisted with their reason. All three trips start or end at Northgate, a point that snaps onto the I-85 carriageway, so they can only
+  leave or arrive by an interchange (issue #357). Brightleaf to Northgate grew from 7.0 to 12.2 km, Northgate to Lakewood (tractor-trailer) from 12.1 to 15.5 km.
 
 ## Cells
 
@@ -183,56 +213,56 @@ warnings). That is 408 car trips (all city, suburban and highway trips and 70 of
 
 ## Regression suite (#198)
 
-Re-recorded on purpose. 45 of the 50 trips are routed (5 have no legal route); their times rise, and 22 take other roads. On the 28 car trips against TomTom's typical time:
-median ratio 0.80 before, 1.01 after; median error 19.7% before, 7.9% after; trips on TomTom's roads 57% both times.
+Re-recorded on purpose. 45 of the 50 trips are routed (5 have no legal route) and 18 take other roads than before NAV-3. Against Valhalla, 19 of the 28 car trips share 80% of their road, from 16. Against
+TomTom's typical time, measured before the two late changes: median ratio 0.80, then 1.01; median error 19.7%, then 7.9%.
 
 | Trip | s before | s after | Valhalla s | km before | km after | same road as Valhalla before | after |
 |---|---|---|---|---|---|---|---|
-| car guess_rd to fayetteville | 774 | 1015 | 708 | 11.1 | 11.1 | 100% | 100% |
+| car guess_rd to fayetteville | 774 | 1006 | 708 | 11.1 | 11.1 | 100% | 100% |
 | car southpoint_n to alston | 279 | 337 | 239 | 3.1 | 3.1 | 100% | 100% |
-| car station to nccu | 337 | 445 | 376 | 3.2 | 4.6 | 94% | 7% |
-| car i85_n to brightleaf | 524 | 777 | 541 | 7.0 | 7.0 | 94% | 94% |
-| car lakewood to roxboro | 681 | 1021 | 864 | 9.2 | 15.4 | 37% | 79% |
+| car station to nccu | 337 | 440 | 376 | 3.2 | 4.6 | 94% | 7% |
+| car i85_n to brightleaf | 524 | 765 | 541 | 7.0 | 7.0 | 94% | 94% |
+| car lakewood to roxboro | 681 | 997 | 864 | 9.2 | 15.4 | 37% | 79% |
 | car nccu to ninth | 493 | 670 | 571 | 5.0 | 5.0 | 22% | 22% |
-| car erwin to roxboro | 548 | 718 | 554 | 8.9 | 10.4 | 62% | 100% |
-| car hillandale to nccu | 683 | 821 | 635 | 11.3 | 11.3 | 99% | 99% |
-| car fayetteville to club | 669 | 767 | 649 | 13.5 | 13.5 | 100% | 100% |
-| car brightleaf to duke_hosp | 171 | 202 | 247 | 2.7 | 2.7 | 100% | 100% |
-| car station to southpoint_n | 609 | 764 | 563 | 8.2 | 8.9 | 42% | 26% |
-| car southpoint_n to roxboro | 909 | 1137 | 768 | 12.5 | 15.9 | 27% | 34% |
-| car nccu to brightleaf | 331 | 445 | 479 | 4.2 | 4.2 | 16% | 16% |
-| car hope_valley to i85_n | 936 | 1231 | 983 | 13.2 | 18.9 | 39% | 91% |
-| car bulls to duke_chapel | 410 | 552 | 375 | 5.6 | 5.6 | 100% | 100% |
-| car club to cole_mill | 461 | 500 | 687 | 11.7 | 11.7 | 99% | 99% |
-| car cole_mill to fayetteville | 773 | 888 | 961 | 14.8 | 14.8 | 99% | 99% |
-| car duke_chapel to brightleaf | 356 | 470 | 450 | 4.7 | 4.7 | 38% | 38% |
-| car i85_n to lakewood | 771 | 1127 | 867 | 10.3 | 16.0 | 37% | 100% |
-| car brightleaf to northgate | 465 | 573 | 441 | 7.0 | 12.2 | 24% | 14% |
-| car cole_mill to hope_valley | 531 | 646 | 749 | 10.1 | 9.5 | 99% | 80% |
-| car roxboro to cole_mill | 564 | 666 | 805 | 11.9 | 11.9 | 99% | 99% |
-| car club to nccu | 492 | 731 | 449 | 6.1 | 6.1 | 100% | 32% |
-| car duke_hosp to i85_n | 611 | 825 | 625 | 7.6 | 11.4 | 24% | 100% |
-| car roxboro to hillandale | 451 | 552 | 490 | 8.2 | 8.2 | 100% | 100% |
-| car hillandale to bulls | 536 | 675 | 501 | 9.1 | 9.1 | 98% | 98% |
+| car erwin to roxboro | 548 | 701 | 554 | 8.9 | 10.4 | 62% | 100% |
+| car hillandale to nccu | 683 | 804 | 635 | 11.3 | 11.3 | 99% | 99% |
+| car fayetteville to club | 669 | 751 | 649 | 13.5 | 13.5 | 100% | 100% |
+| car brightleaf to duke_hosp | 171 | 198 | 247 | 2.7 | 2.7 | 100% | 100% |
+| car station to southpoint_n | 609 | 756 | 563 | 8.2 | 8.9 | 42% | 26% |
+| car southpoint_n to roxboro | 909 | 1117 | 768 | 12.5 | 15.9 | 27% | 34% |
+| car nccu to brightleaf | 331 | 442 | 479 | 4.2 | 4.2 | 16% | 16% |
+| car hope_valley to i85_n | 936 | 1200 | 983 | 13.2 | 18.9 | 39% | 91% |
+| car bulls to duke_chapel | 410 | 546 | 375 | 5.6 | 5.6 | 100% | 100% |
+| car club to cole_mill | 461 | 480 | 687 | 11.7 | 11.7 | 99% | 99% |
+| car cole_mill to fayetteville | 773 | 869 | 961 | 14.8 | 14.8 | 99% | 99% |
+| car duke_chapel to brightleaf | 356 | 466 | 450 | 4.7 | 4.7 | 38% | 38% |
+| car i85_n to lakewood | 771 | 1102 | 867 | 10.3 | 16.0 | 37% | 100% |
+| car brightleaf to northgate | 465 | 549 | 441 | 7.0 | 12.2 | 24% | 14% |
+| car cole_mill to hope_valley | 531 | 655 | 749 | 10.1 | 10.1 | 99% | 99% |
+| car roxboro to cole_mill | 564 | 646 | 805 | 11.9 | 11.9 | 99% | 99% |
+| car club to nccu | 492 | 754 | 449 | 6.1 | 6.2 | 100% | 92% |
+| car duke_hosp to i85_n | 611 | 803 | 625 | 7.6 | 11.4 | 24% | 100% |
+| car roxboro to hillandale | 451 | 537 | 490 | 8.2 | 8.2 | 100% | 100% |
+| car hillandale to bulls | 536 | 662 | 501 | 9.1 | 9.1 | 98% | 98% |
 | car cole_mill to lakewood | 487 | 573 | 723 | 7.1 | 7.1 | 42% | 42% |
-| car duke_hosp to fayetteville | 550 | 657 | 519 | 9.0 | 9.0 | 100% | 100% |
-| box truck 13 ft: i85_n to hope_valley | 985 | 1200 |  | 19.0 | 18.4 |  |  |
-| tractor-trailer 4.15 m: club to brightleaf | 389 | 568 |  | 5.7 | 5.7 |  |  |
-| box truck 13 ft: hope_valley to guess_rd | 827 | 1012 |  | 15.2 | 14.6 |  |  |
-| tractor-trailer 4.15 m: cole_mill to alston | 823 | 950 |  | 14.3 | 14.3 |  |  |
-| tall truck 4.4 m: roxboro to brightleaf | 582 | 786 |  | 7.9 | 13.1 |  |  |
-| tractor-trailer 4.15 m: hillandale to cole_mill | 470 | 585 |  | 5.7 | 8.1 |  |  |
-| box truck 13 ft: guess_rd to brightleaf | 440 | 620 |  | 5.3 | 5.3 |  |  |
-| tall truck 4.4 m: lakewood to hillandale | 657 | 792 |  | 11.4 | 11.2 |  |  |
-| tractor-trailer 4.15 m: bulls to roxboro | 503 | 730 |  | 6.5 | 6.5 |  |  |
-| box truck 13 ft: nccu to cole_mill | 758 | 933 |  | 12.0 | 12.0 |  |  |
-| tractor-trailer 4.15 m: i85_n to bulls | 623 | 891 |  | 9.0 | 8.8 |  |  |
-| tall truck 4.4 m: brightleaf to cole_mill | 466 | 527 |  | 8.1 | 8.1 |  |  |
-| tractor-trailer 4.15 m: northgate to roxboro | 440 | 553 |  | 6.5 | 7.6 |  |  |
-| box truck 13 ft: cole_mill to guess_rd | 595 | 745 |  | 8.7 | 8.7 |  |  |
-| tall truck 4.4 m: duke_chapel to guess_rd | 542 | 732 |  | 6.6 | 7.6 |  |  |
-| tractor-trailer 4.15 m: northgate to lakewood | 683 | 818 |  | 12.1 | 12.7 |  |  |
-| box truck 13 ft: guess_rd to erwin | 482 | 637 |  | 7.3 | 8.7 |  |  |
+| car duke_hosp to fayetteville | 550 | 646 | 519 | 9.0 | 9.0 | 100% | 100% |
+| box truck 13 ft: i85_n to hope_valley | 985 | 1184 |  | 19.0 | 19.0 |  |  |
+| tractor-trailer 4.15 m: club to brightleaf | 389 | 565 |  | 5.7 | 5.7 |  |  |
+| box truck 13 ft: hope_valley to guess_rd | 827 | 1030 |  | 15.2 | 15.2 |  |  |
+| tractor-trailer 4.15 m: cole_mill to alston | 823 | 930 |  | 14.3 | 14.3 |  |  |
+| tall truck 4.4 m: roxboro to brightleaf | 582 | 762 |  | 7.9 | 13.1 |  |  |
+| tractor-trailer 4.15 m: hillandale to cole_mill | 470 | 594 |  | 5.7 | 8.2 |  |  |
+| box truck 13 ft: guess_rd to brightleaf | 440 | 618 |  | 5.3 | 5.3 |  |  |
+| tall truck 4.4 m: lakewood to hillandale | 657 | 785 |  | 11.4 | 11.4 |  |  |
+| tractor-trailer 4.15 m: bulls to roxboro | 503 | 722 |  | 6.5 | 6.5 |  |  |
+| box truck 13 ft: nccu to cole_mill | 758 | 919 |  | 12.0 | 12.0 |  |  |
+| tractor-trailer 4.15 m: i85_n to bulls | 623 | 877 |  | 9.0 | 8.8 |  |  |
+| tall truck 4.4 m: brightleaf to cole_mill | 466 | 517 |  | 8.1 | 8.1 |  |  |
+| tractor-trailer 4.15 m: northgate to roxboro | 440 | 540 |  | 6.5 | 7.6 |  |  |
+| box truck 13 ft: cole_mill to guess_rd | 595 | 740 |  | 8.7 | 8.7 |  |  |
+| tall truck 4.4 m: duke_chapel to guess_rd | 542 | 728 |  | 6.6 | 7.6 |  |  |
+| tractor-trailer 4.15 m: northgate to lakewood | 683 | 800 |  | 12.1 | 15.5 |  |  |
+| box truck 13 ft: guess_rd to erwin | 482 | 625 |  | 7.3 | 8.7 |  |  |
 
 ## Compare page (#194)
 
@@ -241,8 +271,7 @@ publish TomTom's route.
 
 ## Not done, and known limits
 
-- **Freeways in built-up areas are too slow at midday**, by 2% on the US held-out trips and 10% on the North Carolina ones. This is the most useful next fix, and it needs a public source of midday freeway speeds: FHWA
-  publishes only the two peaks, and the shape between them comes from New York.
+- **Long trips are still a little slow:** 4% on US highways and 7% across North Carolina, against 2% and 4% before NAV-3. FHWA has no midday freeway speed; a public source of one is the best next step.
 - **Short trips** are still about 13% too fast (under 5 km). Nothing public measures residential streets, and time to pull out and park is not modelled.
 - **Dense old cities** (New York 0.84, Chicago 0.90 in the tuning set) are too fast: one national table cannot tell Manhattan from a suburb. A city factor needs a public source per city.
 - **Evening peak**: right in the median (0.99), wide in the spread (p10 0.72, p90 1.18). The day shape is national, not local.
