@@ -138,7 +138,7 @@ struct DepartSheet: View {
                     .pickerStyle(.segmented).accessibilityIdentifier("depart-mode")
                 if mode != .now {
                     DatePicker("Time", selection: $date, in: Date()..., displayedComponents: [.date, .hourAndMinute]).datePickerStyle(.graphical)
-                    Text(mode == .arrive ? "Lowbridge looks for the time to leave so you arrive by then." : "Route times use the road speeds for this hour where the map has them.")
+                    Text(mode == .arrive ? "Lowbridge looks for the time to leave so you arrive by then." : "Arrival times are shifted to this departure. Trip duration does not yet change with the hour of day.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
