@@ -8,6 +8,25 @@
   North Carolina trips the median error went from 6.8% to 7.8%, although city trips there halved (18.3% to 9.3%).
 - Trips on TomTom's roads: up on the US set (58% to 63%), down on the North Carolina set (68% to 64%).
 
+## Work in progress: paused 2026-12-23, do not merge yet
+
+The tables below are from before these two changes, which are committed but not fully checked:
+
+1. **Minor-road preference** (route choice only, reported times untouched): 15 s per km for cars, 45 s for trucks. Checked with the old freeway table: 69 to 44 changed trips scored worse,
+   all five rejected sample routes repaired, no illegal route. The car value comes from the tuning half by criteria set beforehand; the truck value is a judgement (the criteria gave 0).
+2. **Midday freeway speed in town** 63 mph instead of 60 (`SUBURBAN = 0.7` in `ml/typical/typical_speeds.py`; the rush-hour speeds stay at FHWA's). Median error on 100 check trips: North Carolina
+   cross-state 10.1% to 7.5%, US highway 5.1% to 4.1%. Those trips had been seen before in aggregate, so they are a check, not a clean held-out set.
+
+TomTom calls: 1,486 of 1,500. No more are planned.
+
+Next steps, one heavy job at a time, on the merged tree (`main` is in up to #358):
+- [ ] Build the engine (release), run the engine tests
+- [ ] Re-record the regression suite with it, check the changed trips against Valhalla, run the detectors
+- [ ] Cells gate on 80 NC trips (16 trucks, 50 cars whose road the preference changed, 14 others)
+- [ ] Judge the 20-trip sample and all 500 NC trips again under the new freeway table
+- [ ] Guidance, TripPlanner, AlongRoute and Python tests; app build in the shared derived-data folder
+- [ ] Replace this section and the tables, update the PR body and the review comment (add: read TomTom's and the cities' terms before a public release), check the macOS CI job
+
 ## What changed
 
 - **Typical speeds.** The engine used speed limits, with a small surcharge on minor town streets. It now multiplies the speed-limit time by a factor for the road class, for
