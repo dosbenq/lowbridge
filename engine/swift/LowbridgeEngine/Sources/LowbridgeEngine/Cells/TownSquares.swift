@@ -88,14 +88,18 @@ public struct TownSquares {
 }
 
 extension TownSquares {
-    public func encodedForTool() -> Data { encoded() }
-    public func check(graph path: String) throws -> String {
+    /// Every road of a whole graph: does the table say of its square what the engine says of the road? For `lowbridge-cells towns`.
+    public func check(graph path: String, inside b: [Double]?) throws -> String {
         let g = try Graph(path: path), m = IntersectionModel(g, IntersectionParams())
-        var same = 0, missing = 0, extra = 0
-        for u in 0..<g.nodeCount { for e in g.outEdges(u) {
-            let town = m.density(e) >= density, has = contains(g.coord(node: u))
-            if town == has { same += 1 } else if town { missing += 1 } else { extra += 1 }
-        } }
-        return "edges: \(same) alike, \(missing) town only in the engine, \(extra) only in the table"
+        var town = 0, country = 0, missing = 0, extra = 0
+        for u in 0..<g.nodeCount {
+            let c = g.coord(node: u)
+            if let b, c.lon < b[0] || c.lat < b[1] || c.lon > b[2] || c.lat > b[3] { continue }
+            let has = contains(c)
+            for e in g.outEdges(u) {
+                switch (m.density(e) >= density, has) { case (true, true): town += 1; case (false, false): country += 1; case (true, false): missing += 1; default: extra += 1 }
+            }
+        }
+        return "roads: \(town) town and \(country) country in both, \(missing) town only in the engine, \(extra) only in the table"
     }
 }
