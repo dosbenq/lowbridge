@@ -60,9 +60,12 @@ fetches the cell if a route wants to go there.
   one whose standard time fits the longitude of the origin. The multiplier is the mean of the profile over the time the trip
   takes (straight line at 70 km/h), so a long drive that starts in a peak is not priced as if the peak lasted all day. It is
   rounded to steps of 3% so that nearby departures share one weight table; the last two tables are kept.
-- **Minor-road preference (route choice only).** The search adds `minor_road_s_per_km` (15 s; `minor_road_truck_s_per_km`, 45 s, for `hgv`) for each km of unclassified,
-  residential, living street, service or track road, so a back-road shortcut is taken only when it saves more than that. It is never part of `duration_s`, a maneuver's time or a
-  detour's time, like the `avoid_*` penalties. A route can therefore be slightly slower than the fastest one the model knows.
+- **Minor-road preference (route choice only).** The search adds `minor_road_s_per_km` (15 s) for each km of unclassified, residential, living street, service or track road, so a back-road
+  shortcut is taken only when it saves more than that. It is never part of `duration_s`, a maneuver's time or a detour's time, like the `avoid_*` penalties. A route can therefore be slightly
+  slower than the fastest one the model knows.
+- **Heavy trucks (`vehicle.hgv`) choose their route as before NAV-3.** The search minimises LB-197's times (`IntersectionModel.TruckChoice`: urban at 25 junctions per km2, 1.15 on tertiary and
+  unclassified, 1.25 on residential, living street and service, 2 s per signal, the same all day, no minor-road preference), and the chosen route is reported at the times described here. So an
+  alternative can be reported a little faster than a truck's first route. With `cost_model: learned` the learned times do both.
 - **No `departure_time`:** midday. The engine does not read the clock for this, so a request without a time has one answer.
 - **Live traffic** is a share of free flow, so it is applied to the time at the profile's emptiest hour and used where it is slower than
   the typical time; the usual slowdown of the hour does not count twice.

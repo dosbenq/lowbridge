@@ -2,11 +2,5 @@
   {"trip": "car brightleaf to northgate", "detector": "motorway_hop",
    "reason": "Leaves I-85 for the US 501 Business interchange and rejoins I-85 after 791 m. Not a cost problem (LB-197 checked: same route with and without turn and intersection costs): the destination (36.0211, -78.9061, by Northgate) snaps onto the I-85 southbound carriageway itself, so the route has to turn round through the interchange to reach it. Remove with #357."},
   {"trip": "car brightleaf to northgate", "detector": "detour_ratio",
-   "reason": "Northgate (36.0211, -78.9061) snaps onto the I-85 southbound carriageway itself, so the route has to run to an interchange and turn round. New with NAV-3's typical speeds: 12.2 km by NC-147 and US-15/501 (573 s) instead of 7.0 km over Broad Street and Club Boulevard, whose signals now cost more. Remove with #357."},
-  {"trip": "tractor-trailer 4.15 m: northgate to roxboro", "detector": "motorway_hop",
-   "reason": "Northgate (36.0211, -78.9061) snaps onto the I-85 southbound carriageway itself, so the route has to run to an interchange and turn round. New with NAV-3: it turns round at exit 175 back onto I-85 and leaves at exit 176, instead of taking Broad Street through town (7.6 km against 6.5 km). Remove with #357."},
-  {"trip": "tractor-trailer 4.15 m: northgate to roxboro", "detector": "detour_ratio",
-   "reason": "Northgate (36.0211, -78.9061) snaps onto the I-85 southbound carriageway itself, so the route has to run to an interchange and turn round. Same turn-round as its motorway_hop entry. Remove with it."},
-  {"trip": "tractor-trailer 4.15 m: northgate to lakewood", "detector": "detour_ratio",
-   "reason": "Northgate (36.0211, -78.9061) snaps onto the I-85 southbound carriageway itself (#357), so the trip can only start westbound. New with NAV-3: it stays on I-85 and US-15/501 (15.5 km, 800 s) instead of driving through town on Hillandale Road and West Lakewood Avenue (12.1 km, 897 s at the same prices): 3.0 times the straight line. Remove with #357."}
+   "reason": "Northgate (36.0211, -78.9061) snaps onto the I-85 southbound carriageway itself, so the route has to run to an interchange and turn round. New with NAV-3's typical speeds: 12.2 km by NC-147 and US-15/501 (573 s) instead of 7.0 km over Broad Street and Club Boulevard, whose signals now cost more. Remove with #357."}
 ]

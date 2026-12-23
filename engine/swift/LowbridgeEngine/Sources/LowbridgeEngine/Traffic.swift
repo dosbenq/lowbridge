@@ -100,16 +100,26 @@ extension Engine {
         }
         var speed: [Int: Int] = [:]
         for p in t.edges where p.count >= 2 && p[0] >= 0 && p[0] < m { speed[p[0]] = p[1] }
+        var cWt = o.choice?.wt, cRev = o.choice?.revW  // heavy trucks: the times their route is chosen by
         for e in speed.keys.sorted() {
             let old = base.wt[e], d = min(base.endDelayMs[e] ?? 0, old)
             let f = Self.trafficFactor(pct: speed[e]!)
+            if let c = o.choice {  // the live share applies to those times themselves (LB-199): they hold no usual slowdown of the hour
+                let was = c.wt[e], cd = min(c.endDelayMs[e] ?? 0, was)
+                let now = UInt32(min((Double(was - cd) * (1 + (f - 1) * fresh)).rounded() + Double(cd), Double(UInt32.max / 4)))
+                if now > was {
+                    cWt![e] = now; setRev(e, now, &cRev!)
+                    let s = UInt32(min((Double(sWt![e]) * Double(now) / Double(max(was, 1))).rounded(), Double(UInt32.max / 4)))  // with any avoid penalty
+                    sWt![e] = s; setRev(e, s, &sRev!)
+                }
+            }
             // The live speed is a share of free flow; the typical time may already hold the usual slowdown of this hour (NAV-3), which must not count twice.
             // Data that ages fades to the typical time.
             let typical = Double(old - d), live = min(base.freeMs?(e) ?? typical, typical) * f
             let new = UInt32(min((typical + max(live - typical, 0) * fresh).rounded() + Double(d), Double(UInt32.max / 4)))
             guard new > old else { continue }
             wt[e] = new; setRev(e, new, &revW)
-            if sWt != nil {  // avoid penalties scale with the edge: the search keeps the same preference
+            if sWt != nil && o.choice == nil {  // avoid penalties scale with the edge: the search keeps the same preference
                 let s = UInt32(min((Double(sWt![e]) * Double(new) / Double(max(old, 1))).rounded(), Double(UInt32.max / 4)))
                 sWt![e] = s; setRev(e, s, &sRev!)
             }
@@ -133,6 +143,7 @@ extension Engine {
             if let prev = ctx.traffic?.live { tm.vmaxCache[prev.id] = nil }  // an earlier leg of a trip with stops
             tm.vmaxCache[live.id] = tm.vmax(c)
         }
+        if let c = o.choice, let w = cWt, let r = cRev { o.choice = EdgeCosts(wt: w, revW: r, band: c.band, tripConstantS: c.tripConstantS, endDelayMs: c.endDelayMs) }
         o.costs = live
         applied.typical = base; applied.live = live; applied.covered = Set(speed.keys)
         ctx.traffic = applied

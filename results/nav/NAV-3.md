@@ -8,8 +8,10 @@
   North Carolina trips the median error went from 6.8% to 7.8%, although city trips there halved (18.3% to 9.3%).
 - Trips on TomTom's roads: up on the US set (58% to 63%), down on the North Carolina set (68% to 64%).
 
-**Two late changes came after the main measurement** ([below](#after-the-review-minor-roads-and-freeways)): minor roads must now earn their place in a route, and town freeways are a little
-faster at midday. The large tables here are from before them. Re-measured since, on 100 long trips: NC cross-state 10.1% to 7.5%, US highway 5.1% to 4.1%.
+**The 6.8% was measured before three late changes** ([below](#after-the-review-minor-roads-freeways-trucks)) and was not measured again. Our own times on those trips have moved by a median of -1.0% since. The
+changes: minor roads must earn their place in a car's route; town freeways are a little faster at midday; and heavy trucks keep the routes they had before NAV-3, with the new arrival times.
+
+**Accepted in review:** long trips end up less accurate than before NAV-3, though inside the 10% target. Measured after the freeway change on 100 trips: NC cross-state 7.5% (was 4.6%), US highway 4.1% (was 3.3%).
 
 ## What changed
 
@@ -141,24 +143,37 @@ says. The model was not adjusted after seeing this, because these trips are the 
 | peak trips / am | 55 | 0.79 (0.55 to 0.95) | 1.00 (0.81 to 1.15) | 21.3% | 9.6% | 18% | 51% | 86% | 49% | 49% |
 | peak trips / pm | 55 | 0.71 (0.45 to 0.86) | 1.01 (0.68 to 1.18) | 31.6% | 13.0% | 4% | 42% | 69% | 31% | 31% |
 
-## After the review: minor roads and freeways
+## After the review: minor roads, freeways, trucks
 
-**Minor roads.** The first version sometimes took long back roads to dodge signals and save almost nothing. The search now counts 15 s for every km of unclassified, residential or service road
-(45 s for heavy trucks). It is never part of a reported time.
+**Heavy trucks choose their route as before NAV-3.** The new costs moved 32 of the 50 NC truck routes without making them better (6 better, 18 equal, 8 worse), so the search still compares LB-197's times for a
+truck, and only the reported time is new. Against the main branch's own engine:
 
-- **How the values were chosen:** on the 250 even-numbered NC trips, without TomTom, by rules written down first (fewest trips worse than the old route while keeping at least 80% of the better ones; then the
-  smallest value). They pick 15 s for cars. For trucks they pick 0, because leaving a back road costs a little time and the rules count that as a loss. 45 s is a judgement: it takes a tractor-trailer off nearly all of them.
+| 50 NC tractor-trailer trips | main | this branch |
+|---|---|---|
+| On the same road, with the same instructions and warnings (11:00 and 16:30) | | 50 of 50 |
+| 80% of the road on Valhalla's or OSRM's route | 45 | 45 |
+| Trips with a detector hit | 5 | 5 |
+| Reported time over main's, median (range): 11:00 | | 1.06 (0.99 to 1.34) |
+| 16:30 | | 1.18 (1.05 to 1.62) |
+
+All 22 truck trips of the regression suite are also identical to main's recording except for the time. A truck's first route is no longer always the fastest by the reported clock, so an alternative can show as a
+little faster.
+
+**Minor roads (cars).** The first version sometimes took long back roads to dodge signals and save almost nothing. The search now counts 15 s for every km of unclassified, residential or service road. It is never part of
+a reported time.
+
+- **How the value was chosen:** on the even-numbered NC car trips, without TomTom, by rules written down first (fewest trips worse than the old route while keeping at least 80% of the better ones; then the
+  smallest value).
 - **New route against the old one,** each priced under both models (rules in the PR 350 review comment):
 
 | | better | equal | worse |
 |---|---|---|---|
-| All changed NC trips, first version (249) | 50 | 130 | 69 |
-| All changed NC trips, final (251) | 55 | 152 | 44 |
-| Review sample of 20, first version | 6 | 6 | 8 |
-| Review sample of 20, final | 9 | 9 | 2 |
+| Changed NC car trips, first version (217) | 44 | 112 | 61 |
+| Changed NC car trips, final (218) | 47 | 132 | 39 |
+| Truck trips, final | none changed | | |
 
-- Minor road per trip: cars 3.1 km to 2.0 km (2.8 km before NAV-3), trucks 1.6 km to 0.2 km (1.1 km before). The odd-numbered half, not used for the choice, improves as much as the even one.
-- Changed trips worse than Valhalla's route: 43 before the fix, 18 after. No route is illegal.
+- Minor road per car trip: 3.1 km to 2.0 km (2.8 km before NAV-3). The odd-numbered half, not used for the choice, improves as much as the even one.
+- Changed car trips worse than Valhalla's route: 38 before the fix, 16 after. No route is illegal.
 
 **Freeways in town.** FHWA measures only the two rush hours; the midday speed between them comes from the shape of New York's day. With suburban and dense boroughs at equal weight that shape had to be rescaled to
 match the national evening-to-morning ratio. At 70% suburban it matches by itself, and midday comes out at 63 mph instead of 60. The rush-hour speeds stay where FHWA measured them.
@@ -193,18 +208,18 @@ Weird-route detectors (LB-193) and overlap on the 500 NC trips (`scripts/nav3/nc
 
 | | before | after |
 |---|---|---|
-| Trips with a detector hit | 36 | 34 |
-| motorway_hop / u_turn / service_edges / detour_ratio / banned | 17 / 8 / 9 / 2 / 0 | 14 / 8 / 10 / 2 / 0 |
+| Trips with a detector hit | 36 | 35 |
+| motorway_hop / u_turn / service_edges / detour_ratio / banned | 17 / 8 / 9 / 2 / 0 | 15 / 8 / 10 / 2 / 0 |
 | Car trips with 80% of their road on Valhalla's or OSRM's route | 92% | 86% |
-| Truck trips, the same | 90% | 66% |
+| Truck trips, the same | 90% | 90% |
 | Car time over Valhalla's, median | 1.00 | 1.05 |
 
 - 6 trips lost a hit and 4 gained one (gained: c172, c296, c368, c428).
 - **Agreement with Valhalla and OSRM fell.** LB-197's constants were tuned to those two, and neither knows typical traffic. Against TomTom, which does, agreement rose on the US held-out trips (58% to 63%) and fell on the North Carolina ones (68% to 64%).
-- **Trucks**, before the minor-road change (the 50 LB-192 tractor-trailer trips against TomTom's truck routing, midday): median error 10.1% before, 6.7% after; median ratio 0.90, then 0.95. Routes on TomTom's roads: 36%
-  before, 32% after (2 trips fewer), low both times. The times are better; the truck routes are not, and why they differ this much from TomTom's was not looked into.
-- In CI, four new hits on three of the 50 regression trips are allowlisted with their reason. All three trips start or end at Northgate, a point that snaps onto the I-85 carriageway, so they can only
-  leave or arrive by an interchange (issue #357). Brightleaf to Northgate grew from 7.0 to 12.2 km, Northgate to Lakewood (tractor-trailer) from 12.1 to 15.5 km.
+- **Trucks against TomTom:** an earlier version of this branch cut the median time error of these 50 trips from 10.1% to 6.7%, but on other routes. The present combination (old routes, new times) was not compared with
+  TomTom.
+- In CI, one new hit is allowlisted: `car brightleaf to northgate`, `detour_ratio`. Its end, Northgate, snaps onto the I-85 carriageway, so every route has to turn round at an interchange (issue #357), and it grew from
+  7.0 to 12.2 km.
 
 ## Cells
 
@@ -213,7 +228,7 @@ edges, time, distance, geometry, maneuvers and warnings).
 
 ## Regression suite (#198)
 
-Re-recorded on purpose. 45 of the 50 trips are routed (5 have no legal route) and 18 take other roads than before NAV-3. Against Valhalla, 19 of the 28 car trips share 80% of their road, from 16. Against
+Re-recorded on purpose. 45 of the 50 trips are routed (5 have no legal route) and 10 take other roads than before NAV-3, all of them cars. Against Valhalla, 19 of the 28 car trips share 80% of their road, from 16. Against
 TomTom's typical time, measured before the two late changes: median ratio 0.80, then 1.01; median error 19.7%, then 7.9%.
 
 | Trip | s before | s after | Valhalla s | km before | km after | same road as Valhalla before | after |
@@ -250,19 +265,19 @@ TomTom's typical time, measured before the two late changes: median ratio 0.80, 
 | tractor-trailer 4.15 m: club to brightleaf | 389 | 565 |  | 5.7 | 5.7 |  |  |
 | box truck 13 ft: hope_valley to guess_rd | 827 | 1030 |  | 15.2 | 15.2 |  |  |
 | tractor-trailer 4.15 m: cole_mill to alston | 823 | 930 |  | 14.3 | 14.3 |  |  |
-| tall truck 4.4 m: roxboro to brightleaf | 582 | 762 |  | 7.9 | 13.1 |  |  |
-| tractor-trailer 4.15 m: hillandale to cole_mill | 470 | 594 |  | 5.7 | 8.2 |  |  |
+| tall truck 4.4 m: roxboro to brightleaf | 582 | 882 |  | 7.9 | 7.9 |  |  |
+| tractor-trailer 4.15 m: hillandale to cole_mill | 470 | 587 |  | 5.7 | 5.7 |  |  |
 | box truck 13 ft: guess_rd to brightleaf | 440 | 618 |  | 5.3 | 5.3 |  |  |
 | tall truck 4.4 m: lakewood to hillandale | 657 | 785 |  | 11.4 | 11.4 |  |  |
-| tractor-trailer 4.15 m: bulls to roxboro | 503 | 722 |  | 6.5 | 6.5 |  |  |
+| tractor-trailer 4.15 m: bulls to roxboro | 503 | 728 |  | 6.5 | 6.5 |  |  |
 | box truck 13 ft: nccu to cole_mill | 758 | 919 |  | 12.0 | 12.0 |  |  |
-| tractor-trailer 4.15 m: i85_n to bulls | 623 | 877 |  | 9.0 | 8.8 |  |  |
+| tractor-trailer 4.15 m: i85_n to bulls | 623 | 883 |  | 9.0 | 9.0 |  |  |
 | tall truck 4.4 m: brightleaf to cole_mill | 466 | 517 |  | 8.1 | 8.1 |  |  |
-| tractor-trailer 4.15 m: northgate to roxboro | 440 | 540 |  | 6.5 | 7.6 |  |  |
+| tractor-trailer 4.15 m: northgate to roxboro | 440 | 633 |  | 6.5 | 6.5 |  |  |
 | box truck 13 ft: cole_mill to guess_rd | 595 | 740 |  | 8.7 | 8.7 |  |  |
-| tall truck 4.4 m: duke_chapel to guess_rd | 542 | 728 |  | 6.6 | 7.6 |  |  |
-| tractor-trailer 4.15 m: northgate to lakewood | 683 | 800 |  | 12.1 | 15.5 |  |  |
-| box truck 13 ft: guess_rd to erwin | 482 | 625 |  | 7.3 | 8.7 |  |  |
+| tall truck 4.4 m: duke_chapel to guess_rd | 542 | 808 |  | 6.6 | 6.6 |  |  |
+| tractor-trailer 4.15 m: northgate to lakewood | 683 | 897 |  | 12.1 | 12.1 |  |  |
+| box truck 13 ft: guess_rd to erwin | 482 | 649 |  | 7.3 | 7.3 |  |  |
 
 ## Compare page (#194)
 
@@ -275,7 +290,7 @@ publish TomTom's route.
 - **Short trips** are still about 13% too fast (under 5 km). Nothing public measures residential streets, and time to pull out and park is not modelled.
 - **Dense old cities** (New York 0.84, Chicago 0.90 in the tuning set) are too fast: one national table cannot tell Manhattan from a suburb. A city factor needs a public source per city.
 - **Evening peak**: right in the median (0.99), wide in the spread (p10 0.72, p90 1.18). The day shape is national, not local.
-- **Trucks** use the car factors. Suburban truck trips are still 14% too fast (10 trips).
+- **Trucks** use the car speeds for their arrival time, and their route choice ignores time of day.
 - **Weekends and nights** have factors from the same public sources but were not compared with TomTom.
 - **Other countries**: the factors are the US ones whatever `METADATA.country` says. Pass other `IntersectionParams` for a non-US graph.
 - **US cells against a whole graph**: only the NC gate was run. WW-20's whole graphs of state pairs are no longer on disk.

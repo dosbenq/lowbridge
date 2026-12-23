@@ -69,15 +69,15 @@ final class TypicalSpeedTests: XCTestCase {
     }
 
     /// Two ways from node 0 to node 3, each 2 km: a main road (secondary) of `main` seconds and a back road (unclassified) of `back` seconds.
-    func choice(main: Int, back: Int, preference: Double, truck: Double = 0, hgv: Bool = false, avoid: Bool = false) throws -> Route {
+    func choice(main: Int, back: Int, preference: Double, hgv: Bool = false, avoid: Bool = false) throws -> Route {
         var f = Fixture()
         f.nodes = [(36.0, -79.0), (36.004, -78.99), (35.996, -78.99), (36.0, -78.98)]
         for (via, s, rc) in [(1, main, UInt8(3)), (2, back, UInt8(5))] {
             for (a, b) in [(0, via), (via, 3)] { let (o, i) = f.road(a, b, UInt32(s * 500)); for e in [o, i] { f.edges[e].roadClass = rc; f.edges[e].lenDm = 10_000 } }
         }
-        let path = tmpPath("minor-\(main)-\(back)-\(preference)-\(truck)-\(hgv)-\(avoid)"); try f.write(path)
+        let path = tmpPath("minor-\(main)-\(back)-\(preference)-\(hgv)-\(avoid)"); try f.write(path)
         var p = IntersectionParams.atTheLimit
-        p.minor_road_s_per_km = preference; p.minor_road_truck_s_per_km = truck
+        p.minor_road_s_per_km = preference
         var r = RouteRequest(origin: Coordinate(lat: 36.0, lon: -79.0), destination: Coordinate(lat: 36.0, lon: -78.98))
         if hgv { r.vehicle = Vehicle(height_m: 4, width_m: 2.5, length_m: 15, weight_kg: 20000, hgv: true, axles: 4) }
         r.options = RouteOptions(avoid_tolls: avoid)
@@ -92,9 +92,33 @@ final class TypicalSpeedTests: XCTestCase {
         XCTAssertEqual(kept.maneuvers.reduce(0) { $0 + $1.duration_s }, kept.duration_s, accuracy: 0.2)
         let worth = try choice(main: 200, back: 80, preference: 30)                          // 120 s saved: worth it
         XCTAssertEqual(worth.duration_s, try choice(main: 200, back: 80, preference: 0).duration_s, accuracy: 0.001)  // and the penalty is not in the time
-        XCTAssertLessThan(try choice(main: 100, back: 80, preference: 0, truck: 30).duration_s, 90)  // a car ignores the truck value
-        XCTAssertGreaterThan(try choice(main: 100, back: 80, preference: 0, truck: 30, hgv: true).duration_s, 99)
+        XCTAssertLessThan(try choice(main: 100, back: 80, preference: 30, hgv: true).duration_s, 90)  // a heavy truck's route is not chosen by it
         XCTAssertGreaterThan(try choice(main: 100, back: 80, preference: 30, avoid: true).duration_s, 99)  // together with an avoid option
+    }
+
+    /// Heavy trucks: the route LB-197's costs choose, at the time NAV-3's speeds give for it.
+    func testTruckRoutesAreChosenAsBeforeAndTimedWithTypicalSpeeds() throws {
+        let durham = IntersectionCostTests.durham
+        let new = try Engine(graphPath: durham), old = try Engine(graphPath: durham, intersectionParams: .lb197)
+        let trips = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: durham).deletingLastPathComponent().appendingPathComponent("trips.json"))) as! [[String: Any]]
+        var compared = 0, slower = 0
+        for t in trips {
+            var req = try JSONDecoder().decode(RouteRequest.self, from: JSONSerialization.data(withJSONObject: t["request"]!))
+            guard req.vehicle?.hgv == true else { continue }
+            for (dep, avoid) in [(nil, false), ("2027-01-13T16:30:00-05:00", false), (nil, true)] as [(String?, Bool)] {
+                req.departure_time = dep; req.options = RouteOptions(avoid_highways: avoid)
+                let a = new.route(req), b = old.route(req)
+                XCTAssertEqual(a.status, b.status); XCTAssertEqual(a.route?.edge_ids, b.route?.edge_ids, "\(t["name"] ?? "")")
+                guard let r = a.route, let q = b.route else { continue }
+                XCTAssertEqual(r.maneuvers.reduce(0) { $0 + $1.duration_s }, r.duration_s, accuracy: 0.05 * Double(r.maneuvers.count) + 0.01)
+                compared += 1; slower += r.duration_s > q.duration_s * 1.05 ? 1 : 0
+            }
+            // and with live traffic on part of the road network
+            req.departure_time = nil; req.options = nil
+            req.traffic = TrafficOverlay(edges: stride(from: 0, to: new.graph.edgeCount, by: 3).map { [$0, 40] }, age_s: 900)
+            XCTAssertEqual(new.route(req).route?.edge_ids, old.route(req).route?.edge_ids, "traffic, \(t["name"] ?? "")")
+        }
+        XCTAssertGreaterThan(compared, 45); XCTAssertGreaterThan(slower, 40)
     }
 
     /// The defaults in the code are the table ml/typical/typical_speeds.py computed.
@@ -115,7 +139,7 @@ extension IntersectionParams {
     static let atTheLimit: IntersectionParams = {
         var p = IntersectionParams()
         p.urban_time_factor = [:]; p.rural_time_factor = [:]; p.day_profile = [:]; p.traffic_signals_s = 2
-        p.minor_road_s_per_km = 0; p.minor_road_truck_s_per_km = 0
+        p.minor_road_s_per_km = 0
         return p
     }()
     /// LB-197's constants, the defaults before NAV-3: the same time all day, slower town streets.
