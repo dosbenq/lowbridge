@@ -29,7 +29,7 @@ struct PrivacyView: View {
                 Text("The pieces kept from earlier are in the map cache (About, Map cache): a size limit you can change, and a Clear button.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Text("Besides the map pieces (above) and live traffic (below), the only request the app makes itself is to the region manifest URL you set under Regions, and to the file addresses that manifest lists. There is none by default. Those requests carry no location, and your IP address is visible to that server.")
-                Text("Live traffic is off unless you save your own TomTom key under Live traffic. Then each route asks TomTom for traffic map squares (about 8 km across) along its first 40 minutes, with your key and no position or identifier. They are kept in memory for about a minute at most and never stored. No key or no connection: typical speeds, nothing sent.")
+                Text("Live traffic is off unless you save your own TomTom key under Live traffic. Then each route asks TomTom for traffic map squares (about 8 km across) along its first 40 minutes, with your key and no position or identifier. They are kept in memory for about a minute at most and never stored. The traffic layer on the map asks for the squares in view too, while the map is in use (about 100 more an hour at most); the roads it draws are held in memory for 10 minutes at most. No key or no connection: typical speeds, nothing sent.")
                 Text("Tapping a credit link opens that page in Safari.")
                     .font(.footnote).foregroundStyle(.secondary)
             }

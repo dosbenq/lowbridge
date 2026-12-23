@@ -104,7 +104,7 @@ struct LiveTrafficSection: View {
                 Button("Save key") { saved = TrafficKey.save(entry); entry = "" }.disabled(entry.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             Text(saved && enabled
-                 ? "Routes use live speeds from TomTom for their first 40 minutes. Map tiles of traffic (about 8 km across) are requested with your key, kept in memory only as long as TomTom allows, and never stored. Without a network, typical speeds are used."
+                 ? "Routes use live speeds from TomTom for their first 40 minutes. Map tiles of traffic (about 8 km across) are requested with your key, kept in memory only as long as TomTom allows, and never stored. The map also shows slowed roads and closures from these tiles; the ones in view are requested too (about 100 more an hour at most, none while the map is untouched or the app is in the background), and the Traffic button on the map turns that off. Without a network, typical speeds are used."
                  : "Off: routes use typical speeds and nothing is sent. Live traffic needs a TomTom API key, stored in this device's Keychain.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
