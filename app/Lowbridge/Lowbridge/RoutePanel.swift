@@ -74,25 +74,10 @@ struct RoutePanel: View {
         }
     }
 
-    /// Stops in driving order (LB-051): drag the handles to reorder, tap the red circle to remove; the leg time is to that stop.
+    /// Stops in driving order (LB-051) and the deadline, summed up in one row that opens the trip sheet (NAV-25); add a stop.
     @ViewBuilder private func stopList(_ r: Route) -> some View {
-        if !model.stops.isEmpty {
-            List {
-                ForEach(Array(model.stops.enumerated()), id: \.element.id) { i, s in
-                    HStack {
-                        Text("\(i + 1)").font(.caption.bold()).frame(width: 20, height: 20).background(Theme.act.color, in: .circle).foregroundStyle(Theme.signText.color)
-                        Text(s.name).lineLimit(1)
-                        Spacer()
-                        if let l = r.legs?[safe: i] { Text(Self.duration(l.duration_s)).font(.caption).foregroundStyle(.secondary) }
-                    }
-                    .listRowBackground(Color.clear)
-                }
-                .onMove { model.moveStops(from: $0, to: $1) }
-                .onDelete { model.removeStops(at: $0) }
-            }
-            .listStyle(.plain).scrollContentBackground(.hidden).scrollDisabled(true)
-            .environment(\.editMode, .constant(.active))
-            .frame(height: CGFloat(model.stops.count) * 44)
+        if !model.stops.isEmpty || { if case .arriveBy = model.tripTime { return true }; return false }() {
+            TripStopsSummary(model: model)  // NAV-25 (US-33): the stops, times and deadline open as a sheet with drag to reorder
         }
         HStack(spacing: 16) {
             Button { model.addingStop.toggle() } label: {

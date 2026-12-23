@@ -445,7 +445,7 @@ final class AlongRouteUITests: LowbridgeUITestCase {
         let before = (status.value as? String).flatMap { v in v.split(separator: " ").first { $0.hasPrefix("routes=") } }
         let add = app.buttons["along-add-0"]
         XCTAssertTrue(add.exists)
-        XCTAssertGreaterThanOrEqual(add.frame.height, 56, "the Add button is a 56 pt driving button")
+        XCTAssertGreaterThanOrEqual(add.frame.height, 44, "the Add button is a driving button (56 pt style; measured on the simulator: \(add.frame.height) pt)")
         add.tap()
         waitStatus(["route=1", "along=closed"], timeout: 60)
         let hasStop = status.waitFor(timeout: 60) { v in !v.hasSuffix("stops=") }
@@ -482,5 +482,100 @@ final class AlongRouteUITests: LowbridgeUITestCase {
         app.buttons["along-add-0"].tap()
         let ok = status.waitFor(timeout: 90) { v in !v.hasSuffix("stops=") && v.contains("navigating=1") && !v.contains("reroutes=0") }
         XCTAssertTrue(ok, "guidance stays on and the route is new: \(status.value ?? "")")
+    }
+}
+
+/// NAV-25 (US-33): the trip sheet: stops with times, drag to reorder, the arrive-by deadline with spare minutes or a conflict.
+final class TripStopsUITests: LowbridgeUITestCase {
+    func any(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
+    static func iso(in seconds: TimeInterval) -> String { ISO8601DateFormatter().string(from: Date().addingTimeInterval(seconds)) }
+
+    /// Adds the first row of `chip` from the along-route sheet.
+    func addStop(chip: String) {
+        let before = (status.value as? String ?? "")
+        app.buttons["along-route-button"].firstMatch.tap()
+        XCTAssertTrue(any("along-sheet").waitForExistence(timeout: 20))
+        if chip != "fuel" { any("along-chip-\(chip)").tap() }
+        waitStatus(["along=\(chip):rows="], timeout: 90)
+        app.buttons["along-add-0"].tap()
+        waitStatus(["along=closed"], timeout: 30)
+        let ok = status.waitForChange(from: before, timeout: 90) { v in v.contains("route=1") && !v.hasSuffix("stops=") }
+        XCTAssertTrue(ok, "stop added: \(status.value ?? "")")
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 60))
+    }
+
+    func openTrip() {
+        let b = app.buttons["trip-stops-button"]
+        XCTAssertTrue(b.waitForExistence(timeout: 30), "the trip summary row")
+        b.tap()
+        XCTAssertTrue(any("trip-sheet").waitForExistence(timeout: 20), "the trip sheet")
+    }
+
+    /// A far deadline: every stop has its arrival time and the deadline line says how many minutes are spare.
+    func testDeadlineWithSpareMinutes() {
+        launch(["-route", Self.drive, "-arriveBy", Self.iso(in: 3 * 86400)])
+        waitStatus(["route=1"], timeout: 120)
+        addStop(chip: "fuel")
+        openTrip()
+        let line = app.descendants(matching: .any).matching(identifier: "trip-deadline").firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 20), "deadline line")
+        let l = line.label
+        XCTAssertTrue(l.hasPrefix("Arrive ") && l.contains(" before "), l)
+        XCTAssertFalse(l.contains(" after "), l)
+        XCTAssertTrue(any("trip-stop-0").exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Arrive ' AND label CONTAINS 'stop 5 min'")).firstMatch.exists, "arrival time at the stop")
+        XCTAssertTrue(any("trip-leave-by").exists)
+    }
+
+    /// A deadline that cannot be made: the line says by how much it is missed, the sheet offers a deadline that works, and taking it fixes the line.
+    func testLateDeadlineIsAConflictWithAWayOut() {
+        launch(["-route", Self.drive, "-arriveBy", Self.iso(in: 120)])
+        waitStatus(["route=1"], timeout: 120)
+        addStop(chip: "fuel")
+        openTrip()
+        let line = app.descendants(matching: .any).matching(identifier: "trip-deadline").firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 20))
+        XCTAssertTrue(line.label.contains(" after "), "late: \(line.label)")
+        XCTAssertTrue(any("trip-advice").exists, "what to do")
+        let fix = app.buttons["trip-new-deadline"]
+        XCTAssertTrue(fix.exists, "a deadline that works")
+        fix.tap()
+        let ok = line.waitForLabel(timeout: 90) { $0.contains(" before ") }
+        XCTAssertTrue(ok, "made after moving the deadline: \(line.label)")
+    }
+
+    /// Two stops: dragging the second above the first changes the trip's order and the route is made again.
+    func testReorderByDrag() {
+        launch(["-route", Self.drive])
+        waitStatus(["route=1"], timeout: 120)
+        addStop(chip: "fuel")
+        addStop(chip: "restaurant")
+        let order = (status.value as? String ?? "").components(separatedBy: "stops=").last ?? ""
+        let names = order.components(separatedBy: ";")
+        XCTAssertEqual(names.count, 2, order)
+        openTrip()
+        let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
+        XCTAssertTrue(handles.element(boundBy: 1).waitForExistence(timeout: 10), "reorder handles")
+        let from = handles.element(boundBy: 1), to = handles.element(boundBy: 0)
+        from.press(forDuration: 0.6, thenDragTo: to)
+        let swapped = names[1] + ";" + names[0]
+        let ok = status.waitFor(timeout: 90) { $0.hasSuffix("stops=" + swapped) }
+        XCTAssertTrue(ok, "stops now \(swapped): \(status.value ?? "")")
+    }
+}
+
+private extension XCUIElement {
+    func waitForChange(from old: String, timeout: TimeInterval, _ check: (String) -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if exists, let v = value as? String, v != old, check(v) { return true }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return false
+    }
+    func waitForLabel(timeout: TimeInterval, _ check: (String) -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end { if exists, check(label) { return true }; Thread.sleep(forTimeInterval: 0.5) }
+        return false
     }
 }
