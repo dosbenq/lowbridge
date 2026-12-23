@@ -99,7 +99,8 @@ public final class CellRouter {
     /// When set, a trip between parts of the set with no road between them ends with `no_road_connection` before any cell is fetched.
     public var connectivity: CellConnectivity?
     /// When set, a trip longer than this many km (straight lines from the origin through the stops to the destination) ends with
-    /// `trip_too_long` before any cell is fetched: the memory a route needs grows with its length, and a phone has a limit.
+    /// `trip_too_long` before any cell is fetched, unless the long-trip loop takes it (`CorridorConfig.long` and `skeleton`): the memory the
+    /// ordinary loop needs grows with the length, and a phone has a limit.
     public var maxTripKm: Double?
 
     func checkLength(_ req: RouteRequest) throws {
@@ -201,7 +202,7 @@ public final class CellRouter {
     /// no connection. nil when there is no such graph, when it has no route for `req`, or when the cells around the points of `req` (the end
     /// radius `route` would load) or under the answer are not all loaded in full (roads and turn bans there are unknown): call `route` then.
     public func reroute(_ req: RouteRequest, cancel: CancelToken? = nil) throws -> (response: RouteResponse, stats: CellRouteStats)? {
-        try checkLength(req)
+        if skeleton == nil || config.long == nil { try checkLength(req) }
         guard let engine = lastEngine, !routedLocal.isEmpty, let zl = store.index.levels["local"]?.zoom else { return nil }
         let t0 = DispatchTime.now().uptimeNanoseconds
         let points = ([req.origin] + (req.waypoints ?? []) + [req.destination]).map { (lat: $0.lat, lon: $0.lon) }
@@ -230,8 +231,8 @@ public final class CellRouter {
                 throw RouteError(code: "no_road_connection", message: "no road connects these points")
             }
         }
-        try checkLength(req)
         if let long = config.long, let r = try routeLong(req, long, cancel: cancel) { return r }
+        try checkLength(req)  // what follows holds every road of every cell
         lastGraph = nil; lastEngine = nil; routedLocal = []; routedFull = nil; wideEngine = nil; wideGraph = nil  // the previous trip's graph and engine are not needed any more
         store.resetCounters()
         var stats = CellRouteStats()

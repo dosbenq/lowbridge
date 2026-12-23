@@ -15,9 +15,9 @@ final class CellDirections: @unchecked Sendable {
     /// ends: the corridor option (`hwcor`) lost faster routes when measured and is off.
     /// Trips of 100 km and more are routed on a thinned graph (`long100`, results/nav/NAV-1.md): it needs `skeleton`.
     static let config = "auto,end4,pop30,long100"
-    /// Longest trip planned from cells without the highway skeleton, as the crow flies through the stops: every road along the way is then held
-    /// in memory (measurements in PR 315). With the skeleton there is no limit. Trips the installed region graph answers never come here.
-    static let maxTripKmWithoutSkeleton = 400.0
+    /// Longest trip, as the crow flies through the stops, that is planned with every road along the way in memory (measurements in PR 315): only trips
+    /// the long-trip loop cannot take, for want of the skeleton or of a highway between the stops. Trips the installed region graph answers never come here.
+    static let maxOrdinaryTripKm = 400.0
 
     enum Outcome {
         /// A route, and the engine over the graph its `edge_ids` belong to.
@@ -46,7 +46,7 @@ final class CellDirections: @unchecked Sendable {
         let r = CellRouter(store: store, config: CorridorConfig(parsing: Self.config))
         if let u = Bundle.main.url(forResource: "us-highways.lbsk", withExtension: "xz", subdirectory: "MapAssets"),
            let k = try? CellSkeleton(data: Data(contentsOf: u)) { r.skeleton = k }
-        r.maxTripKm = r.skeleton == nil ? Self.maxTripKmWithoutSkeleton : nil
+        r.maxTripKm = Self.maxOrdinaryTripKm
         if let u = Bundle.main.url(forResource: "cell-components", withExtension: "json", subdirectory: "MapAssets"),
            let t = try? CellConnectivity(json: Data(contentsOf: u)) { r.connectivity = t }
         router = r

@@ -110,6 +110,17 @@ final class CellLongTripTests: XCTestCase {
         same(CellTests.whole.route(req), try r.route(req).response, "without a skeleton")
     }
 
+    func testTheLengthLimitHoldsOnlyForTripsTheLongLoopDoesNotTake() throws {
+        let r = try router(try store())
+        let req = try XCTUnwrap(CellTests.trips.first { r.crowKm([$0.origin, $0.destination]) >= 4 })
+        r.maxTripKm = 2
+        same(CellTests.whole.route(req), try r.route(req).response, "the long-trip loop takes it")
+        XCTAssertNoThrow(try r.reroute(req))
+        r.config.long!.fromKm = 1000  // declined: the ordinary loop would hold every road
+        XCTAssertThrowsError(try r.route(req)) { XCTAssertEqual(($0 as? RouteError)?.code, "trip_too_long") }
+        XCTAssertNotNil(try r.reroute(req), "the refusal left the loaded roads in place")
+    }
+
     func testARerouteBesideALongRouteUsesTheLoadedRoads() throws {
         let r = try router(try store())
         let req = try XCTUnwrap(CellTests.trips.first { r.crowKm([$0.origin, $0.destination]) >= 4 })
