@@ -44,7 +44,12 @@ public actor LiveTraffic {
     }
 
     /// Fetches the tiles not in the cache (at most `parallel` at a time); a failed tile is left out.
-    func tiles(_ ids: [TileID], key: String) async -> [(id: TileID, data: Data, fetched: Double)] {
+    func tiles(_ ids: [TileID], key: String) async -> [(id: TileID, data: Data, fetched: Double)] { await fetch(ids, key: key).tiles }
+
+    /// `tiles`, and how many requests this call sent (cache hits are free). NAV-23: the map layer counts its own requests from this, as
+    /// a difference of `requests` would also count the reroute loop's concurrent fetches.
+    func fetch(_ ids: [TileID], key: String) async -> (tiles: [(id: TileID, data: Data, fetched: Double)], sent: Int) {
+        var sent = 0
         let now = clock()
         cache = cache.filter { $0.value.expires > now }  // past max-age: gone
         var out: [(id: TileID, data: Data, fetched: Double)] = []
@@ -55,7 +60,7 @@ public actor LiveTraffic {
         while i < todo.count {
             let batch = todo[i..<min(i + Self.parallel, todo.count)]
             i += batch.count
-            requests += batch.count
+            requests += batch.count; sent += batch.count
             let results = await withTaskGroup(of: (TileID, (Data, String?)?).self) { g in
                 for id in batch { g.addTask { (id, try? await t(id, key)) } }
                 var r: [(TileID, (Data, String?)?)] = []
@@ -70,7 +75,13 @@ public actor LiveTraffic {
                 out.append((id, data, at))
             }
         }
-        return out.sorted { $0.id < $1.id }
+        return (out.sorted { $0.id < $1.id }, sent)
+    }
+
+    /// The cached tiles among `ids` that are still within max-age: no request (NAV-23: the map redraws from what rerouting just fetched).
+    func cachedTiles(_ ids: [TileID]) -> [(id: TileID, data: Data, fetched: Double)] {
+        let now = clock()
+        return ids.compactMap { id in cache[id].flatMap { $0.expires > now ? (id, $0.data, $0.fetched) : nil } }
     }
 
     /// Drops every cached tile (key removed, live traffic turned off).
