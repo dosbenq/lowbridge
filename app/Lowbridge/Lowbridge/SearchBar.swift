@@ -49,7 +49,7 @@ final class PlaceSearch: @unchecked Sendable {
     func warm() async { lock.withLock { opening = nil }; await opened() }
     /// Opens the index if it is not open yet, so the first letters typed do not wait for it.
     func prepare() { Task { await opened(); _ = try? await SearchShards.archive.manifest() } }
-    private func opened() async {
+    func opened() async {
         let t = lock.withLock { () -> Task<Void, Never> in
             if let t = opening { return t }
             let t = Task { [finder] in let u = Self.url; await finder.setInstalled(path: FileManager.default.fileExists(atPath: u.path) ? u.path : nil) }

@@ -7,7 +7,7 @@ import MapLibre
 enum RouteSource {
     static func apply(_ style: MLNStyle, line: [CLLocationCoordinate2D], next: Int?, start: CLLocationCoordinate2D?,
                       end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = [], alts: [(index: Int, line: [CLLocationCoordinate2D])] = [],
-                      moments: [(coord: CLLocationCoordinate2D, n: Int)] = []) {
+                      moments: [(coord: CLLocationCoordinate2D, n: Int)] = [], pin: CLLocationCoordinate2D? = nil) {
         guard let src = style.source(withIdentifier: "route") as? MLNShapeSource else { return }
         var features: [MLNShape & MLNFeature] = []
         func polyline(_ c: [CLLocationCoordinate2D], _ role: String, _ index: Int = 0) {
@@ -33,6 +33,7 @@ enum RouteSource {
         for s in stops { point(s, ["role": "stop"]) }
         for m in moments { point(m.coord, ["role": "moment", "n": m.n]) }  // LB-072
         if let end { point(end, ["role": "end"]) }
+        if let pin { point(pin, ["role": "pin"]) }  // NAV-21: the place on the card
         src.shape = MLNShapeCollectionFeature(shapes: features)
     }
 

@@ -25,6 +25,8 @@ struct MapView: UIViewRepresentable {
         var recenterTick = 0  // LB-097: bumped by the Recenter button; the camera eases back to follow mode
         var onFreeMode: (Bool) -> Void = { _ in }  // LB-097: the driver moved the map (true) or the camera follows again (false)
         var onLongPress: (CLLocationCoordinate2D) -> Void = { _ in }
+        var onTap: (MapTap) -> Void = { _ in }  // NAV-21: a tap on nothing of a route
+        var pin: CLLocationCoordinate2D?  // NAV-21: the place the card shows
         var onChoose: (Int) -> Void = { _ in }
         var onLocation: (CLLocation) -> Void = { _ in }
         var marker: PositionMarker?  // NAV-17: the dead-reckoned position, or a simulated GPX drive's
@@ -136,11 +138,12 @@ struct MapView: UIViewRepresentable {
             route.onLongPress(map.convert(g.location(in: map), toCoordinateFrom: map))
         }
 
-        /// A tap on an alternative route line chooses it.
+        /// A tap on an alternative route line chooses it; any other tap goes to the place card (NAV-21).
         @objc func tap(_ g: UITapGestureRecognizer) {
             guard let map = g.view as? MLNMapView, !route.pen.enabled else { return }
             let p = g.location(in: map), box = CGRect(x: p.x - 16, y: p.y - 16, width: 32, height: 32)
-            if let i = map.visibleFeatures(in: box, styleLayerIdentifiers: ["route_alt"]).first?.attribute(forKey: "index") as? Int { route.onChoose(i) }
+            if let i = map.visibleFeatures(in: box, styleLayerIdentifiers: ["route_alt"]).first?.attribute(forKey: "index") as? Int { route.onChoose(i); return }
+            route.onTap(map.tapTarget(at: p))  // NAV-21: a POI, building or road opens the place card
         }
 
         func mapView(_ map: MLNMapView, didFinishLoading style: MLNStyle) {  // a look switch reloads the source
@@ -183,7 +186,7 @@ struct MapView: UIViewRepresentable {
 
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
-            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments)
+            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments, pin: route.pin)
         }
 
         func mapView(_ map: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
