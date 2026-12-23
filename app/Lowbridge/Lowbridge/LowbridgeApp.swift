@@ -111,6 +111,7 @@ struct MapScreen: View {
                     VStack(alignment: .trailing, spacing: 6) {
                         OfflineBanner()  // NAV-5
                         if world.viewOutside { OutsideCoverageBanner().frame(maxWidth: .infinity) }  // WW-19: view-only outside the coverage
+                        if !model.navigating { ResumeOffer(state: TripResume.shared, model: model) }  // NAV-14: Resume navigation after a kill
                         if !model.navigating { SketchPenPanel(pen: pen) }  // PL-1
                         if voice.isActive && !model.navigating { VoicePlanCard(planner: voice).padding(.horizontal, 8) }  // LB-065
                         Credits.link(terrain: look.usesTerrain)
@@ -131,6 +132,7 @@ struct MapScreen: View {
                 .task { pen.launchDemo() }  // PL-1
                 .task { if TripScreenState.launchOpen { trip.open() } }  // PL-8
                 .fullScreenCover(isPresented: $trip.show) { TripScreenView(state: trip) }  // PL-8
+                .task { TripResume.shared.checkAtLaunch(model) }  // NAV-14: offer the trip a kill or crash interrupted
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
                 .task { await voice.launchArguments() }  // LB-065: -voiceText / -voiceModelAnswer / -voiceRuns / -voiceDemo
                 .sheet(isPresented: $voice.showManual) { ManualTripSheet(planner: voice) }
@@ -270,6 +272,7 @@ struct AboutView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                     ClearDrivingHistoryButton()
                 }
+                VoiceSettingsSection()  // NAV-14: voice, volume, alerts only, units, calls
                 RoadWarningSettingsSection(country: RouteModel.shared.country)  // LB-041
                 FreeDriveSettingsSection()  // LB-046
                 LiveTrafficSection()  // LB-199: TomTom key (Keychain) and the live traffic toggle

@@ -19,10 +19,11 @@ public enum VoicePrompt {
     }
 
     /// "In half a mile, take exit 4A toward Chapel Hill Street"; at the turn (the last threshold) just the instruction.
-    public static func text(instruction: String, type: String, threshold t: Double, last: Bool, d: Double) -> String {
+    public static func text(instruction: String, type: String, threshold t: Double, last: Bool, d: Double, metric: Bool = false) -> String {
         let body = speakable(instruction)
         if last || type == "arrive" || type == "arrive_waypoint" { return body }  // "You have arrived at stop 1, Name" (LB-051)
-        return "In \(distance(d >= t * 0.8 ? t : d)), " + body.prefix(1).lowercased() + body.dropFirst()
+        let dist = d >= t * 0.8 ? t : d
+        return "In \(metric ? MetricSpeech.distance(dist) : distance(dist)), " + body.prefix(1).lowercased() + body.dropFirst()
     }
 
     /// Spoken distance: "2 miles", "half a mile", "a quarter mile", "800 feet".
@@ -102,6 +103,8 @@ public struct SpokenPrompt: Equatable {
 /// The once-only and mute state around `VoicePrompt`. The app-side `VoiceGuide` only speaks what this returns.
 public struct VoicePrompter {
     public var muted = false
+    public var alertsOnly = false   // NAV-14: turn prompts are consumed and logged, not spoken
+    public var metric = false       // NAV-14: "In 800 meters"
     private var halted = false                  // off-route detected: silent until the reroute's `reset(for:)`
     private var route = -1                      // the route `spoken` belongs to
     private var spoken: [Int: Set<Double>] = [:]  // thresholds used, by maneuver (the snap can step back across a corner)
@@ -119,14 +122,14 @@ public struct VoicePrompter {
         let ts = VoicePrompt.thresholds(legSpeed: legSpeed)
         guard let t = VoicePrompt.due(thresholds: ts, spoken: &spoken[step, default: []], d: d) else { return nil }
         if (type == "arrive" || type == "arrive_waypoint") && t != ts.last { return nil }  // the destination and each stop are announced once, on arrival (LB-058, LB-051)
-        let text = VoicePrompt.text(instruction: instruction, type: type, threshold: t, last: t == ts.last, d: d)
+        let text = VoicePrompt.text(instruction: instruction, type: type, threshold: t, last: t == ts.last, d: d, metric: metric)
         // LB-077: parked with GPS drift, the car goes off the route, reroutes and is told the same thing again, over and over
         // (each new route starts with nothing spoken). The same sentence on a new route, with the car still where it was said, is not new.
         if let at {
             if let l = said[text], l.route != route, RouteTracker.meters(l.at, at) < Self.repeatRadius_m { return nil }
             said[text] = (route, at)
         }
-        return SpokenPrompt(text: text, audible: !muted)
+        return SpokenPrompt(text: text, audible: !muted && (!alertsOnly || type == "arrive" || type == "arrive_waypoint"))
     }
 
     private var reassured: Set<Int> = []

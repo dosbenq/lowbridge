@@ -213,6 +213,7 @@ final class RouteModel {
         feedLanes(loc, p)
         refreshLaneStage()
         onProgress?(p)
+        TripResume.shared.note(self, loc: loc, cells: cellEngine != nil, stopsReached: stopsReached)  // NAV-14: saved for a kill or crash
         announceRoadWarning(speed_mps: loc.speed)  // LB-041: spoken road warnings, never over a turn prompt
         if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
             ahead = ahead ?? AheadGuidance(graph: g)
@@ -254,10 +255,12 @@ final class RouteModel {
         laneFeed?.reset(); laneEstimate = nil
         if cellEngine != nil { CorridorPrefetcher.shared.start(along: line) }  // NAV-5 / WW-9
         NavBackground.shared.sync(navigating: true, freeDrive: false)  // NAV-9: fixes, indicator and voice continue when locked
+        TripResume.shared.note(self, loc: nil, cells: cellEngine != nil, stopsReached: stopsReached)  // NAV-14
         startTrafficLoop()
     }
 
     func stopNavigation() {
+        TripResume.shared.clear()  // NAV-14: ended on purpose, nothing to resume
         trafficLoop?.cancel(); trafficLoop = nil; trafficNote = nil
         CorridorPrefetcher.shared.stop()
         DrivingHistoryStore.shared.endTrip()
