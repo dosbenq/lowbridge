@@ -155,7 +155,7 @@ extension CellRouter {
                 resp.route!.warnings.append(Warning(code: "roads_left_out", message: "This trip has too many possible roads to compare them all. In the middle of it only \(c <= 3 ? "highways and other primary" : c == 4 ? "main" : "through") roads were compared, so a quicker way on smaller roads may exist."))
             }
             lastGraph = g; lastEngine = engine
-            if resp.status == "ok" { routedLocal = local; routedFull = filter.full; routedMs = bounded }
+            if resp.status == "ok" { routedLocal = local; routedFull = filter.full; routedMs = bounded; routedFloor = resp.route.map { engine!.searchFloor($0, req) } }
             stats.localCells = local.count; stats.hwCells = hw.count
             stats.fetchedBytes = store.fetchedBytes; stats.fetchedFiles = store.fetchedFiles; stats.decodedBytes = store.decodedBytes
             stats.fetchSeconds = store.fetchSeconds; stats.decodeSeconds = store.decodeSeconds
@@ -181,7 +181,7 @@ extension CellRouter {
               let zl = store.index.levels["local"]?.zoom, let zh = store.index.levels["hw"]?.zoom else { return nil }
         let t0 = DispatchTime.now().uptimeNanoseconds, avoid = (tolls: req.options?.avoid_tolls ?? false, highways: req.options?.avoid_highways ?? false, ferries: req.options?.avoid_ferries ?? false)
         let away = Avoid(tolls: avoid.tolls, highways: avoid.highways, ferries: avoid.ferries), legs = Array(zip(stops, stops.dropFirst()))
-        let floor = lastEngine?.searchFloor(req) ?? SearchFloor(intersectionParams, req)
+        let floor = routedFloor ?? SearchFloor(intersectionParams, req)
         var tiles = TileSet(zoom: zl)
         for ((a, b), ms) in zip(legs, routedMs) {
             guard let t = sk.trip(a, b, avoid: avoid, floor: floor, reachKm: long.reachKm) else { return nil }

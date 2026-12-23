@@ -171,7 +171,7 @@ public final class CellRouter {
     /// After a long trip: the ground on which every road was joined. nil after an ordinary one, whose cells are joined whole.
     var routedFull: TileSet?
     /// And the time (ms, avoided roads at the search's price) of each leg, for its alternatives.
-    var routedMs: [UInt64] = []
+    var routedMs: [UInt64] = [], routedFloor: SearchFloor?
 
     var borderCache: [String: [(lat: Double, lon: Double, tile: CellTile)]] = [:]
 
