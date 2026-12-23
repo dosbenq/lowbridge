@@ -184,6 +184,8 @@ final class CellLongTripTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(try r.route(req).response.route).warnings.contains { $0.code == "roads_left_out" })
         r.config.long!.mostRoads = 0
         XCTAssertThrowsError(try r.route(req)) { XCTAssertEqual(($0 as? RouteError)?.code, "too_many_roads") }
+    }
+
     /// A long trip gives a first stretch from few cells: it starts like the whole route, ends on the way, and leaves the loaded roads alone.
     func testTheFirstStretchStartsLikeTheWholeRoute() throws {
         let r = try router(try store())
