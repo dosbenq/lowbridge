@@ -97,6 +97,8 @@ public final class Engine {
     let info: GraphInfo
     /// Set for a graph joined from cells: where its roads are not all loaded (VehicleAccess.swift, `rim`).
     var partlyLoaded: PartlyLoaded?
+    /// Known towns, for a graph that is missing their side streets (Cells/TownSquares.swift). Set before the first route.
+    var towns: TownSquares?
     let bbox: [Double]?
     public internal(set) var model: CostModel?     // nil when no (valid) speeds file: "learned" falls back to speed limits
     /// Constants of the turn and intersection model (TurnCosts.swift); setting them rebuilds the model on next use.
@@ -105,7 +107,7 @@ public final class Engine {
     /// The turn and intersection model for `intersectionParams`: built by `prepare()`, else on first use (about 1 s on the NC graph).
     public var intersections: IntersectionModel {
         if let m = intersectionModel { return m }
-        let m = IntersectionModel(graph, intersectionParams); intersectionModel = m; return m
+        let m = IntersectionModel(graph, intersectionParams, towns: towns); intersectionModel = m; return m
     }
     var avoidCache: [String: EdgeCosts] = [:]
     /// Requests run one at a time: the search scratch (`router`), `avoidCache` and the lazy indexes are shared and not thread safe.

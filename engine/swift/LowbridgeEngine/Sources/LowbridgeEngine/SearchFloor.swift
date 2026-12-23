@@ -39,6 +39,8 @@ public struct SearchFloor {
     /// On the skeleton a road is a motorway or some other highway.
     var motorway: Double { min(factor[0], factor[10]) }
     var otherHighway: Double { min(factor[1], factor[2], factor[10]) }
+    var motorwayInTown: Double { min(urban[0], urban[10]) }
+    var otherHighwayInTown: Double { min(urban[1], urban[2], urban[10]) }
 }
 
 extension Engine {

@@ -117,6 +117,8 @@ public final class CellRouter {
     var wideEngine: Engine?, wideGraph: Graph?
     var wideThinned = false  // that join is `longAlternatives`' and holds main roads only away from the best route
     /// The highway network of the whole set, for long trips (`CorridorConfig.long`).
+    /// Bytes the process may still allocate, nil when not known: a long trip then loads fewer roads where there is little (`roadBudget`).
+    public var availableMemory: (() -> Int?)?
     public var skeleton: CellSkeleton?
     /// Told how much of a long trip's cells is read, on the thread `route` runs on.
     public var progress: ((CellPlanProgress) -> Void)?

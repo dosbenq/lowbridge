@@ -284,6 +284,8 @@ final class CorridorPrefetcher {
         /// Fetching; `km` of the route's roads are on the phone so far, of `total`.
         case loading(km: Int, total: Int)
         case ready(total: Int)
+        /// The download is over, and the roads are on the phone without a gap for `km` only.
+        case partly(km: Int, total: Int)
         case waitingForWiFi(km: Int, total: Int)
         /// The connection is gone: `km` of road ahead is on the phone.
         case noSignal(km: Int, total: Int)
@@ -299,12 +301,13 @@ final class CorridorPrefetcher {
         case .idle: return nil
         case .loading(let km, let total): return "Loading roads for the trip: \(km) of \(total) km"
         case .ready: return "Roads for the rest of this trip are on your phone"
+        case .partly(let km, let total): return "Roads are on your phone for the next \(km) of \(total) km"
         case .waitingForWiFi(let km, _): return "Roads loaded for the next \(km) km. The rest waits for Wi-Fi."
         case .noSignal(let km, _): return km > 0 ? "No signal. Roads are on your phone for the next \(km) km." : "No signal and the roads ahead are not on your phone yet."
         }
     }
 
-    func stop() { task?.cancel(); task = nil; state = .idle }
+    func stop() { task?.cancel(); task = nil; state = .idle; CellSource.sharedCache.hold([]) }
 
     /// `line`: the route, `from`: how far along it the car is (km), so a reroute counts only the road still ahead.
     func start(along line: [CLLocationCoordinate2D]) {
@@ -324,6 +327,8 @@ final class CorridorPrefetcher {
             }
             let cells = dir.cells(level: "local", near: pts, km: 4).sorted { $0.1 < $1.1 }
             let items = cells.map { ($0.0, Int($0.1)) }
+            guard !Task.isCancelled else { return }
+            cache.hold(Set(items.map { "\(version)/\($0.0.key)" } + ["\(version)/cells.json"]))  // not dropped while the trip needs them, whatever the limit
             let jobs = items.map { (row, km) in
                 DownloadJob(id: row.key, bytes: row.size, km: Double(km), have: { cache.contains("\(version)/\(row.key)") },
                             run: { try await archive.file(row.path).count })
@@ -339,7 +344,7 @@ final class CorridorPrefetcher {
                 guard let self, !Task.isCancelled else { return }
                 self.lastFetchedBytes = report.bytes
                 let km = covered()
-                self.state = report.complete ? .ready(total: totalKm) : report.failed > 0 ? .noSignal(km: km, total: totalKm) : .waitingForWiFi(km: km, total: totalKm)
+                self.state = report.complete ? (km >= totalKm ? .ready(total: totalKm) : .partly(km: km, total: totalKm)) : report.failed > 0 ? .noSignal(km: km, total: totalKm) : .waitingForWiFi(km: km, total: totalKm)
                 NSLog("CELL_PREFETCH2 %@ cells=%d fetched=%.1f MB of %.1f MB km_ready=%d/%d failed=%d deferred=%d", report.complete ? "ready" : "partial", items.count,
                       Double(report.bytes) / 1e6, Double(plan) / 1e6, km, totalKm, report.failed, report.deferred)
             }
