@@ -226,7 +226,7 @@ final class RouteModel {
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
         arrival = estimate(p)
-        arrivalSession.fix(loc); arrivalSession.progress(p, model: self, at: loc.timestamp)  // NAV-24
+        arrivalSession.fix(loc); arrivalSession.progress(p, model: self, at: loc.timestamp, accuracy_m: positioning.approximate ? -1 : loc.horizontalAccuracy)  // NAV-24; a dead-reckoned position is not a fix: it never counts toward arrival, and resets the streak
         feedLanes(loc, p)
         refreshLaneStage()
         onProgress?(p)
