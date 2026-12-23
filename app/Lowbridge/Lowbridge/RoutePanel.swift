@@ -11,7 +11,7 @@ struct RoutePanel: View {
         VStack(alignment: .leading, spacing: 8) {
             if model.navigating { guidance } else { VehicleChip(model: model) }
             if model.navigating, model.route?.traffic != nil { TrafficCredit(delay_s: nil) }
-            if model.navigating, let m = CorridorPrefetcher.shared.message {  // NAV-5: roads for the rest of the trip
+            if model.navigating, model.stretch == nil, let m = CorridorPrefetcher.shared.message {  // NAV-5: roads for the rest of the trip
                 Label(m, systemImage: "arrow.down.circle").font(Theme.Text.minimum).foregroundStyle(.secondary).accessibilityIdentifier("roads-state")
             }
             if model.navigating, let n = model.trafficNote { Label(n, systemImage: "arrow.triangle.turn.up.right.diamond.fill").font(Theme.Text.secondary) }
