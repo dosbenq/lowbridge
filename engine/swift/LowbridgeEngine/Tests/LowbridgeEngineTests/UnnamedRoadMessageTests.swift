@@ -45,19 +45,28 @@ final class UnnamedRoadMessageTests: XCTestCase {
         XCTAssertEqual(r.warnings.map(\.message), ["Could not avoid the toll road NC 540"])
     }
 
+    // Linux XCTest cannot make a test class by hand, so the two fixtures of VehicleTests and VehicleAccessTests are written out here.
+    let tue730 = "2026-12-15T07:30:00-05:00"
+    func eng(_ f: Fixture) throws -> Engine { let p = tmpPath("unnamed2"); try f.write(p); return try Engine(graphPath: p) }
+
     /// The vehicle-limit messages: a detour round an unnamed low bridge, and a destination-only road with no name.
     func testUnnamedRestrictionAndDestinationOnlyMessages() throws {
-        let t = VehicleTests()
-        var f = t.fx(attrRecord(height: 375), flags: 0x100)
-        for i in [2, 3] { f.edges[i].name = "" }
-        let e = try t.eng(f)
-        let w = try XCTUnwrap(t.route(e, Vehicle(height_m: 3.96, hgv: true)).route?.warnings.first)
+        var f = grid(); f.attrs.append(attrRecord(height: 375))
+        for i in [2, 3] { f.edges[i].attr = 1; f.edges[i].flags = 0x100; f.edges[i].name = "" }
+        var q = RouteRequest(origin: Coordinate(lat: 35.99, lon: -78.8999), destination: Coordinate(lat: 35.99, lon: -78.8981))
+        q.vehicle = Vehicle(height_m: 3.96, hgv: true); q.departure_time = tue730
+        let w = try XCTUnwrap(try eng(f).route(q).route?.warnings.first)
         XCTAssertEqual(w.message, "Avoids an unnamed road: 12 ft 4 in clearance, vehicle 13 ft 0 in")
 
-        let a = VehicleAccessTests()
-        var g = a.line(3, on: [1], attrRecord(access: 4))
-        for i in [2, 3] { g.edges[i].name = "" }
-        let r = try XCTUnwrap(a.go(try a.eng(g), 0, 2).route)
+        // three 1 km roads A, B, C; B (edges 2, 3) is destination-only and has no name
+        var g = Fixture()
+        g.nodes = (0...3).map { (35.99, -78.90 + 0.001 * Double($0)) }
+        g.attrs.append(attrRecord(access: 4))
+        for i in 0..<3 { g.road(i, i + 1, 10_000, name: String(UnicodeScalar(UInt8(65 + i)))) }
+        for e in [2, 3] { g.edges[e].attr = 1; g.edges[e].flags = 0x100; g.edges[e].way = 101; g.edges[e].name = "" }
+        func at(_ r: Int) -> Coordinate { Coordinate(lat: 35.99, lon: -78.90 + 0.001 * (Double(r) + 0.5)) }
+        var r2 = RouteRequest(origin: at(0), destination: at(2)); r2.departure_time = tue730
+        let r = try XCTUnwrap(try eng(g).route(r2).route)
         XCTAssertTrue(r.warnings[0].message.hasSuffix("a destination-only road"), r.warnings[0].message)
         assertPlain(r.warnings.map(\.message))
     }
