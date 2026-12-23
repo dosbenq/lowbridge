@@ -23,6 +23,8 @@ public struct LongTripConfig {
     public var alternativeRoads = 1_500_000
     /// No alternatives when the cells they need are more than this together (half of the app's cache).
     public var alternativeBytes = 150_000_000
+    /// For choosing the way of the first stretch: how much longer than its least time a highway that is no motorway takes, for its signals and towns.
+    public var ordinaryHighway = 1.1
     /// The highway junctions this close to a stop count as reached straight from it (farther ones when there are none).
     public var reachKm = 15.0
     /// The most roads the bound may keep away from the stops and the route: the memory of a route grows with them (about 150 MB a million). Over it, the smallest

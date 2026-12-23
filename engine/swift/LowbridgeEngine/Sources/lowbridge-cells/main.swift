@@ -169,7 +169,7 @@ case "longalts":
     try JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: a[4]))
 case "stretch":
     // lowbridge-cells stretch <cells dir> <trips.json> <answers dir> <out.json> --skeleton f --config c: the first stretch of each trip (CellFirstStretch.swift)
-    // against the start of its whole route (<answers dir>/<id>.json): MB read, time, and how much of the stretch lies on the whole route.
+    // against the start of its whole route (<answers dir>/<id>.json): MB read, time, how much of the stretch lies on the whole route, and else the seconds it costs.
     let tj = try JSONSerialization.jsonObject(with: FileManager.default.contents(atPath: a[3])!) as! [String: Any]
     let truck = try JSONDecoder().decode(Vehicle.self, from: JSONSerialization.data(withJSONObject: tj["truck_profile"]!))
     var rows: [[String: Any]] = []
@@ -194,6 +194,10 @@ case "stretch":
                 }
                 row["km"] = s.distance_m / 1000; row["same_km"] = same; row["line_km"] = all; row["mb"] = Double(f.stats.fetchedBytes) / 1e6; row["cells"] = f.stats.localCells; row["wall_s"] = wall
                 row["rounds"] = f.stats.iterations; row["estimate_s"] = s.duration_s + f.restSeconds; row["peak_mb"] = footprintMB().peak; row["warnings"] = s.warnings.map(\.code)
+                if same < all - 1.5 {  // another way than the whole route: what it costs to have set off on it
+                    var onward = tripRequest(t, truck: truck); onward.origin = Coordinate(lat: pts[pts.count - 1][1], lon: pts[pts.count - 1][0])
+                    if let rest = try r.route(onward).response.route { row["cost_s"] = s.duration_s + rest.duration_s - full.duration_s }
+                }
             }
             rows.append(row); print(json(row)); fflush(stdout)
         }
