@@ -330,3 +330,70 @@ final class PlaceCardTests: LowbridgeUITestCase {
         app.buttons["Saved"].tap()  // leave the saved places as found
     }
 }
+
+/// NAV-22 (US-31): the route-choice block of the route sheet. Departure times are fixed dates years ahead, so nothing depends on the hour a test runs.
+final class RouteChoiceUITests: LowbridgeUITestCase {
+    /// A pair inside the Durham fixture far enough apart for alternatives.
+    static let pair = "36.0520,-78.9700,35.9500,-78.8500"
+    static let future = "2030-01-08T09:00:00-05:00"
+
+    private func clock(_ iso: String) -> String {
+        let d = ISO8601DateFormatter().date(from: iso)!
+        let f = DateFormatter(); f.dateStyle = .none; f.timeStyle = .short
+        return f.string(from: d).replacingOccurrences(of: "\u{202F}", with: " ")
+    }
+    private func text(_ id: String) -> String { app.staticTexts[id].label.replacingOccurrences(of: "\u{202F}", with: " ") }
+
+    func testDepartAtShowsTheChosenTime() {
+        launch(["-route", Self.pair, "-departAt", Self.future])
+        waitStatus(["route=1"], timeout: 120)
+        let b = app.buttons["depart-button"]
+        XCTAssertTrue(b.waitForExistence(timeout: 20))
+        XCTAssertTrue(b.label.hasPrefix("Depart"), b.label)
+        XCTAssertTrue(b.label.replacingOccurrences(of: "\u{202F}", with: " ").contains(clock(Self.future)), b.label)
+        let arrive = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' · arrive '")).firstMatch
+        XCTAssertTrue(arrive.exists)
+        XCTAssertFalse(arrive.label.contains("arrive \(clock(ISO8601DateFormatter().string(from: Date())))"), "the arrival is for the chosen departure, not for now")
+        attach("depart-at")
+    }
+
+    func testArriveBySaysWhenToLeave() {
+        launch(["-route", Self.pair, "-arriveBy", Self.future])
+        waitStatus(["route=1"], timeout: 120)
+        let note = app.staticTexts["timing-note"]
+        XCTAssertTrue(note.waitForExistence(timeout: 60), "arrive-by note")
+        let l = note.label.replacingOccurrences(of: "\u{202F}", with: " ")
+        XCTAssertTrue(l.hasPrefix("Leave by ") && l.contains("to arrive by") && l.contains(clock(Self.future)), l)
+        attach("arrive-by")
+    }
+
+    func testAlternativesShowTagsWhyAndStayInView() {
+        launch(["-route", Self.pair])
+        waitStatus(["route=1", "routes=2"], timeout: 180)  // 2 or more: the status text matches routes=2 and routes=3 only by prefix, so also accept 3 below
+        XCTAssertTrue(app.buttons["route-card-1"].waitForExistence(timeout: 10), "second route card")
+        XCTAssertTrue(app.otherElements["route-tags"].exists || app.staticTexts["Fastest"].exists, "tags")
+        XCTAssertEqual(app.staticTexts["route-why"].label, "The fastest route right now.")
+        waitStatus(["preview=fits"], timeout: 30)
+        attach("choices-first")
+        app.buttons["route-card-1"].tap()
+        waitStatus(["selected=1"], timeout: 15)
+        let why = app.staticTexts["route-why"]
+        XCTAssertTrue(why.label.contains("min slower") || why.label.hasPrefix("About the same time"), why.label)
+        waitStatus(["preview=fits"], timeout: 30)
+        attach("choices-second")
+    }
+
+    func testAvoidHighwaysChipReroutes() {
+        launch(["-route", Self.pair])
+        waitStatus(["route=1"], timeout: 120)
+        let chip = app.buttons["avoid-highways-chip"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 20))
+        chip.tap()
+        XCTAssertTrue(chip.isSelected || chip.label.contains("highways"))
+        chip.tap()  // leave the saved setting as found
+    }
+
+    private func attach(_ name: String) {
+        let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+    }
+}

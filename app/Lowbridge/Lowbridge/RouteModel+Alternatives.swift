@@ -69,6 +69,7 @@ extension RouteModel {
             print("ROUTE_ALTS", String(format: "%.0f ms, %d alternatives", (CACurrentMediaTime() - t0) * 1000, rs.count - 1))
             overlayVersion += 1
             await CellDirections.shared.commitWide(w.engine)
+            fitChoices()  // NAV-22: the alternatives are on the map too
             return
         }
         let ms = (CACurrentMediaTime() - t0) * 1000
@@ -77,6 +78,7 @@ extension RouteModel {
         timing = (timing ?? "") + String(format: " · alternatives +%.0f ms", ms)
         print("ROUTE_ALTS", String(format: "%.0f ms, %d alternatives", ms, alts.count - 1))
         overlayVersion += 1  // the map draws the grey lines
+        fitChoices()  // NAV-22
     }
 
     /// The overlay to send now: the trip's, with its age brought up to date (the engine drops it past 30 min).
@@ -90,7 +92,7 @@ extension RouteModel {
     /// asks for the route again with them. Without a key, with live traffic off or no network, nothing changes. The route
     /// shown is replaced only if the request is still current.
     func applyLiveTraffic(_ mine: Int, _ typical: Route, _ o: CLLocationCoordinate2D, _ d: CLLocationCoordinate2D) async {
-        guard let key = TrafficFeed.activeKey, let engine else { return }
+        guard let key = TrafficFeed.activeKey, let engine, DepartureOverride.shared.departure() == nil else { return }  // NAV-22: live speeds are for leaving now
         let t0 = CACurrentMediaTime()
         TrafficFeed.fixture?.arm(route: typical)
         guard let got = await TrafficFeed.live.overlay(for: typical, engine: engine, key: key), mine == seq, !navigating else { return }

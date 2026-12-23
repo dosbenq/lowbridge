@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AB2200000000000000000021 /* RouteChoiceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2200000000000000000022 /* RouteChoiceViews.swift */; };
+		AB2200000000000000000011 /* RouteModel+Timing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2200000000000000000012 /* RouteModel+Timing.swift */; };
+		AB2200000000000000000001 /* TripTiming.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2200000000000000000002 /* TripTiming.swift */; };
 		NV1300000000000000000101 /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = NV1300000000000000000201 /* Diagnostics.swift */; };
 		NV1300000000000000000102 /* UITestHooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = NV1300000000000000000202 /* UITestHooks.swift */; };
 		NV1300000000000000000111 /* LowbridgeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = NV1300000000000000000301 /* LowbridgeUITests.swift */; };
@@ -114,6 +117,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		AB2200000000000000000022 /* RouteChoiceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteChoiceViews.swift"; sourceTree = "<group>"; };
+		AB2200000000000000000012 /* RouteModel+Timing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Timing.swift"; sourceTree = "<group>"; };
+		AB2200000000000000000002 /* TripTiming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TripTiming.swift"; sourceTree = "<group>"; };
 		NV1300000000000000000201 /* Diagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics.swift; sourceTree = "<group>"; };
 		NV1300000000000000000202 /* UITestHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestHooks.swift; sourceTree = "<group>"; };
 		NV1300000000000000000301 /* LowbridgeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LowbridgeUITests.swift; sourceTree = "<group>"; };
@@ -316,6 +322,9 @@
 				CB8000000000000000000202 /* VoicePlanCard.swift */,
 				CB8000000000000000000203 /* ManualTripSheet.swift */,
 				AB0000000000000000000209 /* RoutePanel.swift */,
+				AB2200000000000000000022 /* RouteChoiceViews.swift */,
+				AB2200000000000000000012 /* RouteModel+Timing.swift */,
+				AB2200000000000000000002 /* TripTiming.swift */,
 				CB7000000000000000000201 /* MotionRecorder.swift */,
 				CB9200000000000000000201 /* SimDrive.swift */,
 				CB9100000000000000000201 /* LaneMotion.swift */,
@@ -571,6 +580,9 @@
 				CB6800000000000000000101 /* LaneStageLayers.swift in Sources */,
 				CB7500000000000000000101 /* Theme.swift in Sources */,
 				AB0000000000000000000109 /* RoutePanel.swift in Sources */,
+				AB2200000000000000000021 /* RouteChoiceViews.swift in Sources */,
+				AB2200000000000000000011 /* RouteModel+Timing.swift in Sources */,
+				AB2200000000000000000001 /* TripTiming.swift in Sources */,
 				CB7000000000000000000101 /* MotionRecorder.swift in Sources */,
 				CB9200000000000000000101 /* SimDrive.swift in Sources */,
 				CB9100000000000000000101 /* LaneMotion.swift in Sources */,

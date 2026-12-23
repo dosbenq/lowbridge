@@ -59,6 +59,7 @@ final class RouteService: @unchecked Sendable {
         req.start_heading_deg = heading
         req.waypoints = via.isEmpty ? nil : via
         req.options = options ?? RouteOptions(); req.options?.lane_corridors = true
+        if let t = DepartureOverride.shared.iso { req.departure_time = t }  // NAV-22: depart-at / arrive-by
         return req
     }
 
@@ -74,6 +75,7 @@ final class RouteService: @unchecked Sendable {
             req.start_heading_deg = heading
             req.waypoints = via.isEmpty ? nil : via
             req.traffic = traffic  // LB-199: live speeds for this request only
+            if let t = DepartureOverride.shared.iso { req.departure_time = t }  // NAV-22
             var o = options  // the avoid options, with the learned cost model on top when it is enabled
             if let l = learned { if o == nil { o = l } else { o!.cost_model = l.cost_model } }
             req.options = o
@@ -98,5 +100,6 @@ struct CameraCommand: Equatable {
     var id: Int
     var coords: [CLLocationCoordinate2D]
     var flySeconds = 0.0  // > 0: slow animated fly-over of coords[0] (fps test)
+    var bottom: CGFloat? = nil  // NAV-22: points the route panel covers at the bottom (nil: 45% of the map)
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
 }
