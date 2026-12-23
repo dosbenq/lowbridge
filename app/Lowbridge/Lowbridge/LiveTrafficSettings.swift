@@ -60,7 +60,9 @@ enum TrafficFeed {
     static let attributes = "tags(road_category,road_subcategory,relative_speed,absolute_speed,openlr,part_of_two_way_road,road_closure)"
 
     /// One flow tile (TomTom Orbis traffic flow, vector, zoom 12). The key goes in a header, never in the URL; errors carry no URL.
-    static let shared = LiveTraffic { id, key in
+    /// NAV-23: the month's request count is kept across launches; the map stops at 85% of the free allowance, everything at 95%.
+    static let shared = LiveTraffic(transport: fetchTile, quota: .persistent())
+    @Sendable private static func fetchTile(_ id: TileID, _ key: String) async throws -> (data: Data, cacheControl: String?) {
         let url = URL(string: "https://api.tomtom.com/maps/orbis/traffic/flow/vector/tile/\(id.z)/\(id.x)/\(id.y)?apiVersion=2&attributes=\(attributes)")!
         var req = URLRequest(url: url)
         req.setValue(key, forHTTPHeaderField: "TomTom-Api-Key")
@@ -104,7 +106,7 @@ struct LiveTrafficSection: View {
                 Button("Save key") { saved = TrafficKey.save(entry); entry = "" }.disabled(entry.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             Text(saved && enabled
-                 ? "Routes use live speeds from TomTom for their first 40 minutes. Map tiles of traffic (about 8 km across) are requested with your key, kept in memory only as long as TomTom allows, and never stored. Without a network, typical speeds are used."
+                 ? "Routes use live speeds from TomTom for their first 40 minutes. Map tiles of traffic (about 8 km across) are requested with your key, kept in memory only as long as TomTom allows, and never stored. The map also shows slowed roads and closures from these tiles; the ones in view are requested too (each square again every minute while you drive or use the map; none while parked, untouched or in the background, and none once this month's free allowance is nearly used), and the Traffic button on the map turns that off. Without a network, typical speeds are used."
                  : "Off: routes use typical speeds and nothing is sent. Live traffic needs a TomTom API key, stored in this device's Keychain.")
                 .font(.footnote).foregroundStyle(.secondary)
         }

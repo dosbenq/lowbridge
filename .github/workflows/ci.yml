@@ -137,6 +137,14 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: Regions and Search again, optimized (the app ships a Release build; OfflineDownloader lost jobs only there)
+        run: |
+          for pkg in app/Regions app/Search; do
+            echo "::group::$pkg"
+            (cd "$pkg" && swift test -c release -Xswiftc -enable-testing)
+            echo "::endgroup::"
+          done
+
       - name: Apple-only assertions (file backup-exclusion flag; guarded out of the Linux run)
         run: |
           (cd engine/swift/LowbridgeEngine && swift test --filter DrivingHistoryTests)

@@ -219,4 +219,53 @@ final class UpdateAndDriveTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(covered, cutAt + lead - 4)
         XCTAssertEqual(have.count, jobs.filter { $0.km <= cutAt + lead }.count, "a prefix in driving order, nothing behind a gap")
     }
+
+    /// Every job that started has ended and is counted when `run` returns, also when most of them were on the phone already.
+    func testRunWaitsForEveryJob() async {
+        for missing in [1, 3, 40, 160] {
+            let lock = NSLock(), n = 216
+            nonisolated(unsafe) var started = 0, ended = 0
+            let jobs = (0..<n).map { i in
+                DownloadJob(id: "\(i)", bytes: 420_000, km: Double(i * 20), have: { i < n - missing }, run: {
+                    lock.withLock { started += 1 }
+                    try? await Task.sleep(for: .milliseconds(20))
+                    lock.withLock { ended += 1 }
+                    return 420_000
+                })
+            }
+            let r = await Task(priority: .userInitiated) { await OfflineDownloader.run(jobs, policy: DownloadPolicy(maxBytesPerMinute: 0), onExpensive: { false }, progress: { _ in }) }.value
+            XCTAssertEqual(lock.withLock { [started, ended] }, [missing, missing], "\(missing) missing")
+            XCTAssertEqual(r.done, missing); XCTAssertEqual(r.skipped, n - missing); XCTAssertEqual(r.bytes, missing * 420_000)
+        }
+    }
+
+    // MARK: saves that only look complete
+
+    /// Eight saves called complete, as an app finds them at launch: what is missing is told by the files, and nothing else is.
+    func testMissingFilesOfACompleteSave() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "missing-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let tk = ["t/14/1/2", "t/14/1/3"], ck = ["local/10/282/404", "hw/6/17/25"], sha = [ck[0]: "a", ck[1]: "b"]
+        let plan = tk.map { SaveItem(kind: .tile, key: $0, tile: nil, path: nil, bytes: 9, km: 1, sha256: nil) } + ck.map { SaveItem(kind: .cell, key: $0, tile: nil, path: $0 + ".cell.xz", bytes: 5, km: 2, sha256: sha[$0]) }
+        /// Pins `have` (key: size), opens the folders again as a new launch does, and returns what is missing.
+        func check(_ have: [String: Int], plan p: [SaveItem], sha s: [String: String] = sha) -> [SaveItem] {
+            let dir = root.appending(path: UUID().uuidString)
+            func open(_ n: String) -> TileDiskCache { TileDiskCache(directory: dir.appending(path: "c" + n), pinnedDirectory: dir.appending(path: "p" + n)) }
+            let (t, c) = (open("t"), open("c"))
+            for (k, n) in have { XCTAssertTrue(k.hasPrefix("t/") ? t.pin(k, Data(count: n)) : c.pin("v1/" + k, Data(count: n))) }
+            let a = SavedArea(name: "x", kind: .area, bbox: [0, 0, 1, 1], state: .complete, tileKeys: tk, cellKeys: ck.map { "v1/" + $0 }, cellSha: s, cellVersion: "v1")
+            return a.missing(tiles: open("t"), cells: open("c"), plan: p)
+        }
+        let all = [tk[0]: 7, tk[1]: 0, ck[0]: 5, ck[1]: 5]  // an empty tile is "the basemap has no tile here"
+        XCTAssertEqual(check(all, plan: plan), [])
+        XCTAssertEqual(check(all, plan: []), [])                                                                          // no plan file
+        XCTAssertEqual(Set(check([:], plan: plan)), Set(plan))                                                            // nothing at all
+        XCTAssertEqual(check(all.filter { $0.key != tk[1] }, plan: plan), [plan[1]])
+        XCTAssertEqual(check(all.filter { $0.key != ck[1] }, plan: plan), [plan[3]])
+        XCTAssertEqual(check(all.merging([ck[0]: 3]) { $1 }, plan: plan), [plan[2]])                                      // cut short
+        XCTAssertEqual(check(all.merging([ck[0]: 6]) { $1 }, plan: plan, sha: [ck[0]: "new", ck[1]: "b"]), [])            // updated since the plan
+        let rebuilt = check([tk[0]: 7, ck[0]: 5], plan: [])
+        XCTAssertEqual(rebuilt.map(\.key), [tk[1], ck[1]])
+        XCTAssertEqual(rebuilt.first?.tile, TileID(z: 14, x: 1, y: 3)); XCTAssertEqual(rebuilt.last?.sha256, "b")
+    }
 }

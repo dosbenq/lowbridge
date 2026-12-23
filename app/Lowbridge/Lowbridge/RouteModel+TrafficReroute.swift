@@ -55,6 +55,7 @@ extension RouteModel {
         trafficRR.record(now: now, tiles: await TrafficFeed.live.requests - before)
         guard navigating, mine == seq, engine === eng, !rerouting else { return }
         traffic = (got.overlay, now - got.overlay.age_s)
+        TrafficMapDriver.shared.routeTilesRefreshed()  // NAV-23: the map layer redraws from these tiles, no request
         let passed = StopNumbering.passed(route: r, step: p.step), via = remainingStops(passed: passed)
         var req = service.request(from, d, vehicle: vehicle.request, options: avoid.request, heading: routeHeading(r, along: along), via: via)
         req.traffic = currentTraffic
