@@ -4,7 +4,7 @@
 
 - **24 of 24 long trips are the same as a whole-graph reference** (travel time, line, instructions, lanes, warnings), among them Seattle to Miami, New York to Los Angeles, Chicago to Denver and Durham to Boston.
 - **148 of 148 North Carolina trips of 100 km and more are the same as on all NC roads** (the NC cells joined by `whole_from_cells.py`, which gives the original NC graph's routes on 50 of 50 trips) (all such trips in `tests/rq/trips500.json`, 22 with the truck profile).
-- **Peak memory of the engine: 350 to 405 MB for Seattle to Miami** (2,707 MB before), 338 to 359 MB for New York to Los Angeles (2,622 MB); the largest of the 24 is 547 MB. These are Mac runs with malloc set up as on iOS; see "Memory" for what the Mac's default gives.
+- **Peak memory of the engine: 350 to 549 MB for Seattle to Miami** (2,707 MB before), 338 to 490 MB for New York to Los Angeles (2,622 MB); the largest of the 24 is 547 MB (564 MB in a re-run). These are Mac runs with malloc set up as on iOS; see "Memory" for what the Mac's default gives.
 - The 400 km limit is lifted when the highway skeleton is in the app. It still refuses a longer trip that the new loop does not take (no highway between two stops), which would hold every road in memory.
 - **Not met:** US-11 also asks for first guidance in under 10 s on LTE with a cold cache. A coast-to-coast trip reads about 160 MB before it answers.
 
@@ -101,10 +101,12 @@ Peak memory footprint of `lowbridge-cells`, one fresh process per trip, cells an
 
 | Trip | Before, iOS malloc | Now, iOS malloc | Before, Mac default | Now, Mac default |
 |---|---|---|---|---|
-| Seattle to Miami | 2,707 MB | 350 to 405 MB | not measured | 764 to 1,422 MB |
-| New York to Los Angeles | 2,622 MB | 338 to 359 MB | 4,072 MB | not measured |
-| Durham to Boston | 2,286 MB | 223 to 245 MB | 2,835 MB | not measured |
-| Chicago to Denver | 835 MB | 120 to 121 MB | 1,540 MB | not measured |
+| Seattle to Miami | 2,707 MB | 350 to 549 MB | not measured | 764 to 1,422 MB |
+| New York to Los Angeles | 2,622 MB | 338 to 490 MB | 4,072 MB | not measured |
+| Durham to Boston | 2,286 MB | 220 to 268 MB | 2,835 MB | not measured |
+| Chicago to Denver | 835 MB | 120 to 135 MB | 1,540 MB | not measured |
+
+The same trip varies from run to run by up to 200 MB.
 
 **Why two settings.** On macOS, malloc keeps large freed blocks and they still count against the process; `malloc_zone_pressure_relief` gave none of them back in a small test (391 MB before, 391 MB after). Apple's published libmalloc source compiles that cache for macOS only
 (`CONFIG_LARGE_CACHE` in `platform.h`), so `MallocLargeCache=0` is the closer picture of a phone. On a Mac with the default setting a coast-to-coast trip can still go over 1 GB. **The phone itself was not measured.**
