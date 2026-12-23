@@ -1,6 +1,7 @@
 name: UI tests
 
 # US-44: the app's XCUITest suite on an iOS Simulator (app/Lowbridge/UITests, app/scripts/ui_tests.sh).
+# The Apple-only Swift package tests (swift-apple) run in the same nightly run, so a starved macOS queue sends one email a day, not one per pull request.
 # macOS runners are scarce (LB-085, #242), so this never runs on pull requests: by hand (Actions > UI tests > Run workflow) and once
 # a night. It uses no network of its own: the fixture is built from files in the repo and the app is launched with its servers cut.
 on:
@@ -36,3 +37,49 @@ jobs:
           name: ui-tests-xcresult
           path: ${{ runner.temp }}/ui-tests.xcresult
           retention-days: 7
+
+  swift-apple:
+    # Apple-only packages: SQLite3 module (Search, AlongRoute, TripPlanner) and CryptoKit/Compression (Regions).
+    name: Swift packages
+    timeout-minutes: 60
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Swift version
+        id: swiftver
+        run: echo "v=$(swift --version 2>&1 | head -1 | tr -c 'A-Za-z0-9.\n' '_')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            app/Regions/.build
+            app/Search/.build
+            app/AlongRoute/.build
+            app/TripPlanner/.build
+            engine/swift/LowbridgeEngine/.build
+          key: swiftpm-macos-${{ steps.swiftver.outputs.v }}-${{ hashFiles('engine/swift/LowbridgeEngine/Package.swift', 'app/Regions/Package.swift', 'app/Search/Package.swift', 'app/AlongRoute/Package.swift', 'app/TripPlanner/Package.swift', 'app/Places/Package.swift') }}-${{ github.sha }}
+          restore-keys: |
+            swiftpm-macos-${{ steps.swiftver.outputs.v }}-${{ hashFiles('engine/swift/LowbridgeEngine/Package.swift', 'app/Regions/Package.swift', 'app/Search/Package.swift', 'app/AlongRoute/Package.swift', 'app/TripPlanner/Package.swift', 'app/Places/Package.swift') }}-
+            swiftpm-macos-${{ steps.swiftver.outputs.v }}-
+
+      - name: Build and test Apple-only Swift packages
+        run: |
+          for pkg in app/Regions app/Search app/AlongRoute app/TripPlanner; do
+            echo "::group::$pkg"
+            (cd "$pkg" && swift build && swift test)
+            echo "::endgroup::"
+          done
+
+      - name: Regions and Search again, optimized (the app ships a Release build; OfflineDownloader lost jobs only there)
+        run: |
+          for pkg in app/Regions app/Search; do
+            echo "::group::$pkg"
+            (cd "$pkg" && swift test -c release -Xswiftc -enable-testing)
+            echo "::endgroup::"
+          done
+
+      - name: Apple-only assertions (file backup-exclusion flag; guarded out of the Linux run)
+        run: |
+          (cd engine/swift/LowbridgeEngine && swift test --filter DrivingHistoryTests)
+          (cd app/Places && swift test --filter PlacesTests)
