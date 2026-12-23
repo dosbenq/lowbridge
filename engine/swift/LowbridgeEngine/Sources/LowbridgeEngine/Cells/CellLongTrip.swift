@@ -182,6 +182,10 @@ extension CellRouter {
             }
             trace?("bound: \(keep.reduce(0) { $0 + ($1 ? 1 : 0) }) of \(keep.count) roads possible, \(more.count) more cells")
             let count = keep.reduce(0) { $0 + ($1 ? 1 : 0) }, most = config.long?.maxRoads ?? .max
+            if !more.isEmpty, count / 2 > most {  // far over the budget: small roads are left out in any case, so the bound need not be completed
+                trace?("bound: over twice the budget, \(more.count) cells not read")
+                more = []
+            }
             if more.isEmpty, !tightened, count > most, count / 3 < most / 2 {
                 tightened = true
                 let legs = Array(zip(stops, stops.dropFirst())), least = legs.indices.map { g.least(legs[$0].0, legs[$0].1, limit: limit[$0]) ?? limit[$0] }
