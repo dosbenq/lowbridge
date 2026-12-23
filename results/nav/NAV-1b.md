@@ -48,6 +48,24 @@ New York to Los Angeles at 20 Mbit/s, Start pressed as soon as it can be, the si
 
 This drive first crashed the app each time. The cause was in the offline downloads on `main`, in Release builds only, and was fixed in #362.
 
+### When the whole route may take over
+
+The two ways can part. The whole route takes over while driving only when they stay together for at least **300 m or 25 s at the current speed**, whichever is longer (`RouteSwitch.swift`, unit tested at 30 and 70 mph). Else the early route is kept. Once the car is past the parting,
+the trip is planned again from the car, in about 0.5 s on the roads already loaded, and the same rule is asked again.
+
+Driven in the app on the final code, on the Marfa to Hazard trip, starting shortly before the point where the ways part; the car always follows the early way:
+
+| Start | Speed | Whole route ready | What the app did |
+|---|---|---|---|
+| 0.9 km before | 13 m/s | with about 360 m to go (325 needed) | took over |
+| 1.2 km before | 13 m/s | earlier | took over |
+| 1.2 km before | 29 m/s | 611 m before the parting (725 needed) | kept the early route; then turned down new routes that parted in 58 m and 17 m; took over with one that went on from the car, 34 s after the first |
+
+### When the rest cannot be planned
+
+Guidance goes on on the first stretch. The panel says so, with "about" on the times: "Only the first 42 mi of the trip are planned. No connection for the rest; trying again." With no connection it tries every 15 s; after a refusal after 30, 60, 120, 240 and then every 300 s, each time from where the car is.
+**Driven:** connection cut right after Start in New York, back after about 70 s. It tried six times, then planned the trip from further along (191 s at 20 Mbit/s) and took over while moving.
+
 ## Alternatives over 400 km
 
 `lowbridge-cells longalts` on the 24 trips:
@@ -65,7 +83,7 @@ On the merged code (engine as of c6387d5, with `main` up to #364):
 | 24 long trips and 25 with stops or avoided roads (`tests/nav`) | 49 of 49 |
 
 - **North Carolina, 100 km and more, against the whole NC graph: 148 of 148 the same.**
-- The engine package tests pass, and the app builds (Release, simulator). After the gates, `main`'s #367 was merged: it changes no engine file.
+- The engine package tests pass, and the app builds (Release, simulator). After the gates `main` was merged up to #371; none of that changes an engine file. Built again on 5def836, and the drives of the two sections above are on that build.
 - The slow runs are from just before #363 and #364 were merged. The drives, the first stretches of the 24 trips and the alternatives were run on the merged code.
 
 ## Known issues
@@ -76,7 +94,7 @@ On the merged code (engine as of c6387d5, with `main` up to #364):
 ## What is not done
 
 - **No iPhone and no real LTE.** The slow runs are a rate limit on this Mac, with no loss and no changing signal.
-- If the rest of a trip cannot be planned while driving (no connection), the app keeps guiding on the first stretch and tries again every 15 s. That is written but was not tested.
+- A refusal of the rest of the trip was not produced in the app, only its waits are unit tested. The message "The whole trip is planned. It takes over after the next turns" was not seen on a screenshot.
 - The rest of the way is not drawn on the map until it is planned.
 - CarPlay was not looked at.
 - An alternative's time is a little low: its junctions away from the best route miss their small roads.
