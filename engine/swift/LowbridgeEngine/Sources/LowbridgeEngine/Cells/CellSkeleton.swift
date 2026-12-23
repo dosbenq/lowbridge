@@ -191,8 +191,8 @@ public struct CellSkeleton {
         let sk: CellSkeleton, from: [UInt32], to: [UInt32], weight: [UInt32]
         /// Least highway time of the trip in seconds, driving to and from the highways included (a lower estimate).
         let seconds: Double
-        /// The best way, as points.
-        let path: [(lat: Double, lon: Double)]
+        /// The best way, as points (the two places included), and its nodes.
+        let path: [(lat: Double, lon: Double)], nodes: [Int]
 
         /// The tiles of every highway that a trip of at most `seconds` can use.
         func corridor(within seconds: Double, zoom: Int) -> TileSet {
@@ -278,10 +278,11 @@ public struct CellSkeleton {
         }
         var back: [Int] = [], u = at
         while let x = before(u) { back.append(x); u = x }
-        var path = back.reversed().map { point($0) }
-        path.append(point(at))
+        var nodes = Array(back.reversed())
+        nodes.append(at)
         u = at
-        while let x = after(u) { path.append(point(x)); u = x }
-        return Trip(sk: self, from: f, to: t, weight: w, seconds: Double(best) / 10, path: [(o.lat, o.lon)] + path + [(d.lat, d.lon)])
+        while let x = after(u) { nodes.append(x); u = x }
+        let path = nodes.map { point($0) }
+        return Trip(sk: self, from: f, to: t, weight: w, seconds: Double(best) / 10, path: [(o.lat, o.lon)] + path + [(d.lat, d.lon)], nodes: nodes)
     }
 }

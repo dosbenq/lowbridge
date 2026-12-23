@@ -51,6 +51,7 @@ extension CellRouter {
         lastGraph = nil; lastEngine = nil; routedLocal = []; routedFull = nil; wideEngine = nil; wideGraph = nil
         store.resetCounters()
         store.holding = true
+        planned = .init(bytesRead: 0, bytesWanted: 0)
         defer { store.holding = false }
         var stats = CellRouteStats()
         stats.hwLevel = "hw"
@@ -203,12 +204,11 @@ extension CellRouter {
     }
 
     private func files(_ local: Set<CellTile>, _ hw: Set<CellTile>, _ cancel: CancelToken?) throws -> [CellFile] {
-        // a few cells at a time: a fetcher holds what it was asked for until it is read, and a round can be hundreds of megabytes
         let all = local.sorted().map { (level: "local", tile: $0) } + hw.sorted().map { (level: "hw", tile: $0) }
-        var files: [CellFile] = []
-        for at in stride(from: 0, to: all.count, by: 12) {
-            if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
-            files += try store.cells(Array(all[at..<min(at + 12, all.count)]), cancel: cancel)
+        let before = planned, tell = progress
+        let files = try store.cells(all, batch: 12, cancel: cancel) { read, wanted in
+            self.planned = CellPlanProgress(bytesRead: before.bytesRead + read, bytesWanted: before.bytesRead + wanted)
+            tell?(self.planned)
         }
         trace?("cells read")
         if files.isEmpty { throw RouteError(code: "no_cells", message: "no cells for this trip") }

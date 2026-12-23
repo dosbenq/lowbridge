@@ -115,6 +115,9 @@ public final class CellRouter {
     var wideEngine: Engine?, wideGraph: Graph?
     /// The highway network of the whole set, for long trips (`CorridorConfig.long`).
     public var skeleton: CellSkeleton?
+    /// Told how much of a long trip's cells is read, on the thread `route` runs on.
+    public var progress: ((CellPlanProgress) -> Void)?
+    var planned = CellPlanProgress(bytesRead: 0, bytesWanted: 0)
     /// Told what each step of a long trip did, for measuring.
     public var trace: ((String) -> Void)?
 
