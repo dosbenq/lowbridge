@@ -106,6 +106,9 @@ final class RouteModel {
     /// LB-199: the live-traffic overlay of the current trip and when its speeds were observed (seconds since 1970); reroutes reuse it
     /// with its age updated. nil: typical speeds (no key, live traffic off, no network, or nothing matched).
     @ObservationIgnored var traffic: (overlay: TrafficOverlay, observed: Double)?
+    /// NAV-23b: when the overlay's tiles' max-age ends (seconds since 1970). Past it the overlay is not sent and the ETA carries no delay.
+    @ObservationIgnored var trafficExpires = 0.0
+    @ObservationIgnored var trafficGate = TrafficRefreshGate()
     /// NAV-2 (LB-200): the traffic reroute policy and its refresh loop while navigating (RouteModel+TrafficReroute.swift); `trafficNote` says what the last one did.
     @ObservationIgnored var trafficRR = TrafficRerouter()
     @ObservationIgnored var trafficLoop: Task<Void, Never>?
@@ -291,7 +294,7 @@ final class RouteModel {
 
     func setRoute(_ r: Route) {
         route = r
-        estimator.traffic = TrafficDelay(route: r, requestedAt: Date().timeIntervalSince1970)?.hook()  // LB-053 hook: the live delay still ahead
+        estimator.traffic = TrafficDelay(route: r, requestedAt: Date().timeIntervalSince1970, expiresAt: trafficExpires)?.hook()  // LB-053 hook: the live delay still ahead, until its max-age ends (NAV-23b)
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
         routeID += 1; overlayVersion += 1
         lanePlanner = LaneStagePlanner(route: r); laneStage = nil

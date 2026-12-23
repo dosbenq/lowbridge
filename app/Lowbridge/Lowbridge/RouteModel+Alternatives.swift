@@ -54,7 +54,7 @@ extension RouteModel {
         var rq = service.request(o, d, vehicle: vehicle.request, options: avoid.request, heading: nil, via: [])
         rq.options?.alternatives = 3
         if let w = wide {
-            var t = w.traffic?.overlay; t?.age_s = max(0, (Date().timeIntervalSince1970 - (w.traffic?.observed ?? 0)).rounded()); rq.traffic = w.traffic == nil ? nil : t
+            rq.traffic = w.traffic.flatMap { TrafficExpiry.current($0.overlay, observed: $0.observed, expires: trafficExpires, now: Date().timeIntervalSince1970) }
         } else { rq.traffic = currentTraffic }
         let resp: RouteResponse?
         if let w = wide { resp = await CellDirections.shared.routeLoaded(rq, on: w.engine, cancel: cancel)?.0 }
@@ -83,9 +83,8 @@ extension RouteModel {
 
     /// The overlay to send now: the trip's, with its age brought up to date (the engine drops it past 30 min).
     var currentTraffic: TrafficOverlay? {
-        guard var t = traffic?.overlay, let at = traffic?.observed else { return nil }
-        t.age_s = max(0, (Date().timeIntervalSince1970 - at).rounded())
-        return t
+        guard let t = traffic else { return nil }
+        return TrafficExpiry.current(t.overlay, observed: t.observed, expires: trafficExpires, now: Date().timeIntervalSince1970)  // NAV-23b: nil once max-age has run out
     }
 
     /// LB-199: fetches flow tiles for the first 40 min of the route just shown (typical speeds), matches them on the device and
@@ -96,7 +95,7 @@ extension RouteModel {
         let t0 = CACurrentMediaTime()
         TrafficFeed.fixture?.arm(route: typical)
         guard let got = await TrafficFeed.live.overlay(for: typical, engine: engine, key: key), mine == seq, !navigating else { return }
-        traffic = (got.overlay, Date().timeIntervalSince1970 - got.overlay.age_s)
+        traffic = (got.overlay, Date().timeIntervalSince1970 - got.overlay.age_s); trafficExpires = got.expires
         let resp = await routeOnCurrent(o, d, via: remainingStops(passed: 0), traffic: currentTraffic, cancel: RouteService.Cancel())
         guard mine == seq, !navigating, let r = resp?.route else { return }
         routes = [r]; selected = 0

@@ -28,7 +28,8 @@ final class LiveTrafficTests: XCTestCase {
         let g = (0..<5).reduce(URL(fileURLWithPath: #filePath)) { u, _ in u.deletingLastPathComponent() }.appendingPathComponent("tests/regression/durham.graph")
         let e = try! Engine(graphPath: g.path); e.prepare(); return e
     }()
-    func route(_ traffic: TrafficOverlay? = nil) -> Route {
+    func route(_ traffic: TrafficOverlay? = nil) -> Route { Self.makeRoute(traffic) }
+    static func makeRoute(_ traffic: TrafficOverlay? = nil) -> Route {
         var r = RouteRequest(origin: Coordinate(lat: 36.0255, lon: -78.9105), destination: Coordinate(lat: 35.9785, lon: -78.8985))
         r.options = RouteOptions(intersection_costs: true); r.traffic = traffic
         return Self.engine.route(r).route!

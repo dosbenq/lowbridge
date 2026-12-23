@@ -17,7 +17,8 @@ historical or predicted speeds (LB-196 and the ML work), incidents, rerouting du
 Flow in the app: route at typical speeds and show it; if a key is saved and live traffic is on, fetch the zoom-12 tiles within 1 km
 of the route's first 40 min (`horizon_s` 2400, at most 40 tiles), match them on the device, ask for the same route again with the
 overlay and replace the shown route if the request is still current; alternatives use the overlay too. Reroutes reuse the trip's
-overlay with its age updated (no new fetch: a reroute must not wait for the network).
+overlay with its age updated (no new fetch: a reroute must not wait for the network) **while it is within the tiles' max-age** (NAV-23b, below); past it a
+reroute is planned at typical speeds.
 
 The engine reads no clock: the overlay carries its `age_s`, so the same request and overlay always give the same route. Maneuver
 durations stay typical; `route.duration_s` includes the traffic and `route.traffic` says how much (`delay_s`) and where (`profile`, by
@@ -40,7 +41,7 @@ A cell route's edge numbers belong to the join of the cells loaded for that trip
 - **Overlay between two joins**: `Engine.translate` looks each edge up by (OSM way, source node OSM id, target node OSM id); an edge with no counterpart
   is dropped; a repeated key covers all its edges. This is the lookup #295 (WW-10) wants for learned factors; here it moves only the in-memory overlay.
 - **Rest of a route**: `Engine.remaining(of:from:request:)` costs what is left of a route the way a new request would (cost model, intersection costs, overlay).
-- **Reroute during the drive** (LB-200, `TrafficRerouter` in LowbridgeGuidance): every `refresh_s` (default 180, `-trafficRefresh`) the tiles ahead of the car are
+- **Reroute during the drive** (LB-200, `TrafficRerouter` in LowbridgeGuidance): every `refresh_s` (default **50**, NAV-23b; was 180; `-trafficRefresh`) the tiles ahead of the car are
   refreshed, the rest of the route and the best route from the car are costed under the same overlay, and the new route is taken when it saves more than
   `minSaving_s` (120, `-trafficMinSaving`) or when the route ahead uses a closed edge the new one avoids; nothing for `cooldown_s` (300) after a reroute.
   Spoken prompt through `VoiceGuide.readBack`.
@@ -110,6 +111,21 @@ metropolitan area and one Interstate; other regions (rural, mountain) should be 
 
 **Caching of matches**: only for the lifetime of the tile in memory. Do **not** persist OpenLR-to-edge tables or decoded pieces until the terms
 question in `results/rq/LB-195.md` is settled (LB-196).
+
+## Rerouting follows max-age (NAV-23b)
+
+TomTom's terms allow keeping a result only within its Cache-Control max-age (60 s). The matched overlay and the delay worked out from it are results of the tiles, so:
+
+- The overlay (`RouteModel.traffic`) carries `trafficExpires`, the earliest `max-age` end of its tiles (`LiveTraffic.overlay(for:)` returns `expires`). `TrafficExpiry.current`
+  sends it only before then (age brought up to date); after it a request, an alternative search or a reroute uses typical speeds.
+- The arrival-time delay (`TrafficDelay`, `expiresAt`) is 0 from the same moment. The engine's own 10 / 30 minute staleness rule stays as a limit for any caller; the app no longer reaches it.
+- Refresh every **50 s** while there is an active route, until the car has been **still for 10 minutes** (`TrafficRefreshGate`: under 30 m along the route in 10 minutes) or has arrived.
+  A car creeping or stopped in a jam is not parked: that is when its traffic data is needed. The map layer treats an active route that is not still for 10 minutes as moving too.
+  Parked for 10 minutes: nothing is asked for and the data runs out; it refreshes again at once when the car moves. A cached tile is reused only if it was fetched less than 8 s ago (`LiveTraffic.reuse_s`, e.g. by the map layer, which renews its tiles on its own schedule),
+  so an overlay always has at least 52 s of life left when the next refresh comes.
+- Every request counts in the one monthly `TrafficQuota` (rerouting stops at 95% of 200,000, the map layer at 85%).
+- A refresh that gets no data (no network, a failed tile, the allowance) is a **miss**: typical speeds, nothing decided, and the data in hand runs out at its max-age. After a miss two fresh refreshes
+  in a row are needed before a saving (not a closure) can change the route (`confirmAfterMiss`), so a flaky connection does not flip the route back and forth.
 
 ## Staleness
 
