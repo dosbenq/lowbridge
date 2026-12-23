@@ -49,6 +49,7 @@ struct VehicleFilter {
     /// Request field behind each `lim` entry, and whether an hgv request omitted it (checked cautiously).
     static let field = ["height_m", "width_m", "length_m", "weight_kg", "weight_kg", "axle_load_kg"]
     let unknown: [Bool]
+    var partlyLoaded: PartlyLoaded? = nil  // see VehicleAccess.swift
 
     init(_ g: Graph, _ vehicle: Vehicle?, at date: Date) {
         self.g = g; v = vehicle ?? Vehicle(); hasVehicle = vehicle != nil

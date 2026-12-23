@@ -13,7 +13,7 @@ Reproduced on unmodified main: 4 of 4 `no_legal_route`. The tags around each end
 |---|---|---|---|---|
 | truck-highway-008 Albuquerque to Denver | origin: on an untagged one-way bridge (way 159340803) of Paseo del Norte, NM 423; the road it runs into is limited | `maxweight:hgv=5 st` (way 159340805 and the next ones) | 4.53 t | origin moved to (35.1700, -106.6300): **routes, 749.9 km, 386 min** |
 | truck-lowbridge-007 PA | destination: PA 38, Oneida Valley Road; the snap falls on a service road (2 ways) behind it | `maxweight=10` (way 161203006) | 10.0 t | destination moved to (40.8612, -79.8953): routes, 19.8 km |
-| truck-lowbridge-040 KY | destination: KY 30 / KY 315 | `maxweight=62000 lbs`, `44000 lbs` | 28.1 t, 19.9 t | PROBE040 |
+| truck-lowbridge-040 KY | destination: KY 30 / KY 315 | `maxweight=62000 lbs`, `44000 lbs` | 28.1 t, 19.9 t | same trip, same ends, truck of 28,000 kg (just under 62,000 lb): routes, 51.0 km |
 | truck-lowbridge-068 WI | destination: Elmwood Avenue, an area of 20 ways ringed by CTH VV, Main Street, Waukesha Avenue | `maxweight=6 st` | 5.44 t | destination moved to (43.0480, -88.1700): routes, 24.2 km |
 
 **Parsing is right.** `5 st` is stored as 453 units of 10 kg, `62000 lbs` as 2812, `44000 lbs` as 1995 (now in `tests/test_tags.py`). The harness picks truck ends by road class only and does not look at the limits of the end's own road, so such ends are expected in the set.

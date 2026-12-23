@@ -11,6 +11,13 @@
 // opens the destination-only roads that close the point in (NAV-18, #341).
 import Foundation
 
+/// The nodes of a graph joined from cells that may have roads which are not loaded: those known from highway-level cells only, and those
+/// where a road leaves the loaded local cells.
+struct PartlyLoaded {
+    var localNodes: Int, frontier: Set<Int>
+    func contains(_ n: Int) -> Bool { n >= localNodes || frontier.contains(n) }
+}
+
 extension VehicleFilter {
     /// Axle-count condition `axles > threshold`. With no axle count in the request, the condition
     /// is assumed to hold for an hgv, like any missing dimension (LB-024: `unverified_limits`).
@@ -69,10 +76,12 @@ extension VehicleFilter {
     static let endAreaKm = 80.0  // 40 km of two-way streets; measured areas: results/nav/NAV-18.md
 
     /// The area around an end of the route: every edge reachable from `nodes` (forward) or that reaches them (backward) without
-    /// using a `closed` edge. Returns the closed edges at its rim, or nil when the area is larger than `endAreaKm`: the end is then not closed in.
+    /// using a `closed` edge. Returns the closed edges at its rim, or nil when the end is not closed in: the area is larger than
+    /// `endAreaKm`, or it reaches a node whose roads are not all loaded, so that nothing can be said about it (the cell router loads more).
     func rim(_ nodes: [Int], forward: Bool, closed: (UInt32) -> Bool) -> [UInt32]? {
         var seen = Set(nodes), queue = nodes, rim: [UInt32] = [], meters = 0.0
         while let n = queue.popLast() {
+            if partlyLoaded?.contains(n) == true { return nil }
             func visit(_ e: Int) -> Bool {
                 if closed(UInt32(e)) { rim.append(UInt32(e)); return true }
                 meters += g.lengthM(e)

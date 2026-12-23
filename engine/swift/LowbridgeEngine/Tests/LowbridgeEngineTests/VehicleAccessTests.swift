@@ -71,18 +71,17 @@ final class VehicleAccessTests: XCTestCase {
         XCTAssertEqual(secs(route(e, Vehicle(hgv: false), to: far)), car, accuracy: 0.01)
     }
 
-    /// A line of 1 km two-way roads named A, B, C, ... ; `attr` is attribute record 1, on the roads `on`. `spurs`: a 45 km dead-end road at
-    /// each end, so that neither end of the line is a small closed-in area.
-    func line(_ n: Int, on: [Int], _ attr: Data, spurs: Bool = false) -> Fixture {
+    /// A line of 1 km two-way roads named A, B, C, ... ; `attr` is attribute record 1, on the roads `on`. `west`, `east`: a 45 km dead-end
+    /// road at that end, so that it is not a small closed-in area.
+    func line(_ n: Int, on: [Int], _ attr: Data, west: Bool = false, east: Bool = false) -> Fixture {
         var f = Fixture()
         f.nodes = (0...n).map { (35.99, -78.90 + 0.001 * Double($0)) }
         f.attrs.append(attr)
         for i in 0..<n { f.road(i, i + 1, 10_000, name: String(UnicodeScalar(UInt8(65 + i)))) }
         for i in on { for e in [2 * i, 2 * i + 1] { f.edges[e].attr = 1; f.edges[e].flags = 0x100; f.edges[e].way = UInt64(100 + i) } }
-        if spurs {
-            f.nodes += [(35.98, -78.90), (35.98, -78.90 + 0.001 * Double(n))]
-            f.road(0, n + 1, 450_000, name: "West"); f.road(n, n + 2, 450_000, name: "East")
-        }
+        f.nodes += [(35.98, -78.90), (35.98, -78.90 + 0.001 * Double(n))]
+        if west { f.road(0, n + 1, 450_000, name: "West") }
+        if east { f.road(n, n + 2, 450_000, name: "East") }
         return f
     }
     func at(_ road: Int) -> Coordinate { Coordinate(lat: 35.99, lon: -78.90 + 0.001 * (Double(road) + 0.5)) }  // the middle of road i
@@ -91,7 +90,7 @@ final class VehicleAccessTests: XCTestCase {
     }
 
     func testDestinationOnlyNoThroughRoute() throws {
-        let e = try eng(line(3, on: [1], attrRecord(access: 4), spurs: true))
+        let e = try eng(line(3, on: [1], attrRecord(access: 4), west: true, east: true))
         for (a, b) in [(0, 2), (2, 0)] {
             let err = try XCTUnwrap(go(e, a, b).error)
             XCTAssertEqual(err.code, "no_legal_route")
@@ -110,6 +109,18 @@ final class VehicleAccessTests: XCTestCase {
             XCTAssertEqual(Set(r.warnings.map(\.osm_way_id)), [101])
             XCTAssertTrue(r.warnings[0].message.hasSuffix("a destination-only road, B"))
         }
+    }
+
+    /// Cells: an area that runs off the loaded roads is not known to be closed in, so nothing opens (the cell router then loads more).
+    func testAnEndAtTheEdgeOfWhatIsLoadedIsNotClosedIn() throws {
+        let e = try eng(line(3, on: [1], attrRecord(access: 4), east: true))
+        XCTAssertEqual(go(e, 0, 2).status, "ok")
+        e.partlyLoaded = PartlyLoaded(localNodes: 6, frontier: [5])  // a road leaves the loaded cells, but not from the origin's area
+        XCTAssertEqual(go(e, 0, 2).status, "ok")
+        e.partlyLoaded = PartlyLoaded(localNodes: 6, frontier: [0])  // from the origin's area
+        XCTAssertEqual(go(e, 0, 2).error?.code, "no_legal_route")
+        e.partlyLoaded = PartlyLoaded(localNodes: 0, frontier: [])  // known from highway-level cells only
+        XCTAssertEqual(go(e, 0, 2).error?.code, "no_legal_route")
     }
 
     func testClosedInEndBehindTwoDestinationOnlyRoads() throws {
@@ -135,7 +146,7 @@ final class VehicleAccessTests: XCTestCase {
                        + "the destination can only be reached over B: 4.5 t weight limit, vehicle 36.3 t")
         XCTAssertEqual(err.blocking?.map(\.osm_way_id), [101])
         XCTAssertNotNil(err.blocking?.first?.location)
-        let far = try XCTUnwrap(go(try eng(line(3, on: [1], attrRecord(weightHgv: 453), spurs: true)), 0, 2, t).error)
+        let far = try XCTUnwrap(go(try eng(line(3, on: [1], attrRecord(weightHgv: 453), west: true, east: true)), 0, 2, t).error)
         XCTAssertEqual(far.message, "every route breaks this vehicle's limits; the first on the way is B: 4.5 t weight limit, vehicle 36.3 t")
     }
 

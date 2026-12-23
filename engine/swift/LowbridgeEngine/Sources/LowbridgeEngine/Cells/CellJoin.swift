@@ -4,6 +4,8 @@ import Foundation
 
 public struct JoinStats {
     public var cells = 0, nodes = 0, edges = 0
+    /// Nodes below this id lie in a loaded local cell; the others are known from highway-level cells only, without their smaller roads.
+    public var localNodes = 0
     /// Border edges whose target cell is not loaded (the edge is left out), and edges of highway-level cells left out because a loaded
     /// local cell holds the same edge.
     public var droppedBorder = 0, skippedDuplicates = 0
@@ -89,6 +91,7 @@ public enum CellJoin {
             nodeGlobal.append(g)
         }
         if !sawHighway { nLocal = nOsm.count }
+        st.localNodes = nLocal
         let n = nOsm.count
         st.nodes = n
 

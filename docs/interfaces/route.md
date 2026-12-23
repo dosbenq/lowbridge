@@ -51,7 +51,7 @@ A road whose limit is below the vehicle's value is closed to it.
 **Missing dimensions.** When `vehicle.hgv` is true and `height_m`, `width_m`, `length_m` or `weight_kg` is omitted, the engine does not guess: it **avoids by default** every road whose limit depends on a missing dimension (a posted `maxheight`, `maxwidth`, `maxlength`, `maxweight`, `maxweight:hgv`, or a conditional rule whose vehicle condition uses it; the condition is assumed to hold). Each such road the unrestricted route would have used gets an `unverified_limits` warning naming the road and the missing field, and if no legal route remains the result is `no_legal_route` (`vehicle_value` null). There is no opt-out: the way to lift it is to send the dimension. Requests that are not hgv are unchanged (an omitted dimension is not checked). `axle_load_kg` is not covered here.
 
 **The app's vehicle profile must require `height_m` and `weight_kg` (and should collect `width_m` and `length_m`) whenever `hgv` is set.** Destination-only roads
-(`access` bit 2, and bit 1 when `vehicle.hgv` is true, in [graph.md](graph.md)) may be used only at the start or end of a route: the first segment is the set of destination-only roads connected to the origin's road, the last one those connected to the destination's. A route may not use any other destination-only road, with one exception (1.13): when no route exists under that rule and an end lies on ordinary roads that can only be left (or entered) over destination-only roads, those roads open for this trip, and the route carries a `destination_only` warning naming the road. "Closed in" means the area around the end holds at most 80 km of road (each direction counted; `VehicleFilter.endAreaKm`), so a destination-only link between two large parts of the network stays closed. A road closed for another reason (a vehicle limit, a time rule) never opens. If the only routes need any other destination-only road, the error is `no_legal_route`.
+(`access` bit 2, and bit 1 when `vehicle.hgv` is true, in [graph.md](graph.md)) may be used only at the start or end of a route: the first segment is the set of destination-only roads connected to the origin's road, the last one those connected to the destination's. A route may not use any other destination-only road, with one exception (1.13): when no route exists under that rule and an end lies on ordinary roads that can only be left (or entered) over destination-only roads, those roads open for this trip, and the route carries a `destination_only` warning naming the road. "Closed in" means the area around the end holds at most 80 km of road (each direction counted; `VehicleFilter.endAreaKm`), so a destination-only link between two large parts of the network stays closed. On a graph joined from cells, an area that reaches roads which are not loaded never counts as closed in. A road closed for another reason (a vehicle limit, a time rule) never opens. If the only routes need any other destination-only road, the error is `no_legal_route`.
 
 ## Avoid options (1.3, LB-052)
 
@@ -507,8 +507,8 @@ Error example:
   "status": "error",
   "error": {
     "code": "no_legal_route",
-    "message": "No route fits a 4.50 m tall vehicle",
-    "blocking": [{"osm_way_id": 165260269, "limit": "maxheight", "value": 3.75, "vehicle_value": 4.5}]
+    "message": "every route breaks this vehicle's limits; the first on the way is Main Street: 12 ft 4 in clearance, vehicle 14 ft 9 in",
+    "blocking": [{"osm_way_id": 165260269, "limit": "maxheight", "value": 3.75, "vehicle_value": 4.5, "location": {"lat": 35.99, "lon": -78.9}}]
   },
   "meta": {"engine_version": "0.1.0", "graph": {"region": "north-carolina", "osm_timestamp": "2026-12-14T21:21:00Z", "built_at": "2026-12-15T10:00:00Z"}, "cost_model": "base", "compute_ms": 41.0}
 }

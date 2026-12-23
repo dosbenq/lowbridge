@@ -93,6 +93,8 @@ public final class Engine {
     lazy var snapIndex: SnapIndex = { snapBuilt = true; return SnapIndex(graph) }()
     private var snapBuilt = false
     let info: GraphInfo
+    /// Set for a graph joined from cells: where its roads are not all loaded (VehicleAccess.swift, `rim`).
+    var partlyLoaded: PartlyLoaded?
     let bbox: [Double]?
     public internal(set) var model: CostModel?     // nil when no (valid) speeds file: "learned" falls back to speed limits
     /// Constants of the turn and intersection model (TurnCosts.swift); setting them rebuilds the model on next use.
@@ -249,7 +251,8 @@ public final class Engine {
         let avoid = Avoid(tolls: opt?.avoid_tolls ?? false, highways: opt?.avoid_highways ?? false, ferries: opt?.avoid_ferries ?? false)
         if avoid.any { o.searchCosts = avoidCosts(avoid, base: o.costs) }  // Avoid.swift
         if let t = req.traffic { applyTraffic(t, req, &o, ctx) }  // LB-199: live speeds and closures on top (Traffic.swift)
-        let vf = VehicleFilter(graph, req.vehicle, at: departure)
+        var vf = VehicleFilter(graph, req.vehicle, at: departure)
+        vf.partlyLoaded = partlyLoaded
         let vehBlocks = vf.blocks(req.vehicle == nil ? condEdges : limitEdges)
         o.blocked = Set(vehBlocks.keys); o.inactiveRestrictions = vf.inactiveRestrictions()
         return Setup(o: o, fallback: fallback, avoid: avoid, vf: vf, vehBlocks: vehBlocks)
