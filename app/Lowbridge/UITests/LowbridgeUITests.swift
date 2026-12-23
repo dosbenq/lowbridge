@@ -608,7 +608,10 @@ final class TripStopsUITests: LowbridgeUITestCase {
         let attachInfo = XCTAttachment(string: "before drag: \(status.value ?? "") | from \(from.frame) hittable=\(from.isHittable) | to \(to.frame)")
         attachInfo.name = "reorder-before"; attachInfo.lifetime = .keepAlways; add(attachInfo)
         shot("reorder-before")
-        from.press(forDuration: 0.6, thenDragTo: to)
+        // The recorded drag of a failing run was: finger down, held 0.6 s, moved 82 pt in 0.165 s and lifted the instant it arrived, so the
+        // displaced row had no time to move and the list sometimes took it for a cancel. Move slowly, past the middle of the row above, and
+        // hold before lifting, as a finger does.
+        from.press(forDuration: 0.8, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.8)
         let swapped = names[1] + ";" + names[0]
         let ok = status.waitFor(timeout: 90) { $0.hasSuffix("stops=" + swapped) }
         if !ok { shot("reorder-after-failed") }
