@@ -101,7 +101,7 @@ struct MapView: UIViewRepresentable {
         if route.signs.map(\.id) != old.signs.map(\.id), let style = map.style { RoadSignLayer.update(style, signs: route.signs) }
         if route.marker != old.marker { ApproxPositionLayer.update(map, route.marker) }  // NAV-17
         VehicleUserLocationView.setGuiding(route.follow != nil || route.marker != nil)  // then the system dot is the small raw-fix dot
-        c.puck?.estimated = route.marker?.approximate == true  // an estimated position is drawn orange and dashed, not as sure as a fix
+        c.puck?.estimated = route.marker?.approximate == true || UserDefaults.standard.bool(forKey: "debugMarkerEstimated")  // the debug flag shows the estimated look without a real dropout  // an estimated position is drawn orange and dashed, not as sure as a fix
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
         if route.followUser != old.followUser, route.follow == nil {
             if route.followUser, let here = map.userLocation?.location?.coordinate { map.setCenter(here, zoomLevel: 15.5, animated: false) }
@@ -247,7 +247,7 @@ struct MapView: UIViewRepresentable {
             }
             if puck == nil {
                 let v = VehicleMarkerView(frame: .zero)  // the car or arrow; the camera turns under it, so it always points up
-                v.estimated = route.marker?.approximate == true
+                v.estimated = route.marker?.approximate == true || UserDefaults.standard.bool(forKey: "debugMarkerEstimated")
                 map.addSubview(v)
                 puck = v
                 map.userTrackingMode = .none
