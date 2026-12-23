@@ -19,6 +19,7 @@ python3 -I scripts/ww/refresh_us.py status|rollback|prune --work data/refresh-20
 | cells | `us_cells.py cells` | zoom-6 blocks, one at a time |
 | index | `us_cells.py index` | `cells.json` and the border check |
 | components | `cell_components.py` | `cell-components.json`, **bundled into the app** (`MapAssets/`), not uploaded |
+| highways | `highway_skeleton.py` | `us-highways.lbsk.xz`, the highway network long trips are planned with, **bundled into the app** (`MapAssets/`), not uploaded |
 | pack | `pack_cells.py` | `local/mid/hw.pmtiles` + `cells.json` |
 | basemap | reference | the basemap build already published (`data/ww1/<build>/world.json`); a new build is cut by `publish_basemap.sh` on its own schedule |
 | manifest | this script | every object hashed, upload plan made, size guard applied, then `world.json` written **last** |
@@ -43,8 +44,8 @@ continued with the same command (the version is kept in `<work>/config.json` unt
 The app takes the cells version from the last manifest it fetched (`CellSource.version`; `-cellversion` still overrides, `CellSource.defaultVersion` is the fallback before the first fetch), and
 About > Map data shows "Data version". The base URL of the bucket is the one value `TileSource.publicBase` (`-tilebase` overrides it); a custom domain is changing that line, nothing else.
 
-**A refresh has two parts that must ship together:** the uploaded objects, and the app build's `cell-components.json` (made by the `components` stage). Until the components file
-is bundled, a cells version newer than the build still routes, but the early "no road connects" answer uses the old table.
+**A refresh has two parts that must ship together:** the uploaded objects, and the app build's `cell-components.json` and `us-highways.lbsk.xz` (made by the `components` and `highways` stages). Until those files
+are bundled, a cells version newer than the build still routes, but the early "no road connects" answer uses the old table, and a long trip picks the highways it loads with the old network (with a wider margin).
 
 ## Territories and gaps
 

@@ -13,10 +13,11 @@ final class CellDirections: @unchecked Sendable {
     static var enabled: Bool { !UserDefaults.standard.bool(forKey: "nocells") }
     /// The rule gated on the US cells against whole-graph references. Highway cells of long trips come from the whole box between the two
     /// ends: the corridor option (`hwcor`) lost faster routes when measured and is off.
-    static let config = "auto,end4,pop30"
-    /// Longest trip planned from cells, as the crow flies through the stops. A route's memory grows with its length (measurements in
-    /// PR 315); past this it can be more than iOS gives the app. Trips the installed region graph answers never come here.
-    static let maxTripKm = 400.0
+    /// Trips of 100 km and more are routed on a thinned graph (`long100`, results/nav/NAV-1.md): it needs `skeleton`.
+    static let config = "auto,end4,pop30,long100"
+    /// Longest trip, as the crow flies through the stops, that is planned with every road along the way in memory (measurements in PR 315): only trips
+    /// the long-trip loop cannot take, for want of the skeleton or of a highway between the stops. Trips the installed region graph answers never come here.
+    static let maxOrdinaryTripKm = 400.0
 
     enum Outcome {
         /// A route, and the engine over the graph its `edge_ids` belong to.
@@ -43,7 +44,9 @@ final class CellDirections: @unchecked Sendable {
         store.maxCached = 48
         store.scratchDirectory = FileManager.default.temporaryDirectory
         let r = CellRouter(store: store, config: CorridorConfig(parsing: Self.config))
-        r.maxTripKm = Self.maxTripKm
+        if let u = Bundle.main.url(forResource: "us-highways.lbsk", withExtension: "xz", subdirectory: "MapAssets"),
+           let k = try? CellSkeleton(data: Data(contentsOf: u)) { r.skeleton = k }
+        r.maxTripKm = Self.maxOrdinaryTripKm
         if let u = Bundle.main.url(forResource: "cell-components", withExtension: "json", subdirectory: "MapAssets"),
            let t = try? CellConnectivity(json: Data(contentsOf: u)) { r.connectivity = t }
         router = r
@@ -120,6 +123,7 @@ final class CellDirections: @unchecked Sendable {
         if code == "no_road_connection", let f = from, let t = to, let note = Landmass.noRoadNote(from: f, to: t) { return note }  // NAV-8
         switch code {
         case "trip_too_long": return "Trips this long aren't supported yet."
+        case "too_many_roads": return "This trip has too many possible roads to plan in one go. Allow highways, or plan it in shorter parts."
         case "no_road_connection": return "No road connects these two places, so there is no driving route between them."
         case "no_road_nearby": return "No road within 500 m of the start or destination."
         case "no_route": return "No route found between these points."
