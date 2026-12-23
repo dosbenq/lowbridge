@@ -131,7 +131,7 @@ final class VehicleMarkerView: UIView {
 }
 
 /// MapLibre's own location dot, as the marker: it turns to the course of the fix (relative to the map's own rotation). While guiding, the
-/// fixed marker is the car, and this stays a small plain dot at the raw fix, which shows a deviation.
+/// fixed marker is the car and this is hidden, so there is one marker, not two (launch with `-debugRawFix YES` to see the raw fix as a small dot).
 final class VehicleUserLocationView: MLNUserLocationAnnotationView {
     private(set) static var guiding = false
     static func setGuiding(_ on: Bool) {
@@ -154,7 +154,7 @@ final class VehicleUserLocationView: MLNUserLocationAnnotationView {
     required init?(coder: NSCoder) { fatalError() }
 
     override func update() {
-        car.isHidden = Self.guiding; dot.isHidden = !Self.guiding
+        car.isHidden = Self.guiding; dot.isHidden = !(Self.guiding && UserDefaults.standard.bool(forKey: "debugRawFix"))  // the raw-fix dot only for the debug tools
         car.center = CGPoint(x: bounds.midX, y: bounds.midY); dot.center = car.center
         guard !Self.guiding else { return }
         let course = userLocation?.location?.course ?? -1
