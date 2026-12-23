@@ -103,27 +103,57 @@ final class PlaceSearch: @unchecked Sendable {
         }
     }
 
-    private func alongRoute(_ a: Along, _ q: StopQuery) async -> Hits {
+    /// NAV-25: what a search along the route answered. `failed` is an error to show; `noData` is no search data for the road ahead.
+    enum AlongOutcome: Sendable {
+        case stops([AlongRouteStop], shardsMs: Double, searchMs: Double)
+        case noData
+        case failed(String)
+    }
+    /// The stretch of the route searched at most: shards, candidates and detours grow with it.
+    static let alongWindowM = 150 * 1609.344
+
+    /// The best `n` stops of `q` along the route ahead (the next `alongWindowM` of it), by minutes added. Cancelling `cancel` ends the
+    /// detour search early and returns `.stops([])`; the queue is serial, so a stale search must not hold the next one.
+    func alongStops(_ a: Along, _ q: StopQuery, n: Int = 5, cancel: CancelToken = CancelToken()) async -> AlongOutcome {
+        await opened()
         // the shards along the road ahead: a point every 8 km, from where the driver is
+        let end = min(a.route.distance_m, a.from_m + Self.alongWindowM)
         var points: [LowbridgeSearch.Coordinate] = [], m = 0.0, next = a.from_m, last: LowbridgeSearch.Coordinate?
         for p in a.route.geometry.coordinates {
             let c = LowbridgeSearch.Coordinate(lat: p[1], lon: p[0])
             if let l = last { m += CLLocation(latitude: l.lat, longitude: l.lon).distance(from: CLLocation(latitude: c.lat, longitude: c.lon)) }
             last = c
+            if m > end + 8000 { break }
             if m >= next { points.append(c); next = m + 8000 }
         }
-        guard let index = try? await finder.index(around: points, km: 8), !index.parts.isEmpty else { return Hits(hits: [], isComplete: false) }
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        let index: SearchIndex
+        do {
+            let i = try await finder.index(around: points, km: 8)
+            guard !i.parts.isEmpty else { return .noData }
+            index = i
+        } catch is CancellationError { return .stops([], shardsMs: 0, searchMs: 0) } catch { return .failed("\(error)") }
+        let t1 = DispatchTime.now().uptimeNanoseconds
         return await withCheckedContinuation { c in
             queue.async {
-                let r = try? AlongRoute(engine: a.engine, index: index).stopsAlongRoute(route: a.route, query: q, n: 5, maxDetourMin: 10, request: a.request,
-                                                                                       alongRangeM: a.from_m > 0 ? a.from_m...a.route.distance_m : nil)
-                c.resume(returning: Hits(hits: (r?.stops ?? []).map { s in
-                    let mi = s.distance_along_route_m / 1609.344
-                    return Hit(id: s.id, name: s.name, context: "", line: "\(s.detourLabel) · \(s.categoryLabel ?? q.label) · \(String(format: "%.1f", mi)) mi ahead",
-                               coord: .init(latitude: s.lat, longitude: s.lon), onRoute: true)
-                }))
+                if cancel.isCancelled { return c.resume(returning: .stops([], shardsMs: 0, searchMs: 0)) }
+                do {
+                    let r = try AlongRoute(engine: a.engine, index: index).stopsAlongRoute(route: a.route, query: q, n: n, maxDetourMin: 10, request: a.request,
+                                                                                         alongRangeM: a.from_m...end, cancel: cancel)
+                    c.resume(returning: .stops(r.stops, shardsMs: Double(t1 - t0) / 1e6, searchMs: r.timing.totalMs))
+                } catch let e as RouteError where e.code == "cancelled" { c.resume(returning: .stops([], shardsMs: 0, searchMs: 0))
+                } catch { c.resume(returning: cancel.isCancelled ? .stops([], shardsMs: 0, searchMs: 0) : .failed("\(error)")) }
             }
         }
+    }
+
+    private func alongRoute(_ a: Along, _ q: StopQuery) async -> Hits {
+        guard case .stops(let stops, _, _) = await alongStops(a, q) else { return Hits(hits: [], isComplete: false) }
+        return Hits(hits: stops.map { s in
+            let mi = s.distance_along_route_m / 1609.344
+            return Hit(id: s.id, name: s.name, context: "", line: "\(s.detourLabel) · \(s.categoryLabel ?? q.label) · \(String(format: "%.1f", mi)) mi ahead",
+                       coord: .init(latitude: s.lat, longitude: s.lon), onRoute: true)
+        })
     }
 }
 

@@ -44,8 +44,13 @@ extension RouteModel {
         if route != nil, error == nil, !navigating { startNavigation(); tracker?.seekOnFirstFix = true }  // the car is somewhere along the saved route
     }
 
-    func moveStops(from: IndexSet, to: Int) { stops.move(fromOffsets: from, toOffset: to); stopsChanged() }
-    func removeStops(at: IndexSet) { stops.remove(atOffsets: at); stopsChanged() }
+    /// Stops already reached but not yet dropped from `stops` (the next accepted route does that, `StopNumbering.commit`). They stay the first
+    /// entries: reordering, removing or adding must not touch them or go in front of them, or the next route would drop the wrong stop and send
+    /// the driver back to one already made (rules and tests: `StopNumbering`, `StopEditsWhileDrivingTests`).
+    var reachedUncommitted: Int { navigating ? min(StopNumbering.passed(route: route, step: progress?.step ?? 0), stops.count) : 0 }
+
+    func moveStops(from: IndexSet, to: Int) { if StopNumbering.move(&stops, from: from, to: to, passed: reachedUncommitted) { stopsChanged() } }
+    func removeStops(at: IndexSet) { if StopNumbering.remove(&stops, at: at, passed: reachedUncommitted) { stopsChanged() } }
 
     func stopsChanged() {
         addingStop = false; overlayVersion += 1

@@ -47,6 +47,7 @@ struct UITestStatus: View {
     @State private var model = RouteModel.shared
     @State private var sim = SimDrive.shared
     @State private var pick = PlacePick.shared  // NAV-21
+    @State private var along = AlongSheetStatus.shared  // NAV-25
     /// The route id when guidance began: a larger one later is a reroute.
     @State private var routeAtStart = -1
 
@@ -68,6 +69,7 @@ struct UITestStatus: View {
             + "reroutes=\(reroutes) arrived=\(model.progress?.arrived == true ? 1 : 0) sim=\(sim.active ? 1 : 0) voiceMuted=\(model.voice.muted ? 1 : 0) "
             + "card=\(pick.current?.kind.rawValue ?? "none") start=\(model.start != nil ? 1 : 0) dest=\(model.destination != nil ? 1 : 0) "
             + "routes=\(model.routes.count) selected=\(model.selected) preview=\(model.previewFits.map { $0 ? "fits" : "cut" } ?? "none") "
-            + "arrivalSide=\(model.arrivalSession.side?.rawValue ?? "none") parking=\(model.arrivalSession.statusWord) parked=\(model.arrivalSession.parked != nil ? 1 : 0)"
+            + "arrivalSide=\(model.arrivalSession.side?.rawValue ?? "none") parking=\(model.arrivalSession.statusWord) parked=\(model.arrivalSession.parked != nil ? 1 : 0) "
+            + "along=\(along.text) stops=\(model.stops.map(\.name).joined(separator: ";"))"
     }
 }
