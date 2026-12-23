@@ -45,13 +45,18 @@ z14 is concentrated: the 15,271 zoom-10 areas (about 39 km across) that have z14
 
 Reading: dropping the z14 level gets the core to 5.75 GB; keeping z14 only in the 400 biggest areas costs 1.22 GB of that and still leaves 7.0 GB. Under 9.0 needs only the last 11 % of z14 bytes outside the top 3,934 areas to go. Thinning needs a custom copy (go-pmtiles `extract` cuts by region and zoom for one region, not "z0 to 13 everywhere plus z14 in these areas"): read tiles by range from the current file and write the subset with the pmtiles writer, then `pmtiles verify`. Not done.
 
-What each option loses is a rendering question, and I have **no screenshots**: the simulator panel's access for my device was not granted (the control tool refused, "request unanswered"), and I stopped rather than work around it. What I prepared:
-- `-tilemaxzoom 13` (debug launch argument, `TileSource.styleMaxZoom`, off by default): the map asks for no tile past z13 and stretches z13 tiles, so the picture is exactly the map of option A at zoom 14 and above (the app already stretches z14 tiles past z14 today).
-- `scripts/ww/trim_shots.sh <udid> <Lowbridge.app> <outdir>` takes before/after pairs at zoom 14.5 and 16 for Durham downtown (rank 43, would be kept by B1 to B7: its "after" equals its "before") and rural Kinsley, Kansas (37.92, -99.41, rank 7,444: its z14 is dropped by every option, so it shows what a rural spot loses). It needs the location prompt answered once by hand.
-- A Release build for an arm64 simulator is at the scratchpad of this session (not committed); my simulator is "Lowbridge NAV-8" (UDID in the report), shut down, to be deleted when the screenshots are done.
-- The app was seen rendering Durham at z15.5 from the live bucket before the prompt blocked further work; that is the only look I took, and I did not keep it.
+**What option A loses, seen.** Same camera, simulator of my own (muted, location granted with `simctl privacy`), release build; "after" is `-tilemaxzoom 13` (no tile past z13 is asked for, z13 tiles are stretched: the picture of a basemap without its z14 level). Script: `scripts/ww/trim_shots.sh`. A first run showed identical pictures because the launch argument arrives as a string and was read as an integer; fixed, and the images below are from the rebuilt app.
 
-What z14 holds in the Protomaps basemap (buildings, minor roads, small POIs, house-level labels) is from general knowledge of that tile schema, not from these files: the screenshots are how to confirm it.
+| Spot | Zoom | Before | After |
+|---|---|---|---|
+| Durham downtown | 14.5 | [before](img/NAV-8b-city-durham-z14.5-before.jpg) | [after](img/NAV-8b-city-durham-z14.5-after.jpg) |
+| Durham downtown | 16 | [before](img/NAV-8b-city-durham-z16-before.jpg) | [after](img/NAV-8b-city-durham-z16-after.jpg) |
+| Kinsley, Kansas (rural) | 14.5 | [before](img/NAV-8b-rural-kinsley-z14.5-before.jpg) | [after](img/NAV-8b-rural-kinsley-z14.5-after.jpg) |
+| Kinsley, Kansas (rural) | 16 | [before](img/NAV-8b-rural-kinsley-z16-before.jpg) | [after](img/NAV-8b-rural-kinsley-z16-after.jpg) |
+
+What I see: with z14 gone, the roads and building footprints are still drawn (stretched from z13), but street-name labels and small POIs and labels that appear at z14 are missing or fewer (Kinsley: "Marsh Avenue", "Kinsley Avenue", "East 7th/8th Street" and some buildings gone at z16; Durham at z14.5: the museum, the Central Park label and several street names gone), and shapes are coarser. In the rural spot the roads are still there, so navigation display remains usable; in a city the loss of names and POIs is the cost, which is why options B keep z14 in the metros. Durham itself (rank 43) is kept under B1 to B7, so its "after" shows what a metro would lose only if dropped.
+
+What z14 holds in the Protomaps basemap (buildings, minor roads, small POIs, house-level labels) is from general knowledge of that tile schema, not from these files: the screenshots above show it for two spots.
 
 ## 4. Other ways under 9.0 GB, not measured
 
@@ -62,4 +67,4 @@ What z14 holds in the Protomaps basemap (buildings, minor roads, small POIs, hou
 
 ## Not done
 
-Screenshots (above); a thinned basemap; Swift UI that shows `LayerAvailability` messages (the API is there; NAV-4 owns search, the About credits list is not wired); layer upload (nothing uploaded); the places list is not modelled in the manifest beyond an optional `core.places`.
+A thinned basemap (only the z14-removed look was simulated); Swift UI that shows `LayerAvailability` messages (the API is there; NAV-4 owns search, the About credits list is not wired); layer upload (nothing uploaded); the places list is not modelled in the manifest beyond an optional `core.places`.
