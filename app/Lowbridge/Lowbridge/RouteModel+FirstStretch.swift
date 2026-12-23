@@ -23,6 +23,7 @@ extension RouteModel {
         if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
         NSLog("CELL_STRETCH shown after %.1f s: %.0f km, %.1f MB, about %.0f min in all", Date.timeIntervalSinceReferenceDate - began, r.distance_m / 1000,
               Double(f.stats.fetchedBytes) / 1e6, (r.duration_s + f.restSeconds) / 60)
+        if !navigating, UserDefaults.standard.bool(forKey: "startOnStretch") { startNavigation() }  // debug: `-startOnStretch YES` presses Start as soon as it can be
     }
 
     func showProgress(_ p: CellPlanProgress, request mine: Int) {
@@ -38,6 +39,7 @@ extension RouteModel {
         guard stretch != nil else { return }
         stretch = nil
         guard navigating else { return }
+        NSLog("CELL_STRETCH replaced while driving: the whole route is %.0f km", (route?.distance_m ?? 0) / 1000)
         tracker?.seekOnFirstFix = true
         offRoute.reset(); estimator.reset()
         CorridorPrefetcher.shared.start(along: line)

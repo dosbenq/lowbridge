@@ -161,6 +161,13 @@ extension CellRouter {
         throw RouteError(code: "not_converged", message: "the route kept needing more cells after \(config.maxIterations) rounds")
     }
 
+    /// Leaves out the alternatives that take more than `alternativeStretch` times as long as the best route: they were looked for on roads for that much time.
+    func dropSlow(_ r: inout RouteResponse) -> Int {
+        guard let all = r.routes, let best = all.first, let most = config.long?.alternativeStretch else { return 0 }
+        r.routes = all.filter { $0.duration_s <= best.duration_s * most }
+        return all.count - r.routes!.count
+    }
+
     /// Alternatives of a trip `routeLong` planned: the ground it read in full, and of the other roads of its cells and of the highway level those that a trip up to
     /// `alternativeStretch` times as long can use. When these are more than `alternativeRoads`, the smallest classes go first, then the stretch is cut: the memory
     /// stays that of planning the trip. Junctions away from the best route miss their small roads, so an alternative's time is a little low.
@@ -204,9 +211,10 @@ extension CellRouter {
         made = nil
         let engine = Engine(graph: g)
         engine.partlyLoaded = js.partlyLoaded
-        let resp = engine.route(req, cancel: cancel)
+        var resp = engine.route(req, cancel: cancel)
         if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
         guard resp.route != nil else { return nil }
+        _ = dropSlow(&resp)
         wideEngine = engine; wideGraph = g; wideThinned = true
         var st = CellRouteStats()
         st.localCells = local.count; st.hwCells = hw.count; st.hwLevel = "hw"; st.nodes = js.nodes; st.edges = js.edges; st.joinSeconds = js.seconds

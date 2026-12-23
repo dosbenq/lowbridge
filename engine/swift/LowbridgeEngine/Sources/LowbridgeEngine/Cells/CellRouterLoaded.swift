@@ -70,6 +70,7 @@ extension CellRouter {
             dropped = alts.count - keep.count
             resp.routes = keep
         }
+        if wide && wideThinned { dropped += dropSlow(&resp) }
         return (resp, engine, dropped)
     }
 
