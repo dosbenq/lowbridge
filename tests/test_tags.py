@@ -8,6 +8,8 @@ def test_limits_round_down():
     assert T.parse_len("none") == 0 and T.parse_len("tall") is None
     assert T.parse_weight("7.5") == 750 and T.parse_weight("10 st") == 907
     assert T.parse_weight("5000 kg") == 500 and T.parse_weight("lots") is None
+    # values behind NAV-18 (#340): US short tons and pounds, as posted; a small limit on a motorway is stored like any other
+    assert [T.parse_weight(x) for x in ("5 st", "4.5 st", "44000 lbs", "62000 lbs")] == [453, 408, 1995, 2812]
 
 
 def test_duration():

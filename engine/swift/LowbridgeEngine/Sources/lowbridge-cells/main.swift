@@ -259,7 +259,10 @@ case "batch":
             do {
                 let (resp, st) = try r.route(req)
                 row["status"] = resp.status
-                if let e = resp.error { row["error"] = e.code; row["message"] = e.message }
+                if let e = resp.error {
+                    row["error"] = e.code; row["message"] = e.message
+                    if let b = e.blocking { row["blocking"] = b.map { ["way": Int($0.osm_way_id), "limit": $0.limit, "value": $0.value, "vehicle": $0.vehicle_value ?? -1] as [String: Any] } }
+                }
                 if let route = resp.route, let g = r.lastGraph {
                     row["distance_m"] = route.distance_m; row["duration_s"] = route.duration_s
                     row["snap_o"] = [route.snapped_origin.lat, route.snapped_origin.lon]; row["snap_d"] = [route.snapped_destination.lat, route.snapped_destination.lon]

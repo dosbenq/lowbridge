@@ -271,6 +271,7 @@ public final class CellRouter {
             stats.unresolvedRestrictions = js.unresolvedRestrictions; stats.droppedBorder = js.droppedBorder
             let r0 = DispatchTime.now().uptimeNanoseconds
             let engine = Engine(graph: g)
+            engine.partlyLoaded = js.partlyLoaded
             var resp: RouteResponse, reached: [Bool] = []
             var watchHw = boxed ? [] : js.hwFrontier
             if !boxed, case .pop = config.route, let z = store.index.levels[hwLevel]?.zoom, zl >= z {

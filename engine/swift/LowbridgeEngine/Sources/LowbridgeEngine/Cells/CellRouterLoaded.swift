@@ -25,6 +25,7 @@ extension CellRouter {
         for t in mid.sorted() { if let c = try store.cell("mid", t.x, t.y) { files.append(c) } }
         let (g, js) = try CellJoin.join(files, scratch: store.scratchDirectory)
         let engine = Engine(graph: g)
+        engine.partlyLoaded = js.partlyLoaded
         let resp = engine.route(req, cancel: cancel)
         if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
         guard resp.route != nil else { return nil }

@@ -246,7 +246,7 @@ extension Engine {
         let pointEdges = snaps.compactMap { $0 }.flatMap { sides($0.edge) }
         let closed = VehicleFilter(g, req.vehicle, at: departure).closedDestinationOnly(
             req.vehicle == nil ? condEdges : limitEdges, origin: sides(E[0]) + pointEdges, destination: sides(E[m - 1]) + pointEdges)
-        o.blocked.formUnion(closed)
+        o.blocked.formUnion(closed.subtracting(E.map(UInt32.init)))  // the route's own roads stay open: a closed-in end may use one (#341)
 
         var out = [Detour?](repeating: nil, count: points.count)
         var targetsF: [Int: [(ci: Int, frac: Double)]] = [:], targetsB = targetsF, searched: [Int] = []

@@ -4,6 +4,8 @@ import Foundation
 
 public struct JoinStats {
     public var cells = 0, nodes = 0, edges = 0
+    /// Nodes below this id lie in a loaded local cell; the others are known from highway-level cells only, without their smaller roads.
+    public var localNodes = 0
     /// Border edges whose target cell is not loaded (the edge is left out), and edges of highway-level cells left out because a loaded
     /// local cell holds the same edge.
     public var droppedBorder = 0, skippedDuplicates = 0
@@ -16,6 +18,8 @@ public struct JoinStats {
     public var frontier: [(node: UInt32, tile: CellTile)] = []
     /// The same for the highway-level cells that were joined: border edges that lead to a highway-level cell which is not loaded.
     public var hwFrontier: [(node: UInt32, tile: CellTile)] = []
+    /// For the engine of the joined graph (`Engine.partlyLoaded`): every engine made from a join needs it.
+    var partlyLoaded: PartlyLoaded { PartlyLoaded(localNodes: localNodes, frontier: Set(frontier.map { Int($0.node) })) }
 }
 
 /// The arrays of one cell, decoded.
@@ -102,6 +106,7 @@ public enum CellJoin {
             nodeGlobal.append(g)
         }
         if !sawHighway { nLocal = nOsm.count }
+        st.localNodes = nLocal
         let n = nOsm.count
         st.nodes = n
 
