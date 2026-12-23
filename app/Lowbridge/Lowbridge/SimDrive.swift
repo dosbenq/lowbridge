@@ -58,7 +58,7 @@ final class SimDrive {
 
     /// What `MapView` calls for a real fix: dropped while simulating.
     static func real(_ loc: CLLocation, into model: RouteModel) {
-        guard !shared.active else { return }
+        guard !shared.active, !GPXDrive.shared.active else { return }
         model.fix(loc)
     }
 
