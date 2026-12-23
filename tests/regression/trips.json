@@ -1,6 +1,6 @@
 [
   {"name": "car guess_rd to fayetteville", "request": {"origin": {"lat": 36.031, "lon": -78.91}, "destination": {"lat": 35.955, "lon": -78.899}},
-   "expected": {"status": "ok", "signature": "97e94719c6ff", "distance_m": 11064, "duration_s": 1015, "warnings": [], "maneuvers": [
+   "expected": {"status": "ok", "signature": "97e94719c6ff", "distance_m": 11064, "duration_s": 1006, "warnings": [], "maneuvers": [
       "depart | Head west | 91 m",
       "turn/left | Turn left onto Broad Street | 3044 m",
       "continue/straight | Continue onto Swift Avenue | 348 m",
@@ -25,7 +25,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car station to nccu", "request": {"origin": {"lat": 35.9945, "lon": -78.9065}, "destination": {"lat": 35.974, "lon": -78.899}},
-   "expected": {"status": "ok", "signature": "d44d4f4f8daf", "distance_m": 4557, "duration_s": 445, "warnings": [], "maneuvers": [
+   "expected": {"status": "ok", "signature": "d44d4f4f8daf", "distance_m": 4557, "duration_s": 440, "warnings": [], "maneuvers": [
       "depart | Head southwest | 68 m",
       "turn/right | Turn right onto Willard Street | 80 m",
       "turn/left | Turn left onto Jackson Street | 247 m",
@@ -41,7 +41,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car i85_n to brightleaf", "request": {"origin": {"lat": 36.05, "lon": -78.9}, "destination": {"lat": 35.999, "lon": -78.912}},
-   "expected": {"status": "ok", "signature": "34940ee45d2c", "distance_m": 6951, "duration_s": 777, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "34940ee45d2c", "distance_m": 6951, "duration_s": 765, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head west on Bobs Lane | 236 m",
       "turn/left | Turn left onto Denfield Street | 52 m",
       "continue/straight | Continue onto Horton Road | 168 m",
@@ -52,12 +52,18 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car lakewood to roxboro", "request": {"origin": {"lat": 35.978, "lon": -78.925}, "destination": {"lat": 36.04, "lon": -78.899}},
-   "expected": {"status": "ok", "signature": "d7cdb0096e3d", "distance_m": 9166, "duration_s": 1028, "warnings": [], "maneuvers": [
-      "depart | Head west on Nation Avenue | 115 m",
-      "turn/left | Turn left onto James Street | 310 m",
-      "turn/left | Turn left onto Durham-Chapel Hill Boulevard | 2031 m",
-      "keep/slight_left | Keep left onto South Duke Street | 1484 m",
-      "continue/straight | Continue onto North Duke Street | 4606 m",
+   "expected": {"status": "ok", "signature": "55e840c24eba", "distance_m": 15403, "duration_s": 997, "warnings": [], "maneuvers": [
+      "depart | Head west on Nation Avenue | 910 m",
+      "turn/right | Turn right onto Vineyard Street | 109 m",
+      "turn/left | Turn left onto Chapel Hill Road | 118 m",
+      "turn/right | Turn right onto Pickett Road | 308 m",
+      "turn/right | Turn right onto West Cornwallis Road | 1802 m",
+      "on_ramp/slight_right | Take the ramp on the right onto US-15 / US-501 | 253 m",
+      "merge/straight | Merge onto US-15 / US-501 | 7894 m",
+      "off_ramp/slight_right | Take exit 176 for US-501 N toward Roxboro | 449 m",
+      "fork/slight_left | Keep left to take exit 176A onto US-501 | 369 m",
+      "fork/slight_right | Keep right to take exit 176B onto US-501 | 320 m",
+      "merge/slight_right | Merge onto North Duke Street | 2252 m",
       "turn/right | Turn right onto West Carver Street | 589 m",
       "continue/straight | Continue onto East Carver Street | 32 m",
       "arrive | You have arrived | 0 m"
@@ -83,7 +89,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car erwin to roxboro", "request": {"origin": {"lat": 36.002, "lon": -78.948}, "destination": {"lat": 36.04, "lon": -78.899}},
-   "expected": {"status": "ok", "signature": "8b78ce86eef4", "distance_m": 10386, "duration_s": 718, "warnings": [], "maneuvers": [
+   "expected": {"status": "ok", "signature": "8b78ce86eef4", "distance_m": 10386, "duration_s": 701, "warnings": [], "maneuvers": [
       "depart | Head west on Towerview Road | 338 m",
       "continue/straight | Continue onto Morreene Road | 981 m",
       "on_ramp/right | Turn right onto the ramp | 606 m",
@@ -100,7 +106,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car hillandale to nccu", "request": {"origin": {"lat": 36.03, "lon": -78.95}, "destination": {"lat": 35.974, "lon": -78.899}},
-   "expected": {"status": "ok", "signature": "2de0a4de276c", "distance_m": 11323, "duration_s": 821, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "2de0a4de276c", "distance_m": 11323, "duration_s": 804, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head east on Farm Gate Avenue | 373 m",
       "turn/right | Turn right onto Medford Road | 444 m",
       "turn/left | Turn left onto Cole Mill Road | 597 m",
@@ -116,7 +122,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car fayetteville to club", "request": {"origin": {"lat": 35.955, "lon": -78.899}, "destination": {"lat": 36.015, "lon": -78.88}},
-   "expected": {"status": "ok", "signature": "628639fefc12", "distance_m": 13504, "duration_s": 767, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "628639fefc12", "distance_m": 13504, "duration_s": 751, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head north on McLaurin Avenue | 126 m",
       "turn/right | Turn right onto Cana Street | 384 m",
       "continue/straight | Continue onto Chalmers Street | 398 m",
@@ -129,7 +135,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car brightleaf to duke_hosp", "request": {"origin": {"lat": 35.999, "lon": -78.912}, "destination": {"lat": 36.0071, "lon": -78.9367}},
-   "expected": {"status": "ok", "signature": "982b0391d51b", "distance_m": 2668, "duration_s": 202, "warnings": [], "maneuvers": [
+   "expected": {"status": "ok", "signature": "982b0391d51b", "distance_m": 2668, "duration_s": 198, "warnings": [], "maneuvers": [
       "depart | Head northwest | 113 m",
       "merge/slight_right | Merge onto NC-147 N | 1584 m",
       "off_ramp/slight_right | Take exit 5 toward Trent Drive | 546 m",
@@ -141,7 +147,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car station to southpoint_n", "request": {"origin": {"lat": 35.9945, "lon": -78.9065}, "destination": {"lat": 35.945, "lon": -78.87}},
-   "expected": {"status": "ok", "signature": "d0da82d3335b", "distance_m": 8881, "duration_s": 764, "warnings": [], "maneuvers": [
+   "expected": {"status": "ok", "signature": "d0da82d3335b", "distance_m": 8881, "duration_s": 756, "warnings": [], "maneuvers": [
       "depart | Head southwest | 68 m",
       "turn/right | Turn right onto Willard Street | 80 m",
       "turn/left | Turn left onto Jackson Street | 247 m",
@@ -160,7 +166,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car southpoint_n to roxboro", "request": {"origin": {"lat": 35.945, "lon": -78.87}, "destination": {"lat": 36.04, "lon": -78.899}},
-   "expected": {"status": "ok", "signature": "495f0eb4c2d5", "distance_m": 15942, "duration_s": 1137, "warnings": [], "maneuvers": [
+   "expected": {"status": "ok", "signature": "495f0eb4c2d5", "distance_m": 15942, "duration_s": 1117, "warnings": [], "maneuvers": [
       "depart | Head west on Navan Glass Drive | 57 m",
       "turn/right | Turn right onto Torpoint Road | 437 m",
       "turn/right | Turn right onto Mindful Place | 61 m",
@@ -178,7 +184,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car nccu to brightleaf", "request": {"origin": {"lat": 35.974, "lon": -78.899}, "destination": {"lat": 35.999, "lon": -78.912}},
-   "expected": {"status": "ok", "signature": "10c3ef678792", "distance_m": 4193, "duration_s": 445, "warnings": [], "maneuvers": [
+   "expected": {"status": "ok", "signature": "10c3ef678792", "distance_m": 4193, "duration_s": 442, "warnings": [], "maneuvers": [
       "depart | Head south | 295 m",
       "turn/right | Turn right onto Fayetteville Road | 1429 m",
       "turn/left | Turn left onto East Lakewood Avenue | 407 m",
@@ -193,7 +199,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car hope_valley to i85_n", "request": {"origin": {"lat": 35.95, "lon": -78.94}, "destination": {"lat": 36.05, "lon": -78.9}},
-   "expected": {"status": "ok", "signature": "9f001d8c3573", "distance_m": 18950, "duration_s": 1231, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "9f001d8c3573", "distance_m": 18950, "duration_s": 1200, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head west on Devon Road | 897 m",
       "turn/right | Turn right onto Cambridge Road | 657 m",
       "turn/right | Turn right onto Old Chapel Hill Road | 240 m",
@@ -211,7 +217,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car bulls to duke_chapel", "request": {"origin": {"lat": 35.9917, "lon": -78.9046}, "destination": {"lat": 36.002, "lon": -78.9392}},
-   "expected": {"status": "ok", "signature": "c27db6715ce7", "distance_m": 5570, "duration_s": 552, "warnings": [], "maneuvers": [
+   "expected": {"status": "ok", "signature": "c27db6715ce7", "distance_m": 5570, "duration_s": 546, "warnings": [], "maneuvers": [
       "depart | Head southwest on Blackwell Street | 180 m",
       "turn/right | Turn right onto Morehead Avenue | 278 m",
       "turn/right | Turn right onto South Duke Street | 152 m",
@@ -228,7 +234,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car club to cole_mill", "request": {"origin": {"lat": 36.015, "lon": -78.88}, "destination": {"lat": 36.01, "lon": -78.976}},
-   "expected": {"status": "ok", "signature": "da62c58899dd", "distance_m": 11734, "duration_s": 500, "warnings": ["far_snap", "far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "da62c58899dd", "distance_m": 11734, "duration_s": 480, "warnings": ["far_snap", "far_snap"], "maneuvers": [
       "depart | Head west on I-85 / US-15 / US-70 | 6147 m",
       "keep/slight_right | Keep right for US-15 S / US-501 S toward Chapel Hill | 3268 m",
       "off_ramp/slight_right | Take exit 107 | 288 m",
@@ -237,7 +243,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car cole_mill to fayetteville", "request": {"origin": {"lat": 36.01, "lon": -78.976}, "destination": {"lat": 35.955, "lon": -78.899}},
-   "expected": {"status": "ok", "signature": "80db7015dd1e", "distance_m": 14818, "duration_s": 888, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "80db7015dd1e", "distance_m": 14818, "duration_s": 869, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head southeast on Coach K Highway | 1650 m",
       "roundabout/straight | At the roundabout, take the 2nd exit onto Coach K Highway | 509 m",
       "on_ramp/left | Turn left onto the ramp onto US-15 / US-501 | 279 m",
@@ -255,7 +261,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car duke_chapel to brightleaf", "request": {"origin": {"lat": 36.002, "lon": -78.9392}, "destination": {"lat": 35.999, "lon": -78.912}},
-   "expected": {"status": "ok", "signature": "4d30c98b5daf", "distance_m": 4719, "duration_s": 470, "warnings": [], "maneuvers": [
+   "expected": {"status": "ok", "signature": "4d30c98b5daf", "distance_m": 4719, "duration_s": 466, "warnings": [], "maneuvers": [
       "depart | Head northeast on Perkins Library/Divinity School Service Way | 82 m",
       "turn/right | Turn right onto Telecom Drive | 152 m",
       "turn/left | Turn left onto Research Drive | 352 m",
@@ -270,7 +276,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car i85_n to lakewood", "request": {"origin": {"lat": 36.05, "lon": -78.9}, "destination": {"lat": 35.978, "lon": -78.925}},
-   "expected": {"status": "ok", "signature": "c2d26ad3ca81", "distance_m": 15960, "duration_s": 1127, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "c2d26ad3ca81", "distance_m": 15960, "duration_s": 1102, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head west on Bobs Lane | 236 m",
       "turn/left | Turn left onto Denfield Street | 52 m",
       "continue/straight | Continue onto Horton Road | 168 m",
@@ -287,7 +293,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car brightleaf to northgate", "request": {"origin": {"lat": 35.999, "lon": -78.912}, "destination": {"lat": 36.0211, "lon": -78.9061}},
-   "expected": {"status": "ok", "signature": "e8095a80f8e5", "distance_m": 12198, "duration_s": 573, "warnings": [], "maneuvers": [
+   "expected": {"status": "ok", "signature": "e8095a80f8e5", "distance_m": 12198, "duration_s": 549, "warnings": [], "maneuvers": [
       "depart | Head northwest | 113 m",
       "merge/slight_right | Merge onto NC-147 N | 3530 m",
       "off_ramp/slight_right | Take exit 7A for US-15 N / US-501 N | 601 m",
@@ -301,7 +307,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car cole_mill to hope_valley", "request": {"origin": {"lat": 36.01, "lon": -78.976}, "destination": {"lat": 35.95, "lon": -78.94}},
-   "expected": {"status": "ok", "signature": "974d9577f61e", "distance_m": 10097, "duration_s": 659, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "974d9577f61e", "distance_m": 10097, "duration_s": 655, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head southeast on Coach K Highway | 1650 m",
       "roundabout/straight | At the roundabout, take the 2nd exit onto Coach K Highway | 386 m",
       "on_ramp/right | Turn right onto the ramp onto US-15 / US-501 | 254 m",
@@ -313,7 +319,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car roxboro to cole_mill", "request": {"origin": {"lat": 36.04, "lon": -78.899}, "destination": {"lat": 36.01, "lon": -78.976}},
-   "expected": {"status": "ok", "signature": "32f108af233a", "distance_m": 11902, "duration_s": 666, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "32f108af233a", "distance_m": 11902, "duration_s": 646, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head west on East Carver Street | 32 m",
       "continue/straight | Continue onto West Carver Street | 589 m",
       "turn/left | Turn left onto North Duke Street | 1996 m",
@@ -339,7 +345,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car duke_hosp to i85_n", "request": {"origin": {"lat": 36.0071, "lon": -78.9367}, "destination": {"lat": 36.05, "lon": -78.9}},
-   "expected": {"status": "ok", "signature": "cc871ca2aeb3", "distance_m": 11439, "duration_s": 825, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "cc871ca2aeb3", "distance_m": 11439, "duration_s": 803, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head northeast | 125 m",
       "turn/left | Turn left onto Erwin Road | 186 m",
       "turn/right | Turn right onto Fulton Street | 570 m",
@@ -358,7 +364,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car roxboro to hillandale", "request": {"origin": {"lat": 36.04, "lon": -78.899}, "destination": {"lat": 36.03, "lon": -78.95}},
-   "expected": {"status": "ok", "signature": "667e5926f23d", "distance_m": 8216, "duration_s": 552, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "667e5926f23d", "distance_m": 8216, "duration_s": 537, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head west on East Carver Street | 32 m",
       "continue/straight | Continue onto West Carver Street | 589 m",
       "turn/left | Turn left onto North Duke Street | 1996 m",
@@ -371,7 +377,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car hillandale to bulls", "request": {"origin": {"lat": 36.03, "lon": -78.95}, "destination": {"lat": 35.9917, "lon": -78.9046}},
-   "expected": {"status": "ok", "signature": "0dead42a6cab", "distance_m": 9135, "duration_s": 675, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "0dead42a6cab", "distance_m": 9135, "duration_s": 662, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head east on Farm Gate Avenue | 373 m",
       "turn/right | Turn right onto Medford Road | 444 m",
       "turn/left | Turn left onto Cole Mill Road | 597 m",
@@ -402,7 +408,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "car duke_hosp to fayetteville", "request": {"origin": {"lat": 36.0071, "lon": -78.9367}, "destination": {"lat": 35.955, "lon": -78.899}},
-   "expected": {"status": "ok", "signature": "67749d93a547", "distance_m": 8986, "duration_s": 657, "warnings": [], "maneuvers": [
+   "expected": {"status": "ok", "signature": "67749d93a547", "distance_m": 8986, "duration_s": 646, "warnings": [], "maneuvers": [
       "depart | Head northeast | 125 m",
       "turn/right | Turn right onto Erwin Road | 113 m",
       "turn/left | Turn left onto Trent Drive | 103 m",
@@ -418,7 +424,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "box truck 13 ft: i85_n to hope_valley", "request": {"origin": {"lat": 36.05, "lon": -78.9}, "destination": {"lat": 35.95, "lon": -78.94}, "vehicle": {"height_m": 3.96, "weight_kg": 9000, "hgv": true}},
-   "expected": {"status": "ok", "signature": "cb2e41f827d7", "distance_m": 18977, "duration_s": 1214, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "cb2e41f827d7", "distance_m": 18977, "duration_s": 1184, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head west on Bobs Lane | 236 m",
       "turn/left | Turn left onto Denfield Street | 52 m",
       "continue/straight | Continue onto Horton Road | 168 m",
@@ -435,7 +441,7 @@
   {"name": "tall truck 4.4 m: ninth to duke_chapel", "request": {"origin": {"lat": 36.0072, "lon": -78.913}, "destination": {"lat": 36.002, "lon": -78.9392}, "vehicle": {"height_m": 4.4, "weight_kg": 20000, "hgv": true}},
    "expected": {"status": "error", "error": "no_legal_route"}},
   {"name": "tractor-trailer 4.15 m: club to brightleaf", "request": {"origin": {"lat": 36.015, "lon": -78.88}, "destination": {"lat": 35.999, "lon": -78.912}, "vehicle": {"height_m": 4.15, "weight_kg": 36000, "hgv": true, "articulated": true, "length_m": 19}},
-   "expected": {"status": "ok", "signature": "601d21cbf66d", "distance_m": 5657, "duration_s": 568, "warnings": ["far_snap", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "601d21cbf66d", "distance_m": 5657, "duration_s": 565, "warnings": ["far_snap", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour"], "maneuvers": [
       "depart | Head west on I-85 / US-15 / US-70 | 357 m",
       "off_ramp/slight_right | Take exit 177 for US-15 Business / US-501 Business / NC-55 toward Downtown Durham | 339 m",
       "continue/straight | Continue onto I-85 South Access Road | 251 m",
@@ -450,7 +456,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "box truck 13 ft: hope_valley to guess_rd", "request": {"origin": {"lat": 35.95, "lon": -78.94}, "destination": {"lat": 36.031, "lon": -78.91}, "vehicle": {"height_m": 3.96, "weight_kg": 9000, "hgv": true}},
-   "expected": {"status": "ok", "signature": "dfeed171bed3", "distance_m": 15180, "duration_s": 1045, "warnings": [], "maneuvers": [
+   "expected": {"status": "ok", "signature": "dfeed171bed3", "distance_m": 15180, "duration_s": 1030, "warnings": [], "maneuvers": [
       "depart | Head east on Devon Road | 103 m",
       "turn/left | Turn left onto Hope Valley Road | 1030 m",
       "turn/left | Turn left onto Martin Luther King Jr Parkway | 2590 m",
@@ -466,7 +472,7 @@
   {"name": "tall truck 4.4 m: ninth to erwin", "request": {"origin": {"lat": 36.0072, "lon": -78.913}, "destination": {"lat": 36.002, "lon": -78.948}, "vehicle": {"height_m": 4.4, "weight_kg": 20000, "hgv": true}},
    "expected": {"status": "error", "error": "no_legal_route"}},
   {"name": "tractor-trailer 4.15 m: cole_mill to alston", "request": {"origin": {"lat": 36.01, "lon": -78.976}, "destination": {"lat": 35.97, "lon": -78.87}, "vehicle": {"height_m": 4.15, "weight_kg": 36000, "hgv": true, "articulated": true, "length_m": 19}},
-   "expected": {"status": "ok", "signature": "24b4e32cbb73", "distance_m": 14343, "duration_s": 950, "warnings": ["far_snap", "destination_only"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "24b4e32cbb73", "distance_m": 14343, "duration_s": 930, "warnings": ["far_snap", "destination_only"], "maneuvers": [
       "depart | Head southeast on Coach K Highway | 659 m",
       "turn/left | Turn left onto Constitution Drive | 937 m",
       "turn/right | Turn right onto American Drive | 1002 m",
@@ -485,7 +491,7 @@
   {"name": "box truck 13 ft: station to ninth", "request": {"origin": {"lat": 35.9945, "lon": -78.9065}, "destination": {"lat": 36.0072, "lon": -78.913}, "vehicle": {"height_m": 3.96, "weight_kg": 9000, "hgv": true}},
    "expected": {"status": "error", "error": "no_legal_route"}},
   {"name": "tall truck 4.4 m: roxboro to brightleaf", "request": {"origin": {"lat": 36.04, "lon": -78.899}, "destination": {"lat": 35.999, "lon": -78.912}, "vehicle": {"height_m": 4.4, "weight_kg": 20000, "hgv": true}},
-   "expected": {"status": "ok", "signature": "a4f1ce2cd138", "distance_m": 13126, "duration_s": 786, "warnings": ["restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "a4f1ce2cd138", "distance_m": 13126, "duration_s": 762, "warnings": ["restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour"], "maneuvers": [
       "depart | Head west on East Carver Street | 32 m",
       "turn/left | Turn left onto North Roxboro Street | 166 m",
       "turn/right | Turn right onto Crutchfield Street | 662 m",
@@ -512,7 +518,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "box truck 13 ft: guess_rd to brightleaf", "request": {"origin": {"lat": 36.031, "lon": -78.91}, "destination": {"lat": 35.999, "lon": -78.912}, "vehicle": {"height_m": 3.96, "weight_kg": 9000, "hgv": true}},
-   "expected": {"status": "ok", "signature": "143ef49b2483", "distance_m": 5288, "duration_s": 620, "warnings": ["restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "143ef49b2483", "distance_m": 5288, "duration_s": 618, "warnings": ["restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour"], "maneuvers": [
       "depart | Head west | 91 m",
       "turn/left | Turn left onto Broad Street | 3044 m",
       "continue/straight | Continue onto Swift Avenue | 348 m",
@@ -524,7 +530,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "tall truck 4.4 m: lakewood to hillandale", "request": {"origin": {"lat": 35.978, "lon": -78.925}, "destination": {"lat": 36.03, "lon": -78.95}, "vehicle": {"height_m": 4.4, "weight_kg": 20000, "hgv": true}},
-   "expected": {"status": "ok", "signature": "755382a0643b", "distance_m": 11356, "duration_s": 793, "warnings": ["far_snap", "restriction_detour"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "755382a0643b", "distance_m": 11356, "duration_s": 785, "warnings": ["far_snap", "restriction_detour"], "maneuvers": [
       "depart | Head west on Nation Avenue | 115 m",
       "turn/left | Turn left onto James Street | 310 m",
       "turn/right | Turn right onto Durham-Chapel Hill Boulevard | 3077 m",
@@ -542,7 +548,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "tractor-trailer 4.15 m: bulls to roxboro", "request": {"origin": {"lat": 35.9917, "lon": -78.9046}, "destination": {"lat": 36.04, "lon": -78.899}, "vehicle": {"height_m": 4.15, "weight_kg": 36000, "hgv": true, "articulated": true, "length_m": 19}},
-   "expected": {"status": "ok", "signature": "9886dca15a30", "distance_m": 6513, "duration_s": 730, "warnings": ["restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "9886dca15a30", "distance_m": 6513, "duration_s": 722, "warnings": ["restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour"], "maneuvers": [
       "depart | Head southwest on Blackwell Street | 84 m",
       "turn/right | Turn right onto Jackie Robinson Drive | 125 m",
       "continue/straight | Continue onto Willard Street | 592 m",
@@ -555,7 +561,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "box truck 13 ft: nccu to cole_mill", "request": {"origin": {"lat": 35.974, "lon": -78.899}, "destination": {"lat": 36.01, "lon": -78.976}, "vehicle": {"height_m": 3.96, "weight_kg": 9000, "hgv": true}},
-   "expected": {"status": "ok", "signature": "ae40ecb46399", "distance_m": 11963, "duration_s": 933, "warnings": ["far_snap", "destination_only"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "ae40ecb46399", "distance_m": 11963, "duration_s": 919, "warnings": ["far_snap", "destination_only"], "maneuvers": [
       "depart | Head south | 295 m",
       "turn/right | Turn right onto Fayetteville Road | 1429 m",
       "turn/left | Turn left onto East Lakewood Avenue | 407 m",
@@ -576,7 +582,7 @@
   {"name": "tall truck 4.4 m: duke_chapel to ninth", "request": {"origin": {"lat": 36.002, "lon": -78.9392}, "destination": {"lat": 36.0072, "lon": -78.913}, "vehicle": {"height_m": 4.4, "weight_kg": 20000, "hgv": true}},
    "expected": {"status": "error", "error": "no_legal_route"}},
   {"name": "tractor-trailer 4.15 m: i85_n to bulls", "request": {"origin": {"lat": 36.05, "lon": -78.9}, "destination": {"lat": 35.9917, "lon": -78.9046}, "vehicle": {"height_m": 4.15, "weight_kg": 36000, "hgv": true, "articulated": true, "length_m": 19}},
-   "expected": {"status": "ok", "signature": "8bec62412c9e", "distance_m": 8781, "duration_s": 891, "warnings": ["far_snap"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "8bec62412c9e", "distance_m": 8781, "duration_s": 877, "warnings": ["far_snap"], "maneuvers": [
       "depart | Head west on Bobs Lane | 236 m",
       "turn/left | Turn left onto Denfield Street | 52 m",
       "continue/straight | Continue onto Horton Road | 168 m",
@@ -595,7 +601,7 @@
   {"name": "box truck 13 ft: alston to ninth", "request": {"origin": {"lat": 35.97, "lon": -78.87}, "destination": {"lat": 36.0072, "lon": -78.913}, "vehicle": {"height_m": 3.96, "weight_kg": 9000, "hgv": true}},
    "expected": {"status": "error", "error": "no_legal_route"}},
   {"name": "tall truck 4.4 m: brightleaf to cole_mill", "request": {"origin": {"lat": 35.999, "lon": -78.912}, "destination": {"lat": 36.01, "lon": -78.976}, "vehicle": {"height_m": 4.4, "weight_kg": 20000, "hgv": true}},
-   "expected": {"status": "ok", "signature": "fd2eec319cd1", "distance_m": 8061, "duration_s": 527, "warnings": ["far_snap", "destination_only"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "fd2eec319cd1", "distance_m": 8061, "duration_s": 517, "warnings": ["far_snap", "destination_only"], "maneuvers": [
       "depart | Head northwest | 113 m",
       "merge/slight_right | Merge onto NC-147 N | 4149 m",
       "off_ramp/slight_right | Take exit 7B for US-15 S / US-501 S | 498 m",
@@ -608,7 +614,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "tractor-trailer 4.15 m: northgate to roxboro", "request": {"origin": {"lat": 36.0211, "lon": -78.9061}, "destination": {"lat": 36.04, "lon": -78.899}, "vehicle": {"height_m": 4.15, "weight_kg": 36000, "hgv": true, "articulated": true, "length_m": 19}},
-   "expected": {"status": "ok", "signature": "40ce63abb5eb", "distance_m": 7629, "duration_s": 553, "warnings": ["restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "40ce63abb5eb", "distance_m": 7629, "duration_s": 540, "warnings": ["restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour", "restriction_detour"], "maneuvers": [
       "depart | Head west on I-85 / US-15 / US-70 | 1595 m",
       "off_ramp/slight_right | Take exit 175 for NC-157 toward Durham | 499 m",
       "turn/left | Turn left onto Guess Road | 185 m",
@@ -624,7 +630,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "box truck 13 ft: cole_mill to guess_rd", "request": {"origin": {"lat": 36.01, "lon": -78.976}, "destination": {"lat": 36.031, "lon": -78.91}, "vehicle": {"height_m": 3.96, "weight_kg": 9000, "hgv": true}},
-   "expected": {"status": "ok", "signature": "2be06a4d9ce3", "distance_m": 8744, "duration_s": 745, "warnings": ["far_snap", "destination_only"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "2be06a4d9ce3", "distance_m": 8744, "duration_s": 740, "warnings": ["far_snap", "destination_only"], "maneuvers": [
       "depart | Head southeast on Coach K Highway | 659 m",
       "turn/left | Turn left onto Constitution Drive | 937 m",
       "turn/right | Turn right onto American Drive | 1002 m",
@@ -641,7 +647,7 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "tall truck 4.4 m: duke_chapel to guess_rd", "request": {"origin": {"lat": 36.002, "lon": -78.9392}, "destination": {"lat": 36.031, "lon": -78.91}, "vehicle": {"height_m": 4.4, "weight_kg": 20000, "hgv": true}},
-   "expected": {"status": "ok", "signature": "33dee2bb305a", "distance_m": 7557, "duration_s": 732, "warnings": [], "maneuvers": [
+   "expected": {"status": "ok", "signature": "33dee2bb305a", "distance_m": 7557, "duration_s": 728, "warnings": [], "maneuvers": [
       "depart | Head northeast on Perkins Library/Divinity School Service Way | 82 m",
       "turn/right | Turn right onto Telecom Drive | 152 m",
       "turn/left | Turn left onto Research Drive | 352 m",
@@ -659,21 +665,17 @@
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "tractor-trailer 4.15 m: northgate to lakewood", "request": {"origin": {"lat": 36.0211, "lon": -78.9061}, "destination": {"lat": 35.978, "lon": -78.925}, "vehicle": {"height_m": 4.15, "weight_kg": 36000, "hgv": true, "articulated": true, "length_m": 19}},
-   "expected": {"status": "ok", "signature": "2536aaa93a20", "distance_m": 12692, "duration_s": 818, "warnings": ["restriction_detour"], "maneuvers": [
+   "expected": {"status": "ok", "signature": "d12ff1108b81", "distance_m": 15483, "duration_s": 800, "warnings": ["restriction_detour"], "maneuvers": [
       "depart | Head west on I-85 / US-15 / US-70 | 3636 m",
-      "keep/slight_right | Keep right for US-15 S / US-501 S toward Chapel Hill | 4853 m",
-      "off_ramp/slight_right | Take exit 106 | 334 m",
-      "turn/left | Turn left onto West Cornwallis Road | 2226 m",
-      "turn/right | Turn right onto Chapel Hill Road | 75 m",
-      "turn/left | Turn left onto West Cornwallis Road | 205 m",
-      "turn/left | Turn left onto Legion Avenue | 64 m",
-      "turn/right | Turn right onto Durham-Chapel Hill Boulevard | 874 m",
+      "keep/slight_right | Keep right for US-15 S / US-501 S toward Chapel Hill | 6535 m",
+      "off_ramp/slight_left | Take exit 105A for US-15 Business / US-501 Business toward Durham Downtown | 1068 m",
+      "continue/straight | Continue onto Durham-Chapel Hill Boulevard | 3819 m",
       "turn/left | Turn left onto James Street | 310 m",
       "turn/right | Turn right onto Nation Avenue | 115 m",
       "arrive | You have arrived | 0 m"
     ]}},
   {"name": "box truck 13 ft: guess_rd to erwin", "request": {"origin": {"lat": 36.031, "lon": -78.91}, "destination": {"lat": 36.002, "lon": -78.948}, "vehicle": {"height_m": 3.96, "weight_kg": 9000, "hgv": true}},
-   "expected": {"status": "ok", "signature": "8f1ec6e58380", "distance_m": 8699, "duration_s": 637, "warnings": [], "maneuvers": [
+   "expected": {"status": "ok", "signature": "8f1ec6e58380", "distance_m": 8699, "duration_s": 625, "warnings": [], "maneuvers": [
       "depart | Head east | 416 m",
       "turn/right | Turn right onto North Duke Street | 996 m",
       "off_ramp/slight_right | Take the exit onto US-501 | 1020 m",
