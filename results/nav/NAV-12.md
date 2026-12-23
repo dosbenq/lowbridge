@@ -32,6 +32,12 @@ Raw responses: `data/nav12/` (not committed). Tests that pin these numbers: `Tol
 "No toll-free route was found, so this one still has tolls". That path is tested on a fixture graph (`TollsTests`); none of the three trips needed it. Whether the
 joined cell graph hides a toll-free route that exists elsewhere in the US was not measured; the wording says "was found", not "exists".
 
+## The route card in the app (UI test on a simulator)
+
+`TollsUITests.testAvoidTollsRerouteOnTheRouteCard` (app/Lowbridge/UITests, run with `app/scripts/ui_tests.sh -only-testing:LowbridgeUITests/TollsUITests`, needs the network for the US cells; voice muted; passed in 104 s): Chicago to Milwaukee planned from the cells shows
+"Tolls on this route", the Tri-State Tollway, the cost line and 92 mi; switching **Avoid tolls** on the card re-routes to "No tolls", "Toll-free route.", 89 mi, 1 h 32 min.
+Screenshots: `results/nav/img/nav12-tolls-before.jpg` and `nav12-tolls-avoided.jpg`.
+
 ## Data coverage, 51 rows (state of the bundled table, researched 2026-12-22)
 
 Low is the cheapest way to pay (transponder, off-peak), high the dearest (plate or mail, peak); 2-axle car; USD.
@@ -104,5 +110,5 @@ URL), not their documents. US state outlines: US Census Bureau cartographic boun
 - Per-mile ranges treat a plaza-based road as a per-mile rate; a short trip on a long road may be off in either direction. The Illinois figures change on 2027-01-01.
 - Truck rates: all figures are for a 2-axle car. On truck and other non-car profiles the card shows that the route has tolls and where, no price and no fuel line, and says truck toll rates aren't available yet.
 - Fuel uses an assumed 25 mpg and $3.50; reading the vehicle's economy and a local price is not wired.
-- Not measured: toll-edge kilometres per state from the cells (a coverage check against the table), and a full run on a simulator with live cells. The app target was built for the iOS Simulator (see PR), not driven.
+- Not measured: toll-edge kilometres per state from the cells (a coverage check against the table), and 
 - A Mass Pike tag gap suggests OSM `toll=yes` is incomplete on some roads; not checked beyond the three trips.
