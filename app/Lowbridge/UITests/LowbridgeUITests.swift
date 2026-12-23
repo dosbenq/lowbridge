@@ -222,3 +222,42 @@ final class ResumeAndVoiceTests: LowbridgeUITestCase {
         flip(again, to: "0")  // leave the simulator as found
     }
 }
+
+/// NAV-12 (US-16): tolls on the route card and the Avoid tolls switch, on the real US cells (this test needs the network, unlike the others):
+/// Chicago to Milwaukee by I-94 uses the Illinois Tollway (92 mi, tolls); with Avoid tolls on the route is toll-free (about 89 mi).
+final class TollsUITests: LowbridgeUITestCase {
+    func testAvoidTollsRerouteOnTheRouteCard() {
+        app = XCUIApplication()
+        app.launchArguments = ["-uiTest", "YES", "-voiceMuted", "YES", "-route", "41.8781,-87.6298,43.0389,-87.9065", "-camera", "42.4,-87.8,8"]
+        app.launch()
+        let headline = app.staticTexts["toll-headline"]
+        XCTAssertTrue(headline.waitForExistence(timeout: 240), "the toll card never appeared (cells fetch needs the network)")
+        XCTAssertEqual(headline.label, "Tolls on this route")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Fuel about' AND label CONTAINS 'tolls'")).firstMatch.exists, "the cost line with a toll range")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Tri-State'")).firstMatch.exists, "where the tolls are")
+        XCTAssertTrue(app.staticTexts["92 mi · arrive"].exists || app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '92 mi'")).firstMatch.exists, "the toll route is 92 mi")
+        attach("tolls-before")
+
+        let sw = app.switches["avoid-tolls-toggle"]
+        XCTAssertTrue(sw.waitForExistence(timeout: 10), "Avoid tolls switch on the route card")
+        for _ in 0..<3 where sw.value as? String != "1" {
+            sw.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            let end = Date().addingTimeInterval(8)
+            while Date() < end, sw.value as? String != "1" { Thread.sleep(forTimeInterval: 0.5) }
+        }
+        XCTAssertEqual(sw.value as? String, "1", "Avoid tolls on")
+        let free = app.staticTexts["toll-headline"]
+        let ok = NSPredicate(format: "label == 'No tolls'")
+        expectation(for: ok, evaluatedWith: free)
+        waitForExpectations(timeout: 240)
+        XCTAssertTrue(app.staticTexts["Toll-free route."].exists, "toll-free note")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '89 mi'")).firstMatch.exists, "the toll-free route is about 89 mi")
+        attach("tolls-avoided")
+        // leave the saved setting as found
+        for _ in 0..<3 where sw.value as? String != "0" { sw.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap(); Thread.sleep(forTimeInterval: 2) }
+    }
+
+    private func attach(_ name: String) {
+        let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+    }
+}

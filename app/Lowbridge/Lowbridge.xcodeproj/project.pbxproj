@@ -67,6 +67,8 @@
 		CB9100000000000000000101 /* LaneMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9100000000000000000201 /* LaneMotion.swift */; };
 		PL1000000000000000000101 /* SketchPen.swift in Sources */ = {isa = PBXBuildFile; fileRef = PL1000000000000000000201 /* SketchPen.swift */; };
 		PL8000000000000000000101 /* TripScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = PL8000000000000000000201 /* TripScreen.swift */; };
+		NV12000000000000000000101 /* TollCostCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = NV12000000000000000000201 /* TollCostCard.swift */; };
+		NV12000000000000000000102 /* LowbridgeTripCost in Frameworks */ = {isa = PBXBuildFile; productRef = NV12000000000000000000901 /* LowbridgeTripCost */; };
 		PL8000000000000000000102 /* LowbridgeTripScreen in Frameworks */ = {isa = PBXBuildFile; productRef = PL8000000000000000000901 /* LowbridgeTripScreen */; };
 		PL8000000000000000000103 /* LowbridgeTripModel in Frameworks */ = {isa = PBXBuildFile; productRef = PL8000000000000000000902 /* LowbridgeTripModel */; };
 		PL1000000000000000000102 /* LowbridgeSketch in Frameworks */ = {isa = PBXBuildFile; productRef = PL1000000000000000000901 /* LowbridgeSketch */; };
@@ -166,6 +168,7 @@
 		CB7000000000000000000201 /* MotionRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionRecorder.swift; sourceTree = "<group>"; };
 		CB9200000000000000000201 /* SimDrive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimDrive.swift; sourceTree = "<group>"; };
 		CB9100000000000000000201 /* LaneMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaneMotion.swift; sourceTree = "<group>"; };
+		NV12000000000000000000201 /* TollCostCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TollCostCard.swift; sourceTree = "<group>"; };
 		PL8000000000000000000201 /* TripScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripScreen.swift; sourceTree = "<group>"; };
 		PL1000000000000000000201 /* SketchPen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SketchPen.swift; sourceTree = "<group>"; };
 		CB7000000000000000000202 /* MotionRecordingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionRecordingView.swift; sourceTree = "<group>"; };
@@ -214,6 +217,7 @@
 				AB000000000000000000572B /* LowbridgePlaces in Frameworks */,
 				PL1000000000000000000102 /* LowbridgeSketch in Frameworks */,
 				PL8000000000000000000102 /* LowbridgeTripScreen in Frameworks */,
+				NV12000000000000000000102 /* LowbridgeTripCost in Frameworks */,
 				PL8000000000000000000103 /* LowbridgeTripModel in Frameworks */,
 				AB000000000000000000571B /* LowbridgeRegions in Frameworks */,
 				AB0000000000000000000912B /* LowbridgeVoice in Frameworks */,
@@ -311,6 +315,7 @@
 				CB9100000000000000000201 /* LaneMotion.swift */,
 				PL1000000000000000000201 /* SketchPen.swift */,
 				PL8000000000000000000201 /* TripScreen.swift */,
+				NV12000000000000000000201 /* TollCostCard.swift */,
 				CB7000000000000000000202 /* MotionRecordingView.swift */,
 				NV1000000000000000000201 /* Onboarding.swift */,
 				NV1000000000000000000202 /* Assets.xcassets */,
@@ -399,6 +404,7 @@
 				AB000000000000000000906 /* LowbridgePlaces */,
 				PL1000000000000000000901 /* LowbridgeSketch */,
 				PL8000000000000000000901 /* LowbridgeTripScreen */,
+				NV12000000000000000000901 /* LowbridgeTripCost */,
 				PL8000000000000000000902 /* LowbridgeTripModel */,
 				AB000000000000000000907 /* LowbridgeHorizon */,
 			);
@@ -442,6 +448,7 @@
 				AB000000000000000000810 /* XCLocalSwiftPackageReference "../VoiceParser" */,
 				PL1000000000000000000801 /* XCLocalSwiftPackageReference "../Sketch" */,
 				PL8000000000000000000801 /* XCLocalSwiftPackageReference "../TripScreen" */,
+				NV12000000000000000000801 /* XCLocalSwiftPackageReference "../TripCost" */,
 				PL8000000000000000000802 /* XCLocalSwiftPackageReference "../TripModel" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -561,6 +568,7 @@
 				CB9100000000000000000101 /* LaneMotion.swift in Sources */,
 				PL1000000000000000000101 /* SketchPen.swift in Sources */,
 				PL8000000000000000000101 /* TripScreen.swift in Sources */,
+				NV12000000000000000000101 /* TollCostCard.swift in Sources */,
 				CB7000000000000000000102 /* MotionRecordingView.swift in Sources */,
 				NV1000000000000000000101 /* Onboarding.swift in Sources */,
 				AB0000000000000000000106 /* Looks.swift in Sources */,
@@ -777,6 +785,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../Sketch;
 		};
+		NV12000000000000000000801 /* XCLocalSwiftPackageReference "../TripCost" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../TripCost;
+		};
 		PL8000000000000000000801 /* XCLocalSwiftPackageReference "../TripScreen" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../TripScreen;
@@ -843,6 +855,10 @@
 		PL1000000000000000000901 /* LowbridgeSketch */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LowbridgeSketch;
+		};
+		NV12000000000000000000901 /* LowbridgeTripCost */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LowbridgeTripCost;
 		};
 		PL8000000000000000000901 /* LowbridgeTripScreen */ = {
 			isa = XCSwiftPackageProductDependency;

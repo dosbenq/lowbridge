@@ -37,6 +37,7 @@ extension Engine {
         var out = legs[0]
         out.maneuvers = []; out.warnings = []; out.speed_limits = nil; out.road_features = nil; out.lane_moments = []; out.edge_ids = legs.allSatisfy { $0.edge_ids != nil } ? [] : nil
         out.lane_corridors = legs[0].lane_corridors == nil ? nil : []  // LB-066: per leg, re-indexed below
+        out.tolls = legs.allSatisfy { $0.tolls != nil } ? RouteTolls(has_toll: false, length_m: 0, segments: []) : nil  // NAV-12: legs' stretches, offset below
         var before = 0.0  // metres driven before this leg: limits and features are measured from the route start
         var coords: [[Double]] = [], summary: [RouteLeg] = []
         for (i, l) in legs.enumerated() {
@@ -60,6 +61,7 @@ extension Engine {
             out.maneuvers += ms
             if let sl = l.speed_limits { out.speed_limits = (out.speed_limits ?? []) + sl.map { var x = $0; x.from_m += before; x.to_m += before; return x } }
             if let rf = l.road_features { out.road_features = (out.road_features ?? []) + rf.map { var x = $0; x.distance_m += before; return x } }
+            if let t = l.tolls, out.tolls != nil { out.tolls!.segments += t.segments.map { var x = $0; x.from_m += before; return x } }
             if let ids = l.edge_ids, out.edge_ids != nil { out.edge_ids! += ids.first == out.edge_ids!.last ? Array(ids.dropFirst()) : ids }  // a leg starts on the edge the last one ended on
             before += l.distance_m
         }
@@ -68,6 +70,7 @@ extension Engine {
         out.geometry = LineString(coordinates: coords)
         out.snapped_destination = legs[legs.count - 1].snapped_destination
         out.legs = summary
+        if let t = out.tolls { out.tolls = RouteTolls(has_toll: !t.segments.isEmpty, length_m: t.segments.reduce(0) { $0 + $1.length_m }, segments: t.segments) }
         return out
     }
 }
