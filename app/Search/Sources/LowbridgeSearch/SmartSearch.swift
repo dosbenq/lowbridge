@@ -22,7 +22,7 @@ extension SearchIndex {
         options: [.caseInsensitive])
 
     /// The text without a trailing unit ("Ste 105", "#4"), country, ZIP+4 extension, and without the state when it follows a comma.
-    static func cleanText(_ text: String, region: String) -> String {
+    static func cleanText(_ text: String, states: [String]) -> String {
         var t = text
         func drop(_ pattern: String) {
             guard let r = t.range(of: pattern, options: [.regularExpression, .caseInsensitive]) else { return }
@@ -31,14 +31,20 @@ extension SearchIndex {
         }
         drop(#"[,\s]+(usa|u\.s\.a\.?|united states( of america)?)\s*$"#)
         drop(#"(?<=\b\d{5})-\d{0,4}\s*$"#)
-        if let code = stateCodes[region] {
-            let name = region.replacingOccurrences(of: "-", with: " ")
+        for region in states {
+            guard let code = stateCodes[region] else { continue }
+            // ", New York" and ", Washington" name the city as often as the state: only their codes are dropped
+            let name = cityStates.contains(region) ? code : region.replacingOccurrences(of: "-", with: " ")
             drop(#",\s*(\#(code)|\#(name)|\#(code.map(String.init).joined(separator: #"\.?"#))\.?)(?=[,\s]*(\d{5})?\s*$)"#)
         }
         // a unit only after a house number: "Unit 2 Brewing" is a name
         if t.first?.isNumber == true, let m = unitPattern.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)),
            let r = Range(m.range, in: t), t[..<r.lowerBound].split(separator: " ").count >= 2 {
             t.removeSubrange(r)
+        }
+        if t.first?.isNumber == true, t.split(separator: " ").count >= 3 {   // "801 Broadway 5th Floor", "1134 E Fletcher Ave A1"
+            drop(#"[,\s]+\d+(st|nd|rd|th)\s+(floor|fl)\.?\s*$"#)
+            if t.split(separator: " ").count >= 4 { drop(#"\s+[a-z]\d{1,3}\s*$"#) }
         }
         // "addr, Durham, NC 27705": the unit may sit before the town
         if t.first?.isNumber == true, t.contains(",") {
@@ -48,18 +54,28 @@ extension SearchIndex {
         return t
     }
 
+    /// States that share their name with a big city.
+    static let cityStates: Set<String> = ["new-york", "washington"]
+
+    /// `w` without a state of this index at its end (its code or its whole name), or nil when it ends with none.
+    func withoutState(_ w: [String]) -> [String]? {
+        for s in states {
+            guard let code = Self.stateCodes[s] else { continue }
+            if w.count > 1, w.last == code { return Array(w.dropLast()) }
+            let name = s.split(separator: "-").map(String.init)
+            if !Self.cityStates.contains(s), w.count > name.count, Array(w.suffix(name.count)) == name { return Array(w.dropLast(name.count)) }
+        }
+        return nil
+    }
+
     /// A town named at the end of the words ("sweet talk cafe apex", "coffee in chapel hill"), and the words before it.
     struct TownSplit { var rest: [String]; var town: Coordinate; var townWords: [String]; var preposition: Bool }
 
     func townSplit(_ words: [String], focus: Coordinate?) -> TownSplit? {
         var w = words
-        var zip: String?
-        if w.count > 1, let l = w.last, l.count == 5, l.allSatisfy(\.isNumber) { zip = l; w.removeLast() }
-        if let code = Self.stateCodes[region] {
-            let name = region.split(separator: "-").map(String.init)
-            if w.count > 1, w.last == code { w.removeLast() } else if w.count > name.count, Array(w.suffix(name.count)) == name { w.removeLast(name.count) }
-        }
-        _ = zip
+        if w.count > 1, let l = w.last, l.count == 5, l.allSatisfy(\.isNumber) { w.removeLast() }
+        w = withoutState(w) ?? w
+        guard w.count > 1 else { return nil }
         for n in stride(from: min(3, w.count - 1), through: 1, by: -1) {
             let tail = w.suffix(n).map(Self.strip)
             guard let c = townCentre(Array(tail), focus: focus) else { continue }
@@ -80,15 +96,15 @@ extension SearchIndex {
             SELECT p.name, p.lat_e7, p.lon_e7, p.rank FROM place_fts CROSS JOIN place p ON p.id = place_fts.rowid
             WHERE place_fts MATCH ?1 AND p.kind = 2 AND p.detail IN ('city', 'town', 'village', 'suburb', 'hamlet') LIMIT 300
             """
-        var st: OpaquePointer?
-        defer { sqlite3_finalize(st) }
-        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return nil }
-        sqlite3_bind_text(st, 1, "name : (\(m))", -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+        let rows: [(Coordinate, Int)] = (try? each { p in
+            try p.rows(sql, bind: { bindText($0, 1, "name : (\(m))") }) { st -> (Coordinate, Int)? in
+                guard Self.tokens(Self.text(st, 0)) == tokens else { return nil }
+                return (Coordinate(lat: Double(sqlite3_column_int64(st, 1)) / 1e7, lon: Double(sqlite3_column_int64(st, 2)) / 1e7), Int(sqlite3_column_int(st, 3)))
+            }
+        }) ?? []
         var best: (c: Coordinate, rank: Int, d: Double)?
-        while sqlite3_step(st) == SQLITE_ROW {
-            guard Self.tokens(Self.text(st, 0)) == tokens else { continue }
-            let c = Coordinate(lat: Double(sqlite3_column_int64(st, 1)) / 1e7, lon: Double(sqlite3_column_int64(st, 2)) / 1e7)
-            let rank = Int(sqlite3_column_int(st, 3)), d = focus.map { Self.haversine($0, c) } ?? 0
+        for (c, rank) in rows {
+            let d = focus.map { Self.haversine($0, c) } ?? 0
             if best.map({ (rank, -d) > ($0.rank, -$0.d) }) ?? true { best = (c, rank, d) }
         }
         return best?.c
@@ -97,7 +113,7 @@ extension SearchIndex {
     /// Ordinary search with the readings above. `category` results for "coffee in raleigh" come from here too.
     func smartResults(_ q: SearchQuery, limit: Int, wide: Bool) throws -> [SearchResult] {
         var q0 = q
-        q0.text = Self.cleanText(q.text, region: region)
+        q0.text = Self.cleanText(q.text, states: states)
         var words = Self.queryWords(q0.text)
         let plain = words.words.map(Self.strip)
         guard !plain.isEmpty else { return [] }
@@ -150,13 +166,12 @@ extension SearchIndex {
         if out.isEmpty || (number == nil && !out.contains { Self.isComplete(name: $0.name, words) }) {
             out = try withTown(q0, words, q.focus, out, limit: limit)
         }
-        if out.isEmpty, plain.count >= 2, let code = Self.stateCodes[region] {
+        if out.isEmpty, plain.count >= 2 {
             // "cary nc" with no comma, and nothing else matched
-            let name = region.split(separator: "-").map(String.init)
             var w = words.words
             var zip: [String] = []
             if let l = w.last, l.count == 5, l.allSatisfy(\.isNumber) { zip = [w.removeLast()] }
-            if w.count > 1, w.last == code { w.removeLast() } else if w.count > name.count, Array(w.suffix(name.count)) == name { w.removeLast(name.count) } else { w = [] }
+            w = withoutState(w) ?? []
             if !w.isEmpty {
                 var s = q0; s.text = (w + zip).joined(separator: " ") + " "
                 out = try textResults(s, limit: limit)
@@ -172,8 +187,36 @@ extension SearchIndex {
             out.sort { ($1.score, $0.name.count, $0.id) < ($0.score, $1.name.count, $1.id) }
             out = Array(out.prefix(limit))
         }
+        if out.isEmpty, number == nil, !wide { out = try withFewerWords(q0, words, limit) }
         return out
     }
+
+    /// Nothing has all the words: the name may be shorter or a little different in the data ("popeyes louisiana kitchen", "the squeeze").
+    /// Without the words no name has, then without one word, the first word kept as long as possible: it names more than the last one does.
+    private func withFewerWords(_ q: SearchQuery, _ words: QueryWords, _ limit: Int) throws -> [SearchResult] {
+        let ws = words.words.map(Self.strip)
+        guard (2...8).contains(ws.count) else { return [] }
+        let counts = termCounts(Set(ws))
+        func search(_ w: [String]) throws -> [SearchResult] {
+            guard w.joined().count >= 4, w.contains(where: { !Self.fillers.contains($0) && !Self.streetWords.contains($0) }) else { return [] }
+            var s = q
+            s.text = w.joined(separator: " ") + " "
+            return try textResults(s, limit: limit, expand: false).map { var r = $0; r.score *= Self.relaxedWeight; return r }
+        }
+        var keep = words.words.filter { !Self.fillers.contains(Self.strip($0)) && counts[Self.strip($0)] != nil }
+        if keep.isEmpty { return [] }
+        if keep.count < ws.count { let r = try search(keep); if !r.isEmpty { return r } }
+        for i in stride(from: keep.count - 1, through: 1, by: -1) where keep.count > 2 {
+            var w = keep; w.remove(at: i)
+            let r = try search(w)
+            if !r.isEmpty { return r }
+        }
+        // the first word alone only when it is a name, not a word half the shops share
+        if keep.count > 1, let n = counts[Self.strip(keep[0])], n < 500, StopCategories.resolve(keep[0]) == nil { let r = try search([keep[0]]); if !r.isEmpty { return r } }
+        keep.removeFirst()
+        return keep.count > 1 ? try search(keep) : []
+    }
+    private static let fillers: Set<String> = ["the", "of", "and", "at", "by", "a", "an", "for", "inc", "llc", "co", "corp", "ltd"]
 
     static let streetWords: Set<String> = Set(abbreviations.keys).union(abbreviations.values.flatMap { $0 }).union(["way", "n", "s", "e", "w"])
 
@@ -277,12 +320,10 @@ extension SearchIndex {
         var rest = Array(words.words.dropFirst())
         // "7 e..." is more likely the start of a name than of an address
         guard rest.count >= 2 || Self.strip(rest.first ?? "").count >= 3 else { return out }
-        if let code = Self.stateCodes[region], rest.count > 1 {
-            let name = region.split(separator: "-").map(String.init)
+        if rest.count > 1 {
             var zip: [String] = []
-            if let l = rest.last, l.count == 5, l.allSatisfy(\.isNumber), rest.count > 1 { zip = [rest.removeLast()] }
-            if rest.count > 1, rest.last == code { rest.removeLast() } else if rest.count > name.count, Array(rest.suffix(name.count)) == name { rest.removeLast(name.count) }
-            rest += zip
+            if let l = rest.last, l.count == 5, l.allSatisfy(\.isNumber) { zip = [rest.removeLast()] }
+            rest = (withoutState(rest) ?? rest) + zip
         }
         out.rest = rest
         var exact: [SearchResult] = [], nearest: [(SearchResult, Int)] = []
@@ -385,26 +426,29 @@ extension SearchIndex {
             sql += " ORDER BY (s.lat_e5 - \(Int(f.lat * 1e5))) * (s.lat_e5 - \(Int(f.lat * 1e5))) + (s.lon_e5 - \(Int(f.lon * 1e5))) * (s.lon_e5 - \(Int(f.lon * 1e5))) * \(c * c)"
         }
         sql += " LIMIT 400"
-        var st: OpaquePointer?
-        defer { sqlite3_finalize(st) }
-        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { throw SearchError.invalidQuery(String(cString: sqlite3_errmsg(db))) }
-        sqlite3_bind_text(st, 1, m, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
-        var out: [AddressStreet] = []
-        var rc = sqlite3_step(st)
-        while rc == SQLITE_ROW {
-            let len = Int(sqlite3_column_bytes(st, 5))
-            let bytes = sqlite3_column_blob(st, 5).map { Array(UnsafeRawBufferPointer(start: $0, count: len)) } ?? []
-            out.append(AddressStreet(id: Int(sqlite3_column_int64(st, 0)), name: Self.text(st, 1), context: Self.text(st, 2),
-                                     lat0: Int(sqlite3_column_int64(st, 3)), lon0: Int(sqlite3_column_int64(st, 4)), points: bytes))
-            rc = sqlite3_step(st)
+        var out: [AddressStreet] = try each { p in
+            guard p.hasAddressPoints else { return [] }
+            return try p.rows(sql, bind: { bindText($0, 1, m) }) { st in
+                let len = Int(sqlite3_column_bytes(st, 5))
+                let bytes = sqlite3_column_blob(st, 5).map { Array(UnsafeRawBufferPointer(start: $0, count: len)) } ?? []
+                return AddressStreet(id: Int(sqlite3_column_int64(st, 0)), name: Self.text(st, 1), context: Self.text(st, 2),
+                                     lat0: Int(sqlite3_column_int64(st, 3)), lon0: Int(sqlite3_column_int64(st, 4)), points: bytes)
+            }
         }
-        guard rc == SQLITE_DONE else { throw SearchError.invalidQuery(String(cString: sqlite3_errmsg(db))) }
+        if parts.count > 1, out.count > 400 {
+            if let f = q.focus {
+                let c = cos(f.lat * .pi / 180)
+                func d(_ s: AddressStreet) -> Double { let y = Double(s.lat0) - f.lat * 1e5, x = (Double(s.lon0) - f.lon * 1e5) * c; return x * x + y * y }
+                out.sort { (d($0), $0.id) < (d($1), $1.id) }
+            }
+            out.removeLast(out.count - 400)
+        }
         return out
     }
 
     /// Readings with one street word corrected from the address table's own words, when that word is in no street name.
     private func addressTypos(_ q: QueryWords) -> [QueryWords] {
-        guard sqlite3_exec(db, "CREATE VIRTUAL TABLE IF NOT EXISTS temp.lb_addr_vocab USING fts5vocab(main, addr_fts, row)", nil, nil, nil) == SQLITE_OK else { return [] }
+        guard hasAddressPoints else { return [] }
         let ws = q.words.map(Self.strip)
         var out: [QueryWords] = []
         for (i, w) in ws.enumerated() where w.count >= 4 && w.count <= 24 && w.allSatisfy(\.isLetter) {
@@ -415,21 +459,12 @@ extension SearchIndex {
             var seen = Set<String>()
             for start in [String(c.prefix(2)), String([c[1], c[0]]), String([c[0], c[2]]), String(c.prefix(1))] {
                 if start.count == 1 && !fixes.isEmpty { break }
-                var st: OpaquePointer?
-                defer { sqlite3_finalize(st) }
-                let sql = "SELECT term, doc FROM temp.lb_addr_vocab WHERE term >= ?1 AND term < ?2 AND length(term) >= ?3"
-                guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return out }
-                let next = String(start.dropLast()) + String(UnicodeScalar(start.unicodeScalars.last!.value + 1)!)
-                sqlite3_bind_text(st, 1, start, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
-                sqlite3_bind_text(st, 2, next, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
-                sqlite3_bind_int(st, 3, Int32(w.count - 1))
-                while sqlite3_step(st) == SQLITE_ROW {
-                    let t = Self.text(st, 0)
+                for (t, n) in terms(startingWith: start, lengths: (w.count - 1)...200, addresses: true) {
                     if t == w || (typing && t.hasPrefix(w)) { known = true; break }
                     guard t.count <= (typing ? 40 : w.count + 1), seen.insert(t).inserted else { continue }
                     var d = Self.editDistance(w, t)
                     if typing { for k in [w.count - 1, w.count, w.count + 1] where k > 0 && k <= t.count { d = min(d, Self.editDistance(w, String(t.prefix(k)))) } }
-                    if d <= 1 { fixes.append((t, d, Int(sqlite3_column_int64(st, 1)))) }
+                    if d <= 1 { fixes.append((t, d, n)) }
                 }
                 if known { break }
             }

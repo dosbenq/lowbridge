@@ -117,6 +117,24 @@ final class SmartSearchTests: XCTestCase {
         XCTAssertEqual(try first(try makeIndex(), "932 S Cross St")?.name, "932 Cross Street")
     }
 
+    func testNameWithAWordTheDataDoesNotHave() throws {
+        let idx = try makeIndex()
+        for q in ["The Sweet Talk Cafe", "Sweet Talk Cafe Downtown", "sweet talk coffeehouse cafe", "Cocoa Cinnamon Lakewood"] {
+            XCTAssertEqual(try first(idx, q)?.name, q.lowercased().contains("cocoa") ? "Cocoa Cinnamon" : "Sweet Talk Cafe", q)
+        }
+        XCTAssertNil(try first(idx, "zzyzx qwerty"))
+    }
+
+    func testFloorsAndUnitsAfterAnAddress() {
+        func clean(_ s: String) -> String { SearchIndex.cleanText(s, states: ["washington"]) }
+        XCTAssertEqual(clean("801 Broadway 5th Floor"), "801 Broadway")
+        XCTAssertEqual(clean("1134 E Fletcher Ave A1"), "1134 E Fletcher Ave")
+        XCTAssertEqual(clean("801 5th Ave"), "801 5th Ave")
+        XCTAssertEqual(clean("Floor and Decor 5th Floor"), "Floor and Decor 5th Floor")
+        XCTAssertEqual(clean("500 Pine St, Seattle, WA"), "500 Pine St, Seattle")
+        XCTAssertEqual(clean("500 Pine St, Washington"), "500 Pine St, Washington")   // the city as often as the state
+    }
+
     func testPackedPoints() {
         let b: [UInt8] = [100, 1, 2, 4, 3, 4, 0x80, 0x01, 5, 6]   // 100, 104, 232
         XCTAssertEqual(SearchIndex.point(in: b, number: 104)?.lat, 3)
@@ -126,7 +144,7 @@ final class SmartSearchTests: XCTestCase {
     }
 
     func testCleanText() {
-        func clean(_ s: String) -> String { SearchIndex.cleanText(s, region: "north-carolina") }
+        func clean(_ s: String) -> String { SearchIndex.cleanText(s, states: ["north-carolina"]) }
         XCTAssertEqual(clean("Cary, NC"), "Cary")
         XCTAssertEqual(clean("Cary, N.C."), "Cary")
         XCTAssertEqual(clean("1 Main St, Cary, NC 27511-1234"), "1 Main St, Cary 27511-1234".replacingOccurrences(of: "-1234", with: ""))
@@ -135,7 +153,7 @@ final class SmartSearchTests: XCTestCase {
         XCTAssertEqual(clean("Unit 2 Brewing"), "Unit 2 Brewing")
         XCTAssertEqual(clean("University of North Carolina"), "University of North Carolina")
         XCTAssertEqual(clean("usa"), "usa")
-        XCTAssertEqual(SearchIndex.cleanText("Cary, NC", region: "test"), "Cary, NC")
+        XCTAssertEqual(SearchIndex.cleanText("Cary, NC", states: ["test"]), "Cary, NC")
     }
 
     func testTownNameFirst() throws {
