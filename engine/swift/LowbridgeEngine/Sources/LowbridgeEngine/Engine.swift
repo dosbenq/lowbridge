@@ -322,22 +322,27 @@ public final class Engine {
             if !hit.isEmpty { r = run(o) }
         }
         search()
+        if r == nil && ctx.cancelled { throw RouteError.cancelled }  // the search stopped early: not "no route"
         // Nodes the route can leave the origin's edge by / come onto the destination's edge by.
         let outNodes = oe.filter { !hard.contains(UInt32($0.0)) }.map { graph.target($0.0) } + ends(so)
         let inNodes = de.filter { !hard.contains(UInt32($0.0)) }.map { graph.source($0.0) } + ends(sd)
         // No route: an end may be closed in by destination-only roads, which are open to exactly that trip (#341, VehicleAccess.swift).
         var openOut = Set<UInt32>(), openIn = Set<UInt32>()
-        if r == nil, !destClosed.isEmpty, !ctx.cancelled {
-            openOut = vf.openedAtEnds(destClosed, hard: hard, nodes: outNodes, forward: true)
-            openIn = vf.openedAtEnds(destClosed, hard: hard, nodes: inNodes, forward: false)
+        if r == nil, !destClosed.isEmpty {
+            // Once with the vehicle's closed roads as walls, and once without: what a car could leave over tells the error below which limit
+            // stops this vehicle. `hard` stays closed for the vehicle's own search either way.
+            for h in vehBlocks.isEmpty ? [hard] : [hard, []] {
+                openOut.formUnion(vf.openedAtEnds(destClosed, hard: h, nodes: outNodes, forward: true))
+                openIn.formUnion(vf.openedAtEnds(destClosed, hard: h, nodes: inNodes, forward: false))
+            }
             if !(openOut.isEmpty && openIn.isEmpty) {
                 free.blocked = destClosed.subtracting(openOut).subtracting(openIn)
                 o.blocked = hard.union(free.blocked)
                 search()
+                if r == nil && ctx.cancelled { throw RouteError.cancelled }
             }
         }
         guard let r else {
-            if ctx.cancelled { throw RouteError.cancelled }  // the search stopped early: not "no route"
             if hit.isEmpty {
                 var u = o; u.blocked.subtract(destClosed)
                 if !destClosed.isEmpty && run(u) != nil { throw RouteError(code: "no_legal_route", message: "every route passes through a destination-only road") }
