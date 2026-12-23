@@ -77,6 +77,9 @@ public struct ArrivalLatch: Equatable, Sendable {
         return streak >= Self.streakNeeded
     }
     public mutating func reset() { streak = 0 }
+
+    /// The accuracy the latch is fed for a fix: a position that is only estimated (dead reckoning, `approximate`) is not a fix, so it gets -1 and never counts.
+    public static func accuracy(approximate: Bool, horizontalAccuracy: Double) -> Double { approximate ? -1 : horizontalAccuracy }
 }
 
 // MARK: parking
