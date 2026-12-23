@@ -76,7 +76,7 @@ extension CellRouter {
         var widened = 0, leftOut: UInt8?
         let away = Avoid(tolls: avoid.tolls, highways: avoid.highways, ferries: avoid.ferries)
         /// The longest time (ms, avoided roads at the search's price) of each leg that `filter.possible` was made for.
-        var bounded = trips.map { _ in UInt64(0) }
+        var bounded = trips.map { _ in UInt64(0) }, tightened = false
         for it in 0..<config.maxIterations {
             stats.iterations = it + 1
             if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
@@ -122,7 +122,7 @@ extension CellRouter {
                         for i in paid.indices { bounded[i] = max(bounded[i], paid[i] + 10_000); limit[i] = max(limit[i], Double(bounded[i]) / 1000 * margin) }
                         filter.highway!.tiles.formUnion(corridor().tiles)
                         hw = highwayCells(filter.highway!, zh)
-                        filter.possible = try possibleRoads(stops, &local, hw, bounded, away, floor: floor, leftOut: &leftOut, cancel: cancel)
+                        filter.possible = try possibleRoads(stops, &local, hw, &bounded, away, floor: floor, leftOut: &leftOut, tightened: &tightened, cancel: cancel)
                     }
                 }
             } else {
@@ -167,7 +167,9 @@ extension CellRouter {
     }
 
     /// The roads that can be on a route of at most `limit` ms a leg. Adds to `local` the cells such a route could pass through, until there are none.
-    private func possibleRoads(_ stops: [Coordinate], _ local: inout Set<CellTile>, _ hw: Set<CellTile>, _ limit: [UInt64], _ away: Avoid, floor: SearchFloor, leftOut: inout UInt8?,
+    /// When these are a little over the road budget, `limit` is lowered once a trip: the first route found can be a good deal slower than the best. If the best on what is
+    /// left is within the lower limit, no road was missed; if not, the next bound is made for its time.
+    private func possibleRoads(_ stops: [Coordinate], _ local: inout Set<CellTile>, _ hw: Set<CellTile>, _ limit: inout [UInt64], _ away: Avoid, floor: SearchFloor, leftOut: inout UInt8?, tightened: inout Bool,
                                cancel: CancelToken?) throws -> [String: [Bool]] {
         while true {
             defer { release() }
@@ -179,6 +181,19 @@ extension CellRouter {
                 more.formUnion(g.mark(ab.0, ab.1, limit: limit[i], into: &keep, zoom: store.index.levels["local"]!.zoom) { exists("local", $0) })
             }
             trace?("bound: \(keep.reduce(0) { $0 + ($1 ? 1 : 0) }) of \(keep.count) roads possible, \(more.count) more cells")
+            let count = keep.reduce(0) { $0 + ($1 ? 1 : 0) }, most = config.long?.maxRoads ?? .max
+            if more.isEmpty, !tightened, count > most, count / 3 < most / 2 {
+                tightened = true
+                let legs = Array(zip(stops, stops.dropFirst())), least = legs.indices.map { g.least(legs[$0].0, legs[$0].1, limit: limit[$0]) ?? limit[$0] }
+                for part in [2, 4, 8] as [UInt64] {
+                    let lower = limit.indices.map { least[$0] + (limit[$0] - least[$0]) / part }
+                    var some = [Bool](repeating: false, count: g.tgt.count)
+                    for (i, ab) in legs.enumerated() { _ = g.mark(ab.0, ab.1, limit: lower[i], into: &some, zoom: store.index.levels["local"]!.zoom) { _ in false } }
+                    let n = some.reduce(0) { $0 + ($1 ? 1 : 0) }
+                    trace?("bound: \(n) roads possible with 1/\(part) of the time to spare")
+                    if n <= most { keep = some; limit = lower; break }
+                }
+            }
             if more.isEmpty {
                 let got = try g.trim(&keep, read, to: config.long?.maxRoads ?? .max) { self.trace?($0) }
                 leftOut = got.class ?? leftOut

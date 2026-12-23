@@ -190,6 +190,12 @@ struct BoundGraph {
         return t
     }
 
+    /// The least time between two places over these roads, in ms; nil when it is over `limit`.
+    func least(_ a: Coordinate, _ b: Coordinate, limit: UInt64) -> UInt64? {
+        let f = times(a, b, limit: limit, forward: true), t = times(b, a, limit: limit, forward: false)
+        return f.indices.lazy.filter { f[$0] != .max && t[$0] != .max }.map { UInt64(f[$0]) + UInt64(t[$0]) }.min().flatMap { $0 <= limit ? $0 : nil }
+    }
+
     /// Marks in `keep` every road that a route of at most `limit` ms from `a` to `b` can use, and returns the local cells that are not loaded and that such a
     /// route could pass through: it would leave the known roads at one node and come back at another, no faster than `localKmh` in a straight line,
     /// and there no later than the known roads get to it.
