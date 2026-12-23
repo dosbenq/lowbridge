@@ -69,6 +69,7 @@ struct VehicleProfileView: View {
                 } else {
                     Section { } footer: { Text("No size limits are checked for a car.") }
                 }
+                VehicleMarkerPicker()
             }
             .navigationTitle("Vehicle")
             .navigationBarTitleDisplayMode(.inline)

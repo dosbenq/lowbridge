@@ -91,8 +91,8 @@ final class Positioning {
 extension RouteModel {
     /// What the map draws apart from the system's location dot (ApproxPosition.swift).
     var positionMarker: PositionMarker? {
-        if let a = approximatePosition { return PositionMarker(coordinate: a, approximate: true, follow: GPXDrive.shared.active) }
-        if GPXDrive.shared.active, let h = here { return PositionMarker(coordinate: h, approximate: false, follow: true) }
+        if let a = approximatePosition { return PositionMarker(coordinate: a, approximate: true, follow: GPXDrive.shared.active, heading: heading) }
+        if GPXDrive.shared.active, let h = here { return PositionMarker(coordinate: h, approximate: false, follow: true, heading: heading) }
         return nil
     }
 
