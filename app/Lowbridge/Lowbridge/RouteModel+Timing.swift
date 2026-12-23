@@ -3,6 +3,7 @@ import Foundation
 import LowbridgeEngine
 import LowbridgeGuidance
 import LowbridgeRegions
+import LowbridgeTripPlanner
 
 /// NAV-22 (US-31): depart-at, arrive-by and what the route-choice screen needs from the model. The state itself (`tripTime`,
 /// `panelHeight`, `previewFits`, `timingNote`) lives in Routing.swift as stored properties; everything that acts on it is here.
@@ -10,7 +11,8 @@ extension RouteModel {
     /// The time the driver would leave: the chosen departure, else now.
     var departureDate: Date { DepartureOverride.shared.departure() ?? Date() }
 
-    func arrival(of r: Route) -> Date { departureDate.addingTimeInterval(r.duration_s) }
+    /// The arrival at the destination: the drive and 5 minutes at each stop (the solver's `dwellMin`), so it agrees with the trip sheet.
+    func arrival(of r: Route) -> Date { departureDate.addingTimeInterval(r.duration_s + SolverConfig().dwellMin * 60 * Double(max((r.legs?.count ?? 1) - 1, 0))) }
 
     /// Called by `tripTime`'s didSet: the requests now carry the new time.
     func timingChanged() {
@@ -21,14 +23,20 @@ extension RouteModel {
     /// Arrive-by: the first route was asked for with the previous duration as a guess; ask again at the departure that makes it end on time,
     /// until the departure and the route agree (3 requests at most). Returns the route to carry on with. Depart-at and now: unchanged.
     func refineArriveBy(_ mine: Int, _ first: Route, _ o: CLLocationCoordinate2D, _ d: CLLocationCoordinate2D) async -> Route {
-        guard case .arriveBy(let arrival) = tripTime, !navigating else { return first }
+        guard case .arriveBy(let deadline) = tripTime, !navigating else { return first }
+        // NAV-25: the route ends `dwell` before the deadline, and with the solver's buffer (trip_plan.md): 5 min at each stop, 10% of the
+        // driving time between 5 and 15 min. `arrival` is the time the car should be at the destination; the note and the trip sheet
+        // (`TripSchedule`) count the stop time and the buffer on top of it.
+        let cfg = SolverConfig()
+        let stopS = cfg.dwellMin * 60 * Double(remainingStops(passed: 0).count)
+        let arrival = deadline.addingTimeInterval(-stopS - cfg.bufferS(driveS: first.duration_s))
         let ov = DepartureOverride.shared
         let now = Date()
         let used = ov.departure(now: now) ?? now
         let wanted = max(arrival.addingTimeInterval(-first.duration_s), now)
         ov.setExplicit(used, hint: first.duration_s)
         if abs(wanted.timeIntervalSince(used)) <= 120 {  // the guess was right: nothing more to ask
-            timingNote = Self.arriveNote(arrival: arrival, departure: wanted, duration: first.duration_s, now: now)
+            timingNote = Self.arriveNote(arrival: deadline, departure: wanted, duration: first.duration_s + stopS, now: now)
             return first
         }
         var latest = first
@@ -43,7 +51,7 @@ extension RouteModel {
         }
         guard mine == seq, let res = result else { return first }
         ov.setExplicit(res.departure, hint: res.duration_s)
-        timingNote = Self.arriveNote(arrival: arrival, departure: res.departure, duration: res.duration_s, now: now)
+        timingNote = Self.arriveNote(arrival: deadline, departure: res.departure, duration: res.duration_s + stopS, now: now)
         print("ROUTE_ARRIVE_BY", "passes=\(res.passes) converged=\(res.converged) late_s=\(Int(res.late_s)) duration_s=\(Int(res.duration_s))")
         if latest.duration_s != first.duration_s || latest.distance_m != first.distance_m {
             routes = [latest]; selected = 0
