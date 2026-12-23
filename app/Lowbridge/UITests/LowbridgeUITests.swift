@@ -551,7 +551,7 @@ final class TripStopsUITests: LowbridgeUITestCase {
         waitStatus(["route=1"], timeout: 120)
         addStop(chip: "fuel")
         openTrip()
-        let line = app.descendants(matching: .any).matching(identifier: "trip-deadline").firstMatch
+        let line = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'trip-deadline' AND label BEGINSWITH 'Arrive'")).firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: 20), "deadline line")
         let l = line.label
         XCTAssertTrue(l.hasPrefix("Arrive ") && l.contains(" before "), l)
@@ -567,7 +567,7 @@ final class TripStopsUITests: LowbridgeUITestCase {
         waitStatus(["route=1"], timeout: 120)
         addStop(chip: "fuel")
         openTrip()
-        let line = app.descendants(matching: .any).matching(identifier: "trip-deadline").firstMatch
+        let line = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'trip-deadline' AND label BEGINSWITH 'Arrive'")).firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: 20))
         XCTAssertTrue(line.label.contains(" after "), "late: \(line.label)")
         XCTAssertTrue(any("trip-advice").exists, "what to do")
