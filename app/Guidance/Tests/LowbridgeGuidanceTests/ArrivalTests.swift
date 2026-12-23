@@ -235,4 +235,25 @@ final class ArrivalLatchTests: XCTestCase {
         XCTAssertFalse(l.latches(arrived: true, accuracy_m: 65))
         XCTAssertTrue(l.latches(arrived: true, accuracy_m: 65))
     }
+
+    /// Routing.swift passes accuracy -1 while the position is only estimated (dead reckoning): arrived fixes then never latch, however many come,
+    /// and they reset a streak a real mediocre fix had started; the first real fix near the end latches.
+    func testAccuracyFedToTheLatchIsMinusOneWhenEstimated() {
+        XCTAssertEqual(ArrivalLatch.accuracy(approximate: true, horizontalAccuracy: 5), -1)
+        XCTAssertEqual(ArrivalLatch.accuracy(approximate: false, horizontalAccuracy: 5), 5)
+        var l = ArrivalLatch()
+        XCTAssertFalse(l.latches(arrived: true, accuracy_m: ArrivalLatch.accuracy(approximate: true, horizontalAccuracy: 5)))
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: ArrivalLatch.accuracy(approximate: false, horizontalAccuracy: 5)))
+    }
+
+    func testEstimatedPositionNeverLatchesAndARealFixThenDoes() {
+        var l = ArrivalLatch()
+        for _ in 0..<10 { XCTAssertFalse(l.latches(arrived: true, accuracy_m: -1)) }
+        XCTAssertTrue(l.latches(arrived: true, accuracy_m: 5))
+        var m = ArrivalLatch()
+        XCTAssertFalse(m.latches(arrived: true, accuracy_m: 40))   // first mediocre real fix
+        XCTAssertFalse(m.latches(arrived: true, accuracy_m: -1))   // an estimate in between resets the streak
+        XCTAssertFalse(m.latches(arrived: true, accuracy_m: 40))   // so this is the first again
+        XCTAssertTrue(m.latches(arrived: true, accuracy_m: 40))
+    }
 }
