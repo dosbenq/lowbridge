@@ -38,6 +38,9 @@ public struct TripSchedule: Equatable {
     public let rows: [ScheduleRow]
     public let arrival: Date
     public let driveS: Double, stopS: Double
+    /// The whole trip as the header says it: the drive and the stop time, and the distance.
+    public var totalS: Double { driveS + stopS }
+    public let distanceM: Double
     public let deadline: DeadlineCheck?
 
     /// - `departure`: when the car leaves (now, or the planned time).
@@ -54,7 +57,7 @@ public struct TripSchedule: Equatable {
         self.rows = rows
         arrival = t
         let drive = legs.reduce(0) { $0 + $1.durationS }, stops = config.dwellMin * 60 * Double(max(legs.count - 1, 0)), end = t
-        driveS = drive; stopS = stops
+        driveS = drive; stopS = stops; distanceM = legs.reduce(0) { $0 + $1.distanceM }
         self.deadline = deadline.map { Self.check(deadline: $0, arrival: end, driveS: drive, stopS: stops, config: config) }
     }
 

@@ -36,6 +36,8 @@ final class AlongSheetTests: XCTestCase {
         XCTAssertEqual(r.minutesText, "+3 min")
         XCTAssertEqual(r.detail, "Gas station · 4.0 mi ahead · on the right")  // brand equal to the name is not repeated
         XCTAssertEqual(r.absoluteAlongM, 7437)
+        XCTAssertEqual(r.sideCaption, "on your right"); XCTAssertEqual(r.subtitle, "Gas station · 4.0 mi ahead")
+        XCTAssertEqual(AlongSheetModel.icon(forCategory: "fuel"), "fuelpump.fill"); XCTAssertEqual(AlongSheetModel.icon(forCategory: nil), "mappin.circle.fill")
         let b = AlongRow(stop(2, "Travel Center", brand: "Pilot", along: 800, onRoute: true), side: .onRoute)
         XCTAssertEqual(b.minutesText, "on route")
         XCTAssertEqual(b.detail, "Gas station · Pilot · 0.5 mi ahead · on your route")

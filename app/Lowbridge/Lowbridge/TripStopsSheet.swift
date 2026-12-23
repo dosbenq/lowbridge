@@ -63,30 +63,44 @@ struct TripStopsSheet: View {
     var body: some View {
         let sched = model.tripSchedule(), text = ScheduleText(), now = Date()
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Trip").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("YOUR TRIP").font(Theme.Text.minimum.weight(.bold)).tracking(1).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                    if let s = sched {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(RoutePanel.duration(s.totalS)).font(Theme.Text.sheetTitle).accessibilityIdentifier("trip-total")
+                            Text("\(RoutePanel.distance(s.distanceM)) · \(model.stops.count) stop\(model.stops.count == 1 ? "" : "s")")
+                                .font(Theme.Text.secondary).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 Spacer()
                 Button("Done") { dismiss() }.font(.body.weight(.semibold)).frame(minHeight: Theme.Size.minTap).accessibilityIdentifier("trip-done")
             }
-            Button { picking = true } label: {
-                Label(deadlineChip, systemImage: model.tripTime.isNow ? "clock" : "clock.fill").font(Theme.Text.secondary.weight(.semibold)).padding(.horizontal, 12)
-                    .frame(minHeight: Theme.Size.minTap).background(isArriveBy ? Theme.go.color.opacity(0.2) : Color.secondary.opacity(0.14), in: .capsule)
-            }
-            .buttonStyle(.plain).accessibilityIdentifier("trip-arrive-chip")
             deadline(sched, text, now)
             if model.busy { HStack(spacing: 8) { ProgressView(); Text("Updating times…").font(Theme.Text.secondary).foregroundStyle(.secondary) }.accessibilityIdentifier("trip-updating") }
             list(sched, text, now)
-            HStack(spacing: 16) {
-                Button { dismiss(); model.addingStop = true } label: { Label("Add stop", systemImage: "plus.circle") }.accessibilityIdentifier("trip-add-stop")
-                Button { along = true } label: { Label("Along the route", systemImage: "fuelpump") }.accessibilityIdentifier("trip-along")
+            HStack(spacing: 12) {
+                pill("Add stop", "plus", id: "trip-add-stop") { dismiss(); model.addingStop = true }
+                pill("Along the route", "fuelpump", id: "trip-along") { along = true }
+                pill(deadlineChip, "clock", id: "trip-arrive-chip", on: isArriveBy) { picking = true }
             }
-            .font(.subheadline.weight(.semibold)).frame(minHeight: Theme.Size.minTap)
+            Button { dismiss(); model.startNavigation() } label: { Text("Start").frame(maxWidth: .infinity) }
+                .buttonStyle(DriveButtonStyle()).disabled(model.route == nil).accessibilityIdentifier("trip-start")
         }
-        .padding(.horizontal, 16).padding(.top, 14)
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
         .accessibilityIdentifier("trip-sheet")
         .presentationDetents([.medium, .large])
         .sheet(isPresented: $picking) { DepartSheet(model: model) }
         .sheet(isPresented: $along) { AlongRouteSheet(model: model) }
+    }
+
+    private func pill(_ title: String, _ icon: String, id: String, on: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon).font(Theme.Text.secondary.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 12)
+                .frame(minHeight: Theme.Size.minTap).background(on ? Theme.go.color.opacity(0.2) : Color.secondary.opacity(0.14), in: .capsule)
+        }
+        .buttonStyle(.plain).accessibilityIdentifier(id)
     }
 
     private var isArriveBy: Bool { if case .arriveBy = model.tripTime { return true }; return false }
@@ -95,9 +109,10 @@ struct TripStopsSheet: View {
     @ViewBuilder private func deadline(_ s: TripSchedule?, _ text: ScheduleText, _ now: Date) -> some View {
         if let c = s?.deadline, let s {
             let late = c.status == .late, tight = c.status == .tight
+            let tint = late ? Theme.stop.color : tight ? Theme.act.color : Theme.go.color
             VStack(alignment: .leading, spacing: 4) {
                 Label(text.deadlineLine(c, now: now), systemImage: late ? "exclamationmark.triangle.fill" : tight ? "clock.badge.exclamationmark" : "checkmark.circle.fill")
-                    .font(Theme.Text.secondary.weight(.semibold)).foregroundStyle(late ? Theme.stop.color : tight ? Theme.act.color : Theme.go.color)
+                    .font(Theme.Text.secondary.weight(.semibold)).foregroundStyle(tint)
                     .accessibilityIdentifier("trip-deadline")
                 if let a = text.advice(c, stops: model.stops.count, leavingNow: s.departure <= now.addingTimeInterval(60), now: now) {
                     Text(a).font(Theme.Text.minimum).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("trip-advice")
@@ -107,30 +122,33 @@ struct TripStopsSheet: View {
                 }
                 Text(text.leaveBy(c, now: now) + " to keep the \(c.bufferMin) min buffer").font(Theme.Text.minimum).foregroundStyle(.secondary).accessibilityIdentifier("trip-leave-by")
             }
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(tint.opacity(0.12), in: .rect(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(tint.opacity(0.5), lineWidth: 1))
             .accessibilityElement(children: .contain)
         }
     }
 
     private func list(_ s: TripSchedule?, _ text: ScheduleText, _ now: Date) -> some View {
         List {
-            HStack(spacing: 10) {
-                Image(systemName: "location.fill").frame(width: 24).foregroundStyle(Theme.go.color)
+            HStack(spacing: 12) {
+                icon("location.fill", Theme.go.color)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Start").font(.body)
+                    Text("Current location").font(.body.weight(.semibold))
                     if let s { Text("Leave \(text.clock(s.departure, now: now))").font(Theme.Text.minimum).foregroundStyle(.secondary) }
                 }
             }
             .listRowBackground(Color.clear).moveDisabled(true).deleteDisabled(true)
             ForEach(Array(model.stops.enumerated()), id: \.element.id) { i, st in
                 let r = s?.rows[safe: i - (model.stops.count - ((s?.rows.count ?? 1) - 1))]
-                HStack(spacing: 10) {
-                    Text("\(model.stopsReached + i + 1)").font(.caption.bold()).frame(width: 24, height: 24).background(Theme.act.color, in: .circle).foregroundStyle(Theme.signText.color)
+                HStack(spacing: 12) {
+                    icon(st.symbol ?? "mappin.circle.fill", Theme.act.color)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(st.name).lineLimit(1)
+                        Text(st.name).font(.body.weight(.semibold)).lineLimit(1)
                         if let r { Text("Arrive \(text.clock(r.arrive, now: now)) · stop 5 min").font(Theme.Text.minimum).foregroundStyle(.secondary) }
                     }
                     Spacer()
-                    if let r { Text(Self.leg(r)).font(Theme.Text.minimum).foregroundStyle(.secondary) }
+                    if let m = st.addedMin { Text(m < 0.5 ? "on route" : "+\(Int(m.rounded())) min").font(Theme.Text.cue).monospacedDigit() }
+                    else if let r { Text(Self.leg(r)).font(Theme.Text.minimum).foregroundStyle(.secondary) }
                 }
                 .listRowBackground(Color.clear).accessibilityElement(children: .combine).accessibilityIdentifier("trip-stop-\(i)")
                 .accessibilityAction(named: "Move up") { if i > 0 { model.moveStops(from: IndexSet(integer: i), to: i - 1) } }
@@ -139,14 +157,14 @@ struct TripStopsSheet: View {
             .onMove { model.moveStops(from: $0, to: $1) }
             .onDelete { model.removeStops(at: $0) }
             if let d = s?.rows.last {
-                HStack(spacing: 10) {
-                    Image(systemName: "flag.checkered").frame(width: 24).foregroundStyle(Theme.go.color)
+                HStack(spacing: 12) {
+                    icon("flag.checkered", Theme.go.color)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(model.destinationName ?? "Destination").lineLimit(1)
-                        Text("Arrive \(text.clock(d.arrive, now: now))").font(Theme.Text.minimum).foregroundStyle(.secondary)
+                        Text(model.destinationName ?? "Destination").font(.body.weight(.semibold)).lineLimit(1)
+                        Text(Self.leg(d)).font(Theme.Text.minimum).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text(Self.leg(d)).font(Theme.Text.minimum).foregroundStyle(.secondary)
+                    Text(text.clock(d.arrive, now: now)).font(Theme.Text.cue).monospacedDigit()
                 }
                 .listRowBackground(Color.clear).moveDisabled(true).deleteDisabled(true).accessibilityIdentifier("trip-destination")
             }
@@ -154,6 +172,11 @@ struct TripStopsSheet: View {
         .listStyle(.plain).scrollContentBackground(.hidden)
         .environment(\.editMode, .constant(.active))
         .opacity(model.busy ? 0.5 : 1)
+    }
+
+    private func icon(_ name: String, _ tint: Color) -> some View {
+        Image(systemName: name).font(.system(size: 16, weight: .semibold)).foregroundStyle(tint).frame(width: 36, height: 36)
+            .background(tint.opacity(0.18), in: .circle)
     }
 
     static func leg(_ r: ScheduleRow) -> String { "\(RoutePanel.duration(r.legDurationS)) · \(RoutePanel.distance(r.legDistanceM))" }

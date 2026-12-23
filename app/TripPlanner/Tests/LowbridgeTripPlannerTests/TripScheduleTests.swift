@@ -17,6 +17,7 @@ final class TripScheduleTests: XCTestCase {
         XCTAssertEqual(s.rows[2].arrive, at(18, 15)); XCTAssertNil(s.rows[2].leave); XCTAssertTrue(s.rows[2].isDestination)
         XCTAssertEqual(s.arrival, at(18, 15))
         XCTAssertEqual(s.driveS, 65 * 60); XCTAssertEqual(s.stopS, 10 * 60)
+        XCTAssertEqual(s.totalS, 75 * 60); XCTAssertEqual(s.distanceM, 30 * 1609.344, accuracy: 0.01)
         XCTAssertNil(s.deadline)
     }
 

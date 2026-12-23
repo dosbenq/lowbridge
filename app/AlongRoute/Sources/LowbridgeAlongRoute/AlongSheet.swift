@@ -21,6 +21,9 @@ public enum AlongSheetModel {
         chip("convenience", "Convenience", "bag.fill"), chip("parking", "Parking", "parkingsign"), chip("hotel", "Hotels", "bed.double.fill"),
     ]
 
+    /// The chip icon of a stop category id; a pin for anything else.
+    public static func icon(forCategory id: String?) -> String { categoryChips.first { $0.id == id }?.icon ?? "mappin.circle.fill" }
+
     private static func chip(_ id: String, _ label: String, _ icon: String) -> AlongChip {
         AlongChip(id: id, label: label, icon: icon, query: .category(id))
     }
@@ -81,6 +84,12 @@ public struct AlongRow: Equatable, Identifiable {
     public var sideText: String {
         switch side { case .left: return "on the left"; case .right: return "on the right"; case .onRoute: return "on your route" }
     }
+    /// The small line under the minutes (canvas: "on your right"): the side, or the one thing it says when it is on the route.
+    public var sideCaption: String {
+        switch side { case .left: return "on your left"; case .right: return "on your right"; case .onRoute: return "on your route" }
+    }
+    /// "Gas station · Shell · 4.2 mi ahead": the line under the name (the side is its own caption).
+    public var subtitle: String { detail.components(separatedBy: " · ").dropLast().joined(separator: " · ") }
     public var accessibilityText: String { "\(title), \(stop.on_route ? "on your route" : "adds \(minutesText.dropFirst())"), \(detail)" }
 
     static func miles(_ m: Double) -> String {

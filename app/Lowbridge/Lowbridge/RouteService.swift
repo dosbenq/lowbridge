@@ -93,6 +93,8 @@ final class RouteService: @unchecked Sendable {
 struct Stop: Identifiable, Equatable {
     let id = UUID()
     var coord: CLLocationCoordinate2D, name: String
+    /// NAV-25: for a stop added from the along-route sheet: the minutes it added when it was chosen and its category icon (SF Symbol).
+    var addedMin: Double? = nil, symbol: String? = nil
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
     func waypoint(number: Int? = nil) -> Coordinate { Coordinate(lat: coord.latitude, lon: coord.longitude, name: name, number: number) }
 }

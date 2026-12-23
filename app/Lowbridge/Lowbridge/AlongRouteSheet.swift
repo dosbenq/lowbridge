@@ -76,7 +76,10 @@ struct AlongRouteSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Along your route").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Along your route").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Text("Sorted by time added to your trip").font(Theme.Text.secondary).foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title2).minTap() }
                     .foregroundStyle(.secondary).accessibilityLabel("Close").accessibilityIdentifier("along-close")
@@ -98,7 +101,7 @@ struct AlongRouteSheet: View {
                 ForEach(AlongSheetModel.categoryChips + state.brands) { c in
                     let on = state.selected?.id == c.id
                     Button { state.select(c, model: model) } label: {
-                        Label(c.label, systemImage: c.icon).font(Theme.Text.secondary.weight(.semibold)).padding(.horizontal, 12).frame(minHeight: Theme.Size.minTap)
+                        Text(c.label.replacingOccurrences(of: " charging", with: "")).font(Theme.Text.secondary.weight(.semibold)).padding(.horizontal, 18).frame(minHeight: Theme.Size.minTap)
                             .background(on ? Theme.go.color.opacity(0.2) : Color.secondary.opacity(0.14), in: .capsule)
                             .overlay(Capsule().stroke(on ? Theme.go.color : .clear, lineWidth: 1.5))
                     }
@@ -122,7 +125,6 @@ struct AlongRouteSheet: View {
                 if let c = state.selected { Button("Try again") { state.select(c, model: model) }.buttonStyle(DriveButtonStyle()) }
             }.padding(.vertical, 16).accessibilityIdentifier("along-failed")
         case .rows(let rows):
-            Text("Ranked by minutes added to your trip").font(Theme.Text.minimum).foregroundStyle(.secondary)
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
@@ -139,12 +141,18 @@ struct AlongRouteSheet: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(r.title).font(.headline).lineLimit(1)
-                Text(r.detail).font(Theme.Text.secondary).foregroundStyle(.secondary).lineLimit(2)
+                Text(r.subtitle).font(Theme.Text.secondary).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 4)
-            Text(r.minutesText).font(Theme.Text.cue).monospacedDigit().foregroundStyle(r.stop.on_route ? Theme.go.color : Theme.act.color)
-            Button("Add") { model.addAlongStop(r); dismiss() }
-                .buttonStyle(DriveButtonStyle()).accessibilityIdentifier("along-add-\(i)").accessibilityLabel("Add \(r.title) as a stop")
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(r.minutesText).font(Theme.Text.cue).monospacedDigit().foregroundStyle(r.stop.on_route ? Theme.go.color : Theme.act.color)
+                Text(r.sideCaption).font(Theme.Text.minimum).foregroundStyle(.secondary)
+            }
+            Button { model.addAlongStop(r); dismiss() } label: {
+                Text("Add").font(Theme.Text.cue).foregroundStyle(.white).frame(width: 72, height: Theme.Size.driveButton)
+                    .background(Theme.goFill.color, in: .rect(cornerRadius: 14))
+            }
+            .buttonStyle(.plain).accessibilityIdentifier("along-add-\(i)").accessibilityLabel("Add \(r.title) as a stop")
         }
         .padding(.vertical, 8)
         .accessibilityElement(children: .contain).accessibilityIdentifier("along-row-\(i)")
@@ -161,7 +169,7 @@ extension RouteModel {
         let passed = reachedUncommitted
         let natural = StopInsertion.index(newAlongM: along(c), existingAlongM: stops.map { along($0.coord) })
         let i = StopNumbering.insertionIndex(natural: natural, passed: passed, count: stops.count)  // never before a stop already reached
-        stops.insert(Stop(coord: c, name: row.stop.name), at: i)
+        stops.insert(Stop(coord: c, name: row.stop.name, addedMin: row.stop.on_route ? 0 : row.stop.detour_real_min, symbol: AlongSheetModel.icon(forCategory: row.stop.category)), at: i)
         PlacesStore.shared.addRecent(Place(name: row.stop.name, coord: c))
         NSLog("ALONG_ADD name=%@ index=%d stops=%d navigating=%d", row.stop.name, i, stops.count, navigating ? 1 : 0)
         stopsChanged()
