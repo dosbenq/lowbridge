@@ -71,11 +71,12 @@ The limit holds all of them but the 122.8 km one, which was not looked into (it 
 |---|---|
 | 28 truck trips of NAV-7, US cells | 22 that routed: **22 with the same edges and time**. 4 refused: still refused, new message. 2 that had timed out: `truck-highway-006` routes (645.9 km), `truck-lowbridge-014` is refused; both answer the same (route or refusal) on unmodified main |
 | the new rule (the "can only be left / reached over" warning) in those 28 | never used |
-| NC trips500 gate, whole graph and cells | NCFULL |
+| NC trips500 gate, whole graph and cells | 500 of 500 `same` before and after; class, time, distance, cells and rounds compared per trip: **0 differing values** |
+| after the last rebase (NAV-2 and others on main) | the 28 truck trips and state-177 again: same result; every 5th NC trip (100): 0 differing values |
 
 `truck-lowbridge-014` (New Jersey to New York) is a fifth refusal of the #340 kind, hidden by the NAV-7 timeout: "the origin can only be left over East Peripheral Road: 13 ft 0 in clearance, vehicle 13 ft 6 in".
 
-Tests: `swift test` in the engine package, 199 passed (6 new or rewritten cases in `VehicleAccessTests`); all Python tests, 202 passed and 1 skipped. `testDestinationOnlyNoThroughRoute` asserted the behaviour of #341 on a 1 km dead end; it now has large areas on both sides, where the refusal still holds.
+Tests: `swift test` in the engine package, 204 passed (6 new or rewritten cases in `VehicleAccessTests`); all Python tests, 212 passed and 2 skipped. Both after the last rebase. The full 500-trip gate ran on the commit before that rebase. `testDestinationOnlyNoThroughRoute` asserted the behaviour of #341 on a 1 km dead end; it now has large areas on both sides, where the refusal still holds.
 
 ## What a rebuild of the cells would change
 
