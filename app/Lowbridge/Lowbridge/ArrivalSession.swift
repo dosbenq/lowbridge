@@ -172,6 +172,7 @@ struct ParkingList: View {
                     .accessibilityIdentifier("arrival-parking-state")
             case .options(let lots):
                 Text("Parking nearby").font(Theme.Text.secondary.weight(.semibold))
+                Text("The map data does not say which lots are private or paid.").font(Theme.Text.minimum).foregroundStyle(.secondary)
                 ForEach(lots) { l in
                     Button { go(l) } label: {
                         HStack {
