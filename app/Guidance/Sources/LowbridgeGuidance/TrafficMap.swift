@@ -172,8 +172,9 @@ public actor TrafficMapStore {
             let room = max(policy.hourlyCap - sentLog.count, 0)
             if want.count > room { paused = true; want = Array(want.prefix(room)) }
             if !want.isEmpty {
-                for id in want { lastTry[id] = now }
                 let r = await live.mapTiles(want, key: key)
+                let kept = Set(r.tiles.filter { $0.expires > now }.map(\.id))
+                for id in want where !kept.contains(id) { lastTry[id] = now }  // only a failed or not-keepable answer waits
                 sent = r.sent; totalSent += r.sent; paused = paused || r.blocked
                 sentLog += [Double](repeating: now, count: r.sent)
                 for t in r.tiles { store(t) }

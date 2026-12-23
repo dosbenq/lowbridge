@@ -60,7 +60,9 @@ enum TrafficFeed {
     static let attributes = "tags(road_category,road_subcategory,relative_speed,absolute_speed,openlr,part_of_two_way_road,road_closure)"
 
     /// One flow tile (TomTom Orbis traffic flow, vector, zoom 12). The key goes in a header, never in the URL; errors carry no URL.
-    static let shared = LiveTraffic(quota: .persistent()) { id, key in  // NAV-23: the month's request count is kept; the map stops at 85%, all at 95%
+    /// NAV-23: the month's request count is kept across launches; the map stops at 85% of the free allowance, everything at 95%.
+    static let shared = LiveTraffic(transport: fetchTile, quota: .persistent())
+    @Sendable private static func fetchTile(_ id: TileID, _ key: String) async throws -> (data: Data, cacheControl: String?) {
         let url = URL(string: "https://api.tomtom.com/maps/orbis/traffic/flow/vector/tile/\(id.z)/\(id.x)/\(id.y)?apiVersion=2&attributes=\(attributes)")!
         var req = URLRequest(url: url)
         req.setValue(key, forHTTPHeaderField: "TomTom-Api-Key")
