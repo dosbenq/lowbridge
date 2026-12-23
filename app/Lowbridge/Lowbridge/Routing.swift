@@ -69,6 +69,7 @@ final class RouteModel {
     @ObservationIgnored var tracker: MatchedRouteTracker?
     @ObservationIgnored var matcher: MapMatcher?  // LB-049; nil until the engine is loaded
     @ObservationIgnored var estimator = ArrivalEstimator()  // LB-053
+    let arrivalSession = ArrivalSession()  // NAV-24 (US-27): side of street, summary, parking, park here
     @ObservationIgnored var ahead: AheadGuidance?  // LB-047: what's ahead, read from the horizon; no view reads it yet (#71, #72)
     var arrival: Date?  // smoothed arrival time, updated every fix
     var speedBadge: SpeedBadge?  // LB-040: the limit in force and the GPS speed; nil where the limit is unknown or not navigating
@@ -225,6 +226,7 @@ final class RouteModel {
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
         arrival = estimate(p)
+        arrivalSession.fix(loc); arrivalSession.progress(p, model: self, at: loc.timestamp)  // NAV-24
         feedLanes(loc, p)
         refreshLaneStage()
         onProgress?(p)
@@ -236,7 +238,7 @@ final class RouteModel {
                            history: DrivingHistoryStore.shared.history)  // #171: the learned turns, empty after Clear
             publishBadge(loc, graph: g)
         }
-        let confirmed = offRoute.record(offset_m: m.offRouteOffset_m, at: GeoPoint(loc.coordinate), speed_mps: loc.speed,
+        let confirmed = !arrivalSession.latched && offRoute.record(offset_m: m.offRouteOffset_m, at: GeoPoint(loc.coordinate), speed_mps: loc.speed,
                                         accuracy_m: loc.horizontalAccuracy)  // LB-049: on another road, or far off the line; LB-081: only while moving
         if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
         if m.offRouteOffset_m <= offRoute.threshold_m { speak(p) }  // no new prompt on a fix that may be the first off-route one
@@ -256,7 +258,9 @@ final class RouteModel {
         let m = ms[p.step], prev = ms[p.step - 1]
         let legSpeed = prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0
         voice.reassure(route: routeID, step: p.step, road: VoicePrompt.legRoad(prev), toStep_m: p.toStep_m, legLength_m: prev.distance_m)
-        voice.update(route: routeID, step: p.step, type: m.type, instruction: VoicePrompt.chained(m, next: p.step + 1 < ms.count ? ms[p.step + 1] : nil, legSpeed: legSpeed),
+        var said = VoicePrompt.chained(m, next: p.step + 1 < ms.count ? ms[p.step + 1] : nil, legSpeed: legSpeed)
+        if m.type == "arrive" { said = ArrivalSide.spoken(instruction: said, side: arrivalSession.sideOfStreet(model: self)?.side) }  // NAV-24: "…Your destination is on the right"
+        voice.update(route: routeID, step: p.step, type: m.type, instruction: said,
                      legSpeed: legSpeed, toStep_m: p.toStep_m, at: p.snappedPoint)
     }
 
@@ -264,7 +268,7 @@ final class RouteModel {
     func startNavigation() {
         guard let r = route else { return }
         altsCancel?.cancel(); altsCancel = nil  // #155: no alternatives are wanted from here on, and a reroute may follow soon
-        start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); overlayVersion += 1
+        start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); arrivalSession.begin(); overlayVersion += 1
         freeTrigger.update(speed_mps: nil, now: Date.now.timeIntervalSinceReferenceDate, routeActive: true); endFreeDrive(routeStarted: true)  // LB-046
         tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
         laneFeed?.reset(); laneEstimate = nil
@@ -279,6 +283,7 @@ final class RouteModel {
         trafficLoop?.cancel(); trafficLoop = nil; trafficNote = nil
         CorridorPrefetcher.shared.stop()
         DrivingHistoryStore.shared.endTrip()
+        arrivalSession.reset()
         navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); overlayVersion += 1
         laneMotion.stop(); laneFeed?.reset(); laneEstimate = nil
         NavBackground.shared.sync(navigating: false, freeDrive: freeDrive)

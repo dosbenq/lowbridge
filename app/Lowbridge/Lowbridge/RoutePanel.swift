@@ -9,7 +9,8 @@ struct RoutePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if model.navigating { guidance } else { VehicleChip(model: model) }
+            if model.navigating { if model.arrivalSession.latched { ArrivalPanel(model: model) } else { guidance } } else { VehicleChip(model: model) }
+            if !model.navigating && model.route == nil { ParkedCarRow(model: model) }  // NAV-24: where the car is
             if model.navigating, model.route?.traffic != nil { TrafficCredit(delay_s: nil) }
             if model.navigating, let m = CorridorPrefetcher.shared.message {  // NAV-5: roads for the rest of the trip
                 Label(m, systemImage: "arrow.down.circle").font(Theme.Text.minimum).foregroundStyle(.secondary).accessibilityIdentifier("roads-state")

@@ -226,6 +226,26 @@ Weird-route detectors (LB-193) and overlap on the 500 NC trips (`scripts/nav3/nc
 `lowbridge-cells gate` with the final engine on the NC cells (`data/ww6`) against the whole NC graph, with the app's rule `auto,end4,pop30`: **500 of 500 trips identical** (450 cars and 50 trucks; same
 edges, time, distance, geometry, maneuvers and warnings).
 
+### Long trips (after merging NAV-1, #348; finished in the follow-up #364)
+
+NAV-1 leaves out roads that cannot be on a better route, and took `weight_ms` as the least a road can cost. With these costs that no longer holds: highways outside towns count below it (primary 0.90, motorway 0.97), cars also
+weigh minor roads, and trucks choose by other times than those reported. The merge had no text conflict, but the bound could have dropped the best road. It now uses the least the search can charge (`SearchFloor.swift`),
+compares it with what the search paid, and tells towns from the junctions it has loaded. A test checks every road of the Durham graph against that floor.
+
+| Check, final engine | Result |
+|---|---|
+| NC trips of 100 km and more (22 trucks) against the whole NC graph | 148 of 148 the same |
+| 7 trips outside NC (Boston to Durham and back, Boston to DC, Bangor to Jacksonville, Cleveland to Atlanta by truck, Salt Lake City to Phoenix, Ely to Moab) against every road of the cells a better route could use | 7 of 7 the same |
+| All 24 trips of `tests/nav/long-trips.json` | all routed, none at the road cap |
+| All 25 trips of `tests/nav/long-trips-options.json` (avoided roads, ferries, stops) | all routed, 3 at the road cap (2 before) |
+
+- **Memory (engine only):** New York to Los Angeles, both ways, peaks at about 610 MB, from 307 MB, and reads 349 MB of cells, from 157 MB; avoiding tolls it is 655 MB, from 425 MB. The other 22 ordinary trips peak at 44 to 448 MB.
+  NAV-1's highest was 597 MB. The whole app was not measured again.
+- **Not checked:** the other 17 trips and the 25 with options against a reference (NAV-1's national graph no longer exists; the two used here cover the inland West and the East), so a better road outside those areas would not show.
+- **Trips with stops:** the first merged version (#350) put 4 of 6 at the road cap, because later legs were bound loosely. Each leg now has its own cost and departure time: 1 of 6 is at the cap, Durham to Boston with stops in
+  Washington and New York (477 MB, from 222 MB). It carries the `roads_left_out` warning.
+- **A crash, fixed in #364:** Milwaukee to Grand Rapids, with and without ferries, ended the process in #350. The snap grid covered the junctions only, and a road that bulges out past the last of them fell outside it.
+
 ## Regression suite (#198)
 
 Re-recorded on purpose. 45 of the 50 trips are routed (5 have no legal route) and 10 take other roads than before NAV-3, all of them cars. Against Valhalla, 19 of the 28 car trips share 80% of their road, from 16. Against

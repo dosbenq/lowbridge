@@ -48,11 +48,22 @@ def build_search(places, dst):
     db.close()
 
 
+# NAV-24 (US-27): the real Durham places in the fixture have no amenity=parking near the test destination, so the arrival
+# card's "parking nearby" list would only ever show its empty state. Two lots, marked as made up by their names, make it
+# testable: ~70 m and ~190 m from Durham Bulls Athletic Park (the destination of the UI test drive). Test data only.
+TEST_PARKING = [
+    {"id": 1999001, "kind": 3, "name": "UI test parking A", "context": "Durham 27701", "detail": "amenity=parking", "amenity": "parking",
+     "lat": 35.99212, "lon": -78.90405, "rank": 20, "osm": "w9990001"},
+    {"id": 1999002, "kind": 3, "name": "UI test parking B", "context": "Durham 27701", "detail": "amenity=parking", "amenity": "parking",
+     "lat": 35.99060, "lon": -78.90600, "rank": 20, "osm": "w9990002"},
+]
+
+
 def main(out):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT / "tests/regression/durham.graph", out / "durham-ui.graph")
-    places = json.loads((ROOT / "app/TripPlanner/Tests/LowbridgeTripPlannerTests/Fixtures/durham_places.json").read_text())["places"]
+    places = json.loads((ROOT / "app/TripPlanner/Tests/LowbridgeTripPlannerTests/Fixtures/durham_places.json").read_text())["places"] + TEST_PARKING
     build_search(places, out / "durham-ui.search.sqlite")
     print(f"fixture in {out}: graph {(out / 'durham-ui.graph').stat().st_size} bytes, {len(places)} places")
 

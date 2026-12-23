@@ -28,12 +28,12 @@ struct SnapIndex {
         minLat = la0 - Self.cell; minLon = lo0 - Self.cell
         rows = Int((la1 - minLat) / Self.cell) + 2; cols = Int((lo1 - minLon) / Self.cell) + 2
         // Two passes (count, then fill) over each edge's distinct cells.
-        let cols = cols, la = minLat, lo = minLon
+        let rows = rows, cols = cols, la = minLat, lo = minLon
         var f = [UInt32](repeating: 0, count: rows * cols + 1), cellsOf: [Int] = []
         func cells(_ e: Int) {  // cells of the points and of steps along long segments
             cellsOf.removeAll(keepingCapacity: true)
             func add(_ lat: Double, _ lon: Double) {
-                let k = Self.key((lat, lon), la, lo, cols)
+                let k = Self.key((lat, lon), la, lo, rows, cols)
                 if !cellsOf.contains(k) { cellsOf.append(k) }
             }
             let pts = g.shape(e)
@@ -51,12 +51,14 @@ struct SnapIndex {
         for e in 0..<n { cells(e); for k in cellsOf { it[Int(fill[k])] = UInt32(e); fill[k] += 1 }; if e % step == 0 { progress?(0.5 + Double(e) / Double(n) * 0.5) } }
         first = f; items = it
     }
-    static func key(_ p: LL, _ la: Double, _ lo: Double, _ cols: Int) -> Int {
-        Int((p.lat - la) / cell) * cols + Int((p.lon - lo) / cell)
+    /// The grid covers the junctions. A road can bulge out past the last of them (a lake crossing, a coast road): its points out there count in the nearest
+    /// border cell, and `near` looks them up the same way.
+    static func key(_ p: LL, _ la: Double, _ lo: Double, _ rows: Int, _ cols: Int) -> Int {
+        min(max(Int((p.lat - la) / cell), 0), rows - 1) * cols + min(max(Int((p.lon - lo) / cell), 0), cols - 1)
     }
     /// Candidate edges in the 3x3 cells around p (covers at least ~900 m in North Carolina).
     func near(_ p: LL) -> [Int] {
-        let r = Int((p.lat - minLat) / Self.cell), c = Int((p.lon - minLon) / Self.cell)
+        let r = min(max(Int((p.lat - minLat) / Self.cell), 0), rows - 1), c = min(max(Int((p.lon - minLon) / Self.cell), 0), cols - 1)
         var out: [Int] = []
         for rr in (r - 1)...(r + 1) where rr >= 0 && rr < rows {
             for cc in (c - 1)...(c + 1) where cc >= 0 && cc < cols {
