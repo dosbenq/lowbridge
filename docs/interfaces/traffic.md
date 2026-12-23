@@ -114,7 +114,7 @@ question in `results/rq/LB-195.md` is settled (LB-196).
 ## Staleness
 
 - Fresh: age at most 10 min, use `rel_pct` as is.
-- Aging: 10 to 30 min, blend linearly towards 100% (free flow), reaching it at 30 min.
+- Aging: 10 to 30 min, blend linearly towards the typical time of the hour (NAV-3; before, free flow), reaching it at 30 min.
 - Dropped: older than 30 min: use the base `weight_ms`, `meta.traffic` is `"stale"` and the route has a `traffic_stale` warning. A fetch
   that failed sends no overlay at all (typical speeds, nothing reported).
 - Live flow only describes now. The app fetches tiles only for the first 40 min of the route, so later parts have no overlay. A request whose

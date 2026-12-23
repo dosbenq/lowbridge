@@ -192,13 +192,13 @@ The loop above holds every road of every cell it loads, which is gigabytes for a
 
 1. **First route.** The highway skeleton (below) gives the least highway time from the start and to the end at every junction, so the highway tiles a good route can use are known before
    anything is fetched. Those `hw` cells, the local cells at the stops and the local cells under the skeleton's best way are read. Away from the stops only roads up to `road_class` 3 (secondary) are joined.
-2. **Bound.** The engine never charges a road less than its `weight_ms`: junction delays, the urban factor and turn costs only add (signals and signed stops are counted). Two plain Dijkstra searches over every road of the loaded cells (times only, about
-   16 bytes a road, `CellBound.swift`) give `from` and `to`. A road with `from + weight + to` above the time of the route found is on no route as fast, whatever its class, and is left out; all others are joined.
+2. **Bound.** The search never charges a road less than its floor (`SearchFloor.swift`): `weight_ms` times the factor of its class and place at the trip's time of day (below 1 for highways outside towns; 1 for heavy trucks, which choose by other times), plus the signals, signed stops
+   and minor-road preference that are sure to count. Town or country is told from the junctions of the loaded cells; a junction that is missing can only make a road cheaper. Two plain Dijkstra searches over every road of the loaded cells (times only, about
+   16 bytes a road, `CellBound.swift`) give `from` and `to`. A road with `from + floor + to` above what the search paid for the route found is on no better route, whatever its class, and is left out; all others are joined.
    Avoided roads count at the search's price.
 3. **More cells.** A local cell that is not loaded is fetched when a route that fast could pass through it: leave the known roads at one node and come back at another in the same cell, at 90 km/h in a straight line,
    no more than 10 s later than the known roads get there. Then step 2 again.
-4. **Exact costs.** Every road is kept within 10 km of a stop, in the zoom-15 tiles under the route and next to them (two tiles to each side where the route is on a tertiary or smaller road, whose cost depends on the junction density
-   around it), and the cells that ground or a side road of the route's junctions lies in are loaded. Roads left out elsewhere can only make the rest look cheaper, so the loop is: route, take in full what the route touches,
+4. **Exact costs.** Every road is kept within 10 km of a stop, in the zoom-15 tiles under the route and next to them (two tiles to each side: a road's cost depends on the junction density around it), and the cells that ground or a side road of the route's junctions lies in are loaded. Roads left out elsewhere can only make the rest look cheaper, so the loop is: route, take in full what the route touches,
    route again, until the route lies wholly on ground read in full and its time is within the bound.
 
 **What it does not promise:** a way through local roads only that crosses more than one unloaded cell without meeting a known road, or that is faster than 90 km/h in a straight line; and a ferry in a cell nothing else asked for (ferries are not in the `hw` level).

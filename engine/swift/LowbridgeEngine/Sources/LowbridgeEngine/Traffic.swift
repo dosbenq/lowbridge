@@ -72,8 +72,8 @@ extension Engine {
         age_s <= trafficFreshS ? 1 : max(0, (trafficDropS - age_s) / (trafficDropS - trafficFreshS))
     }
 
-    /// Typical time x this factor for an edge at `pct` percent of free flow and the given freshness.
-    static func trafficFactor(pct: Int, fresh: Double) -> Double { 1 + (100 / Double(min(max(pct, 1), 100)) - 1) * fresh }
+    /// Free-flow time x this factor for an edge at `pct` percent of free flow.
+    static func trafficFactor(pct: Int) -> Double { 100 / Double(min(max(pct, 1), 100)) }
 
     /// Puts the overlay into `o.costs` (and `o.searchCosts` for closures and avoid penalties). Called by `searchSetup` after the
     /// cost model and avoid penalties are chosen.
@@ -100,13 +100,26 @@ extension Engine {
         }
         var speed: [Int: Int] = [:]
         for p in t.edges where p.count >= 2 && p[0] >= 0 && p[0] < m { speed[p[0]] = p[1] }
+        var cWt = o.choice?.wt, cRev = o.choice?.revW  // heavy trucks: the times their route is chosen by
         for e in speed.keys.sorted() {
             let old = base.wt[e], d = min(base.endDelayMs[e] ?? 0, old)
-            let f = Self.trafficFactor(pct: speed[e]!, fresh: fresh)
-            let new = UInt32(min((Double(old - d) * f).rounded() + Double(d), Double(UInt32.max / 4)))
+            let f = Self.trafficFactor(pct: speed[e]!)
+            if let c = o.choice {  // the live share applies to those times themselves (LB-199): they hold no usual slowdown of the hour
+                let was = c.wt[e], cd = min(c.endDelayMs[e] ?? 0, was)
+                let now = UInt32(min((Double(was - cd) * (1 + (f - 1) * fresh)).rounded() + Double(cd), Double(UInt32.max / 4)))
+                if now > was {
+                    cWt![e] = now; setRev(e, now, &cRev!)
+                    let s = UInt32(min((Double(sWt![e]) * Double(now) / Double(max(was, 1))).rounded(), Double(UInt32.max / 4)))  // with any avoid penalty
+                    sWt![e] = s; setRev(e, s, &sRev!)
+                }
+            }
+            // The live speed is a share of free flow; the typical time may already hold the usual slowdown of this hour (NAV-3), which must not count twice.
+            // Data that ages fades to the typical time.
+            let typical = Double(old - d), live = min(base.freeMs?(e) ?? typical, typical) * f
+            let new = UInt32(min((typical + max(live - typical, 0) * fresh).rounded() + Double(d), Double(UInt32.max / 4)))
             guard new > old else { continue }
             wt[e] = new; setRev(e, new, &revW)
-            if sWt != nil {  // avoid penalties scale with the edge: the search keeps the same preference
+            if sWt != nil && o.choice == nil {  // avoid penalties scale with the edge: the search keeps the same preference
                 let s = UInt32(min((Double(sWt![e]) * Double(new) / Double(max(old, 1))).rounded(), Double(UInt32.max / 4)))
                 sWt![e] = s; setRev(e, s, &sRev!)
             }
@@ -127,9 +140,10 @@ extension Engine {
         // The A* bound of the turn search (SearchTurns.swift) is cached by weight-table identity. Live speeds only slow edges, so
         // the typical table's bound holds; seeding it here also replaces any stale entry left at a reused address.
         if let tm = o.turns, let c = o.costs {
-            if let prev = ctx.traffic?.live { tm.vmaxCache[ObjectIdentifier(prev)] = nil }  // an earlier leg of a trip with stops
-            tm.vmaxCache[ObjectIdentifier(live)] = tm.vmax(c)
+            if let prev = ctx.traffic?.live { tm.vmaxCache[prev.id] = nil }  // an earlier leg of a trip with stops
+            tm.vmaxCache[live.id] = tm.vmax(c)
         }
+        if let c = o.choice, let w = cWt, let r = cRev { o.choice = EdgeCosts(wt: w, revW: r, band: c.band, tripConstantS: c.tripConstantS, endDelayMs: c.endDelayMs) }
         o.costs = live
         applied.typical = base; applied.live = live; applied.covered = Set(speed.keys)
         ctx.traffic = applied
@@ -139,7 +153,7 @@ extension Engine {
     func annotateTraffic(_ resp: inout RouteResponse, _ ctx: RequestContext) {
         guard let t = ctx.traffic else { return }
         resp.meta.traffic = t.status
-        if let tm = intersectionModel, let l = t.live { tm.vmaxCache[ObjectIdentifier(l)] = nil }
+        if let tm = intersectionModel, let l = t.live { tm.vmaxCache[l.id] = nil }
         func annotate(_ r: inout Route) {
             if let w = t.warning { r.warnings.append(w); return }
             guard let typ = t.typical, let live = t.live, let ids = r.edge_ids, !ids.isEmpty else { return }

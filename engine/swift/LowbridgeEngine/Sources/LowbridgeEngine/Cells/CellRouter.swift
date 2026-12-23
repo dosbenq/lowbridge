@@ -96,6 +96,8 @@ struct Near {
 public final class CellRouter {
     public let store: CellStore
     public var config: CorridorConfig
+    /// Constants of the turn and intersection model the joined graphs are routed with (TurnCosts.swift).
+    public var intersectionParams = IntersectionParams()
     /// When set, a trip between parts of the set with no road between them ends with `no_road_connection` before any cell is fetched.
     public var connectivity: CellConnectivity?
     /// When set, a trip longer than this many km (straight lines from the origin through the stops to the destination) ends with
@@ -270,7 +272,7 @@ public final class CellRouter {
             stats.nodes = js.nodes; stats.edges = js.edges; stats.unknownRestrictions = js.unknownRestrictions
             stats.unresolvedRestrictions = js.unresolvedRestrictions; stats.droppedBorder = js.droppedBorder
             let r0 = DispatchTime.now().uptimeNanoseconds
-            let engine = Engine(graph: g)
+            let engine = Engine(graph: g, intersectionParams: intersectionParams)
             engine.partlyLoaded = js.partlyLoaded
             var resp: RouteResponse, reached: [Bool] = []
             var watchHw = boxed ? [] : js.hwFrontier

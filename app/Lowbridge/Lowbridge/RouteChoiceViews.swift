@@ -1,0 +1,167 @@
+import LowbridgeEngine
+import SwiftUI
+
+/// NAV-22 (US-31): the route-choice block of the route panel: when to leave, the avoid chips, one card per route and, under them, the
+/// tags and the plain sentence for the chosen one. RoutePanel only calls `RouteChoiceBlock(model:)`.
+struct RouteChoiceBlock: View {
+    var model: RouteModel
+
+    var body: some View {
+        let facts = model.choiceFacts()
+        let fastest = RouteChoice.fastestIndex(facts)
+        let tags = RouteChoice.tags(facts, isTruck: model.vehicle.kind != .car)
+        VStack(alignment: .leading, spacing: 8) {
+            DepartRow(model: model)
+            if let n = model.timingNote {
+                Text(n).font(Theme.Text.minimum).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("timing-note")
+            }
+            if model.routes.count > 1 {
+                HStack(spacing: 8) {
+                    ForEach(Array(model.routes.enumerated()), id: \.offset) { i, r in
+                        RouteCard(model: model, index: i, route: r, fastest: fastest)
+                    }
+                }
+            }
+            if model.routes.indices.contains(model.selected), facts.indices.contains(model.selected) {
+                let i = model.selected
+                if let t = tags[safe: i], !t.isEmpty { FlowTags(tags: t).accessibilityIdentifier("route-tags") }
+                Text(RouteChoice.why(facts, i)).font(.subheadline).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("route-why")
+            }
+        }
+    }
+}
+
+/// One card per route: time, arrival, distance and how it differs from the fastest; tap to choose.
+private struct RouteCard: View {
+    var model: RouteModel
+    let index: Int
+    let route: Route
+    let fastest: Int
+    var body: some View {
+        let on = index == model.selected
+        let extra = Int(((route.duration_s - (model.routes[safe: fastest]?.duration_s ?? route.duration_s)) / 60).rounded())
+        Button { model.choose(index); model.fitChoices() } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(RoutePanel.duration(route.duration_s)).font(.subheadline.bold())
+                Text("\(RoutePanel.distance(route.distance_m)) · \(model.arrival(of: route).formatted(date: .omitted, time: .shortened))").font(.caption).lineLimit(1)
+                Text(index == fastest ? "Fastest" : extra > 0 ? "+\(extra) min" : "Same time").font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+            .background(on ? Theme.go.color.opacity(0.18) : Color.secondary.opacity(0.08), in: .rect(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? Theme.go.color : .clear, lineWidth: 1.5))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("route-card-\(index)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Wrapping row of small labels.
+private struct FlowTags: View {
+    let tags: [String]
+    var body: some View {
+        FlowLayout(spacing: 6) {
+            ForEach(tags, id: \.self) { t in
+                Text(t).font(Theme.Text.minimum.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Color.secondary.opacity(0.14), in: .capsule)
+            }
+        }
+    }
+}
+
+private struct FlowLayout: Layout {
+    var spacing: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.width ?? .infinity
+        var x = 0.0, y = 0.0, row = 0.0, maxX = 0.0
+        for s in subviews {
+            let z = s.sizeThatFits(.unspecified)
+            if x > 0, x + z.width > w { x = 0; y += row + spacing; row = 0 }
+            x += z.width + spacing; row = max(row, z.height); maxX = max(maxX, x - spacing)
+        }
+        return CGSize(width: maxX, height: y + row)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = b.minX, y = b.minY, row = 0.0
+        for s in subviews {
+            let z = s.sizeThatFits(.unspecified)
+            if x > b.minX, x + z.width > b.maxX { x = b.minX; y += row + spacing; row = 0 }
+            s.place(at: CGPoint(x: x, y: y), proposal: .unspecified)
+            x += z.width + spacing; row = max(row, z.height)
+        }
+    }
+}
+
+/// "Leave now" (or the chosen time) with the picker, and chips for highways and ferries (tolls have their own switch on the card below).
+struct DepartRow: View {
+    var model: RouteModel
+    @State private var picking = false
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Button { picking = true } label: {
+                    Label(model.tripTime.label, systemImage: model.tripTime.isNow ? "clock" : "clock.fill").font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 10).frame(minHeight: Theme.Size.minTap - 8)
+                        .background(model.tripTime.isNow ? Color.secondary.opacity(0.14) : Theme.go.color.opacity(0.2), in: .capsule)
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("depart-button")
+                chip("Avoid highways", on: Bindable(model).avoid.highways, id: "avoid-highways-chip")
+                chip("Avoid ferries", on: Bindable(model).avoid.ferries, id: "avoid-ferries-chip")
+            }
+        }
+        .sheet(isPresented: $picking) { DepartSheet(model: model) }
+    }
+
+    private func chip(_ title: String, on: Binding<Bool>, id: String) -> some View {
+        Button { on.wrappedValue.toggle() } label: {
+            Text(title).font(.subheadline).padding(.horizontal, 10).frame(minHeight: Theme.Size.minTap - 8)
+                .background(on.wrappedValue ? Theme.go.color.opacity(0.2) : Color.secondary.opacity(0.14), in: .capsule)
+                .overlay(Capsule().stroke(on.wrappedValue ? Theme.go.color : .clear, lineWidth: 1.5))
+        }
+        .buttonStyle(.plain).accessibilityIdentifier(id).accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
+    }
+}
+
+/// Leave now, depart at, or arrive by, with a date and time wheel. Arrive-by finds the departure that fits (RouteModel+Timing).
+struct DepartSheet: View {
+    var model: RouteModel
+    @Environment(\.dismiss) private var dismiss
+    private enum Mode: String, CaseIterable { case now = "Leave now", depart = "Depart at", arrive = "Arrive by" }
+    @State private var mode = Mode.now
+    @State private var date = Date().addingTimeInterval(3600)
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("When", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                    .pickerStyle(.segmented).accessibilityIdentifier("depart-mode")
+                if mode != .now {
+                    DatePicker("Time", selection: $date, in: Date()..., displayedComponents: [.date, .hourAndMinute]).datePickerStyle(.graphical)
+                    Text(mode == .arrive ? "Lowbridge looks for the time to leave so you arrive by then." : "Arrival times are shifted to this departure. Trip duration does not yet change with the hour of day.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("When").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { apply(); dismiss() }.accessibilityIdentifier("depart-done") } }
+        }
+        .presentationDetents([.medium, .large])
+        .onAppear {
+            switch model.tripTime {
+            case .now: mode = .now
+            case .departAt(let d): mode = .depart; date = d
+            case .arriveBy(let d): mode = .arrive; date = d
+            }
+        }
+    }
+
+    private func apply() {
+        switch mode {
+        case .now: model.tripTime = .now
+        case .depart: model.tripTime = .departAt(date)
+        case .arrive: model.tripTime = .arriveBy(date)
+        }
+    }
+}
+
+private extension Array { subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil } }

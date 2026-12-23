@@ -83,7 +83,7 @@ extension Router {
         swap(&touched, &self.touched)
         hf.a.reserveCapacity(1024); hb.a.reserveCapacity(1024)
         // Potentials: fixed points at the first forward and backward seed, scaled by the fastest straight-line speed.
-        let inv = 1 / T.vmax(o.costs), P = T.proj
+        let inv = 1 / T.vmax(o.bound ?? o.costs), P = T.proj
         let sNode = fwd.first.map { $0.0 < n ? $0.0 : Int(g.tgt[$0.0 - n]) } ?? 0
         let tNode = bwd.first.map { $0.0 < n ? $0.0 : Int(g.src[$0.0 - n]) } ?? 0
         let (sx, sy) = P.xy(sNode), (tx, ty) = P.xy(tNode)

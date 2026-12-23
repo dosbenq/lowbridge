@@ -244,12 +244,17 @@ public final class Engine {
         if opt?.intersection_costs != false {  // default on (#198); TurnCosts.swift: edge delays in the weights, turn costs in the search
             let t = intersections
             o.turns = t
-            o.costs = o.costs.map { t.learnedCosts($0) } ?? t.baseCosts()
+            o.costs = o.costs.map { t.learnedCosts($0) } ?? t.baseCosts(req.departure_time == nil ? .midday  // no departure time: a midday trip, whatever the clock says
+                : t.timeOfDay(override ?? departure, lon: req.origin.lon, km: dist((req.origin.lat, req.origin.lon), (req.destination.lat, req.destination.lon)) / 1000))
             ctx.intersections = true
         }
         o.hgv = req.vehicle?.hgv ?? false
         let avoid = Avoid(tolls: opt?.avoid_tolls ?? false, highways: opt?.avoid_highways ?? false, ferries: opt?.avoid_ferries ?? false)
-        if avoid.any { o.searchCosts = avoidCosts(avoid, base: o.costs) }  // Avoid.swift
+        // Heavy trucks: the route is chosen by LB-197's times and reported at the new ones (TurnCosts.swift, NAV-3). Learned costs choose for themselves.
+        if o.hgv, let t = o.turns, ctx.model != "learned" { o.choice = t.truckChoice(); o.searchCosts = o.choice }
+        o.bound = o.choice ?? o.costs
+        if avoid.any { o.searchCosts = avoidCosts(avoid, base: o.choice ?? o.costs) }  // Avoid.swift
+        if !o.hgv, let t = o.turns, let base = o.searchCosts ?? o.costs, let p = t.preferenceCosts(base) { o.searchCosts = p }  // NAV-3: minor roads, route choice only
         if let t = req.traffic { applyTraffic(t, req, &o, ctx) }  // LB-199: live speeds and closures on top (Traffic.swift)
         var vf = VehicleFilter(graph, req.vehicle, at: departure)
         vf.partlyLoaded = partlyLoaded
@@ -280,7 +285,8 @@ public final class Engine {
         let setup = try searchSetup(req, ctx, departure: departure, cm: cm, at: override)
         var o = setup.o
         let (fallback, avoid, vf, vehBlocks) = (setup.fallback, setup.avoid, setup.vf, setup.vehBlocks)
-        func ex(_ e: Int) -> Int64 { o.searchCosts.map { Int64($0.wt[e]) - Int64(o.costs?.wt[e] ?? graph.weightMs(e)) } ?? 0 }  // penalty on edge e
+        let chosenBy = o.choice ?? o.costs  // the times the search compares
+        func ex(_ e: Int) -> Int64 { o.searchCosts.map { Int64($0.wt[e]) - Int64(chosenBy?.wt[e] ?? graph.weightMs(e)) } ?? 0 }  // penalty on edge e
         // `o` closes what this vehicle may not use at the departure time; `free` ignores that, for the detour comparison.
         guard let so = snap(req.origin, o), let sd = snap(req.destination, o) else {
             throw RouteError(code: "no_road_nearby", message: "no routable edge within 500 m")
@@ -296,7 +302,7 @@ public final class Engine {
         // backward cost = the part of the edge before the point.
         var fs: [(Int, Int64)] = [], bs: [(Int, Int64)] = [], startFrac: [Int: Double] = [:], endFrac: [Int: Double] = [:]
         /// Time of the part [a, b] of edge e.
-        func ms(_ e: Int, _ a: Double, _ b: Double) -> Int64 { o.costs?.partMs(e, a, b) ?? Int64((Double(graph.weightMs(e)) * (b - a)).rounded()) }
+        func ms(_ e: Int, _ a: Double, _ b: Double) -> Int64 { chosenBy?.partMs(e, a, b) ?? Int64((Double(graph.weightMs(e)) * (b - a)).rounded()) }
         let oe = [(so.edge, so.frac)] + (graph.twin(so.edge).map { [($0, 1 - so.frac)] } ?? [])
         let de = [(sd.edge, sd.frac)] + (graph.twin(sd.edge).map { [($0, 1 - sd.frac)] } ?? [])
         let pen = heading.map { startPenalties(oe.map { $0.0 }, at: so.point, heading: $0) } ?? [:]  // StartHeading.swift
@@ -372,6 +378,13 @@ public final class Engine {
             var found = r
             if o.searchCosts != nil { found.costMs -= r.edges.reduce(0) { $0 + ex($1) } }  // avoid penalties are not travel time
             if let e = r.edges.first, let p = pen[e] { found.costMs -= p }  // a U-turn start was chosen: report the real time
+            if o.choice != nil, let c = o.costs {  // chosen by other times: read the time of this path from the reported ones
+                let turns = o.turns?.pathTurns(r.edges) ?? [], last = r.edges.count - 1
+                found.costMs = r.edges.enumerated().reduce(0) { sum, x in
+                    let a = x.offset == 0 ? startFrac[x.element] ?? 0 : 0, b = x.offset == last ? endFrac[x.element] ?? 1 : 1
+                    return sum + c.partMs(x.element, a, max(a, b)) + (x.offset < turns.count ? turns[x.offset] : 0)
+                }
+            }
             var route = build(found, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: ctx.traffic?.typical ?? o.costs,  // LB-199: maneuvers at typical speeds
                                turns: o.turns, vf: vf)
             if addTripConstant, let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
