@@ -13,25 +13,26 @@ public enum TrafficExpiry {
     }
 }
 
-/// Whether the car is moving, for the refresh loop: traffic is refreshed only while there is an active route and the car has moved along
-/// it (30 m in the last minute); a parked car or one stuck at a long light costs no requests and its traffic data runs out.
+/// Whether the car counts as parked, for the refresh loop (and the map layer while a route is active). A car stuck in a jam creeps or stops
+/// for minutes, and that is exactly when its traffic data is needed, so the car is *parked* only once it has been still for `still_s`
+/// (10 minutes: no advance of `minMove_m` (30 m) along the route in that time). Until then traffic keeps refreshing. The loop stops
+/// anyway when the route ends (arrival).
 public struct TrafficRefreshGate {
-    public var window_s = 60.0, minMove_m = 30.0
+    public var still_s = 600.0, minMove_m = 30.0
     private var samples: [(t: Double, along: Double)] = []
     public init() {}
 
     /// The distance driven along the route at `now`.
     public mutating func note(along_m: Double, now: Double) {
         samples.append((now, along_m))
-        samples.removeAll { now - $0.t > window_s * 2 }
+        samples.removeAll { now - $0.t > still_s * 2 }
     }
 
-    /// Moved at least `minMove_m` along the route over the last `window_s`. With less than the window of history (the drive just began)
-    /// it is true: the first refresh is not held back.
+    /// False only when the car has been still for `still_s`. With less than that much history (the drive just began) it is true.
     public func moving(now: Double) -> Bool {
         guard let first = samples.first, let last = samples.last else { return true }
-        if now - first.t < window_s { return true }
-        let ref = samples.last { now - $0.t >= window_s } ?? first
+        if now - first.t < still_s { return true }
+        let ref = samples.last { now - $0.t >= still_s } ?? first
         return last.along - ref.along >= minMove_m
     }
 }

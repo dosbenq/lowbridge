@@ -32,11 +32,14 @@ extension RouteModel {
                 guard let self, !Task.isCancelled, navigating else { return }
                 let now = Date().timeIntervalSince1970
                 if let r = route, let p = progress { trafficGate.note(along_m: max(r.distance_m - p.remaining_m, 0), now: now) }
-                // Only while the car is moving along the route: parked, nothing is asked for and the data runs out at its max-age (NAV-23b).
+                // While the route is active, until the car has been still for 10 minutes (a jam is when traffic matters): then nothing is asked for and the data runs out at its max-age (NAV-23b).
                 if trafficRR.due(now: now), trafficGate.moving(now: now) { await trafficTick() }
             }
         }
     }
+
+    /// NAV-23b: an active route whose car has not been still for 10 minutes. The map layer treats it as moving too.
+    var trafficActive: Bool { navigating && trafficGate.moving(now: Date().timeIntervalSince1970) }
 
     func routeHeading(_ r: Route, along: Double) -> Double? {
         let c = r.geometry.coordinates
@@ -62,6 +65,7 @@ extension RouteModel {
         trafficRR.record(now: now, tiles: await TrafficFeed.live.requests - before)
         guard navigating, mine == seq, engine === eng, !rerouting else { return }
         traffic = (got.overlay, now - got.overlay.age_s); trafficExpires = got.expires
+        NSLog("TRAFFIC_DATA %d tiles, valid for %.0f s, delay %.0f s", got.tiles, got.expires - now, got.overlay.edges.isEmpty ? 0 : (route?.traffic?.delay_s ?? 0))
         TrafficMapDriver.shared.routeTilesRefreshed()  // NAV-23: the map layer redraws from these tiles, no request
         let passed = StopNumbering.passed(route: r, step: p.step), via = remainingStops(passed: passed)
         var req = service.request(from, d, vehicle: vehicle.request, options: avoid.request, heading: routeHeading(r, along: along), via: via)

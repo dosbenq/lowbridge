@@ -41,14 +41,32 @@ final class TrafficExpiryTests: XCTestCase {
         XCTAssertEqual(got.expires, c.t + 60, accuracy: 0.001)
     }
 
-    func testRefreshNeedsAMovingCar() {
+    func testNoHistoryOrAJustStartedDriveIsNeverParked() {
         var g = TrafficRefreshGate()
-        XCTAssertTrue(g.moving(now: 0), "no history: the first refresh is not held back")
-        g.note(along_m: 0, now: 0); g.note(along_m: 5, now: 30)
-        XCTAssertTrue(g.moving(now: 30), "less than a minute of history")
-        for s in stride(from: 32.0, through: 200, by: 2) { g.note(along_m: 5, now: s) }  // stopped
-        XCTAssertFalse(g.moving(now: 200))
-        for s in stride(from: 202.0, through: 300, by: 2) { g.note(along_m: 5 + (s - 200) * 10, now: s) }  // 10 m/s
-        XCTAssertTrue(g.moving(now: 300))
+        XCTAssertTrue(g.moving(now: 0))
+        g.note(along_m: 0, now: 0)
+        for s in stride(from: 2.0, through: 500, by: 2) { g.note(along_m: 0, now: s) }  // still, but under 10 minutes of history
+        XCTAssertTrue(g.moving(now: 500))
+    }
+
+    func testAStopAndGoJamIsNotParkedUntilTheCarHasBeenStillForTenMinutes() {
+        var g = TrafficRefreshGate()
+        var along = 0.0, t = 0.0
+        func drive(_ seconds: Double, speed: Double) {
+            let end = t + seconds
+            while t < end { t += 2; along += speed * 2; g.note(along_m: along, now: t) }
+        }
+        drive(120, speed: 15)         // free flow into the jam
+        drive(600, speed: 1.0)        // creeping through the jam
+        XCTAssertTrue(g.moving(now: t))
+        drive(180, speed: 0)          // stopped 3 minutes
+        XCTAssertTrue(g.moving(now: t), "a few minutes stopped in a jam: traffic keeps refreshing")
+        drive(300, speed: 0)          // 8 minutes stopped
+        XCTAssertTrue(g.moving(now: t), "still counted, the last movement is under 10 minutes ago")
+        drive(100, speed: 0)
+        drive(60, speed: 0)
+        XCTAssertFalse(g.moving(now: t), "10 minutes still: parked, nothing asked for")
+        drive(40, speed: 1.0)         // it moves again (40 m)
+        XCTAssertTrue(g.moving(now: t), "refreshing again as soon as it moves")
     }
 }

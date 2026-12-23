@@ -119,8 +119,9 @@ TomTom's terms allow keeping a result only within its Cache-Control max-age (60 
 - The overlay (`RouteModel.traffic`) carries `trafficExpires`, the earliest `max-age` end of its tiles (`LiveTraffic.overlay(for:)` returns `expires`). `TrafficExpiry.current`
   sends it only before then (age brought up to date); after it a request, an alternative search or a reroute uses typical speeds.
 - The arrival-time delay (`TrafficDelay`, `expiresAt`) is 0 from the same moment. The engine's own 10 / 30 minute staleness rule stays as a limit for any caller; the app no longer reaches it.
-- Refresh every **50 s** while there is an active route **and the car is moving** (`TrafficRefreshGate`: 30 m along the route in the last minute); parked, nothing is asked for and
-  the data runs out. A cached tile is reused only if it was fetched less than 8 s ago (`LiveTraffic.reuse_s`, e.g. by the map layer, which renews its tiles on its own schedule),
+- Refresh every **50 s** while there is an active route, until the car has been **still for 10 minutes** (`TrafficRefreshGate`: under 30 m along the route in 10 minutes) or has arrived.
+  A car creeping or stopped in a jam is not parked: that is when its traffic data is needed. The map layer treats an active route that is not still for 10 minutes as moving too.
+  Parked for 10 minutes: nothing is asked for and the data runs out; it refreshes again at once when the car moves. A cached tile is reused only if it was fetched less than 8 s ago (`LiveTraffic.reuse_s`, e.g. by the map layer, which renews its tiles on its own schedule),
   so an overlay always has at least 52 s of life left when the next refresh comes.
 - Every request counts in the one monthly `TrafficQuota` (rerouting stops at 95% of 200,000, the map layer at 85%).
 - A refresh that gets no data (no network, a failed tile, the allowance) is a **miss**: typical speeds, nothing decided, and the data in hand runs out at its max-age. After a miss two fresh refreshes

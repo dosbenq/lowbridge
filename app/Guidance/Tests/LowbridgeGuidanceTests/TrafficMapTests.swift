@@ -291,7 +291,7 @@ final class TrafficMapTests: XCTestCase {
         XCTAssertGreaterThan(alone.reroute, before.reroute)
         XCTAssertLessThanOrEqual(follow.map, TrafficMapPolicy().hourlyCap)
         XCTAssertLessThanOrEqual(wide.map, TrafficMapPolicy().hourlyCap)
-        XCTAssertLessThanOrEqual(parked.reroute, 25, "a parked car: only the refreshes of its first minute")
+        XCTAssertLessThanOrEqual(parked.reroute, 160, "a parked car: only the refreshes of its first 10 minutes")
         XCTAssertLessThanOrEqual(parked.map, 8)
     }
 }
