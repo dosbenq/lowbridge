@@ -6,6 +6,7 @@ import SwiftUI
 struct RoutePanel: View {
     var model: RouteModel
     @State private var expanded = false  // the turn list; the lane moments (when there are any) come first
+    @State private var alongOpen = false  // NAV-25: the "Along your route" sheet
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -52,6 +53,8 @@ struct RoutePanel: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .drivePanel()
+        .sheet(isPresented: $alongOpen) { AlongRouteSheet(model: model, first: UserDefaults.standard.string(forKey: "alongSheet")) }
+        .onChange(of: model.route != nil) { _, has in if has, UserDefaults.standard.string(forKey: "alongSheet") != nil { alongOpen = true } }  // -alongSheet gas|coffee|...: screenshots and tests
         .background(GeometryReader { g in Color.clear.onAppear { model.panelHeightChanged(g.size.height) }.onChange(of: g.size.height) { _, h in model.panelHeightChanged(h) } })  // NAV-22: the map fits the route above the panel
     }
 
@@ -91,10 +94,19 @@ struct RoutePanel: View {
             .environment(\.editMode, .constant(.active))
             .frame(height: CGFloat(model.stops.count) * 44)
         }
-        Button { model.addingStop.toggle() } label: {
-            Label(model.addingStop ? "Search or long-press the map for a stop (tap to cancel)" : "Add stop", systemImage: "plus.circle")
+        HStack(spacing: 16) {
+            Button { model.addingStop.toggle() } label: {
+                Label(model.addingStop ? "Search or long-press the map for a stop (tap to cancel)" : "Add stop", systemImage: "plus.circle")
+            }
+            if !model.addingStop { Button { alongOpen = true } label: { Label("Along the route", systemImage: "fuelpump") }.accessibilityIdentifier("along-route-button") }
         }
         .font(.subheadline)
+    }
+
+    /// While navigating: a round button for the same sheet (add a gas or coffee stop without leaving the drive).
+    private var alongButton: some View {
+        Button { alongOpen = true } label: { Image(systemName: "fuelpump.fill").font(.title3).minTap() }
+            .buttonStyle(.plain).accessibilityLabel("Stops along the route").accessibilityIdentifier("along-route-button")
     }
 
     /// While navigating: time and distance left, arrival time, and End.
@@ -110,6 +122,7 @@ struct RoutePanel: View {
                 }
             }
             Spacer()
+            alongButton
             Button("End") { model.stopNavigation() }.buttonStyle(DriveButtonStyle(fill: Theme.stopFill))
         }
     }

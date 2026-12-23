@@ -419,3 +419,68 @@ final class CellsRouteChoiceUITests: XCTestCase {
         let b = XCTAttachment(screenshot: app.screenshot()); b.name = "cells-choice-second"; b.lifetime = .keepAlways; add(b)
     }
 }
+
+/// NAV-25 (US-32): the "Along your route" sheet on the Durham fixture (599 places: gas stations, restaurants, cafes, brands).
+final class AlongRouteUITests: LowbridgeUITestCase {
+    func any(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
+
+    func openSheet() {
+        waitStatus(["route=1"], timeout: 120)
+        let b = app.buttons["along-route-button"].firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: 20), "the along-route button")
+        b.tap()
+        XCTAssertTrue(any("along-sheet").waitForExistence(timeout: 20), "the sheet")
+    }
+
+    /// Chips, ranked rows with minutes added, one tap adds the stop and routes again.
+    func testAddAGasStopBeforeTheDrive() {
+        launch(["-route", Self.drive])
+        openSheet()
+        waitStatus(["along=fuel:rows="], timeout: 90)  // Gas is the first chip
+        XCTAssertFalse((status.value as? String ?? "").contains("fuel:rows=0"))
+        for c in ["fuel", "coffee", "restaurant", "ev_charging"] { XCTAssertTrue(any("along-chip-\(c)").exists, "chip \(c)") }
+        let first = any("along-row-0")
+        XCTAssertTrue(first.waitForExistence(timeout: 10), "first row")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES '.*(min|route).*'")).firstMatch.exists, "minutes added shown")
+        let before = (status.value as? String).flatMap { v in v.split(separator: " ").first { $0.hasPrefix("routes=") } }
+        let add = app.buttons["along-add-0"]
+        XCTAssertTrue(add.exists)
+        XCTAssertGreaterThanOrEqual(add.frame.height, 56, "the Add button is a 56 pt driving button")
+        add.tap()
+        waitStatus(["route=1", "along=closed"], timeout: 60)
+        let hasStop = status.waitFor(timeout: 60) { v in !v.hasSuffix("stops=") }
+        XCTAssertTrue(hasStop, "the stop is in the trip: \(status.value ?? "") (before: \(before ?? "?"))")
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 30), "the route is back with the stop in it")
+    }
+
+    /// Coffee shows other places; a brand chip from the results searches that brand only.
+    func testCategoryAndBrandChips() {
+        launch(["-route", Self.drive])
+        openSheet()
+        waitStatus(["along=fuel:rows="], timeout: 90)
+        any("along-chip-coffee").tap()
+        waitStatus(["along=coffee:rows="], timeout: 60)
+        any("along-chip-fuel").tap()
+        waitStatus(["along=fuel:rows="], timeout: 60)
+        let brand = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'along-chip-brand:'")).firstMatch
+        XCTAssertTrue(brand.waitForExistence(timeout: 10), "a brand chip from the gas results")
+        let id = brand.identifier
+        brand.tap()
+        waitStatus(["along=\(id.dropFirst("along-chip-".count)):"], timeout: 60)
+        XCTAssertTrue(any("along-row-0").waitForExistence(timeout: 20) || any("along-nothing").exists, "rows or a plain nothing line")
+    }
+
+    /// While driving: guidance stays on, the route is made again with the stop in it.
+    func testAddAStopWhileDriving() {
+        launch(["-route", Self.drive, "-simDrive", "1", "-simSpeed", "1"])
+        waitStatus(["navigating=1", "sim=1"], timeout: 120)
+        let b = app.buttons["along-route-button"].firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: 30), "the button on the guidance panel")
+        b.tap()
+        XCTAssertTrue(any("along-sheet").waitForExistence(timeout: 20))
+        waitStatus(["along=fuel:rows="], timeout: 90)
+        app.buttons["along-add-0"].tap()
+        let ok = status.waitFor(timeout: 90) { v in !v.hasSuffix("stops=") && v.contains("navigating=1") && !v.contains("reroutes=0") }
+        XCTAssertTrue(ok, "guidance stays on and the route is new: \(status.value ?? "")")
+    }
+}
