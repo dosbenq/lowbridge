@@ -18,6 +18,8 @@ public struct JoinStats {
     public var frontier: [(node: UInt32, tile: CellTile)] = []
     /// The same for the highway-level cells that were joined: border edges that lead to a highway-level cell which is not loaded.
     public var hwFrontier: [(node: UInt32, tile: CellTile)] = []
+    /// For the engine of the joined graph (`Engine.partlyLoaded`): every engine made from a join needs it.
+    var partlyLoaded: PartlyLoaded { PartlyLoaded(localNodes: localNodes, frontier: Set(frontier.map { Int($0.node) })) }
 }
 
 private struct Arrays {
