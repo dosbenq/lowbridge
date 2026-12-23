@@ -1,0 +1,327 @@
+{
+ "truck_profile": {
+  "height_m": 4.11,
+  "width_m": 2.59,
+  "length_m": 21.9,
+  "weight_kg": 36287,
+  "axles": 5,
+  "axle_load_kg": 9070,
+  "hgv": true,
+  "articulated": true,
+  "hazmat": false
+ },
+ "trips": [
+  {
+   "id": "seattle-miami",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 47.6062,
+    "lon": -122.3321
+   },
+   "destination": {
+    "lat": 25.7617,
+    "lon": -80.1918
+   }
+  },
+  {
+   "id": "miami-seattle",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 25.7617,
+    "lon": -80.1918
+   },
+   "destination": {
+    "lat": 47.6062,
+    "lon": -122.3321
+   }
+  },
+  {
+   "id": "ny-la",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 40.758,
+    "lon": -73.9855
+   },
+   "destination": {
+    "lat": 34.0522,
+    "lon": -118.2437
+   }
+  },
+  {
+   "id": "la-ny",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 34.0522,
+    "lon": -118.2437
+   },
+   "destination": {
+    "lat": 40.758,
+    "lon": -73.9855
+   }
+  },
+  {
+   "id": "chicago-denver",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 41.8781,
+    "lon": -87.6298
+   },
+   "destination": {
+    "lat": 39.7392,
+    "lon": -104.9903
+   }
+  },
+  {
+   "id": "durham-boston",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 35.994,
+    "lon": -78.8986
+   },
+   "destination": {
+    "lat": 42.3601,
+    "lon": -71.0589
+   }
+  },
+  {
+   "id": "boston-durham",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 42.3601,
+    "lon": -71.0589
+   },
+   "destination": {
+    "lat": 35.994,
+    "lon": -78.8986
+   }
+  },
+  {
+   "id": "sf-chicago",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 37.7749,
+    "lon": -122.4194
+   },
+   "destination": {
+    "lat": 41.8781,
+    "lon": -87.6298
+   }
+  },
+  {
+   "id": "seattle-atlanta",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 47.6062,
+    "lon": -122.3321
+   },
+   "destination": {
+    "lat": 33.749,
+    "lon": -84.388
+   }
+  },
+  {
+   "id": "miami-denver",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 25.7617,
+    "lon": -80.1918
+   },
+   "destination": {
+    "lat": 39.7392,
+    "lon": -104.9903
+   }
+  },
+  {
+   "id": "dallas-minneapolis",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 32.7767,
+    "lon": -96.797
+   },
+   "destination": {
+    "lat": 44.9778,
+    "lon": -93.265
+   }
+  },
+  {
+   "id": "boston-dc",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 42.3601,
+    "lon": -71.0589
+   },
+   "destination": {
+    "lat": 38.9072,
+    "lon": -77.0369
+   }
+  },
+  {
+   "id": "la-sf",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 34.0522,
+    "lon": -118.2437
+   },
+   "destination": {
+    "lat": 37.7749,
+    "lon": -122.4194
+   }
+  },
+  {
+   "id": "newyork-neworleans",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 40.758,
+    "lon": -73.9855
+   },
+   "destination": {
+    "lat": 29.9511,
+    "lon": -90.0715
+   }
+  },
+  {
+   "id": "saltlake-phoenix",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 40.7608,
+    "lon": -111.891
+   },
+   "destination": {
+    "lat": 33.4484,
+    "lon": -112.074
+   }
+  },
+  {
+   "id": "elpaso-billings",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 31.7619,
+    "lon": -106.485
+   },
+   "destination": {
+    "lat": 45.7833,
+    "lon": -108.5007
+   }
+  },
+  {
+   "id": "bangor-jacksonville",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 44.8012,
+    "lon": -68.7778
+   },
+   "destination": {
+    "lat": 30.3322,
+    "lon": -81.6557
+   }
+  },
+  {
+   "id": "marfa-hazard",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 30.3095,
+    "lon": -104.0207
+   },
+   "destination": {
+    "lat": 37.2495,
+    "lon": -83.1932
+   }
+  },
+  {
+   "id": "ely-moab",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 39.2474,
+    "lon": -114.8886
+   },
+   "destination": {
+    "lat": 38.5733,
+    "lon": -109.5498
+   }
+  },
+  {
+   "id": "chicago-la-truck",
+   "stratum": "long",
+   "mode": "truck",
+   "origin": {
+    "lat": 41.8781,
+    "lon": -87.6298
+   },
+   "destination": {
+    "lat": 34.0522,
+    "lon": -118.2437
+   }
+  },
+  {
+   "id": "detroit-dallas-truck",
+   "stratum": "long",
+   "mode": "truck",
+   "origin": {
+    "lat": 42.3314,
+    "lon": -83.0458
+   },
+   "destination": {
+    "lat": 32.7767,
+    "lon": -96.797
+   }
+  },
+  {
+   "id": "portland-kansascity-truck",
+   "stratum": "long",
+   "mode": "truck",
+   "origin": {
+    "lat": 45.5152,
+    "lon": -122.6784
+   },
+   "destination": {
+    "lat": 39.0997,
+    "lon": -94.5786
+   }
+  },
+  {
+   "id": "cleveland-atlanta-truck",
+   "stratum": "long",
+   "mode": "truck",
+   "origin": {
+    "lat": 41.4993,
+    "lon": -81.6944
+   },
+   "destination": {
+    "lat": 33.749,
+    "lon": -84.388
+   }
+  },
+  {
+   "id": "rapidcity-memphis",
+   "stratum": "long",
+   "mode": "car",
+   "origin": {
+    "lat": 44.0805,
+    "lon": -103.231
+   },
+   "destination": {
+    "lat": 35.1495,
+    "lon": -90.049
+   }
+  }
+ ]
+}

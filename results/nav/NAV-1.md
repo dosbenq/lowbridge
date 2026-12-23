@@ -1,0 +1,143 @@
+# NAV-1: long US trips from graph cells (US-11)
+
+**Done: trips of any length in the lower 48 plan from graph cells in well under 1 GB (engine on the Mac), with the route the whole road graph gives. Not checked on a phone, and the first route on a cold cache is not fast enough yet.**
+
+- **24 of 24 long trips are the same as a whole-graph reference** (travel time, line, instructions, lanes, warnings), among them Seattle to Miami, New York to Los Angeles, Chicago to Denver and Durham to Boston.
+- **148 of 148 North Carolina trips of 100 km and more are the same as the NC graph** (all such trips in `tests/rq/trips500.json`, 22 with the truck profile).
+- **Peak memory of the engine: 350 to 405 MB for Seattle to Miami** (2,707 MB before), 338 to 359 MB for New York to Los Angeles (2,622 MB); the largest of the 24 is 547 MB. These are Mac runs with malloc set up as on iOS; see "Memory" for what the Mac's default gives.
+- The 400 km limit is lifted when the highway skeleton is in the app.
+- **Not met:** US-11 also asks for first guidance in under 10 s on LTE with a cold cache. A coast-to-coast trip reads about 160 MB before it answers.
+
+## What was open, and what already was not
+
+WW-20's list was partly done before this story: the time zones of the cells are merged and `conds.tz` remapped (#312), "no road connection" is said before anything is downloaded (#311),
+and part of the memory work is in (#313). #314 had tried picking `hw` cells along a straight corridor and lost faster routes with it. Left were the memory of a long trip (New York to Los Angeles: 4.3 GB, hence the 400 km limit of #315),
+the highway cells it loads, and any check of a long trip against a whole graph.
+
+## What changed
+
+- **Highway skeleton** (`CellSkeleton.swift`, `MapAssets/us-highways.lbsk.xz`, 2.7 MB in the app): the national motorway, trunk and primary network with chains drawn as single edges, 487,478 nodes and 843,522 edges.
+  It gives the least highway time from the start and to the end at every junction. Only highway cells that a route no slower than the one found could use are fetched. This is a bound, not a width around a line.
+- **Joins thinned by a time bound** (`CellBound.swift`, `CellThin.swift`): once a first route is found, two plain searches over times only tell which roads can be on a route as fast. The others are left out while a cell is decoded.
+  Everything within 10 km of a stop and next to the route stays, so junction costs on the answer are exact.
+- **The loop** (`CellLongTrip.swift`): route, bound, fetch the cells a route that fast could pass through, route again, until the bound holds and the route lies wholly on ground read in full. Used from 100 km, when the skeleton is there.
+- **Decoded cells were never really memory-mapped.** `CellFile` copied each mapped cell back onto the heap (276 blocks, 551 MB, on Seattle to Miami). Fixed; short trips gain too.
+- Cells are decoded on up to four threads, and a long trip fetches 12 cells at a time instead of holding a whole round compressed in memory.
+- "Within 30 km of the route" used the longitude scale of the route's first point for the whole route: on Miami to Seattle the 30 km were 22 km at the far end. Fixed.
+- The 400 km limit is gone when the skeleton is loaded; without it the limit stays.
+- The monthly refresh has a `highways` stage that makes the skeleton. A build that reads a newer cell set than its skeleton allows 5 % more time when it picks highways.
+
+The method is in `docs/interfaces/graph_cells.md`, "Long trips".
+
+## The reference
+
+An engine over the whole lower 48 does not fit this Mac next to its other work: an attempt grew past 5.5 GB and was gone before its first answer. So the reference is made in three steps, none of which uses the corridor or the thinning:
+
+1. `scripts/ww/whole_from_cells.py` joins **every local cell of the lower 48** (9,043 cells) into one `.graph`: 6.8 GB, all 439,953 turn restrictions resolved. It is a joiner of its own (numpy), not the engine's.
+   On the North Carolina cells it gives the node, edge and restriction counts of the graph they were cut from, and the same routes on 50 of 50 trips.
+2. `lowbridge-cells bound` runs a plain Dijkstra from both ends over that file, read in place. The engine never charges a road less than its `weight_ms`, so a road with *time from the start + its time + time to the end* above the time of the route from cells
+   is on no route as fast. A cell with no road under that bound, and none that a junction of such a road leads to, cannot change the answer and is left out.
+3. The engine routes on **every road of every cell that is left**, joined unfiltered.
+
+So the reference is the best route over all roads of the 48 states and DC, for every trip, whatever states it crosses. Alaska and Hawaii are not in it (no road leads there).
+
+## Long trips against the reference
+
+24 trips, chosen before the first run (`tests/nav/long-trips.json`): the four named in the story, three of them both ways, 16 more, four with the truck profile, two between small towns. Departure 2026-12-16 10:00 New York time.
+"Same" is travel time, distance, every point of the line, every instruction with its distance and lanes, and every warning.
+
+| Trip | Route | Result | Peak memory | Read | Rounds |
+|---|---|---|---|---|---|
+| bangor-jacksonville | 2,224 km, 21.2 h | same | 261 MB | 141 MB | 2 |
+| boston-dc | 703 km, 7.4 h | same | 192 MB | 90 MB | 2 |
+| boston-durham | 1,130 km, 11.3 h | same | 215 MB | 115 MB | 2 |
+| chicago-denver | 1,613 km, 14.2 h | same | 120 MB | 44 MB | 2 |
+| chicago-la-truck | 3,244 km, 28.3 h | same | 204 MB | 85 MB | 2 |
+| cleveland-atlanta-truck | 1,151 km, 10.7 h | same | 260 MB | 89 MB | 2 |
+| dallas-minneapolis | 1,512 km, 13.8 h | same | 154 MB | 61 MB | 3 |
+| detroit-dallas-truck | 1,894 km, 16.9 h | same | 185 MB | 82 MB | 2 |
+| durham-boston | 1,117 km, 11.3 h | same | 223 MB | 115 MB | 2 |
+| elpaso-billings | 2,033 km, 17.2 h | same | 114 MB | 33 MB | 2 |
+| ely-moab | 613 km, 5.8 h | same | 41 MB | 2 MB | 3 |
+| la-ny | 4,493 km, 39.8 h | same | 366 MB | 157 MB | 2 |
+| la-sf | 615 km, 5.7 h | same | 118 MB | 34 MB | 2 |
+| marfa-hazard | 2,328 km, 21.0 h | same | 547 MB | 103 MB | 3 |
+| miami-denver | 3,327 km, 29.8 h | same | 325 MB | 146 MB | 2 |
+| miami-seattle | 5,313 km, 47.0 h | same | 360 MB | 170 MB | 3 |
+| newyork-neworleans | 2,107 km, 19.5 h | same | 243 MB | 130 MB | 2 |
+| ny-la | 4,492 km, 39.7 h | same | 359 MB | 157 MB | 2 |
+| portland-kansascity-truck | 2,895 km, 24.6 h | same | 138 MB | 43 MB | 2 |
+| rapidcity-memphis | 1,859 km, 16.7 h | same | 120 MB | 43 MB | 3 |
+| saltlake-phoenix | 1,066 km, 10.0 h | same | 93 MB | 26 MB | 3 |
+| seattle-atlanta | 4,239 km, 37.3 h | same | 241 MB | 122 MB | 3 |
+| seattle-miami | 5,305 km, 47.0 h | same | 405 MB | 170 MB | 3 |
+| sf-chicago | 3,431 km, 29.4 h | same | 169 MB | 79 MB | 2 |
+
+**24 of 24 the same; largest peak 547 MB.** Each trip ran in a process of its own.
+
+Per trip, with read, decode, join and route times: [NAV-1-trips.csv](NAV-1-trips.csv).
+
+## Regional trips
+
+The first version kept roads by class (secondary and up) away from the route. It passed the interstate trips it was tried on and failed here: of the first 10 North Carolina trips of 100 km and more, 4 came out 53 to 467 s slower, because the best way used
+tertiary roads. The time bound replaced it. With the final settings, against the whole NC graph: **148 of 148 the same**, median 15.4 MB read, at most 54.2 MB. The skeleton is the national one, so this also covers a skeleton that was not made from the cell set in use.
+
+## Memory
+
+Peak memory footprint of `lowbridge-cells`, one fresh process per trip, cells and joined graph mapped from files as in the app:
+
+| Trip | Before, iOS malloc | Now, iOS malloc | Before, Mac default | Now, Mac default |
+|---|---|---|---|---|
+| Seattle to Miami | 2,707 MB | 350 to 405 MB | not measured | 764 to 1,422 MB |
+| New York to Los Angeles | 2,622 MB | 338 to 359 MB | 4,072 MB | not measured |
+| Durham to Boston | 2,286 MB | 223 to 245 MB | 2,835 MB | not measured |
+| Chicago to Denver | 835 MB | 120 to 121 MB | 1,540 MB | not measured |
+
+**Why two settings.** On macOS, malloc keeps large freed blocks and they still count against the process; `malloc_zone_pressure_relief` gave none of them back in a small test (391 MB before, 391 MB after). Apple's published libmalloc source compiles that cache for macOS only
+(`CONFIG_LARGE_CACHE` in `platform.h`), so `MallocLargeCache=0` is the closer picture of a phone. On a Mac with the default setting a coast-to-coast trip can still go over 1 GB. **The phone itself was not measured.**
+
+**In the app, on a simulator** (iPhone 17 Pro, iOS 27.2, Release, cells from the public bucket, `CellBench`, all trips in one launch, footprint of the whole app with the map screen). The simulator's malloc has no such cache either, by the same source file.
+
+| Trip | Peak, nothing cached | Peak, cells on disk | Peak, cells decoded | Downloaded |
+|---|---|---|---|---|
+| Seattle to Miami | 493 MB | 670 MB | 651 MB | 170 MB |
+| New York to Los Angeles | 519 MB | 628 MB | 488 MB | 157 MB |
+| Durham to Boston | 370 MB | 407 MB | 417 MB | 115 MB |
+| Chicago to Denver | 279 MB | 310 MB | 297 MB | 44 MB |
+
+Travel times are the reference's to the millisecond. Through Directions itself (`-route`), New York to Los Angeles plans with instructions and lanes, and Seattle to Anchorage is refused in 1.2 s with the message about Canada.
+The location prompt covered the map in both screenshots, and behind the New York to Los Angeles panel the map was plain blue: **that the route line of such a trip is drawn was not seen.** Planning took 137 s there with nothing cached, on a loaded Mac (82 and 85 s for the two coast-to-coast trips in the bench).
+
+## Time
+
+Best readings, with little else running: New York to Los Angeles 13.9 s (decode 4.5, join 2.7, search 2.8, the rest mostly the bound), Chicago to Denver 8.4 s, cells on disk. Everything else ran while other jobs loaded the Mac, so its wall times mean little; the CSV has CPU seconds:
+0.3 to 32 s, and once 62 s for Seattle to Miami (22.7 s for the same trip the other way), whose times were also taken under load.
+
+## Time zones, and places with no road between them
+
+- Merging and remapping the cells' zones is #312, with a test that reads one rule in New York and in Chicago time. The reference has the zones of all its cells, merged by its own code, and the 24 trips cross up to four zones. They were all taken at one departure time, and nobody counted how many time-limited rules
+  they met, so they show no regression rather than prove each rule.
+- Seattle to Anchorage and Honolulu to Hilo are refused before a cell is read (#311; its tests pass here). The skeleton is only asked after that.
+
+## What is not done
+
+- **First guidance in under 10 s on LTE** (US-11). It needs a first route from the cells at the start while the rest loads, and the app would have to show it and swap it: `RouteModel` work beyond this story. LTE was not measured.
+- **The route line on the map for a coast-to-coast trip** (above), and driving such a route: not checked.
+- **Not run on an iPhone.** An iPhone 15 Pro was paired with the Mac; it was left alone. To measure: `-cellBench YES -cellSource net -cellLowmem YES -cellConfig auto,end4,pop30,long100 -cellTrip 5`.
+- **Downloads** went down by a quarter to a third (241 to 157 MB, New York to Los Angeles), not by an order of magnitude: the local cells under the route are most of it. A coarser local level would be a new data format.
+- **Assumption in the cell choice:** an unloaded cell is fetched when local roads through it at 90 km/h in a straight line could help. A faster local shortcut through a cell nothing else asked for would be missed. None was in the 172 trips.
+- Trips with stops, avoided tolls, highways or ferries use the same code and have unit tests at most, not a gate against a reference.
+- #339 (Anchorage to Kodiak) is as before: such a trip uses the ordinary loop. NAV-7's trips that timed out were not run again.
+- If a full reroute fails with no connection, the loaded roads are gone (known from #315).
+
+## Reproduce
+
+```
+lowbridge-cells skeleton data/ww20/cells us-highways.lbsk        # or scripts/ww/highway_skeleton.py, which also compresses
+uv run python scripts/ww/whole_from_cells.py data/ww20/cells us48.graph
+export MallocLargeCache=0
+lowbridge-cells trips data/ww20/cells tests/nav/long-trips.json out --only seattle-miami --config auto,end4,pop30,long100 --skeleton us-highways.lbsk.xz --lowmem --trace
+lowbridge-cells bound us48.graph tests/nav/long-trips.json out
+lowbridge-cells trips data/ww20/cells tests/nav/long-trips.json ref --all-roads out --lowmem
+python3 scripts/ww/long_trips.py ref out trips.csv
+```
