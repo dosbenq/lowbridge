@@ -16,6 +16,8 @@ started again with the same command):
   index      scripts/ww/us_cells.py index        cells.json and the border check
   components scripts/ww/cell_components.py      cell-components.json (bundled into the app, not uploaded)
   highways   scripts/ww/highway_skeleton.py     us-highways.lbsk.xz (bundled into the app, not uploaded; needs the Swift toolchain)
+  towns      whole_from_cells.py + lowbridge-cells towns   checks the skeleton's town table against every road of the cells; STOPS the update if the
+                                                 table calls any road's square a town that the engine says is country (NAV-12b; see towns_problem)
   pack       scripts/ww/pack_cells.py            local/mid/hw.pmtiles + cells.json
   basemap    reference or scripts/ww/publish_basemap.sh   a basemap build that already exists is referenced; --new-basemap-build cuts one
   manifest   this file                           world.json, written LAST, after every object is hashed and the size guard has passed
@@ -35,7 +37,9 @@ Credentials are never read here. The upload is a separate, owner-approved step (
 import argparse
 import hashlib
 import json
+import lzma
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -45,7 +49,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "ww"))
 
-STAGES = ("osm", "scc", "cells", "index", "components", "highways", "pack", "basemap", "manifest")  # core only; layers have their own commands
+STAGES = ("osm", "scc", "cells", "index", "components", "highways", "towns", "pack", "basemap", "manifest")  # core only; layers have their own commands
 TERRITORIES = ("puerto-rico", "us-virgin-islands")
 STATES = """alabama alaska arizona arkansas california colorado connecticut delaware district-of-columbia florida georgia hawaii idaho
 illinois indiana iowa kansas kentucky louisiana maine maryland massachusetts michigan minnesota mississippi missouri montana nebraska
@@ -232,6 +236,54 @@ class Ctx:
             "highways": ["uv", "run", "python", "scripts/ww/highway_skeleton.py", f"{t}/cells", f"{r}/us-highways.lbsk.xz"],
             "pack": ["uv", "run", "--with", "pmtiles", "python", "scripts/ww/pack_cells.py", f"{t}/cells", f"{r}/cells"],
         }
+
+
+# ------------------------------------------------------------------ town table check (NAV-12b)
+
+TOWNS_RE = re.compile(r"(\d+) town only in the engine, (\d+) only in the table")
+
+
+def towns_problem(returncode, output):
+    """None when the town table passes, else why the update must stop. The check (`lowbridge-cells towns`, PR 373) prints
+    "roads: A town and B country in both, M town only in the engine, X only in the table". X has to be 0: such a road would be charged
+    too much by the long-trip bound, which could lose the best route. M (a town the table lacks) is harmless. A non-zero exit
+    (for example "no town squares in this file") or output that cannot be read also stops the update."""
+    if returncode:
+        return f"the town table check failed (exit {returncode}): {output.strip()[-300:] or 'no output'}"
+    m = TOWNS_RE.search(output)
+    if not m:
+        return f"the town table check printed nothing readable: {output.strip()[-300:] or 'no output'}"
+    if int(m.group(2)):
+        return f"the town table calls {m.group(2)} roads' squares towns where the engine says country; the skeleton's table is wrong for these cells"
+    return None
+
+
+def cells_tool():
+    tool = os.environ.get("LB_CELLS_TOOL")
+    if not tool:
+        pkg = ROOT / "engine" / "swift" / "LowbridgeEngine"
+        subprocess.run(["swift", "build", "-c", "release", "--package-path", str(pkg), "--product", "lowbridge-cells"], check=True)
+        tool = str(pkg / ".build" / "release" / "lowbridge-cells")
+    return tool
+
+
+def stage_towns(ctx, env):
+    """Whole graph from the cells of this run, the skeleton unpacked, `lowbridge-cells towns`; raises SystemExit when the table fails."""
+    whole, raw = ctx.tool / "towns-whole.graph", ctx.tool / "towns-skeleton.lbsk"
+    try:
+        if subprocess.run(["uv", "run", "python", "scripts/ww/whole_from_cells.py", str(ctx.tool / "cells"), str(whole)], cwd=ROOT, env=env).returncode:
+            raise SystemExit("stage towns failed: could not make the whole graph the check needs; fix it and run the same command again")
+        raw.write_bytes(lzma.decompress((ctx.release / "us-highways.lbsk.xz").read_bytes()))
+        cmd = [cells_tool(), "towns", str(raw), str(whole)] + (["--inside", ctx.a.towns_inside] if getattr(ctx.a, "towns_inside", None) else [])
+        r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
+        out = r.stdout + r.stderr
+        log(out.strip())
+        why = towns_problem(r.returncode, out)
+        if why:
+            raise SystemExit(f"stage towns failed, update stopped: {why}")
+    finally:
+        whole.unlink(missing_ok=True)
+        raw.unlink(missing_ok=True)
 
 
 # ------------------------------------------------------------------ layers
@@ -475,7 +527,8 @@ def cmd_plan_or_run(ctx):
     for s in STAGES:
         state = "done" if ctx.done(s) else "todo"
         shown = " ".join(cmds[s]) if s in cmds else {"basemap": f"reference build {ctx.a.basemap_build}",
-                                                    "manifest": "hash objects, size guard, write world.json last"}[s]
+                                                    "manifest": "hash objects, size guard, write world.json last",
+                                                    "towns": "whole graph from the cells, then lowbridge-cells towns; stops the update on any road the table calls a town wrongly"}[s]
         print(f"  {s:11s} {state}  {shown}")
     if ctx.a.cmd == "plan":
         return
@@ -494,6 +547,8 @@ def cmd_plan_or_run(ctx):
         if s in cmds:
             if subprocess.run(cmds[s], cwd=ROOT, env=env).returncode:
                 raise SystemExit(f"stage {s} failed; fix it and run the same command again")
+        elif s == "towns":
+            stage_towns(ctx, env)
         elif s == "manifest":
             stats = stage_manifest(ctx, cache)
         elif s == "basemap":
@@ -639,6 +694,7 @@ def main():
     p.add_argument("--remote-listing", help="file of key<TAB>bytes<TAB>sha256 lines for what the bucket holds")
     p.add_argument("--max-drift", type=float, default=0.5)
     p.add_argument("--accept-drift", action="store_true")
+    p.add_argument("--towns-inside", help="lon0,lat0,lon1,lat1: check only roads inside this box (a run of a few states, away from its cut)")
     p.add_argument("--min-free-gb", type=float, default=25.0)
     a = p.parse_args()
     ctx = Ctx(a)
