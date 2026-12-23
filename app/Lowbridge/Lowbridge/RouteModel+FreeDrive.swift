@@ -9,8 +9,8 @@ import QuartzCore
 
 /// Free drive (LB-046): the horizon without a route, and the speed badge. Split out of Routing.swift (NAV-16); no behaviour change.
 extension RouteModel {
-    func publishBadge(_ loc: CLLocation, graph g: Graph) {
-        let l = ahead?.state.speedLimit, country = g.metadata["country"] as? String ?? "US"
+    func publishBadge(_ loc: CLLocation, graph g: Graph, ahead window: AheadGuidance? = nil) {
+        let l = (window ?? ahead)?.state.speedLimit, country = g.metadata["country"] as? String ?? "US"
         let b = SpeedBadge.make(value: l?.value, unit: l?.unit, conditional: l?.conditional ?? false, country: country,
                                 speed_mps: loc.speed, margin: SpeedBadge.margin, inferred: l?.inferred ?? false)
         if b != speedBadge { speedBadge = b }  // published on change only: no redraw for a fix that shows the same
@@ -35,7 +35,7 @@ extension RouteModel {
         if !positioning.approximate, let r = road { positioning.lastRoad = (r, src.matcher) }
         a.update(route: nil, routeID: Self.freeRouteID, vehicle: vehicle.request, fix: gps, road: road,
                  history: src.matcher === matcher ? DrivingHistoryStore.shared.history : nil)  // the learned turns are keyed to the region graph
-        publishBadge(loc, graph: g)
+        publishBadge(loc, graph: g, ahead: a)  // NAV-17: the window's own horizon when the cells answer
         let country = g.metadata["country"] as? String ?? "US", v = speed ?? -1
         let sel = FreeDriveAlerts.selection(a.state, speed_mps: v, vehicle: vehicle.request,
                                             cameras: SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting))

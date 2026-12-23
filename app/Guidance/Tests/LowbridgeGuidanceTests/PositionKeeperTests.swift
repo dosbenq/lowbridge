@@ -67,10 +67,11 @@ final class PositionKeeperTests: XCTestCase {
     }
 
     func testUrbanCanyonJumpsAreIgnoredAndTheCarKeepsGoing() {
-        // fixes with a good-looking accuracy that wander 160 to 340 m off to the side for 20 s: multipath, not a turn
+        // fixes with a good-looking accuracy that jump around 280 to 520 m off to the side for 20 s: multipath, not a turn
         let r = run(seconds: 160) { t, p in
             guard (100..<120).contains(t) else { return Fix(t: t, p: p, accuracy: 8) }
-            return Fix(t: t, p: GeoPoint(latitude: p.latitude + (250 + 90 * sin(t * 1.7)) / 110_574, longitude: p.longitude + 60 * cos(t * 2.3) / 90_000), accuracy: 12 + (t - 100))
+            func jitter(_ k: Double) -> Double { let x = sin(k * 12.9898 + t * 78.233) * 43758.5453; return x - x.rounded(.down) - 0.5 }  // -0.5...0.5, a new value each second
+            return Fix(t: t, p: GeoPoint(latitude: p.latitude + (400 + 240 * jitter(1)) / 110_574, longitude: p.longitude + 240 * jitter(2) / 90_000), accuracy: 12 + (t - 100))
         }
         XCTAssertEqual(r.reroutes, 0)
         XCTAssertLessThan(r.maxError_m, 60)
