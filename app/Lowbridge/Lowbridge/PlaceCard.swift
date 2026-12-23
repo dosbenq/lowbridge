@@ -77,8 +77,8 @@ final class PlacePick {
                 p.credit = n.result.attribution
                 return show(p)
             }
-            if !Task.isCancelled, let r = roadAt(t.coord, within: 25) {
-                return show(PickedPlace(kind: .road, lat: t.coord.latitude, lon: t.coord.longitude, name: r, category: "Road"))
+            if !Task.isCancelled, let r = roadAt(t.coord, within: 25, allowUnnamed: true) {
+                return show(PickedPlace(kind: .road, lat: t.coord.latitude, lon: t.coord.longitude, name: r.isEmpty ? nil : r, category: "Road"))
             }
             if !Task.isCancelled { clear() }
         }
@@ -116,14 +116,15 @@ final class PlacePick {
     }
 
     /// The name of the graph road within `m` metres of a point; nil without a graph, or with no named road there.
-    private func roadAt(_ c: CLLocationCoordinate2D, within m: Double) -> String? {
+    private func roadAt(_ c: CLLocationCoordinate2D, within m: Double, allowUnnamed: Bool = false) -> String? {
         guard let g = model.engine?.graph, let m0 = model.matcher else { return nil }
         // the nearest edge that has a name (or a ref): an unnamed service road beside a named one must not hide it
         for r in m0.roads(near: c.latitude, c.longitude, radius_m: m) {
             let n = g.displayRoad(r.edge)
             if !n.isEmpty { return n }
         }
-        return nil
+        // `allowUnnamed`: a road is there (an unnamed service road), answer with an empty name
+        return allowUnnamed && !m0.roads(near: c.latitude, c.longitude, radius_m: m).isEmpty ? "" : nil
     }
 
     static func layers() -> LayerAvailability {
