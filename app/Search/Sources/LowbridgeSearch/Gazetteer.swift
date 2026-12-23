@@ -94,6 +94,22 @@ public final class Gazetteer: @unchecked Sendable {
         }.min { SearchIndex.haversine(c, $0.location) < SearchIndex.haversine(c, $1.location) }
     }
 
+    /// The state of a point, or nil when it is not clear: a town of another state is nearly as close (a state line), so naming either
+    /// state in an address could be wrong (NAV-21). Also returns the nearest town.
+    public func nearestWithState(to c: Coordinate) -> (town: Town, state: String?)? {
+        let dLat = 0.55, dLon = 0.55 / max(cos(c.lat * .pi / 180), 0.1)
+        let all: [Town] = read("WHERE kind IN (1, 2, 3, 7) AND lat_e4 BETWEEN ?1 AND ?2 AND lon_e4 BETWEEN ?3 AND ?4") {
+            sqlite3_bind_int($0, 1, Int32((c.lat - dLat) * 1e4)); sqlite3_bind_int($0, 2, Int32((c.lat + dLat) * 1e4))
+            sqlite3_bind_int($0, 3, Int32((c.lon - dLon) * 1e4)); sqlite3_bind_int($0, 4, Int32((c.lon + dLon) * 1e4))
+        }
+        let sorted: [(t: Town, d: Double)] = all.map { (t: $0, d: SearchIndex.haversine(c, $0.location)) }.sorted { $0.d < $1.d }
+        guard let first = sorted.first else { return nil }
+        let other: (t: Town, d: Double)? = sorted.first { $0.t.state != first.t.state }
+        // another state's town within 1.6 times the distance (and 10 km) of the nearest one: too close to call
+        if let o = other, o.d < first.d * 1.6 + 10_000 { return (first.t, nil) }
+        return (first.t, first.t.state)
+    }
+
     // MARK: where in a query
 
     /// "coffee in austin" -> what: [coffee], town: Austin. `strong`: the query says that it is a place (a state, a ZIP, "in").
