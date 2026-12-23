@@ -27,6 +27,26 @@ data's age by the staleness rule below, so the ETA at the start is typical + del
 The `.graph` file never carries live speeds (see "Cost overlays" in `graph.md`). Live flow arrives as a small in-memory
 **overlay** that the engine consults when it costs an edge.
 
+## On a route planned from graph cells (NAV-2)
+
+A cell route's edge numbers belong to the join of the cells loaded for that trip, so an overlay is valid only for the engine it was matched on.
+
+- **Same engine, no fetch**: `CellRouter.routeLoaded(req)` answers on the last join (edge ids stay the shown route's). The best route and every alternative
+  must lie in loaded local cells, else it returns nil (the route needs cells; an overlay would then be for the wrong graph). `CellDirections.route`
+  strips `traffic` from a request that has to join again.
+- **Alternatives**: `CellRouter.routeWithAlternatives(req)` joins the last route's local cells with the `mid` cells (roads up to secondary) of the box
+  around each leg, routes with `options.alternatives`, and keeps that wider join as the loaded graph. The app adopts its engine (matcher, guidance), carries the
+  overlay over with `Engine.translate(_:from:)`, and asks again with traffic.
+- **Overlay between two joins**: `Engine.translate` looks each edge up by (OSM way, source node OSM id, target node OSM id); an edge with no counterpart
+  is dropped; a repeated key covers all its edges. This is the lookup #295 (WW-10) wants for learned factors; here it moves only the in-memory overlay.
+- **Rest of a route**: `Engine.remaining(of:from:request:)` costs what is left of a route the way a new request would (cost model, intersection costs, overlay).
+- **Reroute during the drive** (LB-200, `TrafficRerouter` in LowbridgeGuidance): every `refresh_s` (default 180, `-trafficRefresh`) the tiles ahead of the car are
+  refreshed, the rest of the route and the best route from the car are costed under the same overlay, and the new route is taken when it saves more than
+  `minSaving_s` (120, `-trafficMinSaving`) or when the route ahead uses a closed edge the new one avoids; nothing for `cooldown_s` (300) after a reroute.
+  Spoken prompt through `VoiceGuide.readBack`.
+- **Fixtures**: `SyntheticFlow` writes real flow tiles from a made-up jam or closure along a route; the app's `-trafficFixture "jam=20:45:35,closure=60:61.5:90"`
+  serves them instead of TomTom (no key, no request) so the decoder, matcher, cache, overlay, ETA and reroute run unchanged.
+
 ## Source
 
 TomTom Orbis Maps Traffic Flow, vector tiles, API version 2:

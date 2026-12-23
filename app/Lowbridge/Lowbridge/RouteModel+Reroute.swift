@@ -35,7 +35,9 @@ extension RouteModel {
             let cancel = RouteService.Cancel()
             cellCancel?.cancel(); cellCancel = cancel
             let mine = seq
-            let out = await CellDirections.shared.route(service.request(from, d, vehicle: vehicle.request, options: avoid.request, heading: heading, via: via), reroute: cellEngine != nil, cancel: cancel)
+            var rq = service.request(from, d, vehicle: vehicle.request, options: avoid.request, heading: heading, via: via)
+            rq.traffic = cellEngine != nil ? currentTraffic : nil  // NAV-2: the overlay goes only to a request answered on the loaded graph
+            let out = await CellDirections.shared.route(rq, reroute: cellEngine != nil, cancel: cancel)
             guard navigating, mine == seq else { return }
             switch out {
             case .cancelled: return
@@ -74,6 +76,9 @@ extension RouteModel {
 
     /// Switches guidance to the graph the next route's edge ids belong to: `nil` for the region graph, else a join of graph cells.
     func adopt(_ joined: Engine?) async {
+        if let t = traffic {  // NAV-2: an overlay is for one graph's edge ids; between two joins it is carried over by (way, nodes)
+            if let old = engine, let e = joined, old !== e { traffic = (e.translate(t.overlay, from: old), t.observed) } else { traffic = nil }
+        }
         cellEngine = joined
         ahead = nil
         if let e = joined { matcher = await Task.detached(priority: .userInitiated) { e.makeMatcher() }.value }

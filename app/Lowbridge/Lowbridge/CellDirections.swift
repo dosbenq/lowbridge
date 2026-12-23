@@ -28,12 +28,12 @@ final class CellDirections: @unchecked Sendable {
         case cancelled
     }
 
-    private let queue = DispatchQueue(label: "app.lowbridge.cellroute", qos: .userInitiated)
-    private var router: CellRouter?  // queue only
+    let queue = DispatchQueue(label: "app.lowbridge.cellroute", qos: .userInitiated)
+    var router: CellRouter?  // queue only
     private let cache = CellSource.makeCache()
     private let prefetcher = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
 
-    private func run<T>(_ work: @escaping () -> T) async -> T {
+    func run<T>(_ work: @escaping () -> T) async -> T {
         await withCheckedContinuation { c in queue.async { c.resume(returning: work()) } }
     }
 
@@ -59,7 +59,8 @@ final class CellDirections: @unchecked Sendable {
             let t0 = CFAbsoluteTimeGetCurrent()
             do {
                 let r = try open()
-                let (resp, st) = try (reroute ? r.reroute(req, cancel: cancel) : nil) ?? r.route(req, cancel: cancel)
+                var plain = req; plain.traffic = nil  // an overlay is for the graph it was matched on; a new join has other edge ids (NAV-2)
+                let (resp, st) = try (reroute ? r.reroute(req, cancel: cancel) : nil) ?? r.route(plain, cancel: cancel)
                 NSLog("CELL_ROUTE %@ %@ %.1f s, %d local + %d %@ cells, %d rounds, %.1f MB read%@", reroute ? "reroute" : "route", resp.route != nil ? "ok" : resp.error?.code ?? "error",
                       CFAbsoluteTimeGetCurrent() - t0, st.localCells, st.hwCells, st.hwLevel, st.iterations, Double(st.fetchedBytes) / 1e6, st.iterations == 0 ? " (loaded roads)" : "")
                 if resp.error?.code == "cancelled" { return .cancelled }

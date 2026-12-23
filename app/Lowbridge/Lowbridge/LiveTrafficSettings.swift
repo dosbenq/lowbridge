@@ -41,7 +41,13 @@ enum TrafficFeed {
     static let enabledKey = "liveTraffic"  // the toggle; live traffic needs it on and a key saved
     static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
     /// The key when live traffic is on, else nil (and then nothing is requested).
-    static var activeKey: String? { enabled ? TrafficKey.read() : nil }
+    static var activeKey: String? { fixture != nil ? "fixture" : enabled ? TrafficKey.read() : nil }
+    /// NAV-2: `-trafficFixture "jam=20:45:35,closure=60:61.5:90"` serves made-up flow tiles on the planned route instead of TomTom's
+    /// (no key, no request); see FixtureTraffic. Off unless the launch argument is given.
+    static let fixture: FixtureTraffic? = UserDefaults.standard.string(forKey: "trafficFixture").flatMap(FixtureTraffic.Spec.init).map { FixtureTraffic($0) }
+    /// The tile client routes use: the fixture's while one is set, else TomTom's.
+    static var live: LiveTraffic { fixtureClient ?? shared }
+    private static let fixtureClient: LiveTraffic? = fixture.map { LiveTraffic(transport: $0.transport) }
 
     /// No disk cache, no cookies: the only cache is LiveTraffic's in-memory one, bounded by max-age.
     private static let session: URLSession = {

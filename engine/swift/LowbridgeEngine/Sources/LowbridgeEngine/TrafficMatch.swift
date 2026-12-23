@@ -194,7 +194,8 @@ extension Engine {
     static let matchStep = 8.0, matchRadius = 15.0, matchMaxTurn = 35.0, matchMinCover = 0.7
 
     /// Flow tiles (zoom 12) within `margin_m` of the first `horizon_s` of a route, at its typical maneuver times.
-    public static func corridorTiles(route: Route, horizon_s: Double = 2400, margin_m: Double = 1000, zoom: Int = flowZoom) -> [TileID] {
+    /// `from_m`: start the horizon that many metres into the route (a drive in progress: the part ahead of the car).
+    public static func corridorTiles(route: Route, horizon_s: Double = 2400, margin_m: Double = 1000, zoom: Int = flowZoom, from_m: Double = 0) -> [TileID] {
         let c = route.geometry.coordinates
         guard c.count >= 2 else { return c.first.map { [TileID.containing(lat: $0[1], lon: $0[0], z: zoom)] } ?? [] }
         // Time at each geometry point: each maneuver's duration spread over its stretch by length.
@@ -212,8 +213,9 @@ extension Engine {
         if ms.isEmpty { for i in c.indices { tAt[i] = cum.last! > 0 ? cum[i] / cum.last! * route.duration_s : 0 } }
         var tiles = Set<TileID>()
         let dLat = margin_m / 110_574
-        for i in 1..<c.count {
-            guard tAt[i - 1] <= horizon_s else { break }
+        let first = max(1, (cum.firstIndex { $0 >= from_m } ?? c.count - 1)), base = from_m > 0 ? tAt[first - 1] : 0
+        for i in first..<c.count {
+            guard tAt[i - 1] - base <= horizon_s else { break }
             let a = (c[i - 1][1], c[i - 1][0]), b = (c[i][1], c[i][0])
             let k = max(1, Int(dist(a, b) / 100))
             for s in 0...k {
