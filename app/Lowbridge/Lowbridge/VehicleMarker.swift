@@ -75,8 +75,9 @@ enum VehicleGlyph {
             p.close()
             return p
         case .suv:  // boxier, a squared tail
-            return UIBezierPath(roundedRect: CGRect(origin: .zero, size: s), byRoundingCorners: [.topLeft, .topRight], cornerRadii: CGSize(width: w * 0.42, height: h * 0.16))
-                .appending(UIBezierPath(roundedRect: CGRect(x: 0, y: h * 0.5, width: w, height: h * 0.5), byRoundingCorners: [.bottomLeft, .bottomRight], cornerRadii: CGSize(width: 5, height: 5)))
+            let p = UIBezierPath(roundedRect: CGRect(origin: .zero, size: s), byRoundingCorners: [.topLeft, .topRight], cornerRadii: CGSize(width: w * 0.42, height: h * 0.16))
+            p.append(UIBezierPath(roundedRect: CGRect(x: 0, y: h * 0.5, width: w, height: h * 0.5), byRoundingCorners: [.bottomLeft, .bottomRight], cornerRadii: CGSize(width: 5, height: 5)))
+            return p
         }
     }
 
