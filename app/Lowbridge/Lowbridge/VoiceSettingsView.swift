@@ -1,4 +1,5 @@
 import AVFoundation
+import LowbridgeEngine
 import LowbridgeGuidance
 import SwiftUI
 
@@ -31,6 +32,7 @@ enum VoiceCatalog {
 /// ND-1: About > Driving help. How much coaching the driver wants; Proficient (the default) adds nothing. Saved at once.
 struct DriverLevelSection: View {
     @State private var voice = RouteModel.shared.voice
+    @State private var showCards = false
 
     var body: some View {
         Section {
@@ -39,9 +41,11 @@ struct DriverLevelSection: View {
             }
             .accessibilityIdentifier("driver-level-picker")
             Text(voice.settings.level.blurb).font(.footnote).foregroundStyle(.secondary)
+            if voice.settings.level.coaches { Button("Road rule cards") { showCards = true }.accessibilityIdentifier("rule-cards-open") }
         } header: { Text("Driving help") } footer: {
             Text("Short spoken reminders about US road rules. They tell you what to look for and leave the decision to you; they never say it is safe to go. Turn instructions always come first.")
         }
+        .sheet(isPresented: $showCards) { RuleCardsList() }
     }
 }
 
@@ -80,5 +84,85 @@ struct VoiceSettingsSection: View {
         }
         .onAppear { output = VoiceCatalog.output() }
         .task { if voices.isEmpty { voices = await Task.detached { VoiceCatalog.choices() }.value } }
+    }
+}
+
+// MARK: ND-3, ND-4: rule cards, and the look at the route before and after a drive
+
+/// All the rule cards, one tap each. Opened from Settings, the pre-drive summary and the recap: never over the map while driving.
+struct RuleCardsList: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            List(RuleCards.all) { c in
+                DisclosureGroup(c.title) {
+                    Text(c.text).font(.body).fixedSize(horizontal: false, vertical: true)
+                        .onAppear { RuleCards.markSeen(c.topic) }
+                }
+            }
+            .navigationTitle("Road rule cards").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .accessibilityIdentifier("rule-cards")
+    }
+}
+
+struct RuleCardSheet: View {
+    var card: RuleCard
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(card.title).font(.title2.weight(.semibold))
+            Text(card.text).font(.title3).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Done") { dismiss() }.buttonStyle(.borderedProminent).frame(maxWidth: .infinity)
+        }
+        .padding(20)
+        .presentationDetents([.medium, .large])
+        .onAppear { RuleCards.markSeen(card.topic) }
+        .accessibilityIdentifier("rule-card")
+    }
+}
+
+extension RouteModel {
+    /// What on this route a new driver may want a rule card for (ND-4).
+    var coachItems: [CoachSummary.Item] {
+        guard let r = route else { return [] }
+        var at = 0.0
+        let steps = r.maneuvers.map { m -> CoachSummary.Step in
+            at += m.distance_before_m
+            return CoachSummary.Step(type: m.type, modifier: m.modifier, at_m: at, inNYC: Coaching.inNewYorkCity(latitude: m.location.lat, longitude: m.location.lon))
+        }
+        return CoachSummary.items(steps: steps, warnings: roadWarningList)
+    }
+}
+
+/// Beginner, before the drive: what is on the route, each with its rule card, and the school-bus reminder on weekdays.
+/// After the drive (`after`): the same list, 20 seconds, no scoring; New to US driving gets only the cards it has not seen yet.
+struct CoachBriefing: View {
+    var model: RouteModel
+    var after = false
+    @State private var card: RuleCard?
+
+    var body: some View {
+        let level = model.voice.settings.level
+        let seen = RuleCards.seen()
+        let items = model.coachItems.filter { level == .beginner || !seen.contains($0.topic) }
+        let bus = !after && level == .beginner ? CoachSummary.schoolBusReminder(weekday: Calendar.current.component(.weekday, from: model.departureDate)) : nil
+        if (level == .beginner || (after && level == .newToUS)) && (!items.isEmpty || bus != nil) {
+            VStack(alignment: .leading, spacing: 6) {
+                if let s = CoachSummary.sentence(items, lead: after ? (level == .beginner ? "On this drive" : "New rule cards from this drive") : "On this route") {
+                    Text(s).font(Theme.Text.secondary).fixedSize(horizontal: false, vertical: true)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack { ForEach(items) { i in Button(RuleCards.card(i.topic, inNYC: i.inNYC).title) { card = RuleCards.card(i.topic, inNYC: i.inNYC) }.buttonStyle(.bordered).controlSize(.small) } }
+                    }
+                }
+                if let bus {
+                    Button(bus) { card = RuleCards.card(.schoolBus) }.font(Theme.Text.secondary)
+                }
+            }
+            .accessibilityIdentifier(after ? "coach-recap" : "coach-preview")
+            .sheet(item: $card) { RuleCardSheet(card: $0) }
+        }
     }
 }
