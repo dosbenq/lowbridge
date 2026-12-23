@@ -24,7 +24,7 @@ Why 50 s and an 8 s reuse window: a 55 s refresh that reused any cached tile sti
 | After, rerouting alone (every 50 s) | 704 | n/a | 704 | about 280 |
 | After, with the map layer, follow camera | 704 | 122 | 826 | about 240 (map stops at 170,000 after about 205 h, rerouting at 190,000) |
 | After, with the map layer, wide 8-tile view | 704 | 396 | 1,100 | about 180 |
-| After, car parked for the hour (map open) | 20 | 0 | 20 | n/a |
+| After, car parked for the hour (map open; refreshes only during its first 10 minutes) | 120 | 0 | 120 | n/a |
 
 Rerouting is about 3.6 times what it was (the 60 s `max-age` forces a refetch of the whole corridor each minute); the map layer costs less than before (122 against 229 in NAV-23's follow case) because its tiles in the corridor are the ones rerouting fetched seconds earlier.
 
@@ -34,8 +34,14 @@ Rerouting is about 3.6 times what it was (the 60 s `max-age` forces a refetch of
 - `TrafficMapTests`: the budget table above.
 - After the final merge of origin/main: full Guidance suite passes (269 tests, 4 skipped, 0 failures), and the app builds for the iOS simulator in both Debug and Release (generic simulator destination, shared derived data).
 
+## Simulator drive (fixture, one run, Debug build, own simulator)
+`-route` Durham to Raleigh (cell route, 39 km), `-navigate YES -simDrive 1 -simSpeed 8 -trafficFixture "jam=10:25:30"`, default refresh. Log (times of day, 8x speed):
+- `TRAFFIC_DATA 9 tiles, valid for 10 s` then `TRAFFIC_CHECK ... reroute(saving_s: 729, closure: false)` at 11:05:00 (the jam on the route: one reroute); `TRAFFIC_DATA 8 tiles, valid for 9 s` / `stay` at 11:05:50; `7 tiles, valid for 9 s` / `stay` at 11:06:41: a refresh every 50 s, each with an expiry (the fixture serves max-age 10, so the overlay lives 10 s, not 60); no second reroute.
+- The map layer ran passes while the route was active (`TRAFFIC_MAP`), and the drive ended with "You have arrived", after which the loop stops.
+- The shared derived-data folder is overwritten by other agents' builds (my first drive installed a foreign, incomplete app: dyld could not load its debug library); the drive above used a copy of my own build taken right after it.
+
 ## Not verified
-- No simulator drive with the fixture: the app wiring (the loop's gate, `trafficExpires` in `currentTraffic`, the ETA hook expiry, the miss path) is covered by compilation and package tests, not seen in the app. Refresh timing in a real drive under load is untested.
+- The in-app check was one simulator drive, not a measurement: see "Simulator drive". Not seen in it: the ETA delay hook ending at max-age (covered by unit tests only) and the miss path (no failed refresh happened).
 - Real TomTom tiles and their real `max-age` (60 s is taken from the interface note); the fixture serves `max-age=10`, so a fixture drive now sends overlays that last 10 s and refresh every 50 s (so it shows traffic a fifth of the time); `-trafficRefresh` can lower that for fixture runs.
 - The route shown at plan time (before the drive) keeps the duration computed with traffic until it is planned again; it is a plan-time snapshot, not refreshed or dropped while the user looks at it (no refresh runs when not navigating).
 - The monthly allowance counts what this app sent; other uses of the key are not seen.
