@@ -219,4 +219,23 @@ final class UpdateAndDriveTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(covered, cutAt + lead - 4)
         XCTAssertEqual(have.count, jobs.filter { $0.km <= cutAt + lead }.count, "a prefix in driving order, nothing behind a gap")
     }
+
+    /// Every job that started has ended and is counted when `run` returns, also when most of them were on the phone already.
+    func testRunWaitsForEveryJob() async {
+        for missing in [1, 3, 40, 160] {
+            let lock = NSLock(), n = 216
+            nonisolated(unsafe) var started = 0, ended = 0
+            let jobs = (0..<n).map { i in
+                DownloadJob(id: "\(i)", bytes: 420_000, km: Double(i * 20), have: { i < n - missing }, run: {
+                    lock.withLock { started += 1 }
+                    try? await Task.sleep(for: .milliseconds(20))
+                    lock.withLock { ended += 1 }
+                    return 420_000
+                })
+            }
+            let r = await Task(priority: .userInitiated) { await OfflineDownloader.run(jobs, policy: DownloadPolicy(maxBytesPerMinute: 0), onExpensive: { false }, progress: { _ in }) }.value
+            XCTAssertEqual(lock.withLock { [started, ended] }, [missing, missing], "\(missing) missing")
+            XCTAssertEqual(r.done, missing); XCTAssertEqual(r.skipped, n - missing); XCTAssertEqual(r.bytes, missing * 420_000)
+        }
+    }
 }

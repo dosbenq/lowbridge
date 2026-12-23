@@ -80,21 +80,23 @@ public enum OfflineDownloader {
         var report = DownloadReport()
         var next = jobs.makeIterator()
         await withTaskGroup(of: (DownloadJob, Result<Int, Error>?).self) { group in
-            func add() -> Bool {
+            // `group` is used in this body only, not in a nested function: with that, an optimized build (Swift 6.4.4) returned from here while
+            // jobs were still running, which lost them from the report or crashed. `testRunWaitsForEveryJob` in a release build shows it.
+            func pick() -> DownloadJob? {
                 while let j = next.next() {
                     if j.have() { report.skipped += 1; continue }
                     if !policy.allows(km: j.km, onExpensive: onExpensive()) { report.deferred += 1; report.deferredBytes += j.bytes; continue }
-                    group.addTask {
-                        if Task.isCancelled || state.stopped { return (j, nil) }
-                        await budget.reserve(j.bytes)
-                        if Task.isCancelled || state.stopped { return (j, nil) }
-                        do { return (j, .success(try await j.run())) } catch { return (j, .failure(error)) }
-                    }
-                    return true
+                    return j
                 }
-                return false
+                return nil
             }
-            for _ in 0..<policy.maxParallel { if !add() { break } }
+            let work: @Sendable (DownloadJob) async -> (DownloadJob, Result<Int, Error>?) = { j in
+                if Task.isCancelled || state.stopped { return (j, nil) }
+                await budget.reserve(j.bytes)
+                if Task.isCancelled || state.stopped { return (j, nil) }
+                do { return (j, .success(try await j.run())) } catch { return (j, .failure(error)) }
+            }
+            for _ in 0..<policy.maxParallel { guard let j = pick() else { break }; group.addTask { await work(j) } }
             while let (j, r) = await group.next() {
                 switch r {
                 case .success(let n)?: report.done += 1; report.bytes += n
@@ -104,7 +106,7 @@ public enum OfflineDownloader {
                 case nil: if Task.isCancelled { report.cancelled = true } else { report.failed += 1 }; _ = j
                 }
                 progress?(report)
-                if !state.stopped, !Task.isCancelled { _ = add() }
+                if !state.stopped, !Task.isCancelled, let j = pick() { group.addTask { await work(j) } }
             }
         }
         if Task.isCancelled { report.cancelled = true }
