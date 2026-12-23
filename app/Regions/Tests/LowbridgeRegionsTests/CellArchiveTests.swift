@@ -73,6 +73,20 @@ final class CellArchiveTests: XCTestCase {
         XCTAssertEqual(d, body("local/10/282/404"))
     }
 
+    /// Every cell asked for is in the answer, in an optimized build too (CI runs both); a failure is thrown.
+    func testSeveralCellsAtOnce() async throws {
+        let s = Server(fixtures), keys = ["local/10/282/404", "local/10/283/404", "mid/8/70/101"], paths = keys.map { $0 + ".cell.xz" }
+        for width in [1, 2, 6] {
+            try? FileManager.default.removeItem(at: dir)
+            let a = archive(s), got = try await a.files(paths, parallel: width)
+            XCTAssertEqual(got, Dictionary(uniqueKeysWithValues: keys.map { ($0 + ".cell.xz", body($0)) }))
+            XCTAssertEqual(a.stats.network, 4)  // with cells.json
+        }
+        do { _ = try await archive(s).files(paths + ["local/10/1/1.cell.xz"], parallel: 2); XCTFail("expected an error") } catch {
+            XCTAssertEqual(error as? CellArchive.Failure, .unknownCell("local/10/1/1"))
+        }
+    }
+
     func testUnknownCellAndBadPath() async throws {
         let a = archive(Server(fixtures))
         do { _ = try await a.file("local/10/1/1.cell.xz"); XCTFail() } catch { XCTAssertEqual(error as? CellArchive.Failure, .unknownCell("local/10/1/1")) }
