@@ -24,12 +24,19 @@ public struct IntersectionParams: Codable, Equatable {
     /// cutting through parking lots (Valhalla's `service_penalty`).
     public var service_penalty_s = 15.0
     /// Delays at junction controls on the approach the route drives.
-    public var traffic_signals_s = 2.0, stop_s = 3.0, all_way_stop_s = 4.0, give_way_s = 1.0
+    public var traffic_signals_s = 12.0, stop_s = 3.0, all_way_stop_s = 4.0, give_way_s = 1.0
     /// A road counts as urban when its 0.01 degree grid cell has at least this many junctions per km2.
-    public var urban_junctions_per_km2 = 25.0
-    /// Travel-time factor for urban edges by graph road class name (missing classes: 1).
-    public var urban_time_factor: [String: Double] = ["tertiary": 1.15, "unclassified": 1.15, "residential": 1.25, "living_street": 1.25,
-                                                       "service": 1.25]
+    public var urban_junctions_per_km2 = 15.0
+    /// Midday travel time over speed-limit time by graph road class name, for urban edges and for all others (missing classes: 1). Ramps (link roads)
+    /// use the class `link`. An urban edge is never faster than the same class outside towns.
+    /// Computed from public speed measurements by ml/typical/typical_speeds.py (NAV-3); `TypicalSpeedTests` compares them with its output.
+    public var urban_time_factor: [String: Double] = ["motorway": 1.02, "trunk": 1.0, "primary": 1.21, "secondary": 1.38, "tertiary": 1.38, "unclassified": 1.38, "residential": 1.25, "living_street": 1.25, "service": 1.25]
+    public var rural_time_factor: [String: Double] = ["motorway": 0.97, "trunk": 0.96, "primary": 0.9, "secondary": 1.03, "tertiary": 1.03, "unclassified": 1.03]
+    /// Travel time by hour relative to midday on urban edges, `weekday` and `weekend` (TypicalSpeeds.swift); empty: the same all day.
+    public var day_profile: [String: DayProfile] = DayProfile.us
+    /// Route choice only, never part of a reported time: seconds a route must save for each extra km of minor road (unclassified, residential, living
+    /// street, service, track) it uses. Heavy trucks choose their route by `TruckChoice` instead. Without it a few saved signals buy long back-road shortcuts (results/nav/NAV-3.md).
+    public var minor_road_s_per_km = 15.0
     /// "right" or "left"; nil: from the graph's `METADATA.country`.
     public var driving_side: String? = nil
 
@@ -43,6 +50,9 @@ public struct IntersectionParams: Codable, Equatable {
         try v(.u_turn_s, &p.u_turn_s); try v(.service_penalty_s, &p.service_penalty_s); try v(.traffic_signals_s, &p.traffic_signals_s); try v(.stop_s, &p.stop_s)
         try v(.all_way_stop_s, &p.all_way_stop_s); try v(.give_way_s, &p.give_way_s); try v(.urban_junctions_per_km2, &p.urban_junctions_per_km2)
         if let f = try c.decodeIfPresent([String: Double].self, forKey: .urban_time_factor) { p.urban_time_factor = f }
+        if let f = try c.decodeIfPresent([String: Double].self, forKey: .rural_time_factor) { p.rural_time_factor = f }
+        if let f = try c.decodeIfPresent([String: DayProfile].self, forKey: .day_profile) { p.day_profile = f }
+        try v(.minor_road_s_per_km, &p.minor_road_s_per_km)
         p.driving_side = try c.decodeIfPresent(String.self, forKey: .driving_side)
         self = p
     }
@@ -75,14 +85,20 @@ public final class IntersectionModel {
     let junctions: Int
     /// Per-edge delays in ms (sparse): traffic signals, and stop or give-way signs.
     let signalMs: [Int: UInt32], stopMs: [Int: UInt32]
-    /// Urban time factor per edge, 1 outside towns.
-    let urbanFactor: [Float]
+    /// Per edge: row of `factors` (road class, `link` = 10, other = 11), plus 16 for an urban edge.
+    let kind: [UInt8]
     public let urbanEdges: Int
-    var baseCache: EdgeCosts?
-    var learnedCache: [ObjectIdentifier: EdgeCosts] = [:]
+    /// Junctions per 0.01 degree grid cell.
+    let junctionCells: [Int64: Int]
+    /// The last few base tables, newest last (one per time of day).
+    var baseCache: [(at: TimeOfDay, costs: EdgeCosts)] = []
+    var learnedCache: [Int: EdgeCosts] = [:]
+    /// The last two search tables with the minor-road preference, by the table they were made from.
+    var preferenceCache: [(key: Int, costs: EdgeCosts)] = []
+    var truckCache: EdgeCosts?
     /// Fixed linear projection of the graph's nodes to metres, for the search potentials (SearchTurns.swift).
     let proj: Projection
-    var vmaxCache: [ObjectIdentifier: Double] = [:], vmaxGraph: Double? = nil
+    var vmaxCache: [Int: Double] = [:], vmaxGraph: Double? = nil
 
     public init(_ g: Graph, _ p: IntersectionParams = .init()) {
         self.g = g; params = p
@@ -167,32 +183,35 @@ public final class IntersectionModel {
             }
         }
         signalMs = sig.filter { $0.value > 0 }; stopMs = stop.filter { $0.value > 0 }
-        // Urban slowdown: junction density on a 0.01 degree grid.
-        let names = ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "service", "track"]
-        let classF = names.map { Float(p.urban_time_factor[$0] ?? 1) }
-        var uf = [Float](repeating: 1, count: m), nu = 0
-        if classF.contains(where: { $0 != 1 }) {
-            var cells: [Int64: Int] = [:]
-            func cell(_ u: Int) -> Int64 { let c = g.coord(node: u); return Int64((c.lat / 0.01).rounded(.down)) << 32 | Int64(Int32((c.lon / 0.01).rounded(.down))) & 0xFFFF_FFFF }
-            for v in 0..<n where rd[v] >= 3 { cells[cell(v), default: 0] += 1 }
-            for e in 0..<m {
-                let rc = Int(g.roadClass(e))
-                guard rc < classF.count, classF[rc] != 1 else { continue }
-                let u = Int(g.src[e]), lat = g.coord(node: u).lat
-                let km2 = 1.1132 * cos(lat * .pi / 180) * 1.1057
-                if Double(cells[cell(u)] ?? 0) / km2 >= p.urban_junctions_per_km2 { uf[e] = classF[rc]; nu += 1 }
-            }
+        // Town or country: junction density on a 0.01 degree grid.
+        var cells: [Int64: Int] = [:], kd = [UInt8](repeating: 11, count: m), nu = 0
+        func cell(_ u: Int) -> Int64 { Self.densityCell(g.coord(node: u)) }
+        for v in 0..<n where rd[v] >= 3 { cells[cell(v), default: 0] += 1 }
+        junctionCells = cells
+        for e in 0..<m {
+            let f = g.flags(e), rc = g.roadClass(e), u = Int(g.src[e])
+            if f & EdgeFlag.ferry != 0 { continue }
+            kd[e] = f & EdgeFlag.link != 0 ? 10 : min(rc, 11)
+            let km2 = 1.1132 * cos(g.coord(node: u).lat * .pi / 180) * 1.1057
+            if Double(cells[cell(u)] ?? 0) / km2 >= p.urban_junctions_per_km2 { kd[e] |= 16; nu += 1 }
         }
-        urbanFactor = uf; urbanEdges = nu
+        kind = kd; urbanEdges = nu
         var la0 = 90.0, la1 = -90.0
         for v in 0..<n { let c = g.coord(node: v); la0 = min(la0, c.lat); la1 = max(la1, c.lat) }
         proj = Projection(g, midLat: n > 0 ? (la0 + la1) / 2 : 0)
     }
 
+    static func densityCell(_ c: LL) -> Int64 { Int64((c.lat / 0.01).rounded(.down)) << 32 | Int64(Int32((c.lon / 0.01).rounded(.down))) & 0xFFFF_FFFF }
+    /// Junctions per km2 in the 0.01 degree grid cell of the edge's start.
+    func density(_ e: Int) -> Double {
+        let c = g.coord(node: Int(g.src[e]))
+        return Double(junctionCells[Self.densityCell(c)] ?? 0) / (1.1132 * cos(c.lat * .pi / 180) * 1.1057)
+    }
+
     /// Fastest straight-line speed (projected metres per ms) over every edge under `costs` (nil: graph weights): the bound that
     /// keeps the search potentials consistent. Weights the search adds on top (avoid and alternative penalties) only raise costs.
     func vmax(_ costs: EdgeCosts?) -> Double {
-        if let c = costs, let v = vmaxCache[ObjectIdentifier(c)] { return v }
+        if let c = costs, let v = vmaxCache[c.id] { return v }
         if costs == nil, let v = vmaxGraph { return v }
         let w = costs?.wt ?? g.wt
         var best = 1e-6
@@ -201,7 +220,7 @@ public final class IntersectionModel {
             best = max(best, ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)).squareRoot() / Double(max(w[e], 1)))
         }
         best *= 1.000001  // rounding margin
-        if let c = costs { vmaxCache[ObjectIdentifier(c)] = best } else { vmaxGraph = best }
+        if let c = costs { vmaxCache[c.id] = best } else { vmaxGraph = best }
         return best
     }
 
@@ -225,18 +244,83 @@ public final class IntersectionModel {
         } }
     }
 
-    /// Edge weights of the base model: speed-limit time x urban factor + signal, stop and give-way delays. Cached.
-    func baseCosts() -> EdgeCosts {
-        if let c = baseCache { return c }
+    /// Midday-relative factors on the speed-limit time by `kind` at a time of day.
+    func factors(_ t: TimeOfDay) -> [Double] { Self.factors(params, t) }
+    static let classNames = ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "service", "track", "link", "other"]
+    static func factors(_ p: IntersectionParams, _ t: TimeOfDay) -> [Double] {
+        (0..<32).map { k in
+            let c = k & 15
+            guard c < 12 else { return 1 }
+            let rural = p.rural_time_factor[classNames[c]] ?? 1
+            guard k & 16 != 0 else { return rural }
+            return max((p.urban_time_factor[classNames[c]] ?? 1) * (c <= 1 ? t.freewayFactor : t.streetFactor), rural)
+        }
+    }
+    /// The emptiest hour of the profile: free flow.
+    static func freeFlow(_ p: IntersectionParams) -> TimeOfDay {
+        func low(_ v: KeyPath<DayProfile, [Double]>) -> Int { Int(((p.day_profile.values.flatMap { $0[keyPath: v] }.min() ?? 1) - 1) / TimeOfDay.step) }
+        return TimeOfDay(street: low(\.street), freeway: low(\.freeway))
+    }
+
+    /// Edge weights of the base model: speed-limit time x the typical-speed factor of its class, place and time of day + signal, stop and
+    /// give-way delays. The last few times of day are cached.
+    func baseCosts(_ t: TimeOfDay = .midday) -> EdgeCosts {
+        if let i = baseCache.firstIndex(where: { $0.at == t }) {
+            let hit = baseCache.remove(at: i); baseCache.append(hit)
+            return hit.costs
+        }
+        let m = g.edgeCount, f = factors(t)
+        var wt = [UInt32](repeating: 0, count: m)
+        for e in 0..<m {
+            let x = Double(g.wt[e]) * f[Int(kind[e])] + Double(signalMs[e] ?? 0) + Double(stopMs[e] ?? 0)
+            wt[e] = UInt32(max(1, min(x.rounded(), Double(UInt32.max / 4))))
+        }
+        let free = factors(Self.freeFlow(params)), kind = kind, g = g
+        let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: "base", tripConstantS: 0,
+                          endDelayMs: signalMs.merging(stopMs) { $0 + $1 }, freeMs: { Double(g.wt[$0]) * free[Int(kind[$0])] })
+        if baseCache.count >= 2 { baseCache.removeFirst() }
+        baseCache.append((t, c))
+        return c
+    }
+
+    /// The times a heavy truck's route is chosen by: LB-197's, the same all day. NAV-3's speeds, signal delay and minor-road preference moved truck routes without
+    /// making them better (results/nav/NAV-3.md), so trucks take only their arrival times from the new costs.
+    enum TruckChoice {
+        static let urbanJunctionsPerKm2 = 25.0, signalMs: UInt32 = 2000
+        /// By graph road class code, ramps included: tertiary and unclassified 1.15; residential, living street and service 1.25.
+        static func urbanFactor(_ roadClass: UInt8) -> Double { switch roadClass { case 4, 5: return 1.15; case 6, 7, 8: return 1.25; default: return 1 } }
+    }
+    func truckChoice() -> EdgeCosts {
+        if let c = truckCache { return c }
         let m = g.edgeCount
         var wt = [UInt32](repeating: 0, count: m)
         for e in 0..<m {
-            let x = Double(g.wt[e]) * Double(urbanFactor[e]) + Double(signalMs[e] ?? 0) + Double(stopMs[e] ?? 0)
+            let f = TruckChoice.urbanFactor(g.roadClass(e))
+            let x = Double(g.wt[e]) * (f != 1 && density(e) >= TruckChoice.urbanJunctionsPerKm2 ? Double(Float(f)) : 1)
+                + Double(signalMs[e] == nil ? 0 : TruckChoice.signalMs) + Double(stopMs[e] ?? 0)
             wt[e] = UInt32(max(1, min(x.rounded(), Double(UInt32.max / 4))))
         }
         let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: "base", tripConstantS: 0,
-                          endDelayMs: signalMs.merging(stopMs) { $0 + $1 })
-        baseCache = c
+                          endDelayMs: signalMs.mapValues { _ in TruckChoice.signalMs }.merging(stopMs) { $0 + $1 })
+        truckCache = c
+        return c
+    }
+
+    /// What the search minimises: `base` plus the minor-road preference; nil when there is none. Times are still read from the costs behind `base`.
+    func preferenceCosts(_ base: EdgeCosts) -> EdgeCosts? {
+        let perKm = params.minor_road_s_per_km, key = base.id
+        guard perKm > 0 else { return nil }
+        if let i = preferenceCache.firstIndex(where: { $0.key == key }) {
+            let hit = preferenceCache.remove(at: i); preferenceCache.append(hit)
+            return hit.costs
+        }
+        var wt = base.wt
+        for e in 0..<wt.count where (5...9).contains(kind[e] & 15) {
+            wt[e] = UInt32(min(Double(wt[e]) + g.lengthM(e) * perKm, Double(UInt32.max / 4)).rounded())  // m x s/km = ms
+        }
+        let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: base.band, tripConstantS: base.tripConstantS, endDelayMs: base.endDelayMs)
+        if preferenceCache.count >= 2 { preferenceCache.removeFirst() }
+        preferenceCache.append((key, c))
         return c
     }
 
@@ -244,11 +328,11 @@ public final class IntersectionModel {
     /// which the learned model has no term for. Signals and the urban slowdown are not added: the learned factors and signal
     /// penalty were fitted to replace them. Cached per learned table.
     func learnedCosts(_ l: EdgeCosts) -> EdgeCosts {
-        if let c = learnedCache[ObjectIdentifier(l)] { return c }
+        if let c = learnedCache[l.id] { return c }
         var wt = l.wt
         for (e, ms) in stopMs { wt[e] = UInt32(min(UInt64(wt[e]) + UInt64(ms), UInt64(UInt32.max / 4))) }
         let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: l.band, tripConstantS: l.tripConstantS, endDelayMs: stopMs)
-        learnedCache[ObjectIdentifier(l)] = c
+        learnedCache[l.id] = c
         return c
     }
 
@@ -258,6 +342,28 @@ public final class IntersectionModel {
     /// The base model's edge weights, and the potential bound in km/h, for reports.
     public var baseCostsPublic: EdgeCosts { baseCosts() }
     public func vmaxKmh(_ c: EdgeCosts?) -> Double { vmax(c) * 3600 }
+
+    /// What the model sees along a route, one row per edge, for calibration (NAV-3, `lowbridge-cells calibrate`): road class, link flag,
+    /// speed-tag flag, speed_kmh, junctions per km2, share of the edge driven (per mille), length (dm), weight_ms, signal ms, sign ms, turn ms
+    /// (the turn into the edge), bearing change of that turn (degrees, clockwise positive), and the node it is at (0 bend, 1 junction, 2 roundabout).
+    public func trace(_ r: Route) -> [[Int]] {
+        let ids = r.edge_ids ?? [], turns = pathTurns(ids)
+        var along = 0.0, out: [[Int]] = []
+        for (i, e) in ids.enumerated() {
+            let len = g.lengthM(e), a = i == 0 && len > 0 ? min(max((r.start_offset_m ?? 0) / len, 0), 1) : 0
+            var part = len * (1 - a)
+            if i == ids.count - 1 { part = min(max(r.distance_m - along, 0), part) }
+            along += part
+            let f = g.flags(e), prev = i > 0 ? rec[ids[i - 1]] : 0
+            let d = i > 0 ? Int(Int8(bitPattern: UInt8(truncatingIfNeeded: rec[e]) &- UInt8(truncatingIfNeeded: prev >> 8))) * 360 / 256 : 0
+            let node = i > 0 && (prev | rec[e]) & (1 << 16) != 0 ? 2 : prev & (1 << 17) != 0 ? 1 : 0
+            let share = len > 0 ? Int((part / len * 1000).rounded()) : 1000, speed = Int(g.ld(g.rec(4, e, 32, 29), UInt8.self))
+            var row = [Int(g.roadClass(e)), f & EdgeFlag.link != 0 ? 1 : 0, f & 128 != 0 ? 1 : 0, speed, Int(density(e).rounded()), share]
+            row += [Int((len * 10).rounded()), Int(g.wt[e]), Int(signalMs[e] ?? 0), Int(stopMs[e] ?? 0), Int(turns[i]), d, node]
+            out.append(row)
+        }
+        return out
+    }
 
     /// Public view of the turn cost, for tests and reports.
     public func turnCost(from a: Int, to k: Int) -> Double { Double(turnMs(a, k)) / 1000 }

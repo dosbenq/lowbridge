@@ -207,7 +207,11 @@ extension Engine {
         req.waypoints = nil
         let ctx = RequestContext(cancel: cancel)
         let (departure, _, cm) = try checkedOptions(req, at: nil)
-        var o = try searchSetup(req, ctx, departure: departure, cm: cm, at: nil).o
+        let setup = try searchSetup(req, ctx, departure: departure, cm: cm, at: nil)
+        var o = setup.o
+        // The minor-road preference (NAV-3) steers which way the detour goes, as in the route search, but a detour's length is its clock time: unlike an
+        // avoided toll road, a back road is not something the driver asked to stay off.
+        let clockOnly = !setup.avoid.any && (req.traffic?.closed ?? []).isEmpty
         let wts = (o.searchCosts ?? o.costs)?.wt ?? g.wt
         let realWts = o.costs?.wt ?? g.wt  // clock time: the search cost without avoid penalties
         let router = self.router, m = E.count
@@ -300,7 +304,7 @@ extension Engine {
             if let tw = g.twin(E[m - 1]) { bSeeds.append((bSt(tw), tw, ms(tw, 1 - fEnd), msReal(tw, 1 - fEnd))) }
             for v in endNodes { bSeeds.append((v, Int(NONE), 0, 0)) }
         }
-        let budget = Int64(maxDetourS * 1000)
+        let budget = Int64(maxDetourS * 1000 * (clockOnly && o.searchCosts != nil ? 1.5 : 1))  // the preference can make a detour within the limit look longer
         let mark = UnsafeMutablePointer<Bool>.allocate(capacity: max(g.edgeCount, 1)); mark.initialize(repeating: false, count: max(g.edgeCount, 1))
         defer { mark.deallocate() }
         // Forward and backward arrays of the router are separate (df/pf, db/pb), so each pass cleans up after itself.
@@ -311,11 +315,12 @@ extension Engine {
             guard let s = snaps[i], hf[i].cost != INF, hb[i].cost != INF else { continue }
             let leave = routeIndex[hf[i].root].map { $0 + 1 } ?? 0, rejoin = routeIndex[hb[i].root] ?? m
             let d = hf[i].cost + hb[i].cost - total
-            let sec = Double(max(d, 0)) / 1000
+            let clock = max(hf[i].real + hb[i].real - totalReal, 0)
+            let sec = Double(clockOnly ? clock : max(d, 0)) / 1000
             guard sec <= maxDetourS else { continue }
-            let real = Double(min(max(hf[i].real + hb[i].real - totalReal, 0), d)) / 1000  // clock time can only be below the penalised cost
+            let real = clockOnly ? sec : Double(min(clock, d)) / 1000  // clock time can only be below the penalised cost
             out[i] = Detour(index: i, detour_s: sec, detour_real_s: sec <= 0 ? 0 : real, leave_along_m: a[leave] - a[ps], rejoin_along_m: a[rejoin] - a[ps], snapped: snappedCoord(s),
-                            snap_distance_m: s.dist, on_route: sec < 0.001)
+                            snap_distance_m: s.dist, on_route: d < 1)
         }
         return out
     }

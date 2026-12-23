@@ -32,7 +32,7 @@ func speedsFile(_ name: String = #function) throws -> String {
 
 final class CostModelTests: XCTestCase {
     func engine(speeds: String?, _ name: String = #function) throws -> Engine {
-        let p = tmpPath(name); try diamond().write(p); return try Engine(graphPath: p, speedsPath: speeds)
+        let p = tmpPath(name); try diamond().write(p); return try Engine(graphPath: p, speedsPath: speeds, intersectionParams: .atTheLimit)
     }
     func request(_ model: String?, depart: String = "2026-12-15T12:00:00-05:00") -> RouteRequest {
         var r = RouteRequest(origin: Coordinate(lat: 35.990, lon: -78.900), destination: Coordinate(lat: 35.990, lon: -78.898))

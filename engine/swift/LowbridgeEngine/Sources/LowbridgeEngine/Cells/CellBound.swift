@@ -1,6 +1,7 @@
 // Which roads of the loaded cells can be on a route at least as fast as one already found (docs/interfaces/graph_cells.md, "Long trips").
 //
-// The engine never charges a road less than its `weight_ms`: junction delays, the urban factor and turn costs only add (signals and signed stops are counted here too). So with `from` the least sum of
+// The engine never charges a road less than its `SearchFloor`: `weight_ms` times the least factor of its class, with the signals and signed stops, avoided roads and
+// minor-road preference that are sure to count; the rest (urban factor, other junction delays, turns) only adds. So with `from` the least sum of
 // weights from the start and `to` the least sum to the end, over every road of the loaded cells, a road with from + weight + to above the time of the
 // route found is on no faster route. The graph here holds times only (about 16 bytes a road), so it can take every road where the engine's cannot.
 import Foundation
@@ -33,8 +34,8 @@ struct WordHeap {
 
 /// Every road of some cells as times between nodes.
 struct BoundGraph {
-    /// Faster than any road, in a straight line (km/h): 85 mph is the highest limit in the US.
-    static let vmaxKmh = 140.0
+    /// Faster than any road, in a straight line (km/h): 85 mph is the highest limit in the US, and motorways outside towns count 3 % faster than the limit.
+    static let vmaxKmh = 145.0
     /// How much sooner than the known roads (whose turns are not counted here) a way through an unloaded cell has to be able to arrive.
     static let slackMs: UInt64 = 10_000
     /// Local roads (below the highway level) in a straight line: all that an unloaded cell can add, since its highways are in the `hw` cells. An assumption, not a
@@ -46,9 +47,9 @@ struct BoundGraph {
     /// Nodes with a road into a local cell that is not loaded.
     let frontier: [(node: Int, tile: CellTile)]
 
-    /// `avoid`: roads the request would rather not use cost what the search charges for them (Avoid.swift). `scale`: below 1 when live speeds can beat `weight_ms`.
-    /// `delays`: the signals and signed stops the engine charges to a road (TurnCosts.swift); nil when the request does without them.
-    init(_ files: [CellFile], avoid: Avoid, scale: Double, delays: IntersectionParams? = nil) throws {
+    /// `avoid`: roads the request would rather not use cost what the search charges for them (Avoid.swift).
+    /// `floor`: the least the search of this request charges for a road.
+    init(_ files: [CellFile], avoid: Avoid, floor: SearchFloor) throws {
         let ordered = files.filter { $0.level == "local" } + files.filter { $0.level != "local" }
         let nLocal = ordered.filter { $0.level == "local" }.count
         // keys that another cell can name: border targets, and every node of the highway cells
@@ -74,26 +75,6 @@ struct BoundGraph {
             }
             for j in 0..<et.count {
                 if et[j] != NONE { tgt[edgeAt + j] = UInt32(nodeAt) + et[j] }
-                w[edgeAt + j] = scale == 1 ? tw[j] : UInt32(Double(tw[j]) * scale)
-            }
-            if let p = delays {
-                // only what `IntersectionModel` is sure to charge: a signal on a road of 30 m or more, a stop or give-way sign that names its direction
-                let feat = try c.bytes("feat"), len = try c.array("e_len", as: UInt32.self)
-                let signal = UInt32(p.traffic_signals_s * 1000), stop = UInt32(min(p.stop_s, p.all_way_stop_s) * 1000), give = UInt32(p.give_way_s * 1000)
-                var last = (edge: -1, signal: false, stop: UInt32(0))
-                for r in 0..<(feat.count / 12) {
-                    let e = feat.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: 12 * r, as: UInt32.self)) }, type = feat[12 * r + 10], dir = feat[12 * r + 11]
-                    guard e < et.count else { throw CellError.corrupt("feature edge") }
-                    if e != last.edge { last = (e, false, 0) }  // rows are sorted by road
-                    if type == 3 && !last.signal && len[e] >= 300 { last.signal = true; w[edgeAt + e] += signal }
-                    if (type == 1 || type == 2) && dir != 0 { let s = type == 1 ? stop : give; if s > last.stop { w[edgeAt + e] += s - last.stop; last.stop = s } }
-                }
-            }
-            if avoid.any {
-                let ef = try c.array("e_flags", as: UInt16.self), rc = try c.array("e_rc", as: UInt8.self)
-                for j in 0..<et.count where (avoid.tolls && ef[j] & EdgeFlag.toll != 0) || (avoid.highways && rc[j] == 0) || (avoid.ferries && ef[j] & EdgeFlag.ferry != 0) {
-                    w[edgeAt + j] = UInt32(min(Int(w[edgeAt + j]) * 10 + 60_000, Avoid.capMs))
-                }
             }
             if i < nLocal {
                 let be = try c.array("b_edge", as: UInt32.self), bc = try c.array("b_cell", as: UInt32.self)
@@ -123,6 +104,48 @@ struct BoundGraph {
         for i in 0..<n { rf[i + 1] += rf[i] }
         var fill = rf
         for e in 0..<m where tgt[e] != NONE { let t = Int(tgt[e]); re[Int(fill[t])] = UInt32(e); fill[t] += 1 }
+        // Town or country as `IntersectionModel` tells them apart: junctions per km2 in a 0.01 degree cell. Junctions of cells that are not loaded are missing, which only
+        // makes a town look like country, the faster of the two.
+        var junctions: [Int64: Int] = [:]
+        func grid(_ u: Int) -> Int64 { IntersectionModel.densityCell((Double(ll[2 * u]) * 1e-7, Double(ll[2 * u + 1]) * 1e-7)) }
+        if floor.hasTowns {
+            var nb: [UInt32] = []
+            for u in 0..<n where !ghost[u] {
+                nb.removeAll(keepingCapacity: true)
+                for e in Int(first[u])..<Int(first[u + 1]) where tgt[e] != NONE && !nb.contains(tgt[e]) { nb.append(tgt[e]) }
+                for i in Int(rf[u])..<Int(rf[u + 1]) { let v = src[Int(re[i])]; if !nb.contains(v) { nb.append(v) } }
+                if nb.count >= 3 { junctions[grid(u), default: 0] += 1 }
+            }
+        }
+        for (i, c) in ordered.enumerated() {
+            let tw = try c.array("e_w", as: UInt32.self), ef = try c.array("e_flags", as: UInt16.self), rc = try c.array("e_rc", as: UInt8.self), len = try c.array("e_len", as: UInt32.self)
+            guard ef.count == tw.count, rc.count == tw.count, len.count == tw.count else { throw CellError.corrupt("array lengths of \(c.level)/\(c.x)/\(c.y)") }
+            let at = cells[i].3.lowerBound
+            for u in cells[i].2 {
+                let km2 = 1.1132 * cos(Double(ll[2 * u]) * 1e-7 * .pi / 180) * 1.1057
+                let town = floor.hasTowns && Double(junctions[grid(u)] ?? 0) / km2 >= floor.urbanJunctionsPerKm2
+                for e in Int(first[u])..<Int(first[u + 1]) { w[e] = floor.weight(tw[e - at], roadClass: rc[e - at], flags: ef[e - at], town: town) }
+            }
+            if floor.signalMs > 0 || floor.stopMs > 0 || floor.giveWayMs > 0 {
+                // only what `IntersectionModel` is sure to charge: a signal on a road of 30 m or more, a stop or give-way sign that names its direction
+                let feat = try c.bytes("feat")
+                let signal = floor.signalMs, stop = floor.stopMs, give = floor.giveWayMs
+                var last = (edge: -1, signal: false, stop: UInt32(0))
+                for r in 0..<(feat.count / 12) {
+                    let e = feat.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: 12 * r, as: UInt32.self)) }, type = feat[12 * r + 10], dir = feat[12 * r + 11]
+                    guard e < tw.count else { throw CellError.corrupt("feature edge") }
+                    if e != last.edge { last = (e, false, 0) }  // rows are sorted by road
+                    if type == 3 && !last.signal && len[e] >= 300 { last.signal = true; w[at + e] += signal }
+                    if (type == 1 || type == 2) && dir != 0 { let s = type == 1 ? stop : give; if s > last.stop { w[at + e] += s - last.stop; last.stop = s } }
+                }
+            }
+            if avoid.any {
+                for j in 0..<tw.count where (avoid.tolls && ef[j] & EdgeFlag.toll != 0) || (avoid.highways && rc[j] == 0) || (avoid.ferries && ef[j] & EdgeFlag.ferry != 0) {
+                    w[at + j] = UInt32(min(Int(w[at + j]) * 10 + 60_000, Avoid.capMs))
+                }
+            }
+            if floor.minor > 0 { for j in 0..<tw.count { w[at + j] += floor.preference(lengthDm: len[j], roadClass: rc[j], flags: ef[j]) } }
+        }
         self.cells = cells; latlon = ll; self.first = first; self.tgt = tgt; self.w = w; revFirst = rf; revEdge = re; self.src = src; self.frontier = frontier
     }
 

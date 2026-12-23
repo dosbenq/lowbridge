@@ -49,7 +49,7 @@ enum FakeFlowTile {
 
 final class TrafficTests: XCTestCase {
     static let durham = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../../../../tests/regression/durham.graph").standardized.path
-    static let engine: Engine = { let e = try! Engine(graphPath: durham); e.prepare(); return e }()
+    static let engine: Engine = { let e = try! Engine(graphPath: durham, intersectionParams: .lb197); e.prepare(); return e }()
 
     /// A city trip across Durham (regression trip "car guess_rd to fayetteville").
     func request(_ opts: RouteOptions? = RouteOptions(intersection_costs: true)) -> RouteRequest {
@@ -114,6 +114,23 @@ final class TrafficTests: XCTestCase {
         }
         // The ETA at the start is typical + delay once: the maneuvers alone add up to the typical time.
         XCTAssertLessThan(r1.maneuvers.reduce(0) { $0 + $1.duration_s }, tr.typical_s + 1)
+    }
+
+    /// Typical times already hold the usual slowdown of the hour (NAV-3): a live speed close to that must not be charged on top of it.
+    func testLiveSpeedsAreMeasuredFromFreeFlowNotFromTypical() throws {
+        let e = try Engine(graphPath: IntersectionCostTests.durham)
+        var q = request(); q.departure_time = "2027-01-13T16:30:00-05:00"
+        let typical = try XCTUnwrap(e.route(q).route), all = Array(0..<e.graph.edgeCount)
+        func live(_ pct: Int, age: Double = 0) throws -> Double {
+            q.traffic = TrafficOverlay(edges: all.map { [$0, pct] }, age_s: age)
+            return try XCTUnwrap(e.route(q).route).duration_s
+        }
+        XCTAssertEqual(try live(95), typical.duration_s, accuracy: 0.01)  // the evening peak is slower than this already
+        let jam = try live(40)
+        XCTAssertGreaterThan(jam, typical.duration_s * 1.3)
+        XCTAssertLessThan(jam, typical.duration_s * 2.5)  // 2.5 times free flow, not 2.5 times the peak
+        let old = try live(40, age: 1200)  // half faded: between the two
+        XCTAssertGreaterThan(old, typical.duration_s); XCTAssertLessThan(old, jam)
     }
 
     func testSameInputsSameAnswerAndNoLeftoverState() throws {
@@ -210,5 +227,5 @@ final class TrafficTests: XCTestCase {
 
 extension Engine {
     /// A fresh engine on the same graph file (tests: answers from an engine that never saw an overlay).
-    convenience init(copying e: Engine) { try! self.init(graphPath: TrafficTests.durham) }
+    convenience init(copying e: Engine) { try! self.init(graphPath: TrafficTests.durham, intersectionParams: e.intersectionParams) }
 }

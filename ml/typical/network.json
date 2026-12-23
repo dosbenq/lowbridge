@@ -1,0 +1,92 @@
+{
+ "urban_junctions_per_km2": 15,
+ "source": "us-20261215-v1 local cells, stratified sample; scripts/nav3/network_stats.py",
+ "rural": {
+  "motorway": {
+   "directed_km": 109469,
+   "limit_s_per_km": 32.29,
+   "signals_per_km": 0.0,
+   "speed_tagged": 0.98
+  },
+  "trunk": {
+   "directed_km": 250275,
+   "limit_s_per_km": 38.53,
+   "signals_per_km": 0.022,
+   "speed_tagged": 0.69
+  },
+  "primary": {
+   "directed_km": 437677,
+   "limit_s_per_km": 45.35,
+   "signals_per_km": 0.023,
+   "speed_tagged": 0.49
+  },
+  "secondary": {
+   "directed_km": 755161,
+   "limit_s_per_km": 47.27,
+   "signals_per_km": 0.014,
+   "speed_tagged": 0.34
+  },
+  "tertiary": {
+   "directed_km": 1761808,
+   "limit_s_per_km": 60.97,
+   "signals_per_km": 0.005,
+   "speed_tagged": 0.18
+  },
+  "unclassified": {
+   "directed_km": 2434663,
+   "limit_s_per_km": 61.96,
+   "signals_per_km": 0.0,
+   "speed_tagged": 0.13
+  },
+  "residential": {
+   "directed_km": 5977831,
+   "limit_s_per_km": 88.22,
+   "signals_per_km": 0.001,
+   "speed_tagged": 0.05
+  }
+ },
+ "urban": {
+  "motorway": {
+   "directed_km": 91147,
+   "limit_s_per_km": 34.67,
+   "signals_per_km": 0.005,
+   "speed_tagged": 0.96
+  },
+  "trunk": {
+   "directed_km": 72979,
+   "limit_s_per_km": 46.3,
+   "signals_per_km": 0.828,
+   "speed_tagged": 0.74
+  },
+  "primary": {
+   "directed_km": 190604,
+   "limit_s_per_km": 53.99,
+   "signals_per_km": 1.283,
+   "speed_tagged": 0.63
+  },
+  "secondary": {
+   "directed_km": 283274,
+   "limit_s_per_km": 54.65,
+   "signals_per_km": 1.051,
+   "speed_tagged": 0.51
+  },
+  "tertiary": {
+   "directed_km": 467404,
+   "limit_s_per_km": 65.71,
+   "signals_per_km": 0.529,
+   "speed_tagged": 0.35
+  },
+  "unclassified": {
+   "directed_km": 121987,
+   "limit_s_per_km": 67.39,
+   "signals_per_km": 0.211,
+   "speed_tagged": 0.18
+  },
+  "residential": {
+   "directed_km": 2822110,
+   "limit_s_per_km": 89.4,
+   "signals_per_km": 0.054,
+   "speed_tagged": 0.15
+  }
+ }
+}

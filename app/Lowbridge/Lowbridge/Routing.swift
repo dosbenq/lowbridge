@@ -117,7 +117,7 @@ final class RouteModel {
     var alongRoute: (route: Route, request: RouteRequest, from_m: Double)? {
         guard let r = route, r.edge_ids != nil, let a = r.geometry.coordinates.first, let b = r.geometry.coordinates.last else { return nil }
         var req = RouteRequest(origin: Coordinate(lat: a[1], lon: a[0]), destination: Coordinate(lat: b[1], lon: b[0]))
-        req.vehicle = vehicle.request; req.options = avoid.request
+        req.vehicle = vehicle.request; req.options = avoid.request; req.departure_time = ISO8601DateFormatter().string(from: Date())
         let done = navigating ? progress.map { max(r.distance_m - $0.remaining_m, 0) } ?? 0 : 0
         return (r, req, min(done, max(r.distance_m - 100, 0)))
     }
