@@ -230,7 +230,7 @@ final class TollsUITests: LowbridgeUITestCase {
         app = XCUIApplication()
         app.launchArguments = ["-uiTest", "YES", "-voiceMuted", "YES", "-route", "41.8781,-87.6298,43.0389,-87.9065", "-camera", "42.4,-87.8,8"]
         app.launch()
-        let headline = app.descendants(matching: .any)["toll-headline"]
+        let headline = app.staticTexts["toll-headline"]
         XCTAssertTrue(headline.waitForExistence(timeout: 240), "the toll card never appeared (cells fetch needs the network)")
         XCTAssertEqual(headline.label, "Tolls on this route")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Fuel about' AND label CONTAINS 'tolls'")).firstMatch.exists, "the cost line with a toll range")
@@ -246,7 +246,7 @@ final class TollsUITests: LowbridgeUITestCase {
             while Date() < end, sw.value as? String != "1" { Thread.sleep(forTimeInterval: 0.5) }
         }
         XCTAssertEqual(sw.value as? String, "1", "Avoid tolls on")
-        let free = app.descendants(matching: .any)["toll-headline"]
+        let free = app.staticTexts["toll-headline"]
         let ok = NSPredicate(format: "label == 'No tolls'")
         expectation(for: ok, evaluatedWith: free)
         waitForExpectations(timeout: 240)
