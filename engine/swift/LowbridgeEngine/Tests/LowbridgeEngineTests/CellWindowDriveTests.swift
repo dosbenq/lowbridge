@@ -16,9 +16,13 @@ final class CellWindowDriveTests: XCTestCase {
     ]
 
     func resident() -> Double {
+        #if canImport(Darwin)
         var info = mach_task_basic_info(), count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / 4)
         let r = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: 1) { task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count) } }
         return r == KERN_SUCCESS ? Double(info.resident_size) / 1e6 : 0
+        #else
+        return 0  // resident size is only measured on the Mac
+        #endif
     }
 
     /// Fixes at 1 Hz along a polyline at `speed` m/s.
