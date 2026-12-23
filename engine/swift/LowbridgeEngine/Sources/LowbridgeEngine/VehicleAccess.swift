@@ -62,7 +62,7 @@ extension VehicleFilter {
             for i in first..<(first + cnt) where g.ld(g.rec(11, i, 24, 12), UInt32.self) != NONE && ruleBlock(i) != nil {
                 let now = holds(i)
                 guard let k = later.firstIndex(where: { holds(i, $0) != now }) else { continue }
-                let name = roadName(e) ?? "An unnamed road"
+                let l = g.label(e), name = !l.name.isEmpty ? l.name : (!l.ref.isEmpty ? l.ref : "An unnamed road")
                 let p = g.coord(node: g.source(e)), raw = g.string(g.ld(g.rec(11, i, 24, 16), UInt32.self))
                 out.append(Warning(code: "conditional_window", message: "\(name): restriction \(now ? "ends" : "starts") within \((k + 1) * 15) min (\(raw))",
                                    location: Coordinate(lat: p.lat, lon: p.lon), maneuver_index: nil, osm_way_id: g.wayId(e)))
