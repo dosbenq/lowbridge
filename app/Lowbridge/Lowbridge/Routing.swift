@@ -223,7 +223,7 @@ final class RouteModel {
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
         arrival = estimate(p)
-        arrivalSession.fix(loc); arrivalSession.progress(p, model: self, at: loc.timestamp)  // NAV-24
+        arrivalSession.fix(loc); arrivalSession.progress(p, model: self, at: loc.timestamp, accuracy_m: loc.horizontalAccuracy)  // NAV-24
         feedLanes(loc, p)
         refreshLaneStage()
         onProgress?(p)
