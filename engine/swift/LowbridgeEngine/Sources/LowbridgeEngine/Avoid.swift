@@ -35,10 +35,10 @@ extension Engine {
         guard !a.tolls else { return [] }  // the toll roads still used after "avoid tolls" are `toll_not_avoided`
         var seen = Set<String>(), out: [Warning] = []
         for e in edges where graph.flags(e) & EdgeFlag.toll != 0 {
-            let l = graph.label(e), name = [l.ref, l.name].first { !$0.isEmpty }.map { formatRef($0.split(separator: ";").first.map(String.init) ?? $0) } ?? "way \(graph.wayId(e))"
-            guard seen.insert(name).inserted else { continue }
+            let l = graph.label(e), name = [l.ref, l.name].first { !$0.isEmpty }.map { formatRef($0.split(separator: ";").first.map(String.init) ?? $0) }
+            guard seen.insert(name ?? "").inserted else { continue }  // all unnamed toll roads are one warning
             let p = graph.coord(node: graph.source(e))
-            out.append(Warning(code: "toll_road", message: "This route uses the toll road \(name)", location: Coordinate(lat: p.lat, lon: p.lon), maneuver_index: nil, osm_way_id: graph.wayId(e)))
+            out.append(Warning(code: "toll_road", message: "This route uses " + (name.map { "the toll road \($0)" } ?? "an unnamed toll road"), location: Coordinate(lat: p.lat, lon: p.lon), maneuver_index: nil, osm_way_id: graph.wayId(e)))
         }
         return out
     }
@@ -50,10 +50,10 @@ extension Engine {
             for (code, what, on) in [("toll_not_avoided", "toll road", a.tolls(graph, e)), ("highway_not_avoided", "highway", a.highways(graph, e)),
                                      ("ferry_not_avoided", "ferry", a.ferries(graph, e))] where on {
                 let l = graph.label(e)
-                let name = (code == "highway_not_avoided" ? [l.ref, l.name] : [l.name, l.ref]).first { !$0.isEmpty } ?? "way \(graph.wayId(e))"
-                guard seen.insert(code + name).inserted else { continue }
+                let name = (code == "highway_not_avoided" ? [l.ref, l.name] : [l.name, l.ref]).first { !$0.isEmpty }
+                guard seen.insert(code + (name ?? "")).inserted else { continue }
                 let p = graph.coord(node: graph.source(e))
-                out.append(Warning(code: code, message: "Could not avoid the \(what) \(name)", location: Coordinate(lat: p.lat, lon: p.lon),
+                out.append(Warning(code: code, message: "Could not avoid " + (name.map { "the \(what) \($0)" } ?? "an unnamed \(what)"), location: Coordinate(lat: p.lat, lon: p.lon),
                                    maneuver_index: nil, osm_way_id: graph.wayId(e)))
             }
         }
