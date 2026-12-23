@@ -174,7 +174,7 @@ public final class PlaceFinder: @unchecked Sendable {
         else if whole.isEmpty, words.prefixLast, ws.joined().count >= 3, SearchIndex.houseNumber(ws[0]) == nil, StopCategories.resolve(q.text) == nil {
             p.typed = gazetteer.starting(ws, limit: 2).filter { $0.size >= 2000 }
         }
-        if whole.isEmpty, reading == nil, ws.count <= 4, StopCategories.resolve(q.text) == nil, q.kinds.map({ $0.isEmpty || $0.contains(.place) }) ?? true {
+        if whole.isEmpty, p.typed.isEmpty, reading == nil, ws.count <= 4, StopCategories.resolve(q.text) == nil, q.kinds.map({ $0.isEmpty || $0.contains(.place) }) ?? true {
             let code = ws.count > 1 ? SearchIndex.stateCodes.values.first { $0 == ws.last } : nil
             p.misspelled = gazetteer.misspelled(code == nil ? ws : Array(ws.dropLast()), state: code?.uppercased(), focus: q.focus).first
         }
