@@ -27,7 +27,7 @@ Reproduced on unmodified main: 4 of 4 `no_legal_route`. The tags around each end
 | trunk | 97 | 271 |
 | trunk_link | 18 | 13 |
 
-They are not scattered typos. One value in one state makes up most of each group: New Jersey `5 st` 902 motorway ways, California `4.5 st` 314 and `6000 lbs` 110, Virginia `8 st` 146 trunk ways, North Carolina `20000 lbs` 96, Indiana `19500 lbs` 74, New Mexico `5 st` 25. That is the pattern of a mapped truck ban on a whole road. A rule that ignores "implausible" limits on motorways would open all of them to a 36 t truck, so none was added.
+They are not scattered typos. Whole roads carry one value. The ways named: New Jersey `5 st` is 902 motorway ways, about 900 of them the Garden State Parkway; California `4.5 st` is 314, mostly I-580 (MacArthur Freeway) and CA 85; California `6000 lbs` is 110, mostly the Arroyo Seco Parkway. Not looked up by name: Virginia `8 st` 146 trunk ways, North Carolina `20000 lbs` 96, Indiana `19500 lbs` 74, New Mexico `5 st` 25. That is the pattern of a mapped truck ban on a whole road. A rule that ignores "implausible" limits on motorways would open all of them to a 36 t truck, so none was added.
 
 What was checked outside OSM: Kentucky's 62,000 lb is a real road class (603 KAR 5:066, class AA; the 44,000 lb class was seen only on a KYTC map). **Not confirmed:** a public source for the 5-ton limit on Paseo del Norte. If that tag is wrong, the fix is in OSM.
 
@@ -47,7 +47,7 @@ What was checked outside OSM: Kentucky's 62,000 lb is a real road class (603 KAR
 **Fix.** When no route exists under the old rule, the engine looks at the area around each end. If it can only be left (or entered) over destination-only roads, those open for this trip, and the route carries a `destination_only` warning naming the road.
 
 - It runs only after the search has failed, so on a whole graph a trip that routes today does not reach the new code.
-- Through the cells the first rounds search a partly loaded graph, where an end can look closed in when it is not. The failed search has then visited every road leading out of the loaded cells around that end, so the corridor loop loads the cells behind them (within its 30 km rule) and searches again, with the old rule first. This is an argument, not a proof; the comparison below is the check.
+- On a graph joined from cells, an area that reaches a road leaving the loaded cells, or a node known from highway-level cells only, never counts as closed in. The corridor loop then loads more, as before. Without this, a half-loaded street grid would look closed in. One case is not seen: a one-way road that enters the destination's area from a cell that is not loaded.
 - A road closed for another reason (vehicle limit, time rule) never opens.
 - "Closed in" means at most 80 km of road, each direction counted (40 km of two-way street). A destination-only link between two large parts of the network stays closed.
 
@@ -67,9 +67,15 @@ The limit holds all of them but the 122.8 km one, which was not looked into (it 
 
 ## Nothing else changed
 
-SMALLRESULTS
+| Set | Result |
+|---|---|
+| 28 truck trips of NAV-7, US cells | 22 that routed: **22 with the same edges and time**. 4 refused: still refused, new message. 2 that had timed out: `truck-highway-006` routes (645.9 km), `truck-lowbridge-014` is refused; both answer the same (route or refusal) on unmodified main |
+| the new rule (the "can only be left / reached over" warning) in those 28 | never used |
+| NC trips500 gate, whole graph and cells | NCFULL |
 
-Tests: `swift test` in the engine package, 198 passed (5 new or rewritten cases in `VehicleAccessTests`); `tests/test_tags.py` and `tests/nav`, 31 passed. `testDestinationOnlyNoThroughRoute` asserted the behaviour of #341 on a 1 km dead end; it now has large areas on both sides, where the refusal still holds.
+`truck-lowbridge-014` (New Jersey to New York) is a fifth refusal of the #340 kind, hidden by the NAV-7 timeout: "the origin can only be left over East Peripheral Road: 13 ft 0 in clearance, vehicle 13 ft 6 in".
+
+Tests: `swift test` in the engine package, 199 passed (6 new or rewritten cases in `VehicleAccessTests`); all Python tests, 202 passed and 1 skipped. `testDestinationOnlyNoThroughRoute` asserted the behaviour of #341 on a 1 km dead end; it now has large areas on both sides, where the refusal still holds.
 
 ## What a rebuild of the cells would change
 
