@@ -81,6 +81,7 @@ extension RouteModel {
         }
         cellEngine = joined
         ahead = nil
+        cellFree.release()  // NAV-17: the route's joined graph is the one in memory now
         if let e = joined { matcher = await Task.detached(priority: .userInitiated) { e.makeMatcher() }.value }
         else { matcher = await service.matcher() }
         matcher?.vehicle = vehicle.request

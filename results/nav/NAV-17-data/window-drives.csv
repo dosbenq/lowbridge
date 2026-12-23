@@ -1,0 +1,4 @@
+trip,fixes,matched_pct,limit_pct,features_seen,rebuilds,max_tiles,build_s_max,build_s_mean,peak_mb_before,peak_mb_after
+chicago,1455,100,63,327,2,2,5.47,4.88,297,388
+dallas,1408,100,83,475,3,2,10.41,7.23,193,361
+montana,2799,100,93,530,5,3,0.25,0.18,318,324

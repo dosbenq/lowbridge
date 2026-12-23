@@ -27,6 +27,7 @@ struct MapView: UIViewRepresentable {
         var onLongPress: (CLLocationCoordinate2D) -> Void = { _ in }
         var onChoose: (Int) -> Void = { _ in }
         var onLocation: (CLLocation) -> Void = { _ in }
+        var marker: PositionMarker?  // NAV-17: the dead-reckoned position, or a simulated GPX drive's
         var pen = PenOverlay()  // PL-1: freehand sketch capture (SketchPen.swift)
     }
 
@@ -92,6 +93,7 @@ struct MapView: UIViewRepresentable {
         c.penLayer.setEnabled(route.pen.enabled, map, onStroke: route.pen.onStroke)
         if old.pen.version != route.pen.version, let style = map.style { c.penLayer.draw(style, route.pen) }
         if route.signs.map(\.id) != old.signs.map(\.id), let style = map.style { RoadSignLayer.update(style, signs: route.signs) }
+        if route.marker != old.marker { ApproxPositionLayer.update(map, route.marker) }  // NAV-17
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
         if route.followUser != old.followUser, route.follow == nil {
             if route.followUser, let here = map.userLocation?.location?.coordinate { map.setCenter(here, zoomLevel: 15.5, animated: false) }
@@ -149,6 +151,7 @@ struct MapView: UIViewRepresentable {
             penLayer.draw(style, route.pen)
             RoadSignLayer.install(style, dark: night, us: RoadWarningSettings.usStyle(route.country), imperial: RoadWarningSettings.imperial(route.country))
             RoadSignLayer.update(style, signs: route.signs)
+            ApproxPositionLayer.install(style)  // NAV-17
             landmarks = nil  // the old style took its layer with it
             if Landmarks.enabled && bench == nil { _ = setLandmarks(style, on: true) }
         }
