@@ -77,6 +77,31 @@ final class CoverageTests: XCTestCase {
         XCTAssertNil(try WorldManifest.decode(Data(#"{"schema":1,"version":"x","basemaps":[]}"#.utf8)).cells)
     }
 
+    func testLayerAvailability() throws {
+        let v2 = try WorldManifest.decode(Data("""
+        {"schema":2,"version":"20261215","basemaps":[],"core":{"version":"us-20261215-v1","bytes":9977000000,"cells_version":"us-20261215-v1"},
+         "layers":[{"id":"search-us","version":"us-20261217-v1","required":false,"min_app":"1.0","bytes":2055000000,"credits":["Overture Maps"]},
+                   {"id":"speeds","version":"1","min_app":"9.0"}]}
+        """.utf8))
+        let a = LayerAvailability(manifest: v2, appVersion: "1.2")
+        XCTAssertEqual(a.state(of: "search-us"), .available(version: "us-20261217-v1"))
+        XCTAssertNil(a.message(for: "search-us"))
+        XCTAssertEqual(a.state(of: "speeds"), .needsNewerApp(minApp: "9.0"))
+        XCTAssertNotNil(a.message(for: "speeds"))
+        XCTAssertEqual(a.state(of: "territories"), .missing)
+        XCTAssertTrue(a.message(for: "search-us") == nil && a.message(for: "territories")!.contains("Puerto Rico"))
+        XCTAssertEqual(a.credits, ["Overture Maps"])
+        XCTAssertEqual(v2.core?.cellsVersion, "us-20261215-v1")
+        // schema 1: the old `search` entry is the search layer; no manifest yet is "unknown", not "missing"
+        let v1 = try WorldManifest.decode(Data(#"{"schema":1,"version":"x","basemaps":[],"search":{"version":"s1","index":"search/s1/shards.json"}}"#.utf8))
+        XCTAssertEqual(LayerAvailability(manifest: v1, appVersion: "1.0").state(of: "search-us"), .available(version: "s1"))
+        let none = try WorldManifest.decode(Data(#"{"schema":1,"version":"x","basemaps":[]}"#.utf8))
+        XCTAssertEqual(LayerAvailability(manifest: none, appVersion: "1.0").state(of: "search-us"), .missing)
+        XCTAssertEqual(LayerAvailability(manifest: nil, appVersion: "1.0").state(of: "search-us"), .unknown)
+        XCTAssertNil(LayerAvailability(manifest: nil, appVersion: "1.0").message(for: "search-us"))
+        XCTAssertEqual(LayerAvailability.compare("1.10", "1.9"), .orderedDescending)
+    }
+
     func testLandmassNotes() {
         XCTAssertEqual(Landmass.of(lat: 21.3, lon: -157.85), .hawaii)
         XCTAssertEqual(Landmass.of(lat: 61.2, lon: -149.9), .alaska)

@@ -29,7 +29,7 @@ enum MapStyle {
         let assets = "file://" + Bundle.main.bundlePath + "/MapAssets"
         var sources: [String: Any]
         if TileSource.enabled {  // WW-2: ordinary z/x/y tiles from the tile reader (saved area, then cache, then network)
-            sources = ["pm": ["type": "vector", "tiles": [TileSource.shared.tileTemplate], "minzoom": 0, "maxzoom": 14, "attribution": Credits.html]]
+            sources = ["pm": ["type": "vector", "tiles": [TileSource.shared.tileTemplate], "minzoom": 0, "maxzoom": TileSource.styleMaxZoom, "attribution": Credits.html]]
         } else {  // WW-0 debug: `-streamtiles YES` reads one NC file through MapLibre itself
             let tiles = TileStream.source ?? "pmtiles://file://" + TileAlias.url(for: tilesURL).path
             sources = ["pm": ["type": "vector", "url": tiles, "maxzoom": 14, "attribution": Credits.html]]

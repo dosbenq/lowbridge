@@ -18,6 +18,9 @@ final class TileSource: @unchecked Sendable {
     /// Aditya's bucket on its public r2.dev address. Fine for his own devices; a custom domain with a long Cache-Control is
     /// an open item before anyone else uses the app (results/ww/WW-1.md). `-tilebase <url>` points the app elsewhere.
     static let publicBase = URL(string: "https://pub-beb60f9e073c4c5d991bb0788acb0a90.r2.dev")!
+    /// NAV-8b debug: `-tilemaxzoom 13` makes the map ask for no tile past z13 and stretch z13 tiles instead, which is what the map would
+    /// look like with the basemap's z14 level removed (docs/data-refresh.md, "Trimming the core"). 14 unless given.
+    static var styleMaxZoom: Int { min(14, max(0, UserDefaults.standard.string(forKey: "tilemaxzoom").flatMap { Int($0) } ?? 14)) }  // launch arguments arrive as strings
     static var baseURL: URL { UserDefaults.standard.string(forKey: "tilebase").flatMap { URL(string: $0) } ?? publicBase }
     /// Off only for the WW-0 debug path (`-streamtiles YES`), which reads one NC file through MapLibre itself.
     static var enabled: Bool { !TileStream.enabled }

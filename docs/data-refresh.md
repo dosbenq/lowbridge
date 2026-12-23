@@ -1,4 +1,4 @@
-# Monthly US data refresh (NAV-8, issue #300)
+# Monthly US data refresh and data layers (NAV-8, issue #300; layers: NAV-8b)
 
 One script, `scripts/ww/refresh_us.py`, turns a Geofabrik extract date into a staged, verified release of the US data. **It never uploads.**
 The upload is a separate step the owner approves, in the order printed in the release's `upload-plan.txt`, with `world.json` last.
@@ -20,7 +20,6 @@ python3 -I scripts/ww/refresh_us.py status|rollback|prune --work data/refresh-20
 | index | `us_cells.py index` | `cells.json` and the border check |
 | components | `cell_components.py` | `cell-components.json`, **bundled into the app** (`MapAssets/`), not uploaded |
 | pack | `pack_cells.py` | `local/mid/hw.pmtiles` + `cells.json` |
-| search | reference | the sharded search set built by the search pipeline (`data/ussearch/out-us`): checked against its own `shards.json`, hashed, listed. **Not rebuilt here.** |
 | basemap | reference | the basemap build already published (`data/ww1/<build>/world.json`); a new build is cut by `publish_basemap.sh` on its own schedule |
 | manifest | this script | every object hashed, upload plan made, size guard applied, then `world.json` written **last** |
 
@@ -60,3 +59,36 @@ is bundled, a cells version newer than the build still routes, but the early "no
 
 `scripts/ww/qa_coverage.py` counts, per state, road ways, restriction relations, lane and maxspeed tags, and joins the search build's place counts:
 [results/nav/NAV-8-coverage.md](../results/nav/NAV-8-coverage.md). States with a ratio under half the national median are flagged; a flag means "look", not "wrong".
+
+
+## Core and layers (world.json schema 2)
+
+The hosted data is split so that what navigation needs stays under the Cloudflare free tier (10 GB) and everything else can be added or removed alone.
+
+- **Core**: the US basemap (`20261215/us-basemap.pmtiles`, 8.060 GB), the routing cells (`cells/<version>/`, 1.917 GB), `world.json`, and the place list (states, cities, ZIPs; 2.7 MB, bundled in the app, so it costs no bucket space). Today 9.978 GB; `refresh_us.py` prints the core size on every run, warns above `--core-target-gb` (9.0) and refuses above `--core-max-gb` (10.0).
+- **Layers**: each has its own folder, version, files with sha256 and size, `required: false`, `min_app` and `credits`. Today: `search-us` (`search/us-20261217-v1/`: `search.pmtiles`, `LICENSES.txt`, `manifest.json`, 2.056 GB). Planned ids: one `addresses-<source>` per added address source (separable and credited, so one can be dropped), `house-numbers`, `speeds`, `cameras`, `trip-planner`, `terrain`, `territories`.
+
+```jsonc
+{ "schema": 2,
+  "version": "20261215",            // schema 1 keys stay: basemap folder (tile URLs), basemaps[], cells{}, and a `search` mirror of the search-us layer
+  "core":   { "version": "us-20261215-v1", "bytes": 9977521691, "cells_version": "us-20261215-v1", "places": { "file": "...", "bytes": 2700000 } },
+  "layers": [ { "id": "search-us", "version": "us-20261217-v1", "kind": "search", "base": "search/us-20261217-v1/", "bytes": 2055853769,
+                "required": false, "min_app": "1.0", "credits": ["..."], "files": [ { "file": "manifest.json", "bytes": 0, "sha256": "..." } ], "main": "search.pmtiles" } ] }
+```
+
+```sh
+# stage or replace a layer (a pack folder, or the https folder of a pack already uploaded); core files are not read, hashed or listed
+python3 -I scripts/ww/refresh_us.py layer-stage  --work W --layer-id search-us --layer-dir <pack dir|url> --layer-version <v> --title "US search" --min-app 1.0 --credit "..." --bucket-bytes N [--in-bucket]
+python3 -I scripts/ww/refresh_us.py verify       --work W --layer-id search-us     # rehash that layer only, check world.json lists it
+python3 -I scripts/ww/refresh_us.py layers       --work W
+python3 -I scripts/ww/refresh_us.py layer-remove --work W --layer-id search-us     # drops it from world.json, lists what the owner may delete; deletes nothing
+```
+
+A layer change rewrites only `world.json` (the previous one is kept in `releases/<core>/world.history/`); the layer's own `objects.json` and `upload-plan.txt` list its objects. The core stage (`run`) puts the staged layers into the manifest it writes, and never stages or uploads one.
+The owner uploads the layer's objects first and `world.json` last, so a layer is invisible until the manifest names it.
+
+**In the app** (`LayerAvailability`, app/Regions): `state(of:)` is `.available(version)`, `.missing`, `.needsNewerApp(minApp)` or `.unknown` (no manifest yet, e.g. first launch offline: nothing is claimed missing); `message(for:)` is the text to show when a feature needs a layer that is not there ("Search for the whole United States is not available yet. The map and navigation work: tap the map to choose a place."); `credits` lists what About owes for the layers on offer, so dropping a source drops its credit. A schema 1 manifest's top-level `search` is read as the `search-us` layer.
+
+## Trimming the core
+
+Measured in [results/nav/NAV-8b.md](../results/nav/NAV-8b.md): the basemap's per-zoom bytes (`scripts/ww/pmtiles_zoom_sizes.py`, directory reads only) and what each option saves. `-tilemaxzoom 13` (debug launch argument) shows the map as it would look with the z14 level removed.

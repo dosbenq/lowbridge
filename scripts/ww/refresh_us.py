@@ -16,9 +16,14 @@ started again with the same command):
   index      scripts/ww/us_cells.py index        cells.json and the border check
   components scripts/ww/cell_components.py      cell-components.json (bundled into the app, not uploaded)
   pack       scripts/ww/pack_cells.py            local/mid/hw.pmtiles + cells.json
-  search     reference only                      the sharded search set built by the search pipeline (NOT rebuilt here): checked and hashed
   basemap    reference or scripts/ww/publish_basemap.sh   a basemap build that already exists is referenced; --new-basemap-build cuts one
   manifest   this file                           world.json, written LAST, after every object is hashed and the size guard has passed
+
+Layers (NAV-8b): the core (basemap + routing cells + place list) is what navigation needs and must stay under the free tier. Everything else is
+an optional layer with its own files, version and manifest entry; changing a layer never touches a core file:
+  layer-stage  --layer-id search-us --layer-dir <pack dir | https folder of a published pack> --layer-version us-20261217-v1 [--kind --title --credit --min-app --depends-on]
+  layer-remove --layer-id ID       drops the entry from world.json and lists the keys the owner may then delete (nothing is deleted here)
+  layers                            what the staged world.json offers
 
 A release lives in <work>/releases/<version>/ and holds objects.json (every bucket key, local file, bytes, sha256, and whether the bucket
 already has it), world.json, and for the owner an upload-plan.txt. <work>/releases/index.json says which release is current and which
@@ -39,7 +44,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "ww"))
 
-STAGES = ("osm", "scc", "cells", "index", "components", "pack", "search", "basemap", "manifest")
+STAGES = ("osm", "scc", "cells", "index", "components", "pack", "basemap", "manifest")  # core only; layers have their own commands
 TERRITORIES = ("puerto-rico", "us-virgin-islands")
 STATES = """alabama alaska arizona arkansas california colorado connecticut delaware district-of-columbia florida georgia hawaii idaho
 illinois indiana iowa kansas kentucky louisiana maine maryland massachusetts michigan minnesota mississippi missouri montana nebraska
@@ -108,16 +113,44 @@ def drift(new, old, limit):
     return d, abs(d) <= limit
 
 
-def build_manifest(version, planet_build, basemaps, cells, search, previous, released_at):
-    """world.json. Schema 1 stays what WorldManifest decodes (unknown keys are ignored by older apps): `version` is still the basemap's
-    folder, because the map's tile URLs are built from it; the data set is described by `cells` and `search`."""
-    m = {"schema": 1, "version": planet_build, "planet_build": planet_build, "data_version": version, "released_at": released_at,
+def build_manifest(version, planet_build, basemaps, cells, previous, released_at, core_bytes=None, places=None, layers=()):
+    """world.json, schema 2. The schema 1 keys stay what they were (the merged app reads them, and ignores the rest): `version` is the
+    basemap's folder because the map's tile URLs are built from it, `basemaps` and `cells` carry the core's files, and the top-level
+    `search` mirrors the `search-us` layer. New: `core` (what navigation needs, its total size) and `layers` (optional, each its own files)."""
+    m = {"schema": 2, "version": planet_build, "planet_build": planet_build, "data_version": version, "released_at": released_at,
+         "core": {"version": version, "bytes": core_bytes, "cells_version": cells["version"]},
          "basemaps": basemaps, "cells": cells}
-    if search:
-        m["search"] = search
+    if places:
+        m["core"]["places"] = places
     if previous:
         m["previous"] = previous
+    return compose_layers(m, layers)
+
+
+def compose_layers(manifest, layers):
+    """Put the layer entries into a manifest (replacing any there), keeping the legacy `search` key in step with the `search-us` layer."""
+    m = {k: v for k, v in manifest.items() if k not in ("layers", "search")}
+    m["layers"] = sorted((dict(l) for l in layers), key=lambda l: l["id"])
+    s = next((l for l in m["layers"] if l["id"] == "search-us"), None)
+    if s:
+        m["search"] = {"version": s["version"], "index": s["base"] + s["main"] if s.get("main") else s.get("index"), "bytes": s.get("bytes")}
     return m
+
+
+def layer_entry(a, objs, total, extra=None):
+    """The `layers[]` entry: id, version, files (the small ones, with sha256 and size) and the total including members of an index."""
+    base = "search" if a.layer_id == "search-us" else f"layers/{a.layer_id}"
+    e = {"id": a.layer_id, "title": a.title or a.layer_id, "version": a.layer_version, "kind": a.kind, "base": f"{base}/{a.layer_version}/",
+         "bytes": total, "required": False, "files": [{"file": o["key"].split(f"/{a.layer_version}/", 1)[1], "bytes": o["bytes"], "sha256": o["sha256"]} for o in objs
+                                                      if o.get("listed", True)]}
+    if a.min_app:
+        e["min_app"] = a.min_app
+    if a.credit:
+        e["credits"] = a.credit
+    if a.depends_on:
+        e["depends_on"] = a.depends_on.split(",")
+    e.update(extra or {})
+    return e
 
 
 def read_index(rel_dir):
@@ -199,33 +232,158 @@ class Ctx:
         }
 
 
-def search_entry(ctx, cache):
-    """The sharded search set is built elsewhere (NAV-4's pipeline; data/ussearch/out-us on the Mac that built it). Here it is only
-    checked against its own shards.json and referenced from the manifest, so a refresh never rebuilds or re-uploads it."""
-    d = Path(ctx.a.search_dir)
-    f = d / "shards.json"
+# ------------------------------------------------------------------ layers
+
+def read_registry(ctx):
+    f = ctx.work / "layers" / "registry.json"
+    return json.loads(f.read_text()) if f.exists() else {}
+
+
+def write_registry(ctx, reg):
+    (ctx.work / "layers").mkdir(parents=True, exist_ok=True)
+    write_atomic(ctx.work / "layers" / "registry.json", json.dumps(reg, indent=1))
+
+
+def recompose(ctx):
+    """Rewrite the current core release's world.json with the registry's layers. Core objects are not read, hashed or listed; the previous
+    manifest is kept as world.history/<n>.json so a layer change is undone by putting that file back."""
+    idx = read_index(ctx.rel_root)
+    if not idx["current"]:
+        return None
+    f = ctx.rel_root / idx["current"] / "world.json"
     if not f.exists():
-        raise SystemExit(f"no {f}: build the search shards first (not done by this script), or pass --search-dir")
-    meta = json.loads(f.read_text())
-    bad, total = [], 0
-    for s in meta["shards"]:
-        p = d / "shards" / str(s["z"]) / str(s["x"]) / f"{s['y']}.search.sqlite.xz"
-        if not p.exists() or p.stat().st_size != s["size"]:
-            bad.append(str(p.relative_to(d)))
-        total += s["size"]
+        return None
+    hist = f.parent / "world.history"
+    hist.mkdir(exist_ok=True)
+    shutil.copyfile(f, hist / f"{len(list(hist.iterdir())) + 1:03d}.json")
+    m = compose_layers(json.loads(f.read_text()), [e["entry"] for e in read_registry(ctx).values()])
+    write_atomic(f, json.dumps(m, separators=(",", ":")))
+    return f
+
+
+def stage_pack_layer(a, src, base, cache):
+    """A search pack as `us_search.py pack` writes it (NAV-4): `manifest.json` (written last by the publish script) lists the other files
+    with their sizes and sha256, normally `search.pmtiles` and `LICENSES.txt`. `src` is a folder, or the https folder of an already
+    published pack (then nothing is read from disk, the objects are taken as in the bucket and only their listed sizes and hashes are used)."""
+    remote = src.startswith("http")
+    if remote:
+        import urllib.request
+        req = urllib.request.Request(src.rstrip("/") + "/manifest.json", headers={"User-Agent": "curl/8"})
+        raw = urllib.request.urlopen(req, timeout=60).read()
+        man = json.loads(raw)
+        mobj = {"key": f"{base}manifest.json", "path": None, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "listed": True}
+    else:
+        d = Path(src)
+        man = json.loads((d / "manifest.json").read_text())
+        mobj = {"key": f"{base}manifest.json", "path": str(d / "manifest.json"), "bytes": (d / "manifest.json").stat().st_size,
+                "sha256": sha256_file(d / "manifest.json", cache), "listed": True}
+    objs, bad = [], []
+    for f in man["files"]:
+        o = {"key": base + f["name"], "path": None if remote else str(Path(src) / f["name"]), "bytes": f["size"], "sha256": f["sha256"], "listed": True}
+        if not remote:
+            p = Path(o["path"])
+            if not p.exists() or p.stat().st_size != f["size"]:
+                bad.append(f["name"])
+            elif a.hash_layer and sha256_file(p, cache) != f["sha256"]:
+                bad.append(f["name"] + " (sha256)")
+        objs.append(o)
     if bad:
-        raise SystemExit(f"{len(bad)} search shards missing or the wrong size, first: {bad[:3]}")
-    if ctx.a.hash_search:
-        for s in meta["shards"]:
-            p = d / "shards" / str(s["z"]) / str(s["x"]) / f"{s['y']}.search.sqlite.xz"
-            if sha256_file(p, cache) != s["sha256"]:
-                raise SystemExit(f"{p.name}: sha256 differs from shards.json")
-    ctx.search_objects = [{"key": f"search/{ctx.a.search_version}/shards/{x['z']}/{x['x']}/{x['y']}.search.sqlite.xz",
-                           "path": str(d / "shards" / str(x["z"]) / str(x["x"]) / f"{x['y']}.search.sqlite.xz"), "bytes": x["size"], "sha256": x["sha256"]}
-                          for x in meta["shards"]]
-    return {"version": ctx.a.search_version, "index": f"search/{ctx.a.search_version}/shards.json", "path": str(f),
-            "bytes": total, "shards": len(meta["shards"]), "min_zoom": meta["min_zoom"], "max_zoom": meta["max_zoom"],
-            "sha256": sha256_file(f, cache), "states": len(meta["states"])}
+        raise SystemExit(f"{src}: missing, the wrong size or the wrong hash: {bad}")
+    main = man["files"][0]["name"]
+    extra = {"main": main, "manifest": "manifest.json", "format": man.get("format"), "min_zoom": man.get("min_zoom"), "max_zoom": man.get("max_zoom"),
+             "states": len(man.get("states", {})), "license": man.get("license"), "attribution": man.get("attribution")}
+    return objs + [mobj], {k: v for k, v in extra.items() if v is not None}
+
+
+def cmd_layer_stage(ctx):
+    a = ctx.a
+    if not (a.layer_id and a.layer_dir and a.layer_version):
+        raise SystemExit("layer-stage needs --layer-id, --layer-dir and --layer-version")
+    d = Path(a.layer_dir) if not a.layer_dir.startswith("http") else None
+    base = f"{'search' if a.layer_id == 'search-us' else 'layers/' + a.layer_id}/{a.layer_version}/"
+    cache_file = ctx.work / "hashcache.json"
+    cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
+    if d is None or (d / "manifest.json").exists():
+        objs, extra = stage_pack_layer(a, a.layer_dir, base, cache)
+    else:
+        files = sorted(p for p in d.rglob("*") if p.is_file() and not p.name.startswith("."))
+        if not files:
+            raise SystemExit(f"{d} has no files")
+        objs = [{"key": base + p.relative_to(d).as_posix(), "path": str(p), "bytes": p.stat().st_size, "sha256": sha256_file(p, cache), "listed": True} for p in files]
+        extra = {}
+    total = sum(o["bytes"] for o in objs)
+    reg = read_registry(ctx)
+    remote = {}
+    old = reg.get(a.layer_id)
+    if old and old["version"] != a.layer_version:
+        log(f"{a.layer_id}: replaces {old['version']}; the old files stay in the bucket until the owner prunes them")
+    if old and old["version"] == a.layer_version:
+        remote.update({o["key"]: (o["bytes"], o["sha256"]) for o in json.loads(Path(old["objects"]).read_text())["objects"] if o.get("uploaded")})
+    for line in (Path(a.remote_listing).read_text().splitlines() if a.remote_listing else []):
+        k, b, h = line.split("\t")
+        remote[k] = (int(b), h)
+    if a.in_bucket or d is None:
+        remote.update({o["key"]: (o["bytes"], o["sha256"]) for o in objs})
+    plan, new_bytes = plan_upload(objs, remote)
+    ledger = ctx.work / "bucket.json"
+    now = a.bucket_bytes if a.bucket_bytes is not None else (json.loads(ledger.read_text())["bytes"] if ledger.exists() else 0)
+    ok, text = size_guard(now, new_bytes, a.max_bucket_gb)
+    log(f"{a.layer_id} {a.layer_version}: {total / 1e9:.3f} GB, {len(objs)} objects, {new_bytes / 1e9:.3f} GB to upload. {text}")
+    if not ok:
+        raise SystemExit("over the bucket limit: layer not staged")
+    out = ctx.work / "layers" / a.layer_id / a.layer_version
+    out.mkdir(parents=True, exist_ok=True)
+    entry = layer_entry(a, objs, total, extra)
+    write_atomic(out / "objects.json", json.dumps({"layer": a.layer_id, "version": a.layer_version, "objects": plan, "new_bytes": new_bytes}, indent=1))
+    lines = [f"# Upload plan for layer {a.layer_id} {a.layer_version}. Core files are not touched. Upload the objects, then world.json (from the current release) last."]
+    lines += [f"{o['action']:7s} {o['key']}  {o['bytes']}  {o['sha256'][:12]}" for o in plan if o["action"] == "upload" or o.get("listed")]
+    lines += [f"({sum(1 for o in plan if not o.get('listed'))} member files not listed)", "upload world.json  (Cache-Control: public, max-age=300)"]
+    write_atomic(out / "upload-plan.txt", "\n".join(lines) + "\n")
+    reg[a.layer_id] = {"version": a.layer_version, "entry": entry, "objects": str(out / "objects.json")}
+    write_registry(ctx, reg)
+    write_atomic(ledger, json.dumps({"bytes": now + new_bytes}))
+    cache_file.write_text(json.dumps(cache))
+    w = recompose(ctx)
+    log(f"layer staged: {out}" + (f"; {w} now lists it (core files untouched)" if w else "; no core release yet, the next core run will list it"))
+
+
+def cmd_layer_remove(ctx):
+    reg = read_registry(ctx)
+    old = reg.pop(ctx.a.layer_id, None)
+    if not old:
+        raise SystemExit(f"no layer {ctx.a.layer_id} is staged")
+    write_registry(ctx, reg)
+    recompose(ctx)
+    objs = json.loads(Path(old["objects"]).read_text())["objects"]
+    print(f"{ctx.a.layer_id} is out of world.json. Its {len(objs)} objects under {old['entry']['base']} ({sum(o['bytes'] for o in objs) / 1e9:.3f} GB) are no longer needed; "
+          f"the owner may delete that prefix after the new world.json is live. Nothing was deleted here, and no core file was touched.")
+
+
+def cmd_layers(ctx):
+    for i, e in sorted(read_registry(ctx).items()):
+        l = e["entry"]
+        print(f"  {i:20s} {e['version']:18s} {l['bytes'] / 1e6:10.1f} MB  min_app {l.get('min_app', '-')}  credits {len(l.get('credits', []))}")
+
+
+def verify_layer(ctx, cache=None):
+    cache = {} if cache is None else cache
+    e = read_registry(ctx).get(ctx.a.layer_id)
+    if not e:
+        return [f"no layer {ctx.a.layer_id} staged"]
+    probs = []
+    for o in json.loads(Path(e["objects"]).read_text())["objects"]:
+        if o["path"] is None:
+            continue  # taken from the bucket's own manifest
+        p = Path(o["path"])
+        if not p.exists():
+            probs.append(f"{o['key']}: missing")
+        elif p.stat().st_size != o["bytes"] or sha256_file(p, cache) != o["sha256"]:
+            probs.append(f"{o['key']}: size or sha256 differs")
+    idx = read_index(ctx.rel_root)
+    f = ctx.rel_root / (idx["current"] or "none") / "world.json"
+    if f.exists() and not any(l["id"] == ctx.a.layer_id and l["version"] == e["version"] for l in json.loads(f.read_text()).get("layers", [])):
+        probs.append("the current world.json does not list this layer version")
+    return probs
 
 
 def basemap_entries(ctx):
@@ -258,12 +416,11 @@ def stage_manifest(ctx, cache):
     for b in basemaps:  # the basemap file is already in the bucket (or published by its own script): kept, never re-uploaded here
         if b.get("file"):
             objs.append({"key": b["file"], "path": None, "bytes": b["bytes"], "sha256": b["sha256"]})
-    search = None
-    if not ctx.a.no_search:
-        search = search_entry(ctx, cache)
-        objs.append({"key": search["index"], "path": search["path"], "bytes": Path(search["path"]).stat().st_size, "sha256": search["sha256"]})
-        objs += ctx.search_objects
-        search = {k: v for k, v in search.items() if k != "path"}
+    places = None
+    if ctx.a.places_file:
+        pf = Path(ctx.a.places_file)
+        places = {"file": f"places/{ctx.version}/{pf.name}", "bytes": pf.stat().st_size, "sha256": sha256_file(pf, cache)}
+        objs.append({"key": places["file"], "path": str(pf), "bytes": places["bytes"], "sha256": places["sha256"]})
     idxfile = read_index(ctx.rel_root)
     base = idxfile["current"] if idxfile["current"] != ctx.version else idxfile["previous"]  # a rerun of this version compares with the one before it
     prev = next((r for r in idxfile["releases"] if r["version"] == base), None)
@@ -273,10 +430,16 @@ def stage_manifest(ctx, cache):
     for line in (Path(ctx.a.remote_listing).read_text().splitlines() if ctx.a.remote_listing else []):
         k, b, h = line.split("\t")
         remote[k] = (int(b), h)
-    for o in objs:  # the basemap is live (it is what the app reads today); search only if the caller says it is uploaded
-        if o["key"] not in remote and (o["path"] is None or (ctx.a.search_in_bucket and o["key"].startswith("search/"))):
+    for o in objs:  # the basemap is live (it is what the app reads today)
+        if o["key"] not in remote and o["path"] is None:
             remote[o["key"]] = (o["bytes"], o["sha256"])
     objs, new_bytes = plan_upload(objs, remote)
+    core_bytes = sum(o["bytes"] for o in objs) + 100_000  # + world.json
+    log(f"core: {core_bytes / 1e9:.3f} GB (basemap + cells + place list); free tier {R2_FREE_GB:g} GB, target {ctx.a.core_target_gb:g} GB")
+    if core_bytes > ctx.a.core_max_gb * 1e9:
+        raise SystemExit(f"the core alone is over {ctx.a.core_max_gb:g} GB: trim it (docs/data-refresh.md, 'Trimming the core') or pass --core-max-gb")
+    if core_bytes > ctx.a.core_target_gb * 1e9:
+        log(f"WARNING: the core is over the {ctx.a.core_target_gb:g} GB target by {(core_bytes - ctx.a.core_target_gb * 1e9) / 1e9:.2f} GB")
     bucket_now = ctx.a.bucket_bytes if ctx.a.bucket_bytes is not None else (prev or {}).get("bucket_bytes_after", 0)
     ok, text = size_guard(bucket_now, new_bytes, ctx.a.max_bucket_gb)
     log(text)
@@ -290,7 +453,8 @@ def stage_manifest(ctx, cache):
         if not d[1] and not ctx.a.accept_drift:
             raise SystemExit(f"cells changed by more than {ctx.a.max_drift * 100:.0f} %: look at the build, or pass --accept-drift")
     previous = {"version": prev["version"], "cells": prev["version"]} if prev else None
-    manifest = build_manifest(ctx.version, planet, basemaps, cells_entry, search, previous, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    manifest = build_manifest(ctx.version, planet, basemaps, cells_entry, previous, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                              core_bytes, places, [e["entry"] for e in read_registry(ctx).values()])
     ctx.release.mkdir(parents=True, exist_ok=True)
     write_atomic(ctx.release / "objects.json", json.dumps({"version": ctx.version, "objects": objs, "new_bytes": new_bytes, "bucket_bytes_before": bucket_now,
                                                            "bucket_bytes_after": bucket_now + new_bytes}, indent=1))
@@ -299,7 +463,7 @@ def stage_manifest(ctx, cache):
     plan += ["upload world.json  (Cache-Control: public, max-age=300)"]
     write_atomic(ctx.release / "upload-plan.txt", "\n".join(plan) + "\n")
     write_atomic(ctx.release / "world.json", json.dumps(manifest, separators=(",", ":")))  # LAST
-    return {"cells_bytes": cells_bytes, "new_bytes": new_bytes, "bucket_bytes_after": bucket_now + new_bytes}
+    return {"cells_bytes": cells_bytes, "core_bytes": core_bytes, "new_bytes": new_bytes, "bucket_bytes_after": bucket_now + new_bytes}
 
 
 def cmd_plan_or_run(ctx):
@@ -308,7 +472,7 @@ def cmd_plan_or_run(ctx):
     log(f"release {ctx.version}: {len(ctx.states)} states, OSM date {ctx.a.date}, work {ctx.work}")
     for s in STAGES:
         state = "done" if ctx.done(s) else "todo"
-        shown = " ".join(cmds[s]) if s in cmds else {"search": f"check {ctx.a.search_dir} (reference, not rebuilt)", "basemap": f"reference build {ctx.a.basemap_build}",
+        shown = " ".join(cmds[s]) if s in cmds else {"basemap": f"reference build {ctx.a.basemap_build}",
                                                     "manifest": "hash objects, size guard, write world.json last"}[s]
         print(f"  {s:11s} {state}  {shown}")
     if ctx.a.cmd == "plan":
@@ -330,8 +494,6 @@ def cmd_plan_or_run(ctx):
                 raise SystemExit(f"stage {s} failed; fix it and run the same command again")
         elif s == "manifest":
             stats = stage_manifest(ctx, cache)
-        elif s == "search" and not ctx.a.no_search:
-            search_entry(ctx, cache)
         elif s == "basemap":
             basemap_entries(ctx)
         ctx.mark(s, time.time() - t0)
@@ -396,6 +558,12 @@ def verify(ctx, cache=None):
 
 
 def cmd_verify(ctx):
+    if ctx.a.layer_id:
+        probs = verify_layer(ctx)
+        if probs:
+            raise SystemExit("verify failed:\n  " + "\n  ".join(probs))
+        print(f"layer {ctx.a.layer_id}: all objects match")
+        return
     probs = verify(ctx)
     if probs:
         raise SystemExit("verify failed:\n  " + "\n  ".join(probs))
@@ -440,7 +608,7 @@ def cmd_prune(ctx):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("cmd", choices=["plan", "run", "verify", "status", "rollback", "prune"])
+    p.add_argument("cmd", choices=["plan", "run", "verify", "status", "rollback", "prune", "layer-stage", "layer-remove", "layers"])
     p.add_argument("--work", required=True)
     p.add_argument("--date", default="261215", help="Geofabrik extract date, yymmdd")
     p.add_argument("--states", help="comma list, or all (default all)")
@@ -449,11 +617,19 @@ def main():
     p.add_argument("--tool-dir", help="adopt an existing us_cells.py work folder instead of <work>/tool")
     p.add_argument("--skip", default="", help="comma list of stages to treat as done (with --tool-dir, for data built before this script)")
     p.add_argument("--version")
-    p.add_argument("--search-dir", default="data/ussearch/out-us")
-    p.add_argument("--search-version", default="us-20261217-v1")
-    p.add_argument("--hash-search", action="store_true", help="hash every search shard against shards.json (about 2 GB read)")
-    p.add_argument("--no-search", action="store_true")
-    p.add_argument("--search-in-bucket", action="store_true", help="the search shards are already uploaded under --search-version (not known today)")
+    p.add_argument("--layer-id")
+    p.add_argument("--layer-dir")
+    p.add_argument("--layer-version")
+    p.add_argument("--kind", default="search")
+    p.add_argument("--title")
+    p.add_argument("--credit", action="append", help="a credit line the About screen owes while the layer is on (repeatable)")
+    p.add_argument("--min-app")
+    p.add_argument("--depends-on")
+    p.add_argument("--hash-layer", action="store_true", help="hash every file of a pack against its manifest.json (reads the files)")
+    p.add_argument("--in-bucket", action="store_true", help="the layer's objects are already uploaded (do not plan them)")
+    p.add_argument("--places-file", help="the core place list (states, cities, ZIPs), uploaded with the core")
+    p.add_argument("--core-max-gb", type=float, default=10.0, help="the free tier: the core alone must fit")
+    p.add_argument("--core-target-gb", type=float, default=9.0)
     p.add_argument("--basemap-build", default="20261215")
     p.add_argument("--basemap-manifest")
     p.add_argument("--bucket-bytes", type=int, help="what the bucket holds now (default: from the previous release)")
@@ -464,7 +640,8 @@ def main():
     p.add_argument("--min-free-gb", type=float, default=25.0)
     a = p.parse_args()
     ctx = Ctx(a)
-    {"plan": cmd_plan_or_run, "run": cmd_plan_or_run, "verify": cmd_verify, "status": cmd_status, "rollback": cmd_rollback, "prune": cmd_prune}[a.cmd](ctx)
+    {"plan": cmd_plan_or_run, "run": cmd_plan_or_run, "verify": cmd_verify, "status": cmd_status, "rollback": cmd_rollback, "prune": cmd_prune,
+     "layer-stage": cmd_layer_stage, "layer-remove": cmd_layer_remove, "layers": cmd_layers}[a.cmd](ctx)
 
 
 if __name__ == "__main__":
