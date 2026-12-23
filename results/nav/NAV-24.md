@@ -47,7 +47,7 @@ How each part works:
 | Second drive, 0.7 mi trip to a point in the fixture | `side=right lateral=-24.9 m`; parking state "none within 0.4 mi" (screenshot 2) |
 | Trip summary, drive 1 | 2.3 mi, 4 min (simulated clock; the test runs the drive at 8x) |
 | Parking in the fixture | the two lots are made up for the test and named "UI test parking A/B" (70 m and about 180 m; the real Durham places in the fixture have no `amenity=parking` near the test destination); the list showed them nearest first at 220 ft and 580 ft |
-| UI tests run (iPhone 17 simulator, no network) | CoreFlow (4), Drive (3, including the new one), Diagnostics (1): all passed. The new test failed twice on its own assertions (a query matching two elements; the side line's accessibility label) and passed after the fixes; the other 7 were not re-run after those two test/accessibility edits, only the new test was |
+| UI tests (iPhone 17 simulator, no network) | before the rebase: CoreFlow (4), Drive (3), Diagnostics (1) passed, except that the new test failed twice on its own assertions and passed after two test-side fixes; after rebasing on main, DriveTests (3, including the new one) were re-run and passed; CoreFlow and Diagnostics were not re-run after the rebase |
 | Mac load | other agents were building throughout; no timing was measured, only pass/fail |
 
 Screenshots (simulated drive, no map tiles because the network is cut): `NAV-24-1-arrival-with-parking.png`, `NAV-24-2-no-parking-in-range.png`,
