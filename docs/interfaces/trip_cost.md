@@ -39,3 +39,12 @@ TripCostResult.displayCents(r.total.typical)   // the only place rounding happen
 - Zero nights: stay cost 0 and an assumption says so. Zero days: fuel 0.
 - Not included: tolls, parking, food, tickets, vehicle wear.
 - Calculations never round; use `displayCents` when showing a value.
+
+## Tolls (NAV-12)
+
+`TollEstimator.estimate([TollStretch])` and `RouteCostLine.make(distanceMetres:tolls:vehicle:)` turn the engine's `route.tolls` ([route.md](route.md)) into a
+low-high USD range plus fuel. Each stretch's state comes from bundled Census outlines (`Resources/us_states.json`, built by `scripts/nav/build_us_states.py`;
+a point not inside any outline takes the nearest within about 15 km). The rate comes from `Resources/toll_rates.json`: a named facility first (flat range),
+else the state's per-mile range times the stretch length (road) or its flat crossing range (bridge, tunnel), else the stretch is **unpriced** and the text says
+so; it is never counted as $0. Low is the cheapest way to pay (transponder, off-peak), high the dearest (plate or mail, peak); 2-axle passenger car only.
+Every table entry carries its source URL and year; coverage per state is in `results/nav/NAV-12.md`. `TripCost.estimate` itself still excludes tolls.

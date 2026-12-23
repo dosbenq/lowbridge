@@ -92,6 +92,7 @@ public struct Route: Codable {
     public var start_offset_m: Double? = nil       // route.md 1.6: where the route starts on edge_ids[0]
     public var lane_moments: [LaneMoment]? = nil   // route.md 1.8: where to be in which lane before exits and forks (LB-067)
     public var lane_corridors: [LaneCorridor]? = nil  // route.md 1.10: lane geometry near lane moments, with options.lane_corridors (LB-066)
+    public var tolls: RouteTolls? = nil               // route.md 1.13: toll stretches (NAV-12); [] segments = toll-free, nil = engine older than 1.13
     public var traffic: RouteTraffic? = nil           // LB-199: the live-traffic delay in duration_s, only when request.traffic was applied
 }
 
