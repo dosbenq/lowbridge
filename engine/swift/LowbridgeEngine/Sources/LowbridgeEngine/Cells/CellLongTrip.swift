@@ -119,9 +119,9 @@ extension CellRouter {
                 let new = Set(around).filter { exists("local", $0) }.subtracting(local)
                 // what the search paid for each leg: its time, and what the search charges beyond the clock (SearchFloor.swift)
                 let legs = route.legs?.map(\.duration_s) ?? [route.duration_s]
-                let price = engine!.searchPriceMs(route, req)
-                let paid = trips.indices.map { UInt64(max(0, Int64(((legs.count == trips.count ? legs[$0] : route.duration_s) * 1000).rounded(.up)) + price)) }
-                let floor = engine!.searchFloor(req)
+                let price = engine!.searchPriceMs(route, req), known = legs.count == trips.count && price.count == trips.count
+                let paid = trips.indices.map { UInt64(max(0, Int64(((known ? legs[$0] : route.duration_s) * 1000).rounded(.up)) + (known ? price[$0] : price.map { max($0, 0) }.reduce(0, +)))) }
+                let floor = engine!.searchFloor(route, req)
                 let holds = filter.possible != nil && zip(paid, bounded).allSatisfy { $0 <= $1 }
                 done = holds && new.isEmpty && filter.full.tiles.count == tiles
                 trace?("round \(it + 1): \(new.count) new cells, \(filter.full.tiles.count - tiles) new full tiles, bound \(holds ? "holds" : "grows")")
