@@ -66,9 +66,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header(k, v)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        for i in range(0, len(body), 16384):
-            pay(len(body[i:i + 16384]))
-            self.wfile.write(body[i:i + 16384])
+        try:
+            for i in range(0, len(body), 16384):
+                pay(len(body[i:i + 16384]))
+                self.wfile.write(body[i:i + 16384])
+        except OSError:  # the app no longer wants it
+            self.close_connection = True
 
     def log_message(self, *_):
         pass
