@@ -190,6 +190,16 @@ final class ResumeAndVoiceTests: LowbridgeUITestCase {
         XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 180), "About did not open")
     }
 
+    /// Taps a switch (on its right edge, where the control is) until it shows `value`; a list row's tap can land on the label.
+    func flip(_ sw: XCUIElement, to value: String) {
+        for _ in 0..<3 where sw.value as? String != value {
+            sw.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            let end = Date().addingTimeInterval(8)
+            while Date() < end, sw.value as? String != value { Thread.sleep(forTimeInterval: 0.5) }
+        }
+        XCTAssertEqual(sw.value as? String, value, "switch value")
+    }
+
     /// 9. About > Voice: "Alerts only" is switched on, saved, and still on after a relaunch (then put back).
     func testVoiceSettingPersistsAfterRelaunch() {
         launch()
@@ -200,8 +210,7 @@ final class ResumeAndVoiceTests: LowbridgeUITestCase {
         while !toggle.exists && tries < 8 { app.swipeUp(); tries += 1 }
         XCTAssertTrue(toggle.exists, "Alerts only in About > Voice")
         XCTAssertEqual(toggle.value as? String, "0", "off by default")
-        toggle.tap()
-        XCTAssertEqual(toggle.value as? String, "1")
+        flip(toggle, to: "1")
         app.terminate()
         launch()
         XCTAssertTrue(app.buttons["info.circle"].firstMatch.waitForExistence(timeout: 60), "map up")
@@ -210,7 +219,6 @@ final class ResumeAndVoiceTests: LowbridgeUITestCase {
         tries = 0
         while !again.exists && tries < 8 { app.swipeUp(); tries += 1 }
         XCTAssertEqual(again.value as? String, "1", "saved across the relaunch")
-        again.tap()  // leave the simulator as found
-        XCTAssertEqual(again.value as? String, "0")
+        flip(again, to: "0")  // leave the simulator as found
     }
 }
