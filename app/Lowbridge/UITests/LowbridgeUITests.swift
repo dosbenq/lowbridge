@@ -34,6 +34,12 @@ class LowbridgeUITestCase: XCTestCase {
 
     var status: XCUIElement { app.descendants(matching: .any)["uiStatus"] }
 
+    /// A screenshot kept in the result bundle (NAV-25: the along-route and trip sheet screenshots come from here).
+    func shot(_ name: String) {
+        Thread.sleep(forTimeInterval: 1.0)
+        let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+    }
+
     /// Waits until the status value contains every `key=value` given, e.g. `["navigating=1", "sim=1"]`.
     func waitStatus(_ parts: [String], timeout: TimeInterval = 60, file: StaticString = #filePath, line: UInt = #line) {
         let ok = status.waitFor(timeout: timeout) { v in parts.allSatisfy { v.contains($0) } }
@@ -475,6 +481,7 @@ final class AlongRouteUITests: LowbridgeUITestCase {
         for c in ["fuel", "coffee", "restaurant", "ev_charging"] { XCTAssertTrue(any("along-chip-\(c)").exists, "chip \(c)") }
         let first = any("along-row-0")
         XCTAssertTrue(first.waitForExistence(timeout: 10), "first row")
+        shot("us32-1-gas-sheet")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES '.*(min|route).*'")).firstMatch.exists, "minutes added shown")
         let before = (status.value as? String).flatMap { v in v.split(separator: " ").first { $0.hasPrefix("routes=") } }
         let add = app.buttons["along-add-0"]
@@ -482,6 +489,7 @@ final class AlongRouteUITests: LowbridgeUITestCase {
         XCTAssertGreaterThanOrEqual(add.frame.height, 44, "the Add button is a driving button (56 pt style; measured on the simulator: \(add.frame.height) pt)")
         add.tap()
         waitStatus(["route=1", "along=closed"], timeout: 60)
+        shot("us32-3-after-add")
         let hasStop = status.waitFor(timeout: 60) { v in !v.hasSuffix("stops=") }
         XCTAssertTrue(hasStop, "the stop is in the trip: \(status.value ?? "") (before: \(before ?? "?"))")
         XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 30), "the route is back with the stop in it")
@@ -500,6 +508,7 @@ final class AlongRouteUITests: LowbridgeUITestCase {
         XCTAssertTrue(brand.waitForExistence(timeout: 10), "a brand chip from the gas results")
         let id = brand.identifier
         brand.tap()
+        shot("us32-2-brand-chip")
         waitStatus(["along=\(id.dropFirst("along-chip-".count)):"], timeout: 60)
         XCTAssertTrue(any("along-row-0").waitForExistence(timeout: 20) || any("along-nothing").exists, "rows or a plain nothing line")
     }
@@ -559,6 +568,7 @@ final class TripStopsUITests: LowbridgeUITestCase {
         XCTAssertTrue(any("trip-stop-0").exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Arrive ' AND label CONTAINS 'stop 5 min'")).firstMatch.exists, "arrival time at the stop")
         XCTAssertTrue(any("trip-leave-by").exists)
+        shot("us33-1-deadline-spare")
     }
 
     /// A deadline that cannot be made: the line says by how much it is missed, the sheet offers a deadline that works, and taking it fixes the line.
@@ -573,9 +583,11 @@ final class TripStopsUITests: LowbridgeUITestCase {
         XCTAssertTrue(any("trip-advice").exists, "what to do")
         let fix = app.buttons["trip-new-deadline"]
         XCTAssertTrue(fix.exists, "a deadline that works")
+        shot("us33-2-late-conflict")
         fix.tap()
         let ok = line.waitForLabel(timeout: 90) { $0.contains(" before ") }
         XCTAssertTrue(ok, "made after moving the deadline: \(line.label)")
+        shot("us33-3-after-new-deadline")
     }
 
     /// Two stops: dragging the second above the first changes the trip's order and the route is made again.
