@@ -249,3 +249,37 @@ final class PlaceFinderTests: XCTestCase {
         XCTAssertNil(sea)
     }
 }
+
+/// NAV-21 (US-18, US-19): the words for a dropped pin and a tapped place, from the same shards as search.
+extension PlaceFinderTests {
+    func testDescribeAndPlaceAt() async throws {
+        let t = self
+        let f = finder()
+        // a door within 150 m: "510 Pine Street, Seattle WA"
+        let d = await f.describe(at: Coordinate(lat: 47.61215, lon: -122.33585))
+        XCTAssertEqual(d.door, "510 Pine Street")
+        XCTAssertEqual(d.town, "Seattle"); XCTAssertEqual(d.postcode, "98101"); XCTAssertEqual(d.state, "WA")
+        XCTAssertEqual(d.line(), "510 Pine Street, Seattle WA")
+        // no door in the water: the town and state still come from the place list, and a street from the road graph can stand in
+        let sea = await f.describe(at: Coordinate(lat: 47.63, lon: -122.45))
+        XCTAssertNil(sea.door); XCTAssertNil(sea.line())
+        XCTAssertEqual(sea.line(street: "Main Street"), "Main Street, \(sea.town ?? "") \(sea.state ?? "")")
+        // a named place under a point: take one from a search, then ask from 10 m away
+        let hit = try await f.search(SearchQuery(text: "coffee", focus: t.seattle, limit: 6)).results.first { $0.kind == .poi }
+        let poi = try XCTUnwrap(hit)
+        let near = Coordinate(lat: poi.location.lat + 0.00009, lon: poi.location.lon)
+        let p = try await f.place(at: near, withinM: 40)
+        XCTAssertNotNil(p)
+        XCTAssertLessThan(p?.result.distanceM ?? 999, 40)
+        XCTAssertFalse(p?.result.name.isEmpty ?? true)
+        let none = try await f.place(at: Coordinate(lat: 47.63, lon: -122.45), withinM: 40)
+        XCTAssertNil(none)
+    }
+
+    func testCategoryLabels() {
+        XCTAssertEqual(SearchIndex.categoryLabel(PoiTags(amenity: "fuel"), detail: "fuel"), "Gas station")
+        XCTAssertEqual(SearchIndex.categoryLabel(PoiTags(), detail: "stadium"), "Stadium")
+        XCTAssertEqual(SearchIndex.categoryLabel(PoiTags(amenity: "atm"), detail: "atm"), "ATM")
+        XCTAssertNil(SearchIndex.categoryLabel(PoiTags(), detail: ""))
+    }
+}

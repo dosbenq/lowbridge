@@ -19,7 +19,7 @@ public final class PlaceFinder: @unchecked Sendable {
     static let nearKm = 8.0, wideKm = 60.0, townKm = 6.0, sameAreaM = 40_000.0, parallel = 6, openLimit = 64
 
     public let archive: ShardArchive?
-    private let gazetteer: Gazetteer?
+    let gazetteer: Gazetteer?   // NAV-21: ReverseLookup.swift reads it
     private let queue = DispatchQueue(label: "app.lowbridge.search.us", qos: .userInitiated)
     // on `queue`
     private var open: [ShardArchive.Key: (part: SearchPart, used: Int)] = [:]
