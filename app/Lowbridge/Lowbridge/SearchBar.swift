@@ -12,12 +12,22 @@ import SwiftUI
 enum SearchShards {
     static let defaultVersion = "us-20261217-v1"
     static let cacheMB: Int64 = 400
+    private static let base = UserDefaults.standard.string(forKey: "searchbase").flatMap { URL(string: $0) } ?? TileSource.baseURL
+    // its own folder: the map's cache drops everything that is not the basemap's version when the basemap changes
+    private static let cache = TileDiskCache(directory: URL.cachesDirectory.appending(path: "searchcache", directoryHint: .isDirectory), limitBytes: cacheMB << 20,
+                                             pinnedDirectory: OfflineStorage.root.appending(path: "search", directoryHint: .isDirectory))
+
+    /// More house numbers, one file per source: `<bucket>/addresses/<version>/`. `-addressversion <v>` reads another set, and the setting
+    /// `addressSourcesOff` ("fl-lee,ma-statewide") leaves sources out on this phone.
+    static let defaultAddressVersion = "us-20261222-v1"
+    static let addresses: AddressLayers = {
+        let d = UserDefaults.standard, v = d.string(forKey: "addressversion") ?? defaultAddressVersion
+        let root = base.appending(path: "addresses/\(v)"), off = Set((d.string(forKey: "addressSourcesOff") ?? "").split(separator: ",").map(String.init))
+        return AddressLayers(version: "addresses-\(v)", cache: cache, off: off) { HTTPByteSource(url: root.appending(path: $0), version: "addresses/\(v)") }
+    }()
     static let archive: ShardArchive = {
         let d = UserDefaults.standard, v = d.string(forKey: "searchversion") ?? defaultVersion
-        let root = (d.string(forKey: "searchbase").flatMap { URL(string: $0) } ?? TileSource.baseURL).appending(path: "search/\(v)")
-        // its own folder: the map's cache drops everything that is not the basemap's version when the basemap changes
-        let cache = TileDiskCache(directory: URL.cachesDirectory.appending(path: "searchcache", directoryHint: .isDirectory), limitBytes: cacheMB << 20,
-                                  pinnedDirectory: OfflineStorage.root.appending(path: "search", directoryHint: .isDirectory))
+        let root = base.appending(path: "search/\(v)")
         return ShardArchive(version: v, cache: cache) { HTTPByteSource(url: root.appending(path: $0), version: "search/\(v)") }
     }()
 }
@@ -32,7 +42,7 @@ final class PlaceSearch: @unchecked Sendable {
     struct Hits: Sendable { var hits: [Hit]; var isComplete = true }
     /// The current route for "coffee on my route" (LB-063): the route, the request it was made with and the metres already driven.
     struct Along { var route: Route, request: RouteRequest, from_m: Double, engine: Engine }
-    let finder = PlaceFinder(archive: SearchShards.archive)
+    let finder = PlaceFinder(archive: SearchShards.archive, addresses: SearchShards.addresses)
     /// Along-route stops and voice trips: the solvers are not thread safe and take long, so they stay off the finder's own queue.
     private let queue = DispatchQueue(label: "app.lowbridge.search", qos: .userInitiated)
     private let lock = NSLock()

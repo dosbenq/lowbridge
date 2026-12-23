@@ -303,7 +303,7 @@ extension SearchIndex {
 
     // MARK: house numbers
 
-    private struct AddressStreet { var id: Int, name: String, context: String, lat0: Int, lon0: Int, points: [UInt8] }
+    private struct AddressStreet { var id: Int, name: String, context: String, lat0: Int, lon0: Int, points: [UInt8], credit: String? }
 
     /// House-number matches from the address points: the doors with that number, and streets of that name without it.
     struct AddressHits { var exact: [SearchResult] = [], nearest: [SearchResult] = [], rest: [String] = [] }
@@ -358,7 +358,7 @@ extension SearchIndex {
                 var r = SearchResult(id: (1 << 50) | (s.id << 24) | (isExact ? n & 0xFFFFFF : 0), kind: isExact ? .address : .street,
                                      name: isExact ? "\(number) \(s.name)" : s.name, context: s.context, location: loc, distanceM: d,
                                      score: 0, osm: "a\(s.id)" + (isExact ? "/\(number)" : ""))
-                r.rank = 10
+                r.rank = 10; r.attribution = s.credit
                 r.score = 0.5 + 0.3 * (d.map { 1 / (1 + $0 / 10_000) } ?? 0.5) + (isExact ? 0.02 : 0)
                 if isExact { if kinds.isEmpty || kinds.contains(.address) { exact.append(r) } }
                 else if kinds.isEmpty || kinds.contains(.street) { nearest.append((r, abs(p.number - n))) }
@@ -432,7 +432,7 @@ extension SearchIndex {
                 let len = Int(sqlite3_column_bytes(st, 5))
                 let bytes = sqlite3_column_blob(st, 5).map { Array(UnsafeRawBufferPointer(start: $0, count: len)) } ?? []
                 return AddressStreet(id: Int(sqlite3_column_int64(st, 0)), name: Self.text(st, 1), context: Self.text(st, 2),
-                                     lat0: Int(sqlite3_column_int64(st, 3)), lon0: Int(sqlite3_column_int64(st, 4)), points: bytes)
+                                     lat0: Int(sqlite3_column_int64(st, 3)), lon0: Int(sqlite3_column_int64(st, 4)), points: bytes, credit: p.credit)
             }
         }
         if parts.count > 1, out.count > 400 {

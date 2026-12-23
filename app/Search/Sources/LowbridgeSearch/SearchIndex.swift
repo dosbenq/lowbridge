@@ -432,8 +432,10 @@ public final class SearchIndex {
                 guard let blob = sqlite3_column_blob(st, 5),
                       let n = Self.nearestPoint(UnsafeRawBufferPointer(start: blob, count: Int(sqlite3_column_bytes(st, 5))), to: (la - lat0, lo - lon0), within: (y, x)) else { return nil }
                 let id = Int(sqlite3_column_int64(st, 0)), loc = Coordinate(lat: Double(lat0 + n.lat) / 1e5, lon: Double(lon0 + n.lon) / 1e5)
-                return SearchResult(id: (1 << 50) | (id << 24) | (n.number & 0xFFFFFF), kind: .address, name: "\(n.number) \(Self.text(st, 1))", context: Self.text(st, 2),
-                                    location: loc, distanceM: Self.haversine(c, loc), score: 0, osm: "a\(id)/\(n.number)")
+                var r = SearchResult(id: (1 << 50) | (id << 24) | (n.number & 0xFFFFFF), kind: .address, name: "\(n.number) \(Self.text(st, 1))", context: Self.text(st, 2),
+                                     location: loc, distanceM: Self.haversine(c, loc), score: 0, osm: "a\(id)/\(n.number)")
+                r.attribution = p.credit
+                return r
             }
             return out
         }
