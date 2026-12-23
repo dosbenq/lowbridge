@@ -84,7 +84,7 @@ extension PlaceFinder {
     /// The town and state of a point from the place list that ships with the app: no shards, no network, instant.
     public func locality(at c: Coordinate) -> PlaceDescription {
         var d = PlaceDescription()
-        if let t = gazetteer?.nearest(to: c) { d.town = t.name; d.state = t.state }
+        if let t = gazetteer?.nearestWithState(to: c) { d.town = t.town.name; d.state = t.state }
         return d
     }
 
@@ -98,9 +98,9 @@ extension PlaceFinder {
             if let z = parts.last, z.count == 5, z.allSatisfy(\.isNumber) { d.postcode = z; d.town = parts.dropLast().joined(separator: " ") } else { d.town = r.context }
             if d.town?.isEmpty == true { d.town = nil }
         }
-        let t = gazetteer?.nearest(to: c)
-        d.state = t?.state
-        if d.town == nil { d.town = t?.name }
+        let t = gazetteer?.nearestWithState(to: c)
+        d.state = t?.state  // nil near a state line: the address then has no state rather than possibly the neighbour's
+        if d.town == nil { d.town = t?.town.name }
         return d
     }
 }
