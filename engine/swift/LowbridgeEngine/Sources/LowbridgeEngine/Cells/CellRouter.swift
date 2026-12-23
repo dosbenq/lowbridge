@@ -116,6 +116,8 @@ public final class CellRouter {
     /// NAV-2: the wider join `routeWithAlternatives` made, until the caller commits it (CellRouterLoaded.swift).
     var wideEngine: Engine?, wideGraph: Graph?
     /// The highway network of the whole set, for long trips (`CorridorConfig.long`).
+    /// Bytes the process may still allocate, nil when not known: a long trip then loads fewer roads where there is little (`roadBudget`).
+    public var availableMemory: (() -> Int?)?
     public var skeleton: CellSkeleton?
     /// Told what each step of a long trip did, for measuring.
     public var trace: ((String) -> Void)?

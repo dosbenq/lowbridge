@@ -166,6 +166,15 @@ extension CellRouter {
         Set(s.tiles.map { CellTile($0.x >> (s.zoom - zoom), $0.y >> (s.zoom - zoom)) }).filter { exists("hw", $0) }
     }
 
+    /// How many roads a trip may load in the middle, and how many at most before it is refused: the caps, or less when the phone has less memory to give.
+    /// Joining and searching take up to 150 bytes a road (measured, results/nav/NAV-1c.md); 150 MB stay for the map and the rest of the app.
+    func roadBudget() -> (want: Int, most: Int) {
+        let want = config.long?.maxRoads ?? .max, most = max(want, config.long?.mostRoads ?? .max)
+        guard let free = availableMemory?() else { return (want, most) }
+        let fit = max(0, free - 150_000_000) / 150
+        return (min(want, fit), min(most, fit))
+    }
+
     /// The roads that can be on a route of at most `limit` ms a leg. Adds to `local` the cells such a route could pass through, until there are none.
     /// When these are a little over the road budget, `limit` is lowered once a trip: the first route found can be a good deal slower than the best. If the best on what is
     /// left is within the lower limit, no road was missed; if not, the next bound is made for its time.
@@ -181,7 +190,7 @@ extension CellRouter {
                 more.formUnion(g.mark(ab.0, ab.1, limit: limit[i], into: &keep, zoom: store.index.levels["local"]!.zoom) { exists("local", $0) })
             }
             trace?("bound: \(keep.reduce(0) { $0 + ($1 ? 1 : 0) }) of \(keep.count) roads possible, \(more.count) more cells")
-            let count = keep.reduce(0) { $0 + ($1 ? 1 : 0) }, most = config.long?.maxRoads ?? .max
+            let count = keep.reduce(0) { $0 + ($1 ? 1 : 0) }, budget = roadBudget(), most = budget.want
             if !more.isEmpty, count / 2 > most {  // far over the budget: small roads are left out in any case, so the bound need not be completed
                 trace?("bound: over twice the budget, \(more.count) cells not read")
                 more = []
@@ -199,9 +208,9 @@ extension CellRouter {
                 }
             }
             if more.isEmpty {
-                let got = try g.trim(&keep, read, to: config.long?.maxRoads ?? .max) { self.trace?($0) }
+                let got = try g.trim(&keep, read, to: most) { self.trace?($0) }
                 leftOut = got.class ?? leftOut
-                if got.left > max(config.long?.mostRoads ?? .max, config.long?.maxRoads ?? .max) { throw RouteError(code: "too_many_roads", message: "\(got.left) roads could be on this trip") }
+                if got.left > budget.most { throw RouteError(code: "too_many_roads", message: "\(got.left) roads could be on this trip") }
             }
             if more.isEmpty { return Dictionary(uniqueKeysWithValues: g.cells.map { ("\($0.local ? "local" : "hw")/\($0.key.x)/\($0.key.y)", Array(keep[$0.edges])) }) }
             local.formUnion(more)
