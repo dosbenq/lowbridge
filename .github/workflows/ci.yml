@@ -137,8 +137,13 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Regions again, optimized (the app ships a Release build; OfflineDownloader lost jobs only there)
-        run: (cd app/Regions && swift test -c release -Xswiftc -enable-testing)
+      - name: Regions and Search again, optimized (the app ships a Release build; OfflineDownloader lost jobs only there)
+        run: |
+          for pkg in app/Regions app/Search; do
+            echo "::group::$pkg"
+            (cd "$pkg" && swift test -c release -Xswiftc -enable-testing)
+            echo "::endgroup::"
+          done
 
       - name: Apple-only assertions (file backup-exclusion flag; guarded out of the Linux run)
         run: |
