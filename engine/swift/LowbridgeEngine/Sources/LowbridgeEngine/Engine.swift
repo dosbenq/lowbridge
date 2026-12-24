@@ -112,6 +112,9 @@ public final class Engine {
         let m = IntersectionModel(graph, intersectionParams, towns: towns); intersectionModel = m; return m
     }
     var avoidCache: [String: EdgeCosts] = [:]
+    /// Way ids of roads whose direction or access changes by the hour (TimedRoads.swift). Set before the first route.
+    var timedRoads = TimedRoads.bundled
+    lazy var timedEdges: [UInt32] = timedRoads.isEmpty ? [] : (0..<graph.edgeCount).filter { timedRoads[graph.wayId($0)] != nil }.map(UInt32.init)
     /// Requests run one at a time: the search scratch (`router`), `avoidCache` and the lazy indexes are shared and not thread safe.
     /// Everything else a request produces (its cost model, its alternatives) is local to it and comes back in the result (#148).
     let requestLock = NSLock()
@@ -142,6 +145,7 @@ public final class Engine {
             if !snapBuilt { snapBuilt = true; snapIndex = SnapIndex(graph) { progress?($0 * 0.8) } }  // the index is most of the work
             progress?(0.8)
             _ = condEdges
+            _ = timedEdges
             _ = intersections  // the default cost model (route.md 1.11): built here, not on the first request (#198)
             progress?(0.9)
             router.reserve()  // and its edge-based label buffers
@@ -322,7 +326,14 @@ public final class Engine {
         return out
     }
 
-    private func computeNearest(_ req: RouteRequest, _ ctx: RequestContext, at override: Date?, addTripConstant: Bool) throws -> Computed {
+    /// The most a route goes round to keep off roads that change by the hour.
+    static let timedDetourMs: Int64 = 20 * 60 * 1000
+
+    /// `useTimed`: the search may use roads that change direction or close by the hour (set when there is no other way).
+    /// `openTimed`: the edges of such roads that it may use. A retry is a whole new calculation with more of them open, so
+    /// that every other rule (destination-only roads, the vehicle's limits) is worked out again. `judge`: see `timedDetourMs`.
+    private func computeNearest(_ req: RouteRequest, _ ctx: RequestContext, at override: Date?, addTripConstant: Bool, useTimed: Bool = false,
+                                openTimed: Set<UInt32> = [], judge: Bool = true) throws -> Computed {
         if let w = req.waypoints, !w.isEmpty { return Computed(route: try computeVia(req, w, ctx)) }  // Waypoints.swift
         if ctx.cancelled { throw RouteError.cancelled }
         func bad(_ m: String) -> RouteError { RouteError(code: "invalid_request", message: m) }
@@ -342,7 +353,8 @@ public final class Engine {
         }
         let setup = try searchSetup(req, ctx, departure: departure, cm: cm, at: override)
         var o = setup.o
-        let (fallback, avoid, vf, vehBlocks) = (setup.fallback, setup.avoid, setup.vf, setup.vehBlocks)
+        let (fallback, avoid, vf) = (setup.fallback, setup.avoid, setup.vf)
+        var vehBlocks = setup.vehBlocks
         let chosenBy = o.choice ?? o.costs  // the times the search compares
         let reportTurns = ctx.calmScale != nil ? intersections : o.turns  // times and hard turns are the ordinary model's, also for a calm search (ND-6)
         func ex(_ e: Int) -> Int64 { o.searchCosts.map { Int64($0.wt[e]) - Int64(chosenBy?.wt[e] ?? graph.weightMs(e)) } ?? 0 }  // penalty on edge e
@@ -352,6 +364,13 @@ public final class Engine {
         }
         // Destination-only roads stay open only at the two ends (VehicleAccess.swift); `free` keeps them closed too.
         let sides = { (s: Snap) -> [Int] in [s.edge] + (self.graph.twin(s.edge).map { [$0] } ?? []) }
+        // Roads that change by the hour are closed after the ends are snapped, so a car already on one is not moved off it.
+        var closedByTime = false
+        if !useTimed {
+            for (e, b) in timedBlocks(ends: Set((sides(so) + sides(sd)).map { graph.wayId($0) })) where vehBlocks[e] == nil && !openTimed.contains(e) {
+                vehBlocks[e] = b; o.blocked.insert(e); closedByTime = true
+            }
+        }
         let destClosed = vf.closedDestinationOnly(limitEdges, origin: sides(so), destination: sides(sd))
         var free = o
         let hard = o.blocked  // closed whatever the destination-only rule says
@@ -381,9 +400,11 @@ public final class Engine {
         }
         // Search without the filter first. If its route avoids every closed edge it is also the vehicle's best route
         // (one search); else the closed edges it uses explain the detour, and the real search follows.
-        var r: SearchResult?, hit: [(Int, Block)] = []
+        var r: SearchResult?, hit: [(Int, Block)] = [], directMs: Int64? = nil  // directMs: the travel time with nothing closed
+        /// Time over a result's roads without the penalties that only steer the choice; rough (whole edges, no turns).
+        func travel(_ s: SearchResult) -> Int64 { s.edges.reduce(0) { $0 + Int64(chosenBy?.wt[$1] ?? graph.weightMs($1)) } }
         func search() {
-            r = vehBlocks.isEmpty ? run(o) : run(free); hit = []
+            r = vehBlocks.isEmpty ? run(o) : run(free); hit = []; directMs = r.map(travel)
             guard !vehBlocks.isEmpty, let c = r else { return }
             var seen = Set<UInt64>()
             for e in c.edges { if let b = vehBlocks[UInt32(e)], seen.insert(graph.wayId(e)).inserted { hit.append((e, b)) } }
@@ -410,6 +431,18 @@ public final class Engine {
                 if r == nil && ctx.cancelled { throw RouteError.cancelled }
             }
         }
+        // An end that can only be left (or reached) along a road that changes by the hour: open just as much of it as that takes,
+        // so a timed road further along the trip stays closed. `openedAtEnds` is the rule for destination-only roads (#341).
+        if r == nil && closedByTime {
+            let timed = Set(vehBlocks.filter { $0.value.timed != nil }.map { $0.key })
+            var open = vf.openedAtEnds(timed, hard: hard.subtracting(timed), nodes: outNodes, forward: true)
+            open.formUnion(vf.openedAtEnds(timed, hard: hard.subtracting(timed), nodes: inNodes, forward: false))
+            if !open.isEmpty {
+                return try computeNearest(req, ctx, at: override, addTripConstant: addTripConstant, openTimed: openTimed.union(open), judge: judge)
+            }
+        }
+        // Only roads that change by the hour may stand in the way: use them, and say what to check (`timedWarnings`).
+        if r == nil && closedByTime { return try computeNearest(req, ctx, at: override, addTripConstant: addTripConstant, useTimed: true) }
         guard let r else {
             if hit.isEmpty {
                 var u = o; u.blocked.subtract(destClosed)
@@ -418,10 +451,11 @@ public final class Engine {
             }
             throw noLegalRoute(hit, vehBlocks, vf, closed: o.blocked, outNodes: outNodes, inNodes: inNodes)
         }
-        let warn = hit.map { (e, b) -> Warning in
+        var seenTimed = Set<String>()  // a road that changes by the hour is many ways: one warning a name
+        let warn = hit.filter { $0.1.timed == nil || seenTimed.insert(roadName($0.0) ?? "").inserted }.map { (e, b) -> Warning in
             let name = roadName(e) ?? "an unnamed road"
             let p = graph.coord(node: graph.source(e))
-            return Warning(code: b.missing != nil ? "unverified_limits" : b.assumed ? "conditional_assumed" : "restriction_detour",
+            return Warning(code: b.timed != nil ? "timed_road_avoided" : b.missing != nil ? "unverified_limits" : b.assumed ? "conditional_assumed" : "restriction_detour",
                            message: "Avoids \(name): " + b.text, location: Coordinate(lat: p.lat, lon: p.lon), maneuver_index: nil, osm_way_id: graph.wayId(e))
         }
         let dest = [(so, "origin", req.origin), (sd, "destination", req.destination)].filter { vf.destinationOnly($0.0.edge) }.map {
@@ -456,10 +490,26 @@ public final class Engine {
             if ctx.tollUnavoidable { shown.tolls = true }
             extra += avoidWarnings(shown, r.edges)
             extra += tollWarnings(shown, r.edges)
+            extra += timedWarnings(r.edges)
+            // A road the route still uses in part is not also "avoided": one message a driver can act on.
+            let kept = Set(r.edges.filter { timedRoads[graph.wayId($0)] != nil }.map { roadName($0) ?? "an unnamed road" })
+            extra.removeAll { w in w.code == "timed_road_avoided" && kept.contains { w.message.hasPrefix("Avoids \($0):") } }
             route.warnings += extra
             return route
         }
         let route = finish(r)
+        // Going round is only right while it is a reasonable way round: reversible lanes at a ferry terminal must not send a car
+        // 160 km round the water. So the timed roads of the direct route are opened, and that route is kept when its time is
+        // better by more than the limit (its warning says what to check). The direct route also ignores the vehicle's limits,
+        // so its time only says when to look: a truck sent far round by a low bridge gains little by opening anything.
+        if judge && closedByTime, let direct = directMs, travel(r) - direct > Self.timedDetourMs / 2 {
+            let ways = Set(hit.filter { $0.1.timed != nil }.map { graph.wayId($0.0) })
+            if !ways.isEmpty {
+                let more = openTimed.union(timedEdges.filter { ways.contains(graph.wayId(Int($0))) })
+                let other = try computeNearest(req, ctx, at: override, addTripConstant: addTripConstant, openTimed: more, judge: false)
+                if route.duration_s - other.route.duration_s > Double(Self.timedDetourMs) / 1000 { return other }
+            }
+        }
         guard let n = opt?.alternatives, n > 0 else { return Computed(route: route) }
         return Computed(route: route, routes: [route] + (try alternatives(n, best: r, bestDuration: route.duration_s, o, fs: fs, bs: bs, run: run, finish: finish)))  // Alternatives.swift
     }

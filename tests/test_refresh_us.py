@@ -170,6 +170,11 @@ def test_towns_problem_decides():
     assert "nothing readable" in R.towns_problem(0, "")
 
 
+def test_the_timed_road_list_is_made_from_the_filtered_extracts():
+    assert R.STAGES.index("timed") == R.STAGES.index("osm") + 1
+    assert R.iso_date("261215") == R.iso_date("20261215") == "2026-12-15"
+
+
 def test_towns_stage_is_in_the_pipeline_after_highways():
     assert R.STAGES.index("towns") == R.STAGES.index("highways") + 1 < R.STAGES.index("pack")
 

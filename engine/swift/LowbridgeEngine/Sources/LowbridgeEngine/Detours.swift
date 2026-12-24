@@ -251,6 +251,8 @@ extension Engine {
         let closed = VehicleFilter(g, req.vehicle, at: departure).closedDestinationOnly(
             req.vehicle == nil ? condEdges : limitEdges, origin: sides(E[0]) + pointEdges, destination: sides(E[m - 1]) + pointEdges)
         o.blocked.formUnion(closed.subtracting(E.map(UInt32.init)))  // the route's own roads stay open: a closed-in end may use one (#341)
+        // Roads that change by the hour (TimedRoads.swift) are closed to a detour too, except where the route or a point already is.
+        o.blocked.formUnion(timedBlocks(ends: Set((E + pointEdges).map { g.wayId($0) })).keys)
 
         var out = [Detour?](repeating: nil, count: points.count)
         var targetsF: [Int: [(ci: Int, frac: Double)]] = [:], targetsB = targetsF, searched: [Int] = []

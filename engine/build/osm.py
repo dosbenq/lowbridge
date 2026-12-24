@@ -45,8 +45,8 @@ def classify(t):
     if not ferry and next((t[k] for k in ("motorcar", "motor_vehicle", "vehicle", "access") if k in t), None) in NO_ACCESS:
         return None
     ow = t.get("oneway")
-    if ow in ("reversible", "alternating"):  # open one way or the other by the hour, and no data says which: never routed over
-        return None
+    # `reversible` roads stay in the graph (some are the only way in, such as ferry terminal lanes): the engine keeps off
+    # them with a reason, using the list scripts/ww/timed_roads.py makes from the same data.
     if ow in ("yes", "true", "1"):
         d = 1
     elif ow in ("-1", "reverse"):
