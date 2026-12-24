@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import LowbridgeEngine
 import LowbridgeGuidance
 import Observation
 
@@ -23,24 +24,19 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     /// Once per fix. A new route (a reroute) starts with nothing spoken.
-    func update(route: Int, step: Int, type: String, instruction: String, legSpeed: Double, toStep_m d: Double, at: GeoPoint) {
+    func guide(route: Int, maneuvers: [Maneuver], step: Int, toStep_m d: Double, speed_mps: Double?, at: GeoPoint, features: [RoadFeature]?, arrivalSide: StreetSide?) {
         prompter.metric = settings.metric(imperialCountry: RoadWarningSettings.imperial(RouteModel.shared.country))  // NAV-14: the units follow the setting
-        guard let p = prompter.update(route: route, step: step, type: type, instruction: instruction, legSpeed: legSpeed, toStep_m: d, at: at) else { return }
+        guard let p = prompter.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: at, features: features,
+                                     arrivalSide: arrivalSide) else { return }
         speak(p.text, audible: p.audible, d: d)
     }
 
-    /// "In a quarter mile, your destination will be on the right", once per route (GuidanceCues.swift). After `update` on the same fix,
+    /// "In a quarter mile, your destination will be on the right", once per route (GuidanceCues.swift). After `guide` on the same fix,
     /// so a turn prompt spoken now makes it wait.
     func arrivalAhead(route: Int, side: StreetSide?, toStep_m d: Double, legLength_m: Double, legSpeed: Double, speed_mps: Double, at: GeoPoint) {
         guard let p = arrivalCue.update(route: route, side: side, toStep_m: d, legLength_m: legLength_m, legSpeed: legSpeed, speed_mps: speed_mps, at: at,
                                         busy: synth.isSpeaking, muted: muted, alertsOnly: settings.alertsOnly,
                                         metric: settings.metric(imperialCountry: RoadWarningSettings.imperial(RouteModel.shared.country))) else { return }
-        speak(p.text, audible: p.audible, d: d)
-    }
-
-    /// US-25: "Continue on I-90 for 25 miles" after a maneuver that leads to a long leg.
-    func reassure(route: Int, step: Int, road: String, toStep_m d: Double, legLength_m: Double) {
-        guard let p = prompter.reassure(route: route, step: step, road: road, toStep_m: d, legLength_m: legLength_m) else { return }
         speak(p.text, audible: p.audible, d: d)
     }
 
@@ -83,6 +79,8 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         speak(p.text, audible: p.audible, d: 0)
         if p.audible { rerouteUntil = Date().addingTimeInterval(Self.rerouteHold_s) }
     }
+
+    func backOnRoute() { prompter.onBackOnRoute() }
 
     /// Cuts the prompt being spoken. What was already said stays said, so unmuting does not repeat it.
     private func silence() { synth.stopSpeaking(at: .immediate); end() }
@@ -154,7 +152,7 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         // Is a turn prompt due on this fix (a copy of the turn prompter, so nothing is used up)? A new step's first prompt is
         // due at once, which the thresholds alone cannot tell. Then hold for `clearAfter_s`, even while muted.
         var peek = prompter
-        if peek.update(route: route, step: step, type: type, instruction: instruction, legSpeed: legSpeed, toStep_m: d) != nil { lastTurnDue = Date() }
+        if peek.update(route: route, step: step, type: type, instruction: instruction, legSpeed: legSpeed, speed_mps: speed_mps, toStep_m: d) != nil { lastTurnDue = Date() }
         let busy = synth.isSpeaking || Date().timeIntervalSince(lastTurnDue) < RoadWarningAnnouncer.clearAfter_s
         warner.enabled = enabled; warner.muted = muted
         guard let p = warner.update(sel, traveled_m: t, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: busy, metric: metric) else {

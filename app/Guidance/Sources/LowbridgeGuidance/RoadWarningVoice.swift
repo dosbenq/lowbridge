@@ -33,7 +33,7 @@ public struct RoadWarningAnnouncer {
 
     /// No turn prompt due in the next `clearBefore_s`, none crossed in the last `clearAfter_s`, and the car is not in the turn itself.
     public static func turnQuiet(toStep_m d: Double, legSpeed: Double, speed_mps v: Double, clearBefore: Double = clearBefore_s) -> Bool {
-        let ts = VoicePrompt.thresholds(legSpeed: legSpeed)  // farthest first
+        let ts = VoicePrompt.thresholds(legSpeed: legSpeed, speed: v)  // farthest first
         if let atTurn = ts.last, d < atTurn { return false }  // in the turn: the next maneuver's first prompt follows at once
         if let next = ts.first(where: { $0 < d }), (d - next) / v < clearBefore { return false }
         if let last = ts.last(where: { $0 >= d }), (last - d) / v < clearAfter_s { return false }

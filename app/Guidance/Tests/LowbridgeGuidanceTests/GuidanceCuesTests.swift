@@ -154,7 +154,7 @@ final class ArrivalAheadCueTests: XCTestCase {
     func testLeavesRoomBeforeTheArrivalPrompt() {
         var c = ArrivalAheadCue()
         XCTAssertNil(say(&c, d: 140))  // too near
-        XCTAssertNil(say(&c, d: 340, legSpeed: 25, v: 27))  // highway: the arrival prompt is at 200 m, 5 s away
+        XCTAssertNil(say(&c, d: 240, legSpeed: 25, v: 27))  // fast road: the arrival prompt is at 110 m, under 5 s away
         XCTAssertNotNil(say(&c, d: 410, legSpeed: 25, v: 27))
     }
 
