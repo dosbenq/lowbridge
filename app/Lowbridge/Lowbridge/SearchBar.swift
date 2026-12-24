@@ -81,6 +81,17 @@ final class PlaceSearch: @unchecked Sendable {
         }
     }
 
+    /// Parks in walking range, nearest first (the Walk tile). Nil: the search data around the point could not be had.
+    func parks(near c: CLLocationCoordinate2D, withinM: Double) async -> [Hit]? {
+        await opened()
+        do {
+            return try await finder.parks(near: .init(lat: c.latitude, lon: c.longitude), withinM: withinM).map(Self.hits)
+        } catch {
+            NSLog("SEARCH_ERROR parks: %@", "\(error)")
+            return nil
+        }
+    }
+
     /// With `along` and a typed phrase such as "coffee on my route": the stops that add the fewest minutes to that route instead.
     /// `update` gets what is on the phone already while the rest is fetched.
     func search(_ text: String, near: CLLocationCoordinate2D?, limit: Int = 6, along: Along? = nil, update: @escaping @Sendable (Hits) -> Void = { _ in }) async -> Hits {
