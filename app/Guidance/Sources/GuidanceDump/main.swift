@@ -44,7 +44,7 @@ if !a.contains("--quiet") {
 
 for mode in (opt("--mph") ?? "plan").split(separator: ",").map(String.init) {
     print("\nHEARS at \(mode == "plan" ? "planned speed" : "\(mode) mph")")
-    var tracker = RouteTracker(route: route, line: line), prompter = VoicePrompter()
+    var tracker = RouteTracker(route: route, line: line), prompter = VoicePrompter(), arrival = ArrivalAheadCue()
     var at = 0.0, seg = 0, shown = -1
     while at <= along.last! {
         while seg < along.count - 2 && along[seg + 1] < at { seg += 1 }
@@ -54,7 +54,13 @@ for mode in (opt("--mph") ?? "plan").split(separator: ",").map(String.init) {
         guard let p = tracker.update(fix) else { break }
         let v = mode == "plan" ? max(legSpeed(p.step), 4) : (Double(mode) ?? 30) * 0.44704
         if !p.arrived {
-            if let s = prompter.guide(route: 1, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: v, at: p.snappedPoint, arrivalSide: side) {
+            var heard = prompter.guide(route: 1, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: v, at: p.snappedPoint,
+                                       features: route.road_features, arrivalSide: side)
+            if heard == nil, p.step > 0, ms[p.step].type == "arrive" {
+                heard = arrival.update(route: 1, side: side, toStep_m: p.toStep_m, legLength_m: ms[p.step - 1].distance_m, legSpeed: legSpeed(p.step), speed_mps: v,
+                                       at: p.snappedPoint, busy: false, muted: false, alertsOnly: false, metric: false)
+            }
+            if let s = heard {
                 if p.step != shown { shown = p.step; print("  -> #\(p.step) \(ms[p.step].type)") }
                 let talk = Double(s.text.split(separator: " ").count) / 2.7, lead = p.toStep_m / v
                 print("     \(miles(p.toStep_m)), \(f(lead)) s before (\(f(lead - talk)) s after it ends): \"\(s.text)\"")

@@ -24,9 +24,19 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     /// Once per fix. A new route (a reroute) starts with nothing spoken.
-    func guide(route: Int, maneuvers: [Maneuver], step: Int, toStep_m d: Double, speed_mps: Double?, at: GeoPoint, arrivalSide: StreetSide?) {
+    func guide(route: Int, maneuvers: [Maneuver], step: Int, toStep_m d: Double, speed_mps: Double?, at: GeoPoint, features: [RoadFeature]?, arrivalSide: StreetSide?) {
         prompter.metric = settings.metric(imperialCountry: RoadWarningSettings.imperial(RouteModel.shared.country))  // NAV-14: the units follow the setting
-        guard let p = prompter.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: at, arrivalSide: arrivalSide) else { return }
+        guard let p = prompter.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: at, features: features,
+                                     arrivalSide: arrivalSide) else { return }
+        speak(p.text, audible: p.audible, d: d)
+    }
+
+    /// "In a quarter mile, your destination will be on the right", once per route (GuidanceCues.swift). After `guide` on the same fix,
+    /// so a turn prompt spoken now makes it wait.
+    func arrivalAhead(route: Int, side: StreetSide?, toStep_m d: Double, legLength_m: Double, legSpeed: Double, speed_mps: Double, at: GeoPoint) {
+        guard let p = arrivalCue.update(route: route, side: side, toStep_m: d, legLength_m: legLength_m, legSpeed: legSpeed, speed_mps: speed_mps, at: at,
+                                        busy: synth.isSpeaking, muted: muted, alertsOnly: settings.alertsOnly,
+                                        metric: settings.metric(imperialCountry: RoadWarningSettings.imperial(RouteModel.shared.country))) else { return }
         speak(p.text, audible: p.audible, d: d)
     }
 
@@ -36,7 +46,7 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         NavBackground.shared.notePrompt()
         guard audible else { return }
         let u = utterance(text)
-        if synth.isSpeaking { synth.stopSpeaking(at: .word) }  // a newer prompt replaces a stale one
+        if synth.isSpeaking, Date() >= rerouteUntil { synth.stopSpeaking(at: .word) }  // a newer prompt replaces a stale one; "Rerouting" finishes first
         guard mayPlay else { return }  // a call or Siri has the audio
         NavAudio.shared.activate()
         synth.speak(u)
@@ -57,11 +67,17 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         return true
     }
 
-    /// Off-route detected (LB-036): cut any prompt being spoken and queue nothing more for the old route.
-    func offRoute() {
+    /// Off-route detected (LB-036): cut any prompt being spoken and queue nothing more for the old route. Says "Rerouting" once
+    /// (`RerouteCue`). Called on every fix until the new route lands, so the line itself is left alone while it is being said.
+    func offRoute(route: Int, at: GeoPoint) {
         prompter.onOffRoute()
-        synth.stopSpeaking(at: .immediate)
-        end()
+        if Date() >= rerouteUntil {
+            synth.stopSpeaking(at: .immediate)
+            end()
+        }
+        guard let p = rerouteCue.offRoute(route: route, at: at, now: Date().timeIntervalSinceReferenceDate, muted: muted, alertsOnly: settings.alertsOnly) else { return }
+        speak(p.text, audible: p.audible, d: 0)
+        if p.audible { rerouteUntil = Date().addingTimeInterval(Self.rerouteHold_s) }
     }
 
     func backOnRoute() { prompter.onBackOnRoute() }
@@ -90,6 +106,7 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         prompter.stop()
         warner.reset()  // LB-041: a new drive says each warning place again
         coach.reset()
+        arrivalCue.reset(); rerouteCue.reset(); rerouteUntil = .distantPast
         end()
     }
 
@@ -121,6 +138,11 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     // (`RoadWarningAnnouncer`). A turn prompt that falls due while a warning plays replaces it, as any newer prompt does.
     @ObservationIgnored private var warner = RoadWarningAnnouncer()
     @ObservationIgnored private var lastTurnDue = Date.distantPast
+    @ObservationIgnored private var arrivalCue = ArrivalAheadCue()
+    @ObservationIgnored private var rerouteCue = RerouteCue()
+    /// While "Rerouting" is being said, neither a later off-route fix nor the new route's first prompt cuts it (the prompt queues after it).
+    @ObservationIgnored private var rerouteUntil = Date.distantPast
+    private static let rerouteHold_s = 2.0
     /// ND-2: coaching cues for the New to US and Beginner levels. They use the same gaps as the road warnings, with more room before the next turn prompt.
     @ObservationIgnored private var coach = NewDriverCoach()
 

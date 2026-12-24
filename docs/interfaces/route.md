@@ -124,20 +124,25 @@ sharp left and right are `turn` with that modifier; fork keep left/right is `for
 | `type` | Text |
 |---|---|
 | `depart` | `Head <compass>[ on <road>]` |
-| `turn` | `Turn <modifier, e.g. slight left>[ onto <road>]` |
+| `turn` | `Turn <modifier, e.g. slight left>[ onto <road>]` (a slight turn says `Bear`, a sharp one `Make a sharp`), or `… to stay on <road>` (see "Staying on a road") |
 | `continue` | `Continue[ onto <road>]` |
 | `u_turn` | `Make a U-turn[ onto <road>]` |
 | `off_ramp` | `Take exit <exit_ref>` (or `Take the exit`) + sign, else `[ onto <road>]` |
-| `on_ramp` | `Turn left onto the ramp` / `Take the ramp on the right` / `Take the ramp` + sign; with no sign, the ramp is named by the road of the merge that follows (else its own): `Turn right onto the NC-147 ramp`, `Take the NC-147 ramp on the left` |
-| `fork`, `keep` | `Keep <left or right>[ to take exit <exit_ref>]` + sign, else `[ onto <road>]`; a `fork` says `Keep <left or right> at the fork …` |
+| `on_ramp` | `Turn left onto the ramp` / `Take the ramp on the right` / `Take the ramp` + sign; with no sign, the ramp is named by the road of the merge it leads to, over ramp splits and unnamed pieces within 1.5 km (else its own): `Turn right onto the NC-147 ramp`, `Take the NC-147 ramp on the left` |
+| `fork`, `keep` | `Keep <left or right>[ to take exit <exit_ref>]` + sign, else `[ onto <road>]`; a `fork` says `Keep <left or right> at the fork …`; a `keep` with no sign and no exit number may say `Keep <left or right> to stay on <road>` |
 | `merge` | `Merge[ onto <road>]` |
-| `roundabout` | `At the roundabout, take the <n>th exit[ onto <road>]` |
+| `roundabout` | `At the roundabout, take the <n>th exit` + sign, else `[ onto <road>]`; a sign with no route number keeps the road: `… exit onto <road> toward <destination>` |
 | `arrive` | `Destination ahead` (shown while approaching; on arrival the app says `You have arrived`) |
 
 - **Exit number on a `fork`:** the number is the junction's, so both arms carry it. It is kept (in `exit_ref` and the
   text) only when the arm taken is signed and the other arm with that number is not.
-- **Direction words:** a `continue` onto the same street with only the leading North / South / East / West changed is
-  folded into the maneuver before.
+- **Direction words:** a `continue` onto the same street with only the leading North / South / East / West added,
+  dropped or changed is folded into the maneuver before ("Broadway" / "North Broadway"; "Street" / "North Street" are
+  two streets, and so are "North Street" / "South Street").
+- **Staying on a road:** a `turn` or unsigned `keep` says `to stay on <road>` when the last maneuver's `road` and the
+  edge driven up to it (not a ramp) are both that road, by name or by every route number in it.
+- **Historic routes:** a ref marked `Hist` or `Historic` (`US 99 Hist`) is left out of `ref`, `destination_ref`, `road`
+  and `instruction`.
 - **End of road:** a left or right `turn` off a named street (road class 1-7, not a ramp) that stops in a T starts
   `At the end of the road, turn …`. Every road at the junction counts, one-way streets flowing towards the car too, and a
   staggered junction (under 40 m) does not count as an end. Private and no-access roads are not in the graph. In a graph

@@ -266,7 +266,7 @@ final class RouteModel {
         }
         let confirmed = !arrivalSession.latched && offRoute.record(offset_m: m.offRouteOffset_m, at: GeoPoint(loc.coordinate), speed_mps: loc.speed,
                                         accuracy_m: loc.horizontalAccuracy)  // LB-049: on another road, or far off the line; LB-081: only while moving
-        if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
+        if confirmed { voice.offRoute(route: routeID, at: GeoPoint(loc.coordinate)) }  // LB-036: silence the old route for good, the reroute starts fresh
         if m.offRouteOffset_m <= offRoute.threshold_m {  // no new prompt on a fix that may be the first off-route one
             if !rerouting { voice.backOnRoute() }  // a reroute that failed must not leave the voice silent on the old route
             speak(p)
@@ -285,7 +285,13 @@ final class RouteModel {
     func speak(_ p: GuidanceProgress) {
         guard let ms = route?.maneuvers, p.step < ms.count, !p.arrived else { return }
         let side = p.step > 0 && ms[VoicePrompt.spokenStep(ms, from: p.step)].type == "arrive" && stretch == nil ? arrivalSession.sideOfStreet(model: self)?.side : nil  // NAV-24
-        voice.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: speechSpeed, at: p.snappedPoint, arrivalSide: side)
+        voice.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: speechSpeed, at: p.snappedPoint,
+                    features: route?.road_features, arrivalSide: side)
+        if p.step > 0, ms[p.step].type == "arrive", stretch == nil {  // "In a quarter mile, your destination will be on the right"
+            let prev = ms[p.step - 1]
+            voice.arrivalAhead(route: routeID, side: side, toStep_m: p.toStep_m, legLength_m: prev.distance_m,
+                               legSpeed: prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0, speed_mps: driveSpeed, at: p.snappedPoint)
+        }
     }
 
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.

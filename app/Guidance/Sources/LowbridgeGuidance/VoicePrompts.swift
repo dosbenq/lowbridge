@@ -265,7 +265,7 @@ public struct VoicePrompter {
     /// the dump shows exactly what the driver hears). `maneuvers`, `step`: the route and the maneuver ahead. `speed_mps`: the
     /// car's speed. `arrivalSide`: the destination's side of the street, when known.
     public mutating func guide(route: Int, maneuvers ms: [Maneuver], step upcoming: Int, toStep_m: Double, speed_mps: Double? = nil, at: GeoPoint?,
-                               arrivalSide: StreetSide?) -> SpokenPrompt? {
+                               features: [RoadFeature]? = nil, arrivalSide: StreetSide?) -> SpokenPrompt? {
         guard upcoming > 0, upcoming < ms.count else { return nil }
         let before = ms[upcoming - 1]
         let long = reassure(route: route, step: upcoming, road: VoicePrompt.legRoad(before), toStep_m: toStep_m, legLength_m: before.distance_m)
@@ -276,6 +276,9 @@ public struct VoicePrompter {
         let legSpeed = prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0
         var said = VoicePrompt.sentence(m, next: next, legSpeed: legSpeed, d: d)
         var full = VoicePrompt.sentence(m, next: next, legSpeed: legSpeed, d: 0)
+        // "At the light, …", when the map has one at the turn
+        said = JunctionCue.phrase(said, maneuvers: ms, step: step, features: features, toStep_m: d)
+        full = JunctionCue.phrase(full, maneuvers: ms, step: step, features: features, toStep_m: 0)
         if m.type == "arrive" {  // NAV-24: "…Your destination is on the right"
             said = ArrivalSide.spoken(instruction: said, side: arrivalSide)
             full = said
