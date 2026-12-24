@@ -159,12 +159,12 @@ public final class Engine {
         return (resp, nodes.map { buf[Int($0)] != 0 })
     }
 
-    func snap(_ c: Coordinate, _ o: SearchOptions) -> Snap? {
+    func snap(_ c: Coordinate, _ o: SearchOptions, skipping: Set<Int> = []) -> Snap? {
         let p: LL = (c.lat, c.lon)
         let cosLat = cos(c.lat * .pi / 180), q = xy(p, cosLat)
         var best: Snap?
         for e in snapIndex.near(p) {
-            if o.blocked.contains(UInt32(e)) { continue }
+            if o.blocked.contains(UInt32(e)) || skipping.contains(e) { continue }
             let pts = graph.shape(e)
             var along = 0.0, bestHere: (d: Double, at: Double, pt: LL)?
             for i in 1..<pts.count {
@@ -275,7 +275,36 @@ public final class Engine {
     }
 
     /// `at` replaces the request's departure time (a later waypoint leg, Waypoints.swift); `addTripConstant: false` leaves the learned per-trip constant to the caller.
+    /// `computeNearest`, and when the nearest road leads nowhere (a one-way aisle in a parking lot behind a turn ban), the
+    /// next roads within 120 m of that end. A driver leaving the lot they were routed into must not be told there is no route.
     func compute(_ req: RouteRequest, _ ctx: RequestContext, at override: Date? = nil, addTripConstant: Bool = true) throws -> Computed {
+        do { return try computeNearest(req, ctx, at: override, addTripConstant: addTripConstant) }
+        catch let e as RouteError where e.code == "no_route" && (req.waypoints ?? []).isEmpty {
+            for atOrigin in [true, false] {
+                for c in nextRoads(atOrigin ? req.origin : req.destination) {
+                    var r = req
+                    if atOrigin { r.origin.lat = c.lat; r.origin.lon = c.lon } else { r.destination.lat = c.lat; r.destination.lon = c.lon }
+                    do { return try computeNearest(r, ctx, at: override, addTripConstant: addTripConstant) }
+                    catch let again as RouteError where again.code == "no_route" { continue }
+                }
+            }
+            throw e
+        }
+    }
+
+    /// Points on the next few roads near `c` after the nearest one (which already failed).
+    private func nextRoads(_ c: Coordinate) -> [Coordinate] {
+        var skip = Set<Int>(), out: [Coordinate] = []
+        for i in 0..<4 {
+            guard let s = snap(c, SearchOptions(), skipping: skip), s.dist <= 120 else { break }
+            if i > 0 { out.append(Coordinate(lat: s.point.lat, lon: s.point.lon)) }
+            skip.insert(s.edge)
+            if let t = graph.twin(s.edge) { skip.insert(t) }
+        }
+        return out
+    }
+
+    private func computeNearest(_ req: RouteRequest, _ ctx: RequestContext, at override: Date?, addTripConstant: Bool) throws -> Computed {
         if let w = req.waypoints, !w.isEmpty { return Computed(route: try computeVia(req, w, ctx)) }  // Waypoints.swift
         if ctx.cancelled { throw RouteError.cancelled }
         func bad(_ m: String) -> RouteError { RouteError(code: "invalid_request", message: m) }
