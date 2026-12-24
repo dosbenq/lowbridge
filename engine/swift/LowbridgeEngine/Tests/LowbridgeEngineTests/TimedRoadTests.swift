@@ -73,6 +73,26 @@ final class TimedRoadTests: XCTestCase {
         XCTAssertEqual(r.warnings.map { $0.code }, ["timed_road_used"])
     }
 
+    // A truck goes far round for a low bridge anyway. Opening a timed road that costs seconds to avoid would gain nothing.
+    func testALongWayRoundForTheTruckOpensNothing() throws {
+        var f = Fixture()
+        f.nodes = [(35.90, -78.90), (35.92, -78.90), (35.94, -78.90), (35.90, -78.899), (35.92, -78.899), (35.94, -78.899)]
+        f.attrs.append(attrRecord(height: 300))
+        f.edge(0, 1, 50_000, name: "Express Lanes"); f.edges[0].way = 7
+        let bridge = f.edge(1, 2, 50_000, name: "Low Bridge", flags: 0x100); f.edges[bridge].attr = 1; f.edges[bridge].way = 8
+        f.road(0, 3, 1_000); f.road(3, 4, 60_000, name: "Side Street"); f.road(4, 1, 1_000)
+        f.road(1, 5, 1_500_000, name: "Long Way"); f.road(5, 2, 1_000)
+        let p = tmpPath("timed-truck"); try f.write(p)
+        let e = try Engine(graphPath: p, intersectionParams: .atTheLimit)
+        e.timedRoads = [7: .reversible]
+        var req = RouteRequest(origin: Coordinate(lat: 35.90, lon: -78.8995), destination: Coordinate(lat: 35.94, lon: -78.8995))
+        req.vehicle = Vehicle(height_m: 4, weight_kg: 20000, hgv: true)
+        let r = try XCTUnwrap(e.route(req).route)
+        XCTAssertGreaterThan(r.duration_s, 1_400)  // the long way: the bridge is closed to this truck
+        XCTAssertFalse(r.warnings.contains { $0.code == "timed_road_used" })
+        XCTAssertTrue(r.warnings.contains { $0.code == "timed_road_avoided" && $0.osm_way_id == 7 })
+    }
+
     func testAListWithoutTheRoadChangesNothing() throws {
         let e = try engine(); e.timedRoads = [99: .reversible]
         let r = try XCTUnwrap(e.route(trip).route)

@@ -397,9 +397,11 @@ public final class Engine {
         }
         // Search without the filter first. If its route avoids every closed edge it is also the vehicle's best route
         // (one search); else the closed edges it uses explain the detour, and the real search follows.
-        var r: SearchResult?, hit: [(Int, Block)] = [], directMs: Int64? = nil  // directMs: the cost with nothing closed
+        var r: SearchResult?, hit: [(Int, Block)] = [], directMs: Int64? = nil  // directMs: the travel time with nothing closed
+        /// Travel time over a result's roads, without the penalties that only steer the choice.
+        func travel(_ s: SearchResult) -> Int64 { s.edges.reduce(0) { $0 + Int64(chosenBy?.wt[$1] ?? graph.weightMs($1)) } }
         func search() {
-            r = vehBlocks.isEmpty ? run(o) : run(free); hit = []; directMs = r?.costMs
+            r = vehBlocks.isEmpty ? run(o) : run(free); hit = []; directMs = r.map(travel)
             guard !vehBlocks.isEmpty, let c = r else { return }
             var seen = Set<UInt64>()
             for e in c.edges { if let b = vehBlocks[UInt32(e)], seen.insert(graph.wayId(e)).inserted { hit.append((e, b)) } }
@@ -440,15 +442,21 @@ public final class Engine {
             }
         }
         // Going round is only right while it is a reasonable way round: reversible lanes at a ferry terminal must not send a car
-        // 160 km round the water. Past the limit, the timed roads of the direct route open, and the warning says what to check.
-        if closedByTime, let got = r, let direct = directMs, got.costMs - direct > Self.timedDetourMs {
+        // 160 km round the water. So the timed roads of the direct route are opened, and that route is kept when it saves more
+        // than the limit (its warning says what to check). The direct route also ignores the vehicle's own limits, so its time
+        // only says when to look: a truck sent far round by a low bridge saves little by opening anything.
+        if closedByTime, let kept = r, let direct = directMs, travel(kept) - direct > Self.timedDetourMs {
             let ways = Set(hit.filter { $0.1.timed != nil }.map { graph.wayId($0.0) })
             if !ways.isEmpty {
+                let before = (blocks: vehBlocks, closed: o.blocked, hit: hit)
                 for e in vehBlocks.filter({ $0.value.timed != nil && ways.contains(graph.wayId(Int($0.key))) }).map({ $0.key }) {
                     vehBlocks[e] = nil; o.blocked.remove(e)
                 }
                 search()
                 if r == nil && ctx.cancelled { throw RouteError.cancelled }
+                if r.map({ travel(kept) - travel($0) <= Self.timedDetourMs }) ?? true {
+                    vehBlocks = before.blocks; o.blocked = before.closed; hit = before.hit; r = kept
+                }
             }
         }
         // Only roads that change by the hour may stand in the way: use them, and say what to check (`timedWarnings`).
