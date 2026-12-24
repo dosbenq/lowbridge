@@ -150,6 +150,8 @@ extension Engine {
     func computeCalm(_ req: RouteRequest, _ ctx: RequestContext) throws -> Computed {
         var r = req
         r.options?.alternatives = nil; r.options?.calm = nil
+        // A calm variant holds its base model, and with it the whole graph: kept after the request, every graph searched calmly stays in memory.
+        defer { intersectionModel?.calmVariants = [:]; intersectionModel?.calmCostCache = [] }
         let fast = try compute(r, ctx).route, cp = calmParams
         let fastCounts = HardCounts(fast.hard_turns), cap = min(cp.max_extra_fraction * fast.duration_s, cp.max_extra_s)
         func fastest(_ reason: String) -> Computed {
