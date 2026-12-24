@@ -78,7 +78,7 @@ public struct ArrivalAheadCue {
     public mutating func update(route: Int, side: StreetSide?, toStep_m d: Double, legLength_m: Double, legSpeed: Double, speed_mps v: Double,
                                 at: GeoPoint, busy: Bool, muted: Bool, alertsOnly: Bool, metric: Bool) -> SpokenPrompt? {
         guard let side, self.route != route, !busy, v >= Self.minSpeed_mps, d <= Self.farthest_m, d >= Self.nearest_m,
-              let atArrival = VoicePrompt.thresholds(legSpeed: legSpeed).last,
+              let atArrival = VoicePrompt.stages(type: "arrive", legSpeed: legSpeed, speed: v).last?.distance_m,
               d - atArrival >= v * Self.roomBefore_s, legLength_m - d >= v * Self.settleAfter_s else { return nil }
         self.route = route
         if let s = saidAt, RouteTracker.meters(s, at) < VoicePrompter.repeatRadius_m { return nil }

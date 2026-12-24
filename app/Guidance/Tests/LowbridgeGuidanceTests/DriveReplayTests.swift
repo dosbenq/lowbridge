@@ -49,10 +49,8 @@ final class DriveReplayTests: XCTestCase {
         var tracker = RouteTracker(route: routes[0], line: line(routes[0]))
         func speak(_ p: GuidanceProgress, _ i: Int) {
             let ms = tracker.route.maneuvers
-            guard p.step > 0, p.step < ms.count, !p.arrived else { return }
-            let m = ms[p.step], prev = ms[p.step - 1]
-            if let s = prompter.update(route: routeID, step: p.step, type: m.type, instruction: m.instruction,
-                                       legSpeed: prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0, toStep_m: p.toStep_m) {
+            guard p.step < ms.count, !p.arrived else { return }
+            if let s = prompter.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, at: nil, arrivalSide: nil) {
                 out.append("#\(i) say: \(s.text)")
             }
         }
