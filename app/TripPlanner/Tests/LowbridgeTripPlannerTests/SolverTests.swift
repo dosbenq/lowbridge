@@ -50,6 +50,24 @@ final class SolverTests: XCTestCase {
         XCTAssertEqual(a.destination?.query, "South Point Mall"); XCTAssertEqual(a.destination?.name, "The Streets at Southpoint")
     }
 
+    /// A charging stop is planned like a gas stop: a public charger, within the safe share of the range, with what is known of its plugs.
+    func testChargingStop() throws {
+        let req = TripRequest(destination: TripPlace(query: "Duke Chapel"), stops: [TripStop(kind: .category, query: "ev_charging")], fuel_range_mi: 120)
+        let p = try solver.solve(req, context: Fixture.context())
+        let s = try XCTUnwrap(p.stops.first, "\(p.conflicts)")
+        XCTAssertTrue(s.is_fuel)
+        XCTAssertNotEqual(s.place.name, "NCSSM")   // tagged private
+        XCTAssertEqual(p.fuel?.status, .ok, "\(p.conflicts)")
+        XCTAssertTrue(p.notes.contains { $0.hasPrefix(s.place.name + ": ") && $0.contains("CCS") }, "\(p.notes)")
+        XCTAssertTrue(p.notes.contains { $0.contains("does not include charging") }, "\(p.notes)")
+        // too little range for any charger: it says charger, not gas
+        var short = req; short.fuel_range_mi = 1
+        let q = try solver.solve(short, context: Fixture.context())
+        let c = try XCTUnwrap(q.conflicts.first { $0.code == .fuel_unreachable }, "\(q.conflicts)")
+        XCTAssertTrue(c.message.contains("charger") || c.message.contains("EVgo") || c.message.contains("Universal EV"), c.message)
+        XCTAssertFalse(c.message.contains("gas station"), c.message)
+    }
+
     /// The fuel stop must be within 80% of the range; a range that only allows the nearer station forces it first.
     func testFuelShareDecidesOrder() throws {
         let req = TripRequest(destination: TripPlace(query: "The Streets at Southpoint"),

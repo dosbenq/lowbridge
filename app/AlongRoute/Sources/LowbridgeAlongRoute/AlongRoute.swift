@@ -120,7 +120,8 @@ public final class AlongRoute {
             case .text(let t): q = SearchQuery(text: t, kinds: [.poi])
             }
             q.bbox = [ch.minLon - dLon, ch.minLat - dLat, ch.maxLon + dLon, ch.maxLat + dLat]
-            for r in try index.places(matching: q).results where found[r.id] == nil { found[r.id] = (r, ci) }
+            // a charger tagged as not for public use is never offered as a stop, whatever words found it
+            for r in try index.places(matching: q).results where found[r.id] == nil && !ChargerDirectory.isRestricted(osm: r.osm) { found[r.id] = (r, ci) }
         }
         let pool = candidatePool(found.values.map { ($0.place, $0.chunk) }, line: line, corridor: corridor, lo: lo, hi: hi)
         let near = junctionAwareCandidates ? Self.select(pool, line: line, maneuvers: route.maneuvers, corridor: corridor, lo: lo, hi: hi) : Array(pool.prefix(Self.maxCandidates))

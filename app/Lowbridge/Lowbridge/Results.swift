@@ -3,6 +3,7 @@ import LowbridgePlaces
 import MapLibre
 import Observation
 import SwiftUI
+import struct LowbridgeSearch.ChargerInfo
 
 /// What a search found, shown twice: as numbered pins on the map and as a list under it, with one row selected in both.
 @MainActor @Observable
@@ -139,6 +140,7 @@ struct ResultsSheet: View {
                     Button { results.close() } label: { Image(systemName: "xmark.circle.fill").font(.title2).minTap() }
                         .foregroundStyle(.secondary).accessibilityLabel("Close results").accessibilityIdentifier("results-close")
                 }
+                if Self.energy.contains(k.queries) { energyPicker(k) }
                 if results.loading { HStack(spacing: 8) { ProgressView(); Text("Searching…").foregroundStyle(.secondary) }.frame(minHeight: Theme.Size.minTap) }
                 if let n = results.note {
                     Text(n).font(Theme.Text.secondary).foregroundStyle(.secondary)
@@ -146,6 +148,7 @@ struct ResultsSheet: View {
                         .accessibilityIdentifier("results-retry")
                 }
                 if !results.hits.isEmpty { list(k) }
+                if results.hits.contains(where: { $0.charger != nil }) { Text(ChargerInfo.caveat).font(.caption2).foregroundStyle(.secondary) }
                 if let c = movedMap {
                     Button { results.start(k, around: c) } label: { Label("Search this area", systemImage: "map").font(Theme.Text.tile).frame(minHeight: Theme.Size.minTap) }
                 }
@@ -155,6 +158,24 @@ struct ResultsSheet: View {
             .sheetSurface()
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("results-sheet")
+        }
+    }
+
+    /// Fuel is gas or charging: the Fuel tile's list switches between them.
+    private static let energy: [[String]] = [["gas station"], ["ev charging"]]
+
+    private func energyPicker(_ k: PlaceResults.Kind) -> some View {
+        HStack(spacing: 8) {
+            ForEach([("Gas", "fuelpump.fill", "gas station", "Fuel"), ("EV charging", "bolt.car.fill", "ev charging", "EV charging")], id: \.0) { label, icon, query, title in
+                let on = k.queries == [query]
+                Button {
+                    if !on { results.start(.init(title: title, symbol: icon, tint: k.tint, queries: [query]), around: results.around) }
+                } label: {
+                    Label(label, systemImage: icon).font(Theme.Text.secondary.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: Theme.Size.minTap)
+                        .background(on ? Theme.go.color.opacity(0.2) : Color.secondary.opacity(0.14), in: .capsule)
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("results-energy-\(query == "gas station" ? "gas" : "ev")")
+            }
         }
     }
 
@@ -180,6 +201,7 @@ struct ResultsSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(h.name).font(Theme.Text.tile).foregroundStyle(.primary).lineLimit(1)
                         if !h.lineWithoutDistance.isEmpty { Text(h.lineWithoutDistance).font(Theme.Text.minimum).foregroundStyle(.secondary).lineLimit(1) }
+                        if let c = h.charger { Text(c).font(Theme.Text.minimum).foregroundStyle(.secondary).lineLimit(on ? 3 : 1) }
                         if let c = h.credit, on { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084
                     }
                     Spacer(minLength: 4)

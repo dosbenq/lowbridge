@@ -38,6 +38,7 @@ final class PlaceSearch: @unchecked Sendable {
     struct Hit: Identifiable, Sendable { var id: Int, name: String, context: String, line: String, coord: CLLocationCoordinate2D; var onRoute = false; var failed = false
         var credit: String? = nil   // LB-084: places from Overture Maps Places carry a credit line
         var distance: String? = nil
+        var charger: String? = nil  // a charger's plugs and speed as far as the data has them
     }
     struct Hits: Sendable { var hits: [Hit]; var isComplete = true, isLayerMissing = false }
     /// The current route for "coffee on my route" (LB-063): the route, the request it was made with and the metres already driven.
@@ -110,7 +111,8 @@ final class PlaceSearch: @unchecked Sendable {
     private static func hits(_ r: [LowbridgeSearch.SearchResult]) -> [Hit] {
         zip(r, ResultLines.secondaryLines(for: r)).map { h, line in  // town / nearest place; duplicates always differ
             Hit(id: h.id, name: h.name, context: h.context, line: line, coord: .init(latitude: h.location.lat, longitude: h.location.lon),
-                credit: h.attribution, distance: h.distanceLabel)
+                credit: h.attribution, distance: h.distanceLabel,
+                charger: h.poi?.amenity == "charging_station" ? ChargerInfo.line(ChargerDirectory.info(osm: h.osm)) : nil)
         }
     }
 
@@ -163,7 +165,8 @@ final class PlaceSearch: @unchecked Sendable {
         return Hits(hits: stops.map { s in
             let mi = s.distance_along_route_m / 1609.344
             return Hit(id: s.id, name: s.name, context: "", line: "\(s.detourLabel) · \(s.categoryLabel ?? q.label) · \(String(format: "%.1f", mi)) mi ahead",
-                       coord: .init(latitude: s.lat, longitude: s.lon), onRoute: true)
+                       coord: .init(latitude: s.lat, longitude: s.lon), onRoute: true,
+                       charger: s.category == "ev_charging" ? ChargerInfo.line(ChargerDirectory.info(osm: s.osm)) : nil)
         })
     }
 }
@@ -238,6 +241,7 @@ struct SearchBar: View {
                                 if let d = h.distance { Spacer(); Text(d).monospacedDigit() }
                             }
                             .font(.caption).foregroundStyle(.secondary)
+                            if let c = h.charger { Text(c).font(.caption).foregroundStyle(.secondary) }
                             if let c = h.credit { Text(c).font(.caption2).foregroundStyle(.tertiary) }  // LB-084
                         }
                         .multilineTextAlignment(.leading)

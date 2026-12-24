@@ -83,7 +83,7 @@ enum here, in `scripts/voice/score.py` (`CATEGORIES`) and in the test set togeth
 | Category | Spoken words (examples) |
 |---|---|
 | `fuel` | gas, gas station, fill up, petrol |
-| `ev_charging` | charger, charging station (EV charging stops are out of scope for the planner, so the engine rejects it; the id stays so it parses faithfully) |
+| `ev_charging` | charger, charging station (planned like a gas stop, trip_plan.md "Charging stops") |
 | `coffee` | coffee, coffee shop, cafe |
 | `pharmacy` | pharmacy, drugstore |
 | `restaurant` | somewhere to eat, a restaurant, lunch, dinner |
