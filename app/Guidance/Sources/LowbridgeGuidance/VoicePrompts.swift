@@ -71,7 +71,7 @@ public enum VoicePrompt {
             let n = (mi * 2).rounded() / 2
             return n == 1 ? "1 mile" : n.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(n)) miles" : "\(n) miles"
         }
-        if mi >= 0.4 { return "half a mile" }
+        if mi >= 0.375 { return "half a mile" }  // 0.4 mi is nearer a half than a quarter
         if mi >= 0.2 { return "a quarter mile" }
         let ft = m * 3.28084
         return "\(Int((ft / (ft > 500 ? 100 : 50)).rounded()) * (ft > 500 ? 100 : 50)) feet"
@@ -305,6 +305,8 @@ public struct VoicePrompter {
         }
         var turn = update(route: route, step: step, type: m.type, instruction: said, legSpeed: legSpeed, speed_mps: speed_mps,
                           talk_s: Double(full.split(separator: " ").count) / 2.7, lanes: VoicePrompt.hasLanes(m), toStep_m: d, at: at)
+        // Just named after "then": not told again on its own a few seconds later, only where it is due.
+        if turn?.text.contains(", then ") == true, m.distance_m <= Self.namedWithin_m { spoken[step + 1, default: []].formUnion([.twoMiles, .oneMile, .ahead]) }
         // A turn that comes up right after the one before (or a route that starts on top of one): if the car is there before the
         // sentence ends, only the direction. Off-ramps keep their number, roundabouts their exit.
         if let t = turn, !["arrive", "arrive_waypoint", "roundabout", "off_ramp", "on_ramp", "merge"].contains(m.type),
@@ -338,6 +340,7 @@ public struct VoicePrompter {
         return Double((head + " " + next.text).split(separator: " ").count) / 2.7 <= room_s ? SpokenPrompt(text: head + ". " + next.text, audible: next.audible) : alone
     }
 
+    static let namedWithin_m = 200.0
     private var departed = false  // the way to start was said, or its moment passed; a reroute does not bring it back
     static let departWithin_m = 40.0
 

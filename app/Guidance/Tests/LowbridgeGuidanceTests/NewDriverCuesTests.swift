@@ -203,6 +203,16 @@ final class NewDriverCueSpacingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(mixed[1].t - mixed[0].t, 60)
     }
 
+    func testARoundaboutKeepsItsOwnCueAtItsYieldSign() {
+        var c = NewDriverCoach(); c.level = .beginner
+        let step = NewDriverCoach.Step(route: 1, step: 1, type: "roundabout", modifier: nil, roundaboutExit: 2, at_m: 600, inNYC: false)
+        var heard: [String] = []
+        for t in stride(from: 0.0, to: 600.0, by: 10) {
+            if let p = c.update(step, warnings: [warning(.giveWay, at: 590)], traveled_m: t, toStep_m: 600 - t, legSpeed: 10, speed_mps: 10, busy: false) { heard.append(p.text) }
+        }
+        XCTAssertEqual(heard, ["Roundabout. Yield, take the second exit."])
+    }
+
     func testARunOfSpeedBumpsIsSaidOnce() {
         XCTAssertEqual(drive([500, 580, 660, 740].map { warning(.calming, at: $0) }).map(\.text), ["Speed bump ahead. Slow down."])
     }

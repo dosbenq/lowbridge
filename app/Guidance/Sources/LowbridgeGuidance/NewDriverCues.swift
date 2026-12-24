@@ -155,7 +155,8 @@ public struct NewDriverCoach {
         let ts = VoicePrompt.thresholds(legSpeed: legSpeed)
         let key = "m:\(s.route):\(s.step)"
         let junction = warnings.filter { abs($0.at_m - s.at_m) < Self.sameJunction_m }
-        let signedHere = junction.contains { $0.kind == .stop || $0.kind == .giveWay }  // a stop or yield sign takes the junction's one cue
+        let circle = s.type == "roundabout" || s.type == "rotary"  // its own line says to yield, and which exit
+        let signedHere = junction.contains { $0.kind == .stop || ($0.kind == .giveWay && !circle) }  // a stop or yield sign takes the junction's one cue
 
         if s.route != route { route = s.route; lastCue_m = nil; lineAt = [:] }  // a reroute measures from its own start
         // What could be said now.
@@ -170,6 +171,7 @@ public struct NewDriverCoach {
             guard ahead > 0, ahead <= RoadWarnings.lookahead_m(speed_mps: v, kind: w.kind), let line = Coaching.warningLine(w) else { continue }
             // Rail crossings and school zones have their own spoken alert, which speaks the coaching words at a coached level.
             if w.kind == .railCrossing || w.kind == .schoolZone { continue }
+            if w.kind == .giveWay && circle && junction.contains(where: { $0.id == w.id }) { continue }  // the circle's own yield sign
             // A signal: beginners, once per trip, and not the one the turn's own line already covers.
             if w.kind == .signals && (level != .beginner || signalSaid || junction.contains(where: { $0.id == w.id })) { continue }
             if let prev = lineAt[line] {

@@ -439,6 +439,16 @@ final class VoiceDriveAuditTests: XCTestCase {
         XCTAssertNil(p.guide(route: 1, maneuvers: straight, step: 3, toStep_m: 598, speed_mps: 4, at: nil, arrivalSide: nil))
     }
 
+    func testATurnNamedAfterThenIsNotToldAgainUntilItIsDue() {
+        let ms = [man("depart", "Head north", dist: 800, secs: 80), man("turn", "Turn right onto A Street", dist: 110, secs: 11),
+                  man("turn", "Turn left onto B Street", dist: 900, secs: 90), man("arrive", "Destination ahead", dist: 0, secs: 0)]
+        var p = VoicePrompter()
+        XCTAssertEqual(p.guide(route: 1, maneuvers: ms, step: 1, toStep_m: 65, speed_mps: 10, at: nil, arrivalSide: nil)?.text,
+                       "Turn right onto A Street, then turn left onto B Street")
+        XCTAssertNil(p.guide(route: 1, maneuvers: ms, step: 2, toStep_m: 108, speed_mps: 10, at: nil, arrivalSide: nil))
+        XCTAssertEqual(p.guide(route: 1, maneuvers: ms, step: 2, toStep_m: 55, speed_mps: 10, at: nil, arrivalSide: nil)?.text, "Turn left onto B Street")
+    }
+
     func testAFarPromptThatWouldRunIntoTheTurnOneIsSkipped() {  // "In 350 feet, turn right onto Pickett Road", then the same at once
         func first(_ d: Double) -> String? {
             var p = VoicePrompter()
