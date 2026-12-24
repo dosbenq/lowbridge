@@ -91,7 +91,7 @@ struct MapScreen: View {
                 .onChange(of: model.navigating) { if model.navigating { pen.active = false } }  // PL-1: the map is the driver's again
                 .task { pen.launchDemo() }  // PL-1
                 .task { if TripScreenState.launchOpen { trip.open() } }  // PL-8
-                .fullScreenCover(isPresented: $trip.show) { TripScreenView(state: trip) }  // PL-8
+                .fullScreenCover(isPresented: $trip.show) { TripScreenView(state: trip, speak: { voice.micTapped() }, draw: { pen.active = true }) }  // PL-8
                 .task { TripResume.shared.checkAtLaunch(model) }  // NAV-14: offer the trip a kill or crash interrupted
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
                 .task { await voice.launchArguments() }  // LB-065: -voiceText / -voiceModelAnswer / -voiceRuns / -voiceDemo

@@ -40,6 +40,9 @@ final class TripScreenState {
 
 struct TripScreenView: View {
     var state: TripScreenState
+    /// The two ways to start a plan; the screen closes first.
+    var speak: () -> Void = {}
+    var draw: () -> Void = {}
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
 
@@ -72,8 +75,26 @@ struct TripScreenView: View {
                 CostBarView(cost: m.cost)
             }
         } else {
-            ContentUnavailableView("No trip yet", systemImage: "map", description: Text("Plan or import a trip and it shows here."))
-                .overlay(alignment: .topTrailing) { close }
+            VStack(spacing: 14) {
+                Spacer()
+                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill").font(.system(size: 40, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 88, height: 88).background(Theme.catTrip.color.gradient, in: .rect(cornerRadius: 26, style: .continuous))
+                    .accessibilityHidden(true)
+                Text("Plan a trip").font(.system(size: 30, weight: .heavy, design: .rounded)).accessibilityAddTraits(.isHeader)
+                Text("Say where you want to go and the stops on the way, or draw the road you want on the map. A saved trip shows here.")
+                    .font(Theme.Text.secondary).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Spacer()
+                Button { dismiss(); speak() } label: { Label("Say your trip", systemImage: "mic.fill").frame(maxWidth: .infinity) }
+                    .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("trip-speak")
+                Button { dismiss(); draw() } label: {
+                    Label("Draw your route", systemImage: "pencil.tip").font(Theme.Text.cue).foregroundStyle(Theme.go.color)
+                        .frame(maxWidth: .infinity, minHeight: Theme.Size.driveButton).background(Theme.panelInset.color, in: .capsule)
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("trip-draw")
+            }
+            .padding(24)
+            .background(Theme.panel.color)
+            .overlay(alignment: .topTrailing) { close }
         }
     }
 

@@ -7,6 +7,7 @@ struct RoutePanel: View {
     var model: RouteModel
     @State private var expanded = false  // the turn list; the lane moments (when there are any) come first
     @State private var alongOpen = false  // NAV-25: the "Along your route" sheet
+    @State private var details = false    // tolls, costs, what is on the route and the turns: one tap below the first view
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -53,7 +54,13 @@ struct RoutePanel: View {
                     .accessibilityLabel(model.addingStop ? "Cancel adding a stop" : "Add stop").accessibilityIdentifier("add-stop")
                 }
                 if model.addingStop { Text("Search or long-press the map for a stop.").font(Theme.Text.secondary) }
-                if !model.searching {  // NAV-22: the details scroll in a short window, so the map keeps the route in view while choosing
+                Button { withAnimation(.snappy) { details.toggle() } } label: {
+                    Label(details ? "Hide trip details" : "Trip details: tolls, fuel, turns", systemImage: details ? "chevron.down" : "chevron.up")
+                        .font(Theme.Text.tile).foregroundStyle(Theme.go.color).frame(maxWidth: .infinity, minHeight: Theme.Size.minTap)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("route-details-toggle")
+                if details && !model.searching {  // NAV-22: the details scroll in a short window, so the map keeps the route in view while choosing
                     ScrollView { VStack(alignment: .leading, spacing: 8) {
                         if model.stretch == nil { TollCostCard(model: model, route: r) }  // NAV-12
                         CoachBriefing(model: model)  // ND-4: Beginner: what is on the route, with the rule cards
@@ -65,7 +72,7 @@ struct RoutePanel: View {
                         RouteWarningSummary(model: model)  // LB-041: signs, crossings and vehicle limits on this route
                         sheetList(r)
                         VehicleChip(model: model)
-                    } }.frame(maxHeight: 140).accessibilityIdentifier("route-details")
+                    } }.frame(height: 200).accessibilityIdentifier("route-details")
                 }
             }
             if model.navigating, let n = model.stretchNote {  // NAV-1b: this is not the whole trip yet
