@@ -314,7 +314,7 @@ public struct VoicePrompter {
         // At the ramp itself, a short word when the last prompt was far back: "Take exit 284 now".
         let pace = max(speed_mps ?? legSpeed, 3)
         if turn == nil, !halted, m.type == "off_ramp", spoken[step]?.contains(.now) == true, let told = toldAt_m[step],
-           d > 0, d <= min(max(pace * 3, 40), 90), told - d >= max(pace * 8, 150) {
+           d > 0, d <= min(max(pace * 4, 70), 110), told - d >= max(pace * 8, 150) {  // 40 m was heard too late on a drive
             toldAt_m[step] = d
             turn = SpokenPrompt(text: VoicePrompt.speakable(m.exit_ref.isEmpty ? "Take the exit now" : "Take exit \(m.exit_ref) now"), audible: !muted && !alertsOnly)
         }

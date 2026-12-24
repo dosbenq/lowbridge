@@ -449,6 +449,9 @@ final class VoiceDriveAuditTests: XCTestCase {
         XCTAssertNil(say(200))
         XCTAssertEqual(say(85), "Take exit 284 now")
         XCTAssertNil(say(55))
+        var slow = VoicePrompter()  // braking for the ramp: still said early enough to act on
+        XCTAssertNotNil(slow.guide(route: 1, maneuvers: ms, step: 1, toStep_m: 290, speed_mps: 25, at: nil, arrivalSide: nil))
+        XCTAssertEqual(slow.guide(route: 1, maneuvers: ms, step: 1, toStep_m: 68, speed_mps: 10, at: nil, arrivalSide: nil)?.text, "Take exit 284 now")
     }
 
     func testAForkJustToldIsNotToldAgainUntilTheCarIsCloseToIt() {
