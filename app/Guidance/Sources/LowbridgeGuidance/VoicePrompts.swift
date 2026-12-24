@@ -183,6 +183,9 @@ public enum VoicePrompt {
         return "Use \(l) to " + lowered(action)
     }
 
+    /// Nearer than this (about 500 feet) the last prompt is the bare instruction: "Turn left" means this turn.
+    public static let bareWithin_m = 150.0
+
     /// Lanes and "then …" are said only this close to the maneuver (the lane window of `LaneMoments`): farther out the road may
     /// not have these lanes yet, and the second turn is too early to matter.
     public static let detailWithin_m = 805.0
@@ -241,7 +244,8 @@ public struct VoicePrompter {
         let stages = VoicePrompt.stages(type: type, legSpeed: legSpeed, speed: speed_mps, talk_s: talk_s, lanes: lanes)
         guard let stage = VoicePrompt.due(stages: stages, spoken: &spoken[step, default: []], d: d, talking_m: (speed_mps ?? legSpeed) * talk_s),
               let t = stages.first(where: { $0.stage == stage })?.distance_m else { return nil }
-        let text = VoicePrompt.text(instruction: instruction, type: type, threshold: t, last: stage == .now, d: d, metric: metric)
+        // The last prompt says "In a quarter mile, …" when it is farther out than `bareWithin_m`: another exit or side street can sit in between.
+        let text = VoicePrompt.text(instruction: instruction, type: type, threshold: t, last: stage == .now && d <= VoicePrompt.bareWithin_m, d: d, metric: metric)
         // LB-077: parked with GPS drift, the car goes off the route, reroutes and is told the same thing again, over and over
         // (each new route starts with nothing spoken). The same sentence on a new route, with the car still where it was said, is not new.
         if let at {
