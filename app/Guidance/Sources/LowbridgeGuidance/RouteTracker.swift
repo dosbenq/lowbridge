@@ -15,7 +15,8 @@ public struct GuidanceProgress: Equatable {
     public var step: Int               // index of the upcoming maneuver
     public var toStep_m: Double, toStep_s: Double
     public var remaining_m: Double, remaining_s: Double
-    public var arrived: Bool { toStep_m < 20 && remaining_m < 20 }
+    /// Near the end along the route and near it across: a car on a road beside the destination snaps to the end too.
+    public var arrived: Bool { toStep_m < 20 && remaining_m < 20 && offset_m < 40 }
     public var stopArrival: Int?       // 1-based stop (of the whole trip, LB-105) whose arrival maneuver is within 20 m (LB-051)
     public static func == (a: Self, b: Self) -> Bool {
         a.snappedPoint == b.snappedPoint && a.step == b.step && a.offset_m == b.offset_m
@@ -33,12 +34,12 @@ public struct RouteTracker {
     static let window_m = 600.0, nearAhead_m = 150.0, nearAccept_m = 40.0, tie_m = 0.1, jitter_m = 15.0
     // Stops. A leg that leaves a stop can run back along the leg into it (a dead end, a side street), so nothing past the next stop is
     // searched until the car has reached it. `visit_m`: near enough that driving away again counts the stop as made.
-    static let visit_m = 30.0, reach_m = 5.0, leaveBack_m = 8.0, leaveSide_m = 8.0
+    static let visit_m = 30.0, reach_m = 5.0, leaveBack_m = 8.0, leaveSide_m = 8.0, onLine_m = 12.0
     private let stops: [Int]     // `arrive_waypoint` maneuvers, in order
     private var nextStop = 0     // index into `stops` of the one still ahead
     private var passedStop = -1  // the last stop's maneuver behind the car: `step` never goes back to it
     private var reached = false  // the snap got to the next stop: the legs after it may be searched
-    private var closest_m = Double.infinity  // raw fix to the next stop's point, the least seen once near it
+    private var closest_m = Double.infinity  // raw fix to the next stop's point, the least seen while near it and on the way in
 
     public init(route: Route, line: [GeoPoint]) {
         self.route = route
@@ -53,11 +54,13 @@ public struct RouteTracker {
 
     /// NAV-14 (US-28): puts the search at the segment nearest `fix` anywhere on the line, for a trip resumed mid-route (a new
     /// tracker starts at the route's beginning and only looks 600 m ahead). Not for use while driving: that is what the window is for.
-    public mutating func seek(near fix: GeoPoint) {
+    public mutating func seek(near fix: GeoPoint, after stopsMade: Int = 0) {
         guard line.count > 1 else { return }
         let k = cos(fix.latitude * .pi / 180) * 111_195
         var best = (d: Double.infinity, i: 0)
-        for i in 0..<(line.count - 1) {
+        // With stops already made, the leg into the last of them is behind, even where the way back runs along it.
+        let first = stopsMade > 0 && stopsMade <= stops.count ? min(route.maneuvers[stops[stopsMade - 1]].geometry_index, line.count - 2) : 0
+        for i in first..<(line.count - 1) {
             let ax = (line[i].longitude - fix.longitude) * k, ay = (line[i].latitude - fix.latitude) * 111_195
             let bx = (line[i + 1].longitude - fix.longitude) * k, by = (line[i + 1].latitude - fix.latitude) * 111_195
             let dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy
@@ -66,7 +69,7 @@ public struct RouteTracker {
             if d < best.d { best = (d, i) }
         }
         seg = best.i
-        nextStop = stops.prefix { vertex_m($0) <= along[seg] }.count  // stops behind the car are made
+        nextStop = max(stops.prefix { vertex_m($0) <= along[seg] }.count, min(stopsMade, stops.count))  // stops behind the car are made
         passedStop = nextStop > 0 ? stops[nextStop - 1] : -1
         reached = false; closest_m = .infinity
     }
@@ -107,8 +110,9 @@ public struct RouteTracker {
             var left = false  // came near the stop and drove away: turned round short of it, or into the car park beside it
             if closest_m.isFinite || (end - at <= Self.visit_m && (m == 0 || vertex_m(m - 1) <= at + 1)) {  // no turn still to make before it
                 let d = Self.meters(fix, line[min(ms[m].geometry_index, line.count - 1)])
-                left = d >= closest_m + Self.leaveBack_m || best.d > Self.leaveSide_m
-                closest_m = min(closest_m, d)
+                // Only a car that was on the road in can have left it: one passing on a road beside the stop never was.
+                left = closest_m.isFinite && (d >= closest_m + Self.leaveBack_m || best.d > Self.leaveSide_m)
+                if best.d <= Self.onLine_m { closest_m = min(closest_m, d) }
             }
             if !reached && (left || at >= end - 0.5) { reached = true; best = search(before: .infinity) }  // at or past it: this fix already
             else if at >= end - Self.reach_m { reached = true }

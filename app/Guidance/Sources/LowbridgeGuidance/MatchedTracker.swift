@@ -21,6 +21,8 @@ public struct MatchedRouteTracker {
     public var gate = DeviationGate()  // when fixes on another road count as a deviation (LB-106)
     /// NAV-14: a resumed trip places the car anywhere on the route at its first fix instead of near the start.
     public var seekOnFirstFix = false
+    /// Stops of this route already made when the trip was saved: the first fix is looked for only past them.
+    public var stopsMade = 0
 
     public init(route: Route, line: [GeoPoint], matcher: MapMatcher?) {
         tracker = RouteTracker(route: route, line: line)
@@ -29,7 +31,7 @@ public struct MatchedRouteTracker {
 
     public mutating func update(_ fix: GPSFix) -> MatchedProgress? {
         let raw = GeoPoint(latitude: fix.lat, longitude: fix.lon)
-        if seekOnFirstFix { tracker.seek(near: raw); seekOnFirstFix = false }
+        if seekOnFirstFix { tracker.seek(near: raw, after: stopsMade); seekOnFirstFix = false }
         guard let road = matcher?.update(fix) else {
             gate.reset()
             return tracker.update(raw).map { MatchedProgress(progress: $0, offRouteOffset_m: $0.offset_m) }

@@ -24,7 +24,7 @@ extension Engine {
             r.origin = from; starts.append(from)
             r.destination = Coordinate(lat: to.lat, lon: to.lon)
             if i > 0 { r.start_heading_deg = nil }
-            do { legs.append(try compute(r, ctx, at: depart.map { $0.addingTimeInterval(offset) }, addTripConstant: false).route) } catch var e as RouteError { e.message = "leg \(i + 1): " + e.message; throw e }
+            do { legs.append(try compute(r, ctx, at: depart.map { $0.addingTimeInterval(offset) }, addTripConstant: false, moveOrigin: i == 0).route) } catch var e as RouteError { e.message = "leg \(i + 1): " + e.message; throw e }
             if i == 0, let m = learned { legs[0].duration_s = ((legs[0].duration_s + m.costs(departure: depart).tripConstantS) * 1000).rounded() / 1000 }
             offset += legs[i].duration_s
             let s = legs[i].snapped_destination

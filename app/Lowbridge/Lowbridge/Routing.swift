@@ -72,6 +72,11 @@ final class RouteModel {
     var busyNote: String?
     /// The stops and destination of the route on screen (set with it): what a failed replan while driving goes back to.
     @ObservationIgnored private var planned: (stops: [Stop], destination: CLLocationCoordinate2D?, name: String?)?
+    /// The first stretch of a long trip that a replan while driving set aside; put back if the replan fails.
+    @ObservationIgnored private var replacedStretch: StretchInfo?
+    /// The route on screen ends short of the destination: a long trip's first stretch, also while a replan of it is being tried.
+    var routeIsPartial: Bool { stretch != nil || replacedStretch != nil }
+    @ObservationIgnored private var asks = 0  // `compute` calls and clears, for the one wait that comes before `seq` moves
     /// NAV-1b: set while the route shown is only the first stretch of a long trip whose rest is being planned (RouteModel+FirstStretch.swift).
     var stretch: StretchInfo?
     @ObservationIgnored var pendingWhole: PendingWhole?
@@ -290,11 +295,12 @@ final class RouteModel {
     /// Hands the upcoming maneuver to the voice; what is said and when is `VoicePrompter.guide`.
     func speak(_ p: GuidanceProgress) {
         // Arrived still speaks the arrival (once): on a last stretch of a few metres the first fix there is already "arrived".
-        guard let ms = route?.maneuvers, p.step < ms.count, !p.arrived || ms[p.step].type == "arrive" else { return }
-        let side = p.step > 0 && ms[VoicePrompt.spokenStep(ms, from: p.step)].type == "arrive" && stretch == nil ? arrivalSession.sideOfStreet(model: self)?.side : nil  // NAV-24
+        // Not at the end of a long trip's first stretch, which is not the destination.
+        guard let ms = route?.maneuvers, p.step < ms.count, !p.arrived || (ms[p.step].type == "arrive" && !routeIsPartial) else { return }
+        let side = p.step > 0 && ms[VoicePrompt.spokenStep(ms, from: p.step)].type == "arrive" && !routeIsPartial ? arrivalSession.sideOfStreet(model: self)?.side : nil  // NAV-24
         voice.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: speechSpeed, at: p.snappedPoint,
                     features: route?.road_features, arrivalSide: side)
-        if p.step > 0, ms[p.step].type == "arrive", stretch == nil {  // "In a quarter mile, your destination will be on the right"
+        if p.step > 0, ms[p.step].type == "arrive", !routeIsPartial {  // "In a quarter mile, your destination will be on the right"
             let prev = ms[p.step - 1]
             voice.arrivalAhead(route: routeID, side: side, toStep_m: p.toStep_m, legLength_m: prev.distance_m,
                                legSpeed: prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0, speed_mps: driveSpeed, at: p.snappedPoint)
@@ -338,7 +344,7 @@ final class RouteModel {
         route = r
         estimator.traffic = TrafficDelay(route: r, requestedAt: Date().timeIntervalSince1970, expiresAt: trafficExpires)?.hook()  // LB-053 hook: the live delay still ahead, until its max-age ends (NAV-23b)
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
-        planned = (stops, destination, destinationName)
+        planned = (stops, destination, destinationName); replacedStretch = nil
         routeID += 1; overlayVersion += 1
         lanePlanner = LaneStagePlanner(route: r); laneStage = nil
         rebuildLaneFeed(hasMotion: SimDrive.shared.active ? SimDrive.shared.laneMotion : laneMotion.available)  // LB-091: a new route is a new estimate
@@ -347,7 +353,7 @@ final class RouteModel {
 
 
     func clearRoute() {
-        seq += 1; routeWaiting = false; altsCancel?.cancel(); cellCancel?.cancel(); busyNote = nil; overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false; traffic = nil; stretch = nil; stretchWanted = nil; forgetRest()
+        seq += 1; asks += 1; routeWaiting = false; replacedStretch = nil; altsCancel?.cancel(); cellCancel?.cancel(); busyNote = nil; overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false; traffic = nil; stretch = nil; stretchWanted = nil; forgetRest()
         if navigating { stopNavigation() }
         if cellEngine != nil {  // back to the region graph for free drive, search and the voice planner; the joined roads are let go
             cellEngine = nil; matcher = nil; ahead = nil; CellDirections.shared.release()
@@ -377,7 +383,12 @@ final class RouteModel {
         }
         let points = [o, d] + stops.map(\.coord)
         let regionReady: Bool
-        if case .ready = engineState { regionReady = await service.covers(points) } else {
+        asks += 1
+        let asked = asks
+        if case .ready = engineState {
+            regionReady = await service.covers(points)
+            guard asked == asks else { return }  // cleared, or a newer request came, while the engine was busy
+        } else {
             // the engine is still preparing (or a region reloads): route as soon as it is ready (#182). With no region graph at all, the
             // graph cells answer.
             if isPreparing { routeWaiting = true; error = nil; return }
@@ -396,6 +407,7 @@ final class RouteModel {
         let gen = DepartureOverride.shared.generation  // NAV-25b: the timing this request was made for (#372)
         let passed = navigating ? StopNumbering.passed(route: route, step: progress?.step ?? 0) : 0  // before the await: the route and step it reads are the ones the request was made for
         altsCancel?.cancel(); altsCancel = nil  // #145: alternatives for the old request are no longer wanted
+        if navigating && stretch != nil { replacedStretch = stretch }  // a failed replan must know the route shown is only a first stretch
         cellCancel?.cancel(); cellCancel = nil; busyNote = nil; stretch = nil; stretchWanted = nil; forgetRest()
         busy = true; error = nil
         // #145: the best route first, without alternatives; they follow in the background.
@@ -493,6 +505,9 @@ final class RouteModel {
         guard navigating, route != nil else { return false }
         busy = false; busyNote = nil; error = why; overlayVersion += 1
         if let p = planned { stops = p.stops; destination = p.destination; destinationName = p.name }
+        // Only a first stretch of the trip is on screen: say so again (its end is not the destination) and go on planning the rest.
+        if let s = replacedStretch { stretch = s; replacedStretch = nil }
+        if stretch != nil { Task { await planRest() } }  // also when refused before it was set aside: its planning was made stale
         Task { try? await Task.sleep(for: .seconds(20)); if error == why { error = nil } }
         return true
     }
