@@ -50,7 +50,7 @@ extension Engine {
             if i < legs.count - 1 {
                 ms[ms.count - 1].type = "arrive_waypoint"
                 let number = stops[i].number ?? i + 1, label = stops[i].name
-                ms[ms.count - 1].instruction = "You have arrived at stop \(number)" + (label.map { $0.isEmpty ? "" : ", " + $0 } ?? "")
+                ms[ms.count - 1].instruction = "Stop \(number) ahead" + (label.map { $0.isEmpty ? "" : ": " + $0 } ?? "")
                 ms[ms.count - 1].waypoint_index = i; ms[ms.count - 1].waypoint_number = number; ms[ms.count - 1].waypoint_label = label
             }
             var leg = RouteLeg(distance_m: l.distance_m, duration_s: l.duration_s, arrive_maneuver_index: out.maneuvers.count + ms.count - 1)

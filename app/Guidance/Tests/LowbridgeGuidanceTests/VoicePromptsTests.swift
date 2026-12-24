@@ -111,6 +111,19 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertEqual(spoken, ["You have arrived at stop 1, Duke Chapel"])
     }
 
+    /// The engine writes the arrival for the approach ("Destination ahead"); the spoken line on arrival stays "You have arrived".
+    func testArrivalIsSpokenAsArrived() {
+        func said(_ instruction: String, _ type: String) -> String {
+            VoicePrompt.text(instruction: instruction, type: type, threshold: 60, last: true, d: 40)
+        }
+        XCTAssertEqual(said("Destination ahead", "arrive"), "You have arrived")
+        XCTAssertEqual(said(ArrivalSide.spoken(instruction: "Destination ahead", side: .left), "arrive"),
+                       "You have arrived. Your destination is on the left")
+        XCTAssertEqual(said("Stop 1 ahead: Duke Chapel", "arrive_waypoint"), "You have arrived at stop 1, Duke Chapel")
+        XCTAssertEqual(said("Stop 12 ahead", "arrive_waypoint"), "You have arrived at stop 12")
+        XCTAssertEqual(VoicePrompt.arrivalLine("You have arrived"), "You have arrived")  // a route from an older engine
+    }
+
     /// LB-058: "You have arrived" was spoken at every threshold (2 mi, half a mile, 200 m) and again as GPS jittered near the end.
     func testArrivalAnnouncedOnce() {
         var p = VoicePrompter()
