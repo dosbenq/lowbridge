@@ -22,7 +22,9 @@ enum RouteSource {
         if line.count > 1 {
             polyline(line, "route")
             if let i = next, i > 0, i < line.count - 1 {  // a short arrow: 35 m before the turn to 45 m after; the line stays blue
-                let arrow = Array(reach(Array(line[...i].reversed()), 35).reversed()) + reach(Array(line[i...]), 45).dropFirst()
+                let back = reach(Array(line[...i].reversed()), 35), ahead = reach(Array(line[i...]), 45)
+                var arrow: [CLLocationCoordinate2D] = Array(back.reversed())
+                arrow.append(contentsOf: ahead.dropFirst())
                 if arrow.count > 1 {
                     polyline(arrow, "maneuver")
                     point(arrow[arrow.count - 1], ["role": "arrow", "bearing": bearing(arrow[arrow.count - 2], arrow[arrow.count - 1])])
