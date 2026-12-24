@@ -182,7 +182,7 @@ extension MapScreen {
             if search != nil {
                 EmptyView()
             } else if picker.current != nil && !model.navigating && !model.searching {
-                PlaceCard(pick: picker, model: model).padding(.horizontal, 8)  // NAV-21: replaces the route panel while a place is open
+                PlaceCard(pick: picker, model: model)  // NAV-21: replaces the route panel while a place is open
             } else if results.active && !model.navigating && model.route == nil && !model.busy && model.error == nil && !model.addingStop {
                 ResultsSheet(results: results, model: model) { picker.show(hit: $0) }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { results.sheetHeight = $0 }
@@ -191,7 +191,7 @@ extension MapScreen {
                           browse: { c in results.start(.init(title: c.title, symbol: c.symbol, tint: c.tint, queries: c.queries)) }, planTrip: { trip.open() })
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { homeHeight = $0 }
             } else {
-                RoutePanel(model: model).padding(.horizontal, 8)
+                RoutePanel(model: model).padding(.horizontal, model.route != nil && !model.navigating ? 0 : 8)
             }
         }
     }

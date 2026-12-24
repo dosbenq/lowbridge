@@ -190,49 +190,65 @@ struct PlaceCard: View {
     var body: some View {
         if let p = pick.current {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top) {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: Self.symbol(p)).font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(Theme.catTrip.color.gradient, in: .rect(cornerRadius: 14, style: .continuous))
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(p.title).font(Theme.Text.sheetTitle.weight(.bold)).minimumScaleFactor(0.7).lineLimit(2)
+                        Text(p.title).font(Theme.Text.heading).minimumScaleFactor(0.7).lineLimit(2)
                             .accessibilityIdentifier("placeCardTitle")
-                        if let c = p.category { Text(c).font(Theme.Text.secondary).foregroundStyle(.secondary) }
+                        let about = [p.category, distance(p)].compactMap { $0 }.joined(separator: " · ")
+                        if !about.isEmpty { Text(about).font(Theme.Text.secondary).foregroundStyle(.secondary) }
                     }
                     Spacer(minLength: 4)
-                    Button { pick.clear() } label: { Image(systemName: "xmark.circle.fill").minTap() }
+                    Button { pick.clear() } label: { Image(systemName: "xmark.circle.fill").font(.title2).minTap() }
                         .foregroundStyle(.secondary).accessibilityLabel("Close")
                 }
+                if let h = p.hours { Label(h, systemImage: "clock").font(Theme.Text.secondary.weight(.semibold)) }
                 if let a = p.address { Label(a, systemImage: "mappin.and.ellipse").font(Theme.Text.secondary).accessibilityIdentifier("placeCardAddress") }
                 else if p.resolving { Label("Finding the address…", systemImage: "mappin.and.ellipse").font(Theme.Text.secondary).foregroundStyle(.secondary) }
                 else if p.address == nil { Label(String(format: "%.5f, %.5f", p.lat, p.lon), systemImage: "mappin.and.ellipse").font(Theme.Text.secondary).foregroundStyle(.secondary).accessibilityIdentifier("placeCardAddress") }
                 if let n = p.layerNote, p.address == nil, !p.resolving { Text(n).font(Theme.Text.minimum).foregroundStyle(.secondary) }
-                if let d = distance(p) { Label(d, systemImage: "location").font(Theme.Text.secondary) }
-                if let h = p.hours { Label(h, systemImage: "clock").font(Theme.Text.secondary) }
                 if let t = p.phone, let u = URL(string: "tel:" + t.filter { $0.isNumber || $0 == "+" }) { Link(destination: u) { Label(t, systemImage: "phone") }.font(Theme.Text.secondary) }
                 if let w = p.website, let u = URL(string: w) { Link(destination: u) { Label(u.host() ?? w, systemImage: "safari") }.font(Theme.Text.secondary).lineLimit(1) }
                 if let c = p.credit { Text(c).font(.caption2).foregroundStyle(.secondary) }
+                Button { pick.directions() } label: { Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill").frame(maxWidth: .infinity) }
+                    .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("placeCardDirections")
                 HStack(spacing: 8) {
-                    Button { pick.directions() } label: { Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill") }
-                        .buttonStyle(DriveButtonStyle()).accessibilityIdentifier("placeCardDirections")
-                    Button { pick.directionsFromHere() } label: { Text("From here").font(Theme.Text.secondary.weight(.semibold)).padding(.horizontal, 12).frame(minHeight: Theme.Size.minTap) }
-                        .buttonStyle(.bordered).accessibilityLabel("Directions from here").accessibilityIdentifier("placeCardFromHere")
-                }
-                HStack(spacing: 8) {
-                    if model.destination != nil {
-                        Button { pick.addStop() } label: { Label("Add stop", systemImage: "plus.circle") }.accessibilityIdentifier("placeCardAddStop")
-                    }
                     let saved = store.places.isFavourite(p.place)
-                    Button { pick.toggleSave() } label: { Label(saved ? "Saved" : "Save", systemImage: saved ? "star.fill" : "star") }
-                        .accessibilityIdentifier("placeCardSave")
-                    ShareLink(item: shareURL(p), subject: Text(p.routeName), message: Text([p.name ?? p.title, p.address].compactMap { $0 }.joined(separator: "\n"))) { Label("Share", systemImage: "square.and.arrow.up") }
+                    Button { pick.toggleSave() } label: { action(saved ? "Saved" : "Save", saved ? "star.fill" : "star") }
+                        .accessibilityLabel(saved ? "Saved" : "Save").accessibilityIdentifier("placeCardSave")
+                    if model.destination != nil {
+                        Button { pick.addStop() } label: { action("Add stop", "plus") }.accessibilityIdentifier("placeCardAddStop")
+                    }
+                    Button { pick.directionsFromHere() } label: { action("From here", "arrow.up.forward") }
+                        .accessibilityLabel("Directions from here").accessibilityIdentifier("placeCardFromHere")
+                    ShareLink(item: shareURL(p), subject: Text(p.routeName), message: Text([p.name ?? p.title, p.address].compactMap { $0 }.joined(separator: "\n"))) { action("Share", "square.and.arrow.up") }
                         .accessibilityIdentifier("placeCardShare")
                 }
-                .font(.subheadline)
+                .buttonStyle(.plain)
             }
-            .padding(14)
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .drivePanel()
+            .sheetSurface()
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("placeCard")
         }
+    }
+
+    private func action(_ title: String, _ symbol: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .semibold))
+            Text(title).font(Theme.Text.minimum.weight(.semibold)).lineLimit(1)
+        }
+        .foregroundStyle(Theme.go.color)
+        .frame(maxWidth: .infinity, minHeight: Theme.Size.driveButton)
+        .background(Theme.panelInset.color, in: .rect(cornerRadius: 16, style: .continuous))
+    }
+
+    private static func symbol(_ p: PickedPlace) -> String {
+        switch p.kind { case .poi: "mappin"; case .place: "building.2.fill"; case .building: "house.fill"; case .road: "road.lanes"; case .pin: "mappin.and.ellipse" }
     }
 
     private func distance(_ p: PickedPlace) -> String? {

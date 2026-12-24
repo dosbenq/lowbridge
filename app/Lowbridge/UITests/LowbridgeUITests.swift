@@ -81,7 +81,7 @@ final class CoreFlowTests: LowbridgeUITestCase {
         XCTAssertTrue(app.buttons["map-menu"].firstMatch.exists, "menu button")
         XCTAssertTrue(app.buttons["driving-help"].exists, "driving help button")
         XCTAssertTrue(app.buttons["tile-fuel"].exists, "category tiles")
-        XCTAssertTrue(app.buttons["Start"].exists == false, "no route yet, so no Start")
+        XCTAssertTrue(app.buttons["start-driving"].exists == false, "no route yet, so no Start")
     }
 
     /// 2. Search: typing a place lists it from the fixture index; picking it plans a route from the location (the start) to it.
@@ -100,7 +100,7 @@ final class CoreFlowTests: LowbridgeUITestCase {
         XCTAssertTrue(directions.waitForExistence(timeout: 10), "Directions on the selected result")
         directions.tap()
         waitStatus(["route=1"], timeout: 60)
-        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 10), "Start on the route sheet")
+        XCTAssertTrue(app.buttons["start-driving"].waitForExistence(timeout: 10), "Start on the route sheet")
         XCTAssertTrue(app.staticTexts["To Durham Bulls Athletic Park"].exists, "destination line")
         XCTAssertTrue(app.buttons["Clear route"].exists)
     }
@@ -127,7 +127,7 @@ final class CoreFlowTests: LowbridgeUITestCase {
     func testStartGuidanceAndEnd() {
         launch(["-route", Self.drive])
         waitStatus(["route=1", "navigating=0"], timeout: 120)
-        app.buttons["Start"].tap()
+        app.buttons["start-driving"].tap()
         waitStatus(["navigating=1"], timeout: 30)
         // The location does not move, so the card may still say it waits for a fix; either way the guidance panel is up.
         let card = app.buttons["Unmute voice prompts"].exists || app.staticTexts["Waiting for your location…"].exists
@@ -524,7 +524,7 @@ final class AlongRouteUITests: LowbridgeUITestCase {
         shot("us32-3-after-add")
         let hasStop = status.waitFor(timeout: 60) { v in !v.hasSuffix("stops=") }
         XCTAssertTrue(hasStop, "the stop is in the trip: \(status.value ?? "") (before: \(before ?? "?"))")
-        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 30), "the route is back with the stop in it")
+        XCTAssertTrue(app.buttons["start-driving"].waitForExistence(timeout: 30), "the route is back with the stop in it")
     }
 
     /// Coffee shows other places; a brand chip from the results searches that brand only.
@@ -576,7 +576,7 @@ final class TripStopsUITests: LowbridgeUITestCase {
         waitStatus(["along=closed"], timeout: 30)
         let ok = status.waitForChange(from: before, timeout: 90) { v in v.contains("route=1") && !v.hasSuffix("stops=") }
         XCTAssertTrue(ok, "stop added: \(status.value ?? "")")
-        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["start-driving"].waitForExistence(timeout: 60))
     }
 
     func openTrip() {

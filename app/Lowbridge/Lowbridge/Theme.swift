@@ -149,10 +149,13 @@ enum Theme {
 /// A primary action sized for driving: at least `Theme.Size.driveButton` tall, blue by default, with text.
 struct DriveButtonStyle: ButtonStyle {
     var fill = Theme.goFill
+    /// Stretched across the card.
+    var wide = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.Text.cue)
             .lineLimit(1).fixedSize()
+            .frame(maxWidth: wide ? .infinity : nil)
             .foregroundStyle(.white)
             .padding(.horizontal, 20)
             .frame(minHeight: Theme.Size.driveButton)
