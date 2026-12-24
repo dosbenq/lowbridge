@@ -53,7 +53,7 @@ for mode in (opt("--mph") ?? "plan").split(separator: ",").map(String.init) {
                            longitude: line[seg].longitude + t * (line[seg + 1].longitude - line[seg].longitude))
         guard let p = tracker.update(fix) else { break }
         let v = mode == "plan" ? max(legSpeed(p.step), 4) : (Double(mode) ?? 30) * 0.44704
-        if !p.arrived {
+        if !p.arrived || ms[p.step].type == "arrive" {
             var heard = prompter.guide(route: 1, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: v, at: p.snappedPoint,
                                        features: route.road_features, arrivalSide: side)
             if heard == nil, p.step > 0, ms[p.step].type == "arrive" {

@@ -360,7 +360,8 @@ final class VoicePromptsTests: XCTestCase {
     func testAMiddleLaneIsSaidOnlyWhereTheMapHasTheLanes() {
         let m = exit("Keep right for I-5 N", ".*.", type: "fork")  // lanes mapped 100 m back
         XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 29, d: 700), "Keep right for I-5 N")
-        XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 29, d: 200), "Use the middle lane to keep right for I-5 N")
+        XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 29, d: 200), "Keep right for I-5 N")  // not before the mapped lanes (Astra)
+        XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 29, d: 90), "Use the middle lane to keep right for I-5 N")
     }
 
     func testSaysWhichWayToStart() {
@@ -396,6 +397,33 @@ final class VoiceDriveAuditTests: XCTestCase {
         let j: [String: Any] = ["type": type, "location": ["lat": 0, "lon": 0], "geometry_index": 0, "bearing_before_deg": 0, "bearing_after_deg": 0, "distance_m": dist,
                                 "duration_s": secs, "street_name": "", "ref": "", "destination": "", "destination_ref": "", "exit_ref": "", "instruction": text, "road": road, "distance_before_m": 0]
         return try! JSONDecoder().decode(Maneuver.self, from: JSONSerialization.data(withJSONObject: j))
+    }
+
+    /// Astra, Dec 24: the merge is reached on a slow ramp and left at speed, so the exit right after it is told at the merge.
+    func testAnExitSoonAfterAMergeIsChainedByTheSpeedBetweenThem() {
+        let merge = man("merge", "Merge onto I-635", dist: 280, secs: 10), exit = man("off_ramp", "Take exit 18B", dist: 600, secs: 20)
+        XCTAssertEqual(VoicePrompt.chained(merge, next: exit, legSpeed: 13), "Merge onto I-635, then take exit 18B")
+        XCTAssertEqual(VoicePrompt.chained(man("merge", "Merge onto I-635", dist: 280, secs: 40), next: exit, legSpeed: 13), "Merge onto I-635")
+    }
+
+    func testArrivalIsSaidAtThePlace() {
+        XCTAssertEqual(VoicePrompt.stages(type: "arrive", legSpeed: 12, speed: 25).map(\.distance_m), [50])
+        XCTAssertEqual(VoicePrompt.stages(type: "arrive", legSpeed: 12, speed: 5).map(\.distance_m), [35])
+    }
+
+    func testDirectionOnly() {
+        XCTAssertEqual(VoicePrompt.directionOnly("Turn left onto Main Street"), "Turn left")
+        XCTAssertEqual(VoicePrompt.directionOnly("At the end of the road, turn right onto Oak Avenue"), "Turn right")
+        XCTAssertEqual(VoicePrompt.directionOnly("Keep right to stay on 9th Avenue"), "Keep right")
+        XCTAssertEqual(VoicePrompt.directionOnly("Keep left at the fork for I-85 toward Durham"), "Keep left at the fork")
+    }
+
+    /// A turn a few metres after the one before: only the direction, not a sentence that ends past it.
+    func testATurnOnTopOfTheCarIsToldByItsDirection() {
+        var p = VoicePrompter()
+        let ms = [man("depart", "Head north", dist: 500, secs: 50), man("turn", "Turn right onto A Street", dist: 5, secs: 1),
+                  man("turn", "Turn left onto Martin Luther King Junior Boulevard", dist: 400, secs: 40), man("arrive", "Destination ahead", dist: 0, secs: 0)]
+        XCTAssertEqual(p.guide(route: 1, maneuvers: ms, step: 2, toStep_m: 5, speed_mps: 8, at: nil, arrivalSide: nil)?.text, "Turn left")
     }
 
     func testAFarPromptThatWouldRunIntoTheTurnOneIsSkipped() {  // "In 350 feet, turn right onto Pickett Road", then the same at once

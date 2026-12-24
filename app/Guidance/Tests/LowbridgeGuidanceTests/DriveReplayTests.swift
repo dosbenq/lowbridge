@@ -49,7 +49,7 @@ final class DriveReplayTests: XCTestCase {
         var tracker = RouteTracker(route: routes[0], line: line(routes[0]))
         func speak(_ p: GuidanceProgress, _ i: Int) {
             let ms = tracker.route.maneuvers
-            guard p.step < ms.count, !p.arrived else { return }
+            guard p.step < ms.count, !p.arrived || ms[p.step].type == "arrive" else { return }
             if let s = prompter.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, at: nil, arrivalSide: nil) {
                 out.append("#\(i) say: \(s.text)")
             }
