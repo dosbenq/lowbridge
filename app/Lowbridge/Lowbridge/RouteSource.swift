@@ -1,9 +1,10 @@
+import LowbridgeRegions
 import MapLibre
 
 /// Fills the looks' signature route source (`route` in Looks.swift, `lineMetrics: true`) with the live route:
 /// features by `role`: `route` (whole line), `maneuver` (the short arrow through the upcoming turn), `arrow` (its head,
 /// with `bearing`), `start`, `end`, `alt` (an alternative route, with its `index`; LB-050), `moment` (a lane moment pin, with its number `n`; LB-072). Call again after every
-/// style load: a look switch reloads the source.
+/// style load: a look switch reloads the source. The `route`, `alt` and `maneuver` lines are drawn with their corners rounded.
 enum RouteSource {
     static func apply(_ style: MLNStyle, line: [CLLocationCoordinate2D], next: Int?, start: CLLocationCoordinate2D?,
                       end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = [], alts: [(index: Int, line: [CLLocationCoordinate2D])] = [],
@@ -18,11 +19,13 @@ enum RouteSource {
         func point(_ c: CLLocationCoordinate2D, _ attrs: [String: Any]) {
             let f = MLNPointFeature(); f.coordinate = c; f.attributes = attrs; features.append(f)
         }
-        for a in alts where a.line.count > 1 { polyline(a.line, "alt", a.index) }
+        for a in alts where a.line.count > 1 { polyline(rounded(a.line).line, "alt", a.index) }
         if line.count > 1 {
-            polyline(line, "route")
+            let drawn = rounded(line)
+            polyline(drawn.line, "route")
             if let i = next, i > 0, i < line.count - 1 {  // a short arrow: 35 m before the turn to 45 m after; the line stays blue
-                let back = reach(Array(line[...i].reversed()), 35), ahead = reach(Array(line[i...]), 45)
+                let j = drawn.at[i]  // the same turn on the drawn line, so the arrow lies on it
+                let back = reach(Array(drawn.line[...j].reversed()), 35), ahead = reach(Array(drawn.line[j...]), 45)
                 var arrow: [CLLocationCoordinate2D] = Array(back.reversed())
                 arrow.append(contentsOf: ahead.dropFirst())
                 if arrow.count > 1 {
@@ -37,6 +40,12 @@ enum RouteSource {
         if let end { point(end, ["role": "end"]) }
         if let pin { point(pin, ["role": "pin"]) }  // NAV-21: the place on the card
         src.shape = MLNShapeCollectionFeature(shapes: features)
+    }
+
+    /// The line as drawn, and where each of its vertices went (`RouteSmoothing`).
+    private static func rounded(_ c: [CLLocationCoordinate2D]) -> (line: [CLLocationCoordinate2D], at: [Int]) {
+        let r = RouteSmoothing.roundCorners(c.map { (lat: $0.latitude, lon: $0.longitude) })
+        return (r.line.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }, r.at)
     }
 
     /// `line` from its first point, cut `m` metres along it (between two vertices where need be).
