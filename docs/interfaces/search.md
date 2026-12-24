@@ -364,3 +364,10 @@ the nearest `amenity=fuel` place with `"category": "fuel"` and `"poi": {"amenity
 "cuisine": null, "brand": "BP", "brand_wikidata": "Q152057"}`.
 
 Numbers and ids in the example are illustrative.
+
+## Chargers (`ev-chargers.tsv`)
+
+The index has a charger's name and place only. Plugs, speed and access come from a table bundled with the app
+(`app/Search/Sources/LowbridgeSearch/ev-chargers.tsv`, 218 KB; OpenStreetMap, ODbL), keyed by `osm` id and rebuilt with
+`scripts/ev/build_chargers.py`. A charger tagged private (or `no`, `employees`, `permit`) is left out of category and along-route
+results; a search by name still finds it. The app shows only what is tagged and never says a charger is free, working or available.

@@ -131,6 +131,7 @@ struct AlongRouteSheet: View {
                         row(r, index: i)
                         Divider()
                     }
+                    if rows.contains(where: { $0.chargerLine != nil }) { Text(ChargerInfo.caveat).font(Theme.Text.minimum).foregroundStyle(.secondary).padding(.top, 8) }
                     if let n = state.windowNote { Text(n).font(Theme.Text.minimum).foregroundStyle(.secondary).padding(.top, 8) }
                 }
             }
@@ -142,6 +143,7 @@ struct AlongRouteSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(r.title).font(.headline).lineLimit(1)
                 Text(r.subtitle).font(Theme.Text.secondary).foregroundStyle(.secondary).lineLimit(2)
+                if let c = r.chargerLine { Text(c).font(Theme.Text.minimum).foregroundStyle(.secondary).lineLimit(3) }
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 1) {
