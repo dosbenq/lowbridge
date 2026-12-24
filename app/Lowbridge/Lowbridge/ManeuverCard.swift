@@ -51,8 +51,8 @@ struct ManeuverCard: View {
                         Image(systemName: arrived || p.stopArrival != nil ? "flag.checkered" : m.symbol).font(.system(size: 40, weight: .semibold)).frame(width: 52, height: 52)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(arrived ? "Arrived" : p.stopArrival.map { "Stop \($0)" } ?? RoutePanel.distance(p.toStep_m)).font(Theme.Text.distance)
-                            Text(arrived ? "You have arrived" : m.instruction).font(Theme.Text.instruction).fixedSize(horizontal: false, vertical: true)
+                            Text(arrived ? "You have arrived" : p.stopArrival.map { "Stop \($0)" } ?? RoutePanel.distance(p.toStep_m)).font(Theme.Text.distance).lineLimit(1).minimumScaleFactor(0.7)
+                            if !arrived { Text(m.instruction).font(Theme.Text.instruction).fixedSize(horizontal: false, vertical: true) }
                             if arrived, let s = model.arrivalSession.side {
                                 Label(ArrivalSide.sentence(s), systemImage: s == .right ? "arrow.turn.up.right" : "arrow.turn.up.left").font(Theme.Text.instruction)
                                     .accessibilityElement(children: .ignore).accessibilityLabel(ArrivalSide.sentence(s)).accessibilityIdentifier("arrival-side")  // NAV-24 (US-27)

@@ -66,6 +66,7 @@ public enum Coaching {
                 if signal { return "Check the light. Yield to cars coming toward you and people crossing." }
                 return first + "Yield to cars coming toward you and people crossing."
             }
+            if signal && first.isEmpty { return "Check the light. Look for people crossing." }  // a bear at a signal
             return first.isEmpty ? nil : first + "Look both ways for traffic and people."
         default:
             return first.isEmpty ? nil : first + "Look both ways for traffic and people."

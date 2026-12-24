@@ -8,7 +8,7 @@ enum VehicleMarkerKind: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String { switch self { case .arrow: "Arrow"; case .sedan: "Sedan"; case .suv: "SUV" } }
     /// Points on the screen (width, length) at the default size.
-    var size: CGSize { switch self { case .arrow: CGSize(width: 30, height: 34); case .sedan: CGSize(width: 28, height: 54); case .suv: CGSize(width: 31, height: 56) } }
+    var size: CGSize { switch self { case .arrow: CGSize(width: 30, height: 34); case .sedan: CGSize(width: 24, height: 48); case .suv: CGSize(width: 27, height: 50) } }
 }
 
 struct VehicleMarkerColor: Identifiable, Equatable {
@@ -44,32 +44,15 @@ enum VehicleGlyph {
         body.lineDashPattern = estimated ? [4, 3] : nil
         body.shadowColor = UIColor.black.cgColor; body.shadowOpacity = 0.35; body.shadowRadius = 3; body.shadowOffset = CGSize(width: 0, height: 1)
         guard kind != .arrow else { return [body] }
-        let w = s.width, h = s.height, suv = kind == .suv
-        func layer(_ path: UIBezierPath, _ colour: UIColor) -> CAShapeLayer {
-            let l = CAShapeLayer(); l.frame = r; l.path = path.cgPath; l.fillColor = colour.cgColor; return l
-        }
-        func quad(_ a: (CGFloat, CGFloat), _ b: (CGFloat, CGFloat), _ c: (CGFloat, CGFloat), _ d: (CGFloat, CGFloat)) -> UIBezierPath {
-            let p = UIBezierPath()
-            p.move(to: CGPoint(x: w * a.0, y: h * a.1)); p.addLine(to: CGPoint(x: w * b.0, y: h * b.1))
-            p.addLine(to: CGPoint(x: w * c.0, y: h * c.1)); p.addLine(to: CGPoint(x: w * d.0, y: h * d.1)); p.close()
-            return p
-        }
-        // mirrors sit just outside the body, at the foot of the windscreen
-        let mirrors = UIBezierPath(ovalIn: CGRect(x: -w * 0.12, y: h * 0.33, width: w * 0.2, height: h * 0.06))
-        mirrors.append(UIBezierPath(ovalIn: CGRect(x: w * 0.92, y: h * 0.33, width: w * 0.2, height: h * 0.06)))
-        // glass: windscreen, side windows and rear window around a lighter roof
-        let glass = quad((0.2, 0.29), (0.8, 0.29), (0.72, 0.43), (0.28, 0.43))
-        glass.append(quad((0.12, 0.34), (0.22, 0.45), (0.22, suv ? 0.74 : 0.66), (0.12, suv ? 0.78 : 0.70)))
-        glass.append(quad((0.88, 0.34), (0.78, 0.45), (0.78, suv ? 0.74 : 0.66), (0.88, suv ? 0.78 : 0.70)))
-        glass.append(quad((0.26, suv ? 0.78 : 0.69), (0.74, suv ? 0.78 : 0.69), (0.80, suv ? 0.86 : 0.79), (0.20, suv ? 0.86 : 0.79)))
-        let roof = UIBezierPath(roundedRect: CGRect(x: w * 0.25, y: h * 0.45, width: w * 0.5, height: h * (suv ? 0.30 : 0.22)), cornerRadius: w * 0.14)
-        let head = UIBezierPath(roundedRect: CGRect(x: w * 0.14, y: h * 0.055, width: w * 0.2, height: h * 0.045), cornerRadius: h * 0.02)
-        head.append(UIBezierPath(roundedRect: CGRect(x: w * 0.66, y: h * 0.055, width: w * 0.2, height: h * 0.045), cornerRadius: h * 0.02))
-        let tail = UIBezierPath(roundedRect: CGRect(x: w * 0.12, y: h * 0.925, width: w * 0.22, height: h * 0.035), cornerRadius: 1)
-        tail.append(UIBezierPath(roundedRect: CGRect(x: w * 0.66, y: h * 0.925, width: w * 0.22, height: h * 0.035), cornerRadius: 1))
-        let wing = layer(mirrors, fill); wing.strokeColor = ring.cgColor; wing.lineWidth = 1
-        return [wing, body, layer(glass, UIColor(red: 0.07, green: 0.11, blue: 0.19, alpha: 0.9)), layer(roof, UIColor(white: 1, alpha: 0.22)),
-                layer(head, UIColor(red: 1, green: 0.96, blue: 0.75, alpha: 1)), layer(tail, UIColor(red: 0.93, green: 0.16, blue: 0.2, alpha: 1))]
+        let glass = CAShapeLayer()
+        glass.frame = r
+        let g = UIBezierPath()
+        let w = s.width, h = s.height
+        g.append(UIBezierPath(roundedRect: CGRect(x: w * 0.18, y: h * 0.20, width: w * 0.64, height: h * 0.17), cornerRadius: 3))  // windscreen
+        g.append(UIBezierPath(roundedRect: CGRect(x: w * 0.2, y: h * (kind == .suv ? 0.74 : 0.70), width: w * 0.6, height: h * 0.1), cornerRadius: 2.5))  // rear window
+        glass.path = g.cgPath
+        glass.fillColor = UIColor(white: 0.08, alpha: 0.6).cgColor
+        return [body, glass]
     }
 
     private static func bodyPath(_ kind: VehicleMarkerKind, _ s: CGSize) -> UIBezierPath {
@@ -80,17 +63,20 @@ enum VehicleGlyph {
             p.move(to: CGPoint(x: w / 2, y: 0)); p.addLine(to: CGPoint(x: w, y: h)); p.addLine(to: CGPoint(x: w / 2, y: h * 0.74)); p.addLine(to: CGPoint(x: 0, y: h))
             p.close(); p.lineJoinStyle = .round
             return p
-        case .sedan, .suv:  // a rounded nose; the SUV's tail is squarer
-            let nose: CGFloat = kind == .suv ? 0.11 : 0.17, tail: CGFloat = kind == .suv ? 0.07 : 0.14
+        case .sedan:  // a tapered nose and tail
             let p = UIBezierPath()
             p.move(to: CGPoint(x: w * 0.5, y: 0))
-            p.addCurve(to: CGPoint(x: w * 0.96, y: h * nose), controlPoint1: CGPoint(x: w * 0.82, y: 0), controlPoint2: CGPoint(x: w * 0.94, y: h * 0.04))
-            p.addCurve(to: CGPoint(x: w * 0.96, y: h * (1 - tail)), controlPoint1: CGPoint(x: w * 1.02, y: h * 0.42), controlPoint2: CGPoint(x: w * 1.02, y: h * 0.62))
-            p.addCurve(to: CGPoint(x: w * 0.5, y: h), controlPoint1: CGPoint(x: w * 0.95, y: h * 0.99), controlPoint2: CGPoint(x: w * 0.82, y: h))
-            p.addCurve(to: CGPoint(x: w * 0.04, y: h * (1 - tail)), controlPoint1: CGPoint(x: w * 0.18, y: h), controlPoint2: CGPoint(x: w * 0.05, y: h * 0.99))
-            p.addCurve(to: CGPoint(x: w * 0.04, y: h * nose), controlPoint1: CGPoint(x: -w * 0.02, y: h * 0.62), controlPoint2: CGPoint(x: -w * 0.02, y: h * 0.42))
-            p.addCurve(to: CGPoint(x: w * 0.5, y: 0), controlPoint1: CGPoint(x: w * 0.06, y: h * 0.04), controlPoint2: CGPoint(x: w * 0.18, y: 0))
+            p.addCurve(to: CGPoint(x: w, y: h * 0.22), controlPoint1: CGPoint(x: w * 0.85, y: 0), controlPoint2: CGPoint(x: w, y: h * 0.08))
+            p.addLine(to: CGPoint(x: w, y: h * 0.82))
+            p.addCurve(to: CGPoint(x: w * 0.5, y: h), controlPoint1: CGPoint(x: w, y: h * 0.95), controlPoint2: CGPoint(x: w * 0.85, y: h))
+            p.addCurve(to: CGPoint(x: 0, y: h * 0.82), controlPoint1: CGPoint(x: w * 0.15, y: h), controlPoint2: CGPoint(x: 0, y: h * 0.95))
+            p.addLine(to: CGPoint(x: 0, y: h * 0.22))
+            p.addCurve(to: CGPoint(x: w * 0.5, y: 0), controlPoint1: CGPoint(x: 0, y: h * 0.08), controlPoint2: CGPoint(x: w * 0.15, y: 0))
             p.close()
+            return p
+        case .suv:  // boxier, a squared tail
+            let p = UIBezierPath(roundedRect: CGRect(origin: .zero, size: s), byRoundingCorners: [.topLeft, .topRight], cornerRadii: CGSize(width: w * 0.42, height: h * 0.16))
+            p.append(UIBezierPath(roundedRect: CGRect(x: 0, y: h * 0.5, width: w, height: h * 0.5), byRoundingCorners: [.bottomLeft, .bottomRight], cornerRadii: CGSize(width: 5, height: 5)))
             return p
         }
     }
