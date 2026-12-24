@@ -128,7 +128,7 @@ sharp left and right are `turn` with that modifier; fork keep left/right is `for
 | `continue` | `Continue[ onto <road>]` |
 | `u_turn` | `Make a U-turn[ onto <road>]` |
 | `off_ramp` | `Take exit <exit_ref>` (or `Take the exit`) + sign, else `[ onto <road>]` |
-| `on_ramp` | `Turn left onto the ramp` / `Take the ramp on the right` / `Take the ramp` + sign, else `[ onto <road of the merge that follows>]` |
+| `on_ramp` | `Turn left onto the ramp` / `Take the ramp on the right` / `Take the ramp` + sign; with no sign, the ramp is named by the road of the merge that follows (else its own): `Turn right onto the NC-147 ramp`, `Take the NC-147 ramp on the left` |
 | `fork`, `keep` | `Keep <left or right>[ to take exit <exit_ref>]` + sign, else `[ onto <road>]` |
 | `merge` | `Merge[ onto <road>]` |
 | `roundabout` | `At the roundabout, take the <n>th exit[ onto <road>]` |

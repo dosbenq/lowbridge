@@ -207,8 +207,12 @@ func instruction(_ m: Maneuver, ahead: String = "", prefer: [String] = []) -> St
         return "Keep \(side)" + (m.exit_ref.isEmpty ? "" : " to take exit \(m.exit_ref)") + (sign.isEmpty ? onto : sign)
     case "merge": return "Merge" + onto
     case "on_ramp":
-        let verb = mod == "straight" ? "Take the ramp" : mod.hasPrefix("slight") ? "Take the ramp on the \(side)" : "Turn \(side) onto the ramp"
-        return verb + (sign.isEmpty ? (ahead.isEmpty ? onto : " onto \(ahead)") : sign)
+        // A signed ramp is named by its sign; an unsigned one by the road it leads to: "the NC-147 ramp".
+        var name = sign.isEmpty ? (ahead.isEmpty ? m.road : ahead) : ""
+        if name.hasPrefix("The ") { name.removeFirst(4) }
+        let ramp = name.isEmpty ? "the ramp" : "the \(name) ramp"
+        let verb = mod == "straight" ? "Take \(ramp)" : mod.hasPrefix("slight") ? "Take \(ramp) on the \(side)" : "Turn \(side) onto \(ramp)"
+        return verb + sign
     case "off_ramp": return (m.exit_ref.isEmpty ? "Take the exit" : "Take exit \(m.exit_ref)") + (sign.isEmpty ? onto : sign)
     case "roundabout":
         let n = m.roundabout_exit ?? 1, sfx = n % 10 == 1 && n != 11 ? "st" : n % 10 == 2 && n != 12 ? "nd" : n % 10 == 3 && n != 13 ? "rd" : "th"

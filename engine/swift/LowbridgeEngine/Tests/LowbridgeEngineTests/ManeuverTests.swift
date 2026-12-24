@@ -26,6 +26,23 @@ final class ManeuverTests: XCTestCase {
         XCTAssertEqual(firstExitRef("22A-E"), "22A-E")
     }
 
+    /// An unsigned ramp is "the <road> ramp"; a signed one keeps "for … toward …".
+    func testRampWording() {
+        XCTAssertEqual(instruction(man("on_ramp", "right"), ahead: "NC-147"), "Turn right onto the NC-147 ramp")
+        XCTAssertEqual(instruction(man("on_ramp", "straight", road: "The Parkway")), "Take the Parkway ramp")
+        XCTAssertEqual(instruction(man("on_ramp", "slight_left"), ahead: "I-40 W"), "Take the I-40 W ramp on the left")
+        XCTAssertEqual(instruction(man("on_ramp", "left")), "Turn left onto the ramp")
+        XCTAssertEqual(instruction(man("on_ramp", "right", destinationRef: "I 40 West", destination: "Chapel Hill"), ahead: "I-40 W"),
+                       "Turn right onto the ramp for I-40 W toward Chapel Hill")
+    }
+
+    /// A maneuver with only what the instruction text reads.
+    func man(_ type: String, _ mod: String?, road: String = "", destinationRef: String = "", destination: String = "", exit: String = "") -> Maneuver {
+        Maneuver(type: type, modifier: mod, location: Coordinate(lat: 0, lon: 0), geometry_index: 0, bearing_before_deg: 0, bearing_after_deg: 0,
+                 distance_m: 0, duration_s: 0, street_name: road, ref: "", destination: destination, destination_ref: destinationRef, exit_ref: exit,
+                 roundabout_exit: nil, instruction: "", road: road, distance_before_m: 0, lane_guidance: nil)
+    }
+
     /// NAV-6: a route over a toll road says so once, by the road's ref, and says nothing when there is none.
     func testTollRoadWarning() throws {
         var f = Fixture(); f.signs = true
