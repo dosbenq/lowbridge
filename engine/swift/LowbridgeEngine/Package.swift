@@ -17,7 +17,7 @@ let package = Package(
         // (about 1-3 s in Release), so a Debug run of the app looked hung. unsafeFlags are accepted for local packages (the app
         // references this one by path). Debuggability of the engine's own code is the cost; breakpoints still work, locals may be optimised away.
         // To step through the engine, comment the next line out.
-        .target(name: "LowbridgeEngine", swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
+        .target(name: "LowbridgeEngine", resources: [.copy("Resources/timed_roads.txt")], swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         .executableTarget(name: "lowbridge-route", dependencies: ["LowbridgeEngine"]),
         .executableTarget(name: "lowbridge-traffic", dependencies: ["LowbridgeEngine"]),
         .executableTarget(name: "lowbridge-cells", dependencies: ["LowbridgeEngine"]),

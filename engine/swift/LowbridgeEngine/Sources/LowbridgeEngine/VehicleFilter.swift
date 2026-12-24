@@ -18,6 +18,7 @@ struct Block {
     var vehicle: Double? = nil
     var conditional = false, assumed = false
     var missing: String? = nil  // request field that was omitted, so the limit could not be checked
+    var timed: TimedRoads.Kind? = nil  // closed because it changes by the hour (TimedRoads.swift), not for this vehicle
 
     /// A limit checked against a known value that rests on an omitted field (an axle-count condition) names it too.
     var text: String { body + (vehicle != nil ? missing.map { " (\($0) not given)" } ?? "" : "") }
@@ -28,6 +29,7 @@ struct Block {
         let gap = missing.map { " (\($0) not given)" } ?? ""  // an omitted field is named, never shown as 0
         let when = (conditional ? " at this time" : "") + gap
         let v = vehicle ?? 0, vh = vehicle == nil ? "\(missing ?? "") not given" : ""
+        if let t = timed { return t.reason }
         switch limit {
         case "maxheight": return "\(ftIn(value)) clearance, vehicle " + (vh.isEmpty ? ftIn(v) : vh)
         case "maxwidth": return "\(ftIn(value)) wide, vehicle " + (vh.isEmpty ? ftIn(v) : vh)

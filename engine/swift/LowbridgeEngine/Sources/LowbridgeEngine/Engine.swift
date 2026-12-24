@@ -112,6 +112,9 @@ public final class Engine {
         let m = IntersectionModel(graph, intersectionParams, towns: towns); intersectionModel = m; return m
     }
     var avoidCache: [String: EdgeCosts] = [:]
+    /// Way ids of roads whose direction or access changes by the hour (TimedRoads.swift). Set before the first route.
+    var timedRoads = TimedRoads.bundled
+    lazy var timedEdges: [UInt32] = timedRoads.isEmpty ? [] : (0..<graph.edgeCount).filter { timedRoads[graph.wayId($0)] != nil }.map(UInt32.init)
     /// Requests run one at a time: the search scratch (`router`), `avoidCache` and the lazy indexes are shared and not thread safe.
     /// Everything else a request produces (its cost model, its alternatives) is local to it and comes back in the result (#148).
     let requestLock = NSLock()
@@ -142,6 +145,7 @@ public final class Engine {
             if !snapBuilt { snapBuilt = true; snapIndex = SnapIndex(graph) { progress?($0 * 0.8) } }  // the index is most of the work
             progress?(0.8)
             _ = condEdges
+            _ = timedEdges
             _ = intersections  // the default cost model (route.md 1.11): built here, not on the first request (#198)
             progress?(0.9)
             router.reserve()  // and its edge-based label buffers
@@ -322,7 +326,8 @@ public final class Engine {
         return out
     }
 
-    private func computeNearest(_ req: RouteRequest, _ ctx: RequestContext, at override: Date?, addTripConstant: Bool) throws -> Computed {
+    /// `useTimed`: the search may use roads that change direction or close by the hour (set when there is no other way).
+    private func computeNearest(_ req: RouteRequest, _ ctx: RequestContext, at override: Date?, addTripConstant: Bool, useTimed: Bool = false) throws -> Computed {
         if let w = req.waypoints, !w.isEmpty { return Computed(route: try computeVia(req, w, ctx)) }  // Waypoints.swift
         if ctx.cancelled { throw RouteError.cancelled }
         func bad(_ m: String) -> RouteError { RouteError(code: "invalid_request", message: m) }
@@ -342,7 +347,8 @@ public final class Engine {
         }
         let setup = try searchSetup(req, ctx, departure: departure, cm: cm, at: override)
         var o = setup.o
-        let (fallback, avoid, vf, vehBlocks) = (setup.fallback, setup.avoid, setup.vf, setup.vehBlocks)
+        let (fallback, avoid, vf) = (setup.fallback, setup.avoid, setup.vf)
+        var vehBlocks = setup.vehBlocks
         let chosenBy = o.choice ?? o.costs  // the times the search compares
         let reportTurns = ctx.calmScale != nil ? intersections : o.turns  // times and hard turns are the ordinary model's, also for a calm search (ND-6)
         func ex(_ e: Int) -> Int64 { o.searchCosts.map { Int64($0.wt[e]) - Int64(chosenBy?.wt[e] ?? graph.weightMs(e)) } ?? 0 }  // penalty on edge e
@@ -352,6 +358,13 @@ public final class Engine {
         }
         // Destination-only roads stay open only at the two ends (VehicleAccess.swift); `free` keeps them closed too.
         let sides = { (s: Snap) -> [Int] in [s.edge] + (self.graph.twin(s.edge).map { [$0] } ?? []) }
+        // Roads that change by the hour are closed after the ends are snapped, so a car already on one is not moved off it.
+        var closedByTime = false
+        if !useTimed {
+            for (e, b) in timedBlocks(ends: Set((sides(so) + sides(sd)).map { graph.wayId($0) })) where vehBlocks[e] == nil {
+                vehBlocks[e] = b; o.blocked.insert(e); closedByTime = true
+            }
+        }
         let destClosed = vf.closedDestinationOnly(limitEdges, origin: sides(so), destination: sides(sd))
         var free = o
         let hard = o.blocked  // closed whatever the destination-only rule says
@@ -410,6 +423,8 @@ public final class Engine {
                 if r == nil && ctx.cancelled { throw RouteError.cancelled }
             }
         }
+        // Only roads that change by the hour may stand in the way: use them, and say what to check (`timedWarnings`).
+        if r == nil && closedByTime { return try computeNearest(req, ctx, at: override, addTripConstant: addTripConstant, useTimed: true) }
         guard let r else {
             if hit.isEmpty {
                 var u = o; u.blocked.subtract(destClosed)
@@ -418,10 +433,11 @@ public final class Engine {
             }
             throw noLegalRoute(hit, vehBlocks, vf, closed: o.blocked, outNodes: outNodes, inNodes: inNodes)
         }
-        let warn = hit.map { (e, b) -> Warning in
+        var seenTimed = Set<String>()  // a road that changes by the hour is many ways: one warning a name
+        let warn = hit.filter { $0.1.timed == nil || seenTimed.insert(roadName($0.0) ?? "").inserted }.map { (e, b) -> Warning in
             let name = roadName(e) ?? "an unnamed road"
             let p = graph.coord(node: graph.source(e))
-            return Warning(code: b.missing != nil ? "unverified_limits" : b.assumed ? "conditional_assumed" : "restriction_detour",
+            return Warning(code: b.timed != nil ? "timed_road_avoided" : b.missing != nil ? "unverified_limits" : b.assumed ? "conditional_assumed" : "restriction_detour",
                            message: "Avoids \(name): " + b.text, location: Coordinate(lat: p.lat, lon: p.lon), maneuver_index: nil, osm_way_id: graph.wayId(e))
         }
         let dest = [(so, "origin", req.origin), (sd, "destination", req.destination)].filter { vf.destinationOnly($0.0.edge) }.map {
@@ -456,6 +472,7 @@ public final class Engine {
             if ctx.tollUnavoidable { shown.tolls = true }
             extra += avoidWarnings(shown, r.edges)
             extra += tollWarnings(shown, r.edges)
+            extra += timedWarnings(r.edges)
             route.warnings += extra
             return route
         }

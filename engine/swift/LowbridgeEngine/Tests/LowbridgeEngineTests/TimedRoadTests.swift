@@ -1,0 +1,61 @@
+import XCTest
+@testable import LowbridgeEngine
+
+/// Roads whose direction or access changes by the hour are kept off, with the reason, until the engine can follow the hours.
+final class TimedRoadTests: XCTestCase {
+    // Express road 2 -> 3 (100 s, way 7) next to a slow way round 2 -> 0 -> 1 -> 3 (302 s); `detour: false` removes it.
+    func engine(detour: Bool = true, kind: TimedRoads.Kind = .reversible) throws -> Engine {
+        var f = Fixture()
+        f.nodes = [(35.90, -78.90), (35.945, -78.90), (35.90, -78.899), (35.945, -78.899)]
+        f.edge(2, 3, 100_000, name: "Express Lanes")
+        f.edges[0].way = 7
+        f.road(2, 0, 1_000); f.road(3, 1, 1_000)
+        if detour { f.road(0, 1, 300_000, name: "Slow Road") }
+        let p = tmpPath("timed"); try f.write(p)
+        let e = try Engine(graphPath: p, intersectionParams: .atTheLimit)
+        e.timedRoads = [7: kind]
+        return e
+    }
+    // The ends sit on the short links, so neither is on the timed road itself.
+    let trip = RouteRequest(origin: Coordinate(lat: 35.90, lon: -78.8995), destination: Coordinate(lat: 35.945, lon: -78.8995))
+
+    func testKeepsOffTheTimedRoadAndSaysWhy() throws {
+        let r = try XCTUnwrap(engine().route(trip).route)
+        XCTAssertGreaterThan(r.duration_s, 290)
+        XCTAssertEqual(r.warnings.map { $0.code }, ["timed_road_avoided"])
+        XCTAssertEqual(r.warnings[0].message, "Avoids Express Lanes: its direction changes by time of day")
+        XCTAssertEqual(r.warnings[0].osm_way_id, 7)
+    }
+
+    func testReasonFollowsTheKind() throws {
+        for kind in [TimedRoads.Kind.hourlyOneWay, .closedAtTimes] {
+            let r = try XCTUnwrap(engine(kind: kind).route(trip).route)
+            XCTAssertEqual(r.warnings.map { $0.message }, ["Avoids Express Lanes: \(kind.reason)"])
+        }
+    }
+
+    func testUsesItWhenThereIsNoOtherWayAndSaysWhatToCheck() throws {
+        let r = try XCTUnwrap(engine(detour: false).route(trip).route)
+        XCTAssertEqual(r.warnings.map { $0.code }, ["timed_road_used"])
+        XCTAssertTrue(r.warnings[0].message.contains("Express Lanes"))
+        XCTAssertTrue(r.warnings[0].message.contains("check the signs"))
+        XCTAssertFalse(r.warnings[0].message.lowercased().contains("safe"))
+    }
+
+    func testATripThatStartsOnTheTimedRoadIsNotMovedOffIt() throws {
+        let r = try XCTUnwrap(engine().route(RouteRequest(origin: Coordinate(lat: 35.91, lon: -78.899), destination: Coordinate(lat: 35.945, lon: -78.8995))).route)
+        XCTAssertLessThan(r.duration_s, 110)
+        XCTAssertEqual(r.warnings.map { $0.code }, ["timed_road_used"])
+    }
+
+    func testAListWithoutTheRoadChangesNothing() throws {
+        let e = try engine(); e.timedRoads = [99: .reversible]
+        let r = try XCTUnwrap(e.route(trip).route)
+        XCTAssertLessThan(r.duration_s, 110)
+        XCTAssertTrue(r.warnings.isEmpty)
+    }
+
+    func testListParsing() {
+        XCTAssertEqual(TimedRoads.parse("# comment\n12 r\n13 o\n14 c\nbad line\n"), [12: .reversible, 13: .hourlyOneWay, 14: .closedAtTimes])
+    }
+}
