@@ -76,7 +76,7 @@ public enum Coaching {
     /// The line for a warning (script situations 4, 5, 6, 11, 13, 14), or nil when it needs no coaching.
     public static func warningLine(_ w: RoadWarning) -> String? {
         switch w.kind {
-        case .stop: return w.detail == "all" ? "Four-way stop. Stop, then go in order." : "Stop sign ahead. Stop fully."
+        case .stop: return w.detail == "all" ? "All-way stop. Stop fully. Check traffic and people." : "Stop sign ahead. Stop fully."
         case .giveWay: return "Yield ahead. Slow down."
         case .signals: return "Light ahead."
         case .railCrossing: return "Railroad crossing. Look both ways."

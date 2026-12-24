@@ -76,7 +76,7 @@ final class NewDriverCuesTests: XCTestCase {
         XCTAssertEqual(m("roundabout", nil, exit: 2), "Roundabout. Yield, take the second exit.")
         XCTAssertEqual(m("merge", nil), "Merging. Match traffic speed. Signal.")
         XCTAssertEqual(m("off ramp", "slight right"), "Exit right. Signal now.")
-        XCTAssertEqual(Coaching.warningLine(warning(.stop, at: 0, detail: "all")), "Four-way stop. Stop, then go in order.")
+        XCTAssertEqual(Coaching.warningLine(warning(.stop, at: 0, detail: "all")), "All-way stop. Stop fully. Check traffic and people.")
         XCTAssertEqual(Coaching.warningLine(warning(.stop, at: 0)), "Stop sign ahead. Stop fully.")
         XCTAssertEqual(Coaching.warningLine(warning(.giveWay, at: 0)), "Yield ahead. Slow down.")
         XCTAssertEqual(Coaching.warningLine(warning(.schoolZone, at: 0)), "School zone. Slow down.")
@@ -140,7 +140,7 @@ final class NewDriverCuesTests: XCTestCase {
 
     func testOneCuePerJunctionAndAStopSignTakesIt() {
         let r = drive(level: .newToUS, type: "turn", modifier: "left", warnings: [warning(.stop, at: 1000, detail: "all")])
-        XCTAssertEqual(r.map(\.text), ["Four-way stop. Stop, then go in order."])
+        XCTAssertEqual(r.map(\.text), ["All-way stop. Stop fully. Check traffic and people."])
     }
 
     func testBeginnersGetLightAheadOncePerTrip() {

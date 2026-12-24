@@ -68,7 +68,10 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
                 let close = zip(alts, altTurns).filter { abs($0.1) < 45 }
                 let onlyRamps = close.allSatisfy { g.flags($0.0) & EdgeFlag.link != 0 }
                 let minor = close.allSatisfy { (g.flags($0.0) & EdgeFlag.link != 0 || g.roadClass($0.0) > g.roadClass(e)) && abs(turn) <= abs($0.1) }
-                type = lkA ? "fork" : (sameRoad && ((abs(turn) < 20 && onlyRamps) || minor) ? nil : "keep")
+                // Both ways round a tram island or a traffic island meet again at once: nothing to choose.
+                let island = { sameRoad && close.allSatisfy { x in
+                    (g.label(x.0).name.isEmpty || g.label(x.0).name == lb.name) && g.flags(x.0) & EdgeFlag.link == 0 && rejoins(g, x.0, from: v, pieces[i...].map(\.e)) } }
+                type = lkA ? "fork" : (sameRoad && ((abs(turn) < 20 && onlyRamps) || minor) || island() ? nil : "keep")
             } else if lkA {
                 type = nil
             } else if sameRoad {
@@ -171,6 +174,27 @@ func roadEnds(_ g: Graph, _ a: Int, partly: PartlyLoaded? = nil) -> Bool {
     return left && right
 }
 
+/// Does the road starting on edge `x` at node `from` come back to the route (`ahead`, its edges from the same node) within
+/// `islandM`? Both ways are then measured: the route's own way to the meeting point must be as short.
+func rejoins(_ g: Graph, _ x: Int, from: Int, _ ahead: [Int]) -> Bool {
+    var on: Set<Int> = [], run = 0.0
+    for e in ahead {
+        run += g.lengthM(e)
+        if run > islandM { break }
+        on.insert(g.target(e))
+    }
+    var todo = [(e: x, d: g.lengthM(x))], seen: Set<Int> = [from]
+    while let (e, d) = todo.popLast() {
+        let n = g.target(e)
+        if d > islandM { continue }
+        if on.contains(n) { return true }
+        guard seen.insert(n).inserted else { continue }
+        todo += g.outEdges(n).filter { g.target($0) != g.source(e) }.map { (e: $0, d: d + g.lengthM($0)) }
+    }
+    return false
+}
+let islandM = 120.0
+
 /// The same street name, but for a leading compass word: "West Carver Street" runs on as "East Carver Street", "Broadway"
 /// as "North Broadway". Where only one of the two words is left without it, the word must be added or dropped and the rest
 /// must be a name: "North Street" and "South Street" stay two streets, and so do "North Street" and "Street".
@@ -266,8 +290,9 @@ func signList(_ s: String) -> String { s.split(separator: ";").map { $0.trimming
 /// direction only from a sign (`destination:ref` "I 40 East" on this or the previous maneuver).
 func roadName(_ m: Maneuver, motorway: Bool, hints: [String]) -> String {
     let refs = signRefs(m.ref).map { r -> String in
-        guard let h = hints.first(where: { $0.hasPrefix(r + " ") && $0.count == r.count + 2 }) else { return r }
-        return h
+        // A sign listing both ways ("I 90 East;I 90 West") does not say which one is taken: the road goes without a direction.
+        let ways = Set(hints.filter { $0.hasPrefix(r + " ") && $0.count == r.count + 2 })
+        return ways.count == 1 ? ways.first! : r
     }.joined(separator: " / ")
     return motorway && !refs.isEmpty ? refs : m.street_name.isEmpty ? refs : m.street_name
 }
