@@ -154,6 +154,8 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         var peek = prompter
         if peek.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: nil, features: features, arrivalSide: nil) != nil { lastTurnDue = Date() }
         let busy = synth.isSpeaking || Date().timeIntervalSince(lastTurnDue) < RoadWarningAnnouncer.clearAfter_s
+        // The warnings and cues keep clear of the turn the voice is about to tell: past a silent "continue", as `guide` looks.
+        let d = d + maneuvers[step..<VoicePrompt.spokenStep(maneuvers, from: step)].reduce(0) { $0 + $1.distance_m }
         warner.enabled = enabled; warner.muted = muted
         guard let p = warner.update(sel, traveled_m: t, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: busy, metric: metric) else {
             if let cs, let c = coach.update(cs, warnings: warnings, traveled_m: t, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: busy) {

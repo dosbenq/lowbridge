@@ -134,6 +134,17 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertEqual(VoicePrompt.brief("Take the NC-147 / US-15 ramp on the right"), "Take the NC-147 ramp on the right")
     }
 
+    /// Far out, the last prompt keeps its distance: a bare "Take exit 4A" a quarter mile early can be taken for the exit before it.
+    func testTheLastPromptSaysHowFarWhenItIsFar() {
+        func say(_ d: Double, _ v: Double) -> String? {
+            var p = VoicePrompter()
+            _ = p.update(route: 1, step: 1, type: "off_ramp", instruction: "Take exit 4A", legSpeed: v, toStep_m: 700)
+            return p.update(route: 1, step: 1, type: "off_ramp", instruction: "Take exit 4A", legSpeed: v, toStep_m: d)?.text
+        }
+        XCTAssertEqual(say(345, 29), "In a quarter mile, take exit 4A")
+        XCTAssertEqual(say(58, 8), "Take exit 4A")
+    }
+
     func testStayOnWithLanes() {
         XCTAssertEqual(VoicePrompt.sentence(exit("Keep right to stay on 9th Avenue", "..**", type: "keep"), next: nil, legSpeed: 15, d: 100), "Use the right 2 lanes to stay on 9th Avenue")
         XCTAssertEqual(VoicePrompt.brief("Keep left to stay on I-40 E / I-85 S"), "Keep left to stay on I-40 E")
@@ -160,7 +171,7 @@ final class VoicePromptsTests: XCTestCase {
     func testHighwayPromptDistances() {
         var p = VoicePrompter()
         let said = [4000.0, 3300, 3100, 2000, 1600, 900, 700, 320, 100].map { say(&p, d: $0, speed: 27)?.text }
-        XCTAssertEqual(said, [nil, nil, "In 2 miles, take exit 4A", nil, "In 1 mile, take exit 4A", nil, nil, "Take exit 4A", nil])
+        XCTAssertEqual(said, [nil, nil, "In 2 miles, take exit 4A", nil, "In 1 mile, take exit 4A", nil, nil, "In a quarter mile, take exit 4A", nil])
     }
 
     func testCityPromptDistances() {
