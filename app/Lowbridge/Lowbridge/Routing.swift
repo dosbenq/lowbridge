@@ -455,7 +455,8 @@ final class RouteModel {
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
         print("ROUTE_FIRST", timing!)
         if let r = resp.route {
-            routes = [r]; selected = 0
+            // Beginner: the calmer route and the fastest are both in this first answer, so nothing has to be searched twice.
+            routes = (r.tradeoff != nil ? resp.routes : nil) ?? [r]; selected = 0
             StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)  // reached stops are not routed again
             setRoute(r)
             stretchDone()
@@ -466,7 +467,9 @@ final class RouteModel {
                 Task {
                     let r = await refineArriveBy(mine, gen, r, o, d)  // NAV-22: arrive-by finds its departure first
                     await applyLiveTraffic(mine, r, o, d)  // LB-199: then the same request again with live speeds, when there is a key
-                    if stops.isEmpty { await addAlternatives(mine, o, d) }  // LB-050: none with stops
+                    // LB-050: none with stops. A calm request has no other alternatives, and asking joins every road again for nothing.
+                    if stops.isEmpty && (planOptions?.calm != true || (traffic != nil && routes.count == 1)) { await addAlternatives(mine, o, d) }
+                    else if routes.count > 1 && mine == seq { fitChoices() }
                 }
             }
         } else {
