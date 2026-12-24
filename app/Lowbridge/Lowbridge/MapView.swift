@@ -59,7 +59,7 @@ struct MapView: UIViewRepresentable {
         map.compassViewPosition = .topRight  // top-left holds the Driving help button; the menu button sits above the compass
         map.compassViewMargins = CGPoint(x: 14, y: 68)
         map.minimumZoomLevel = 0  // WW-3: the bundled world skeleton lets the map zoom out to the whole globe
-        map.maximumZoomLevel = 19
+        map.maximumZoomLevel = Coordinator.freeMaxZoom
         map.showsUserLocation = true  // the current (simulated) location is the default start
         let spy = TouchSpy(target: nil, action: nil)  // LB-097: a finger on the map holds off the auto-recenter
         spy.onTouch = { [weak c = context.coordinator] down in c?.touch(down: down) }
@@ -136,6 +136,7 @@ struct MapView: UIViewRepresentable {
         private var phase = "", benchStarted = false
         private var pinch: PinchBench?, reload: ReloadBench?
         var puck: VehicleMarkerView?
+        static let freeMaxZoom = 19.0, guidanceMaxZoom = 21.0  // the lane camera needs more than 19
         private var lastFix = 0.0
         /// LB-097: follow or free camera. The lane stage camera (LB-068) is part of `follow(_:_:)`, so it stops with it;
         /// anything else that moves the camera on a fix must also ask `camera.follows`.
@@ -289,13 +290,14 @@ struct MapView: UIViewRepresentable {
                 map.addSubview(v)
                 puck = v
                 map.userTrackingMode = .none
+                map.maximumZoomLevel = Self.guidanceMaxZoom
                 if let style = map.style { setRouteWidth(style, Self.guidingWidth) }
                 map.setContentInset(UIEdgeInsets(top: map.bounds.height * 0.35, left: 0, bottom: 0, right: 0), animated: false, completionHandler: nil)
             }
             guard camera.follows else { puck?.isHidden = true; return }  // free mode: the map stays where the driver put it
             puck?.isHidden = false
             puck?.center = CGPoint(x: map.bounds.midX, y: map.bounds.height * 0.35 + map.bounds.height * 0.65 / 2)
-            let (across, pitch) = lanes.camera(dt: dt * 1.05)  // LB-068: toward the low lane camera in the lane stage (only while following, LB-097)
+            let (across, pitch) = lanes.camera(dt: dt * 1.05, progress: p, size: map.bounds.size)  // LB-068: toward the low lane camera in the lane stage (only while following, LB-097)
             let cam = MLNMapCamera(lookingAtCenter: p.snapped, acrossDistance: across, pitch: pitch, heading: p.bearing)
             if let ease {  // Recenter: ease back to the follow camera
                 map.setCamera(cam, withDuration: ease, animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut))
@@ -362,6 +364,7 @@ struct MapView: UIViewRepresentable {
             if !camera.follows { setFree(false) }
             camera.reset(); lastProgress = nil; lastSnapped = nil
             puck?.removeFromSuperview(); puck = nil
+            map.maximumZoomLevel = Self.freeMaxZoom
             if let style = map.style { setRouteWidth(style, 1) }
             map.setContentInset(.zero, animated: false, completionHandler: nil)
             let cam = map.camera; cam.pitch = 0; cam.heading = 0

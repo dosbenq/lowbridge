@@ -99,20 +99,70 @@ final class LaneStageDriver {
         LaneStageLayers.fade(style, on: stage?.showLanes == true, seconds: 0)
     }
 
-    /// Camera for the next `dt` seconds of following: the cruise camera (700 m across, 55°) blended toward the low lane
-    /// camera by the stage mix, evaluated where the animation ends.
-    func camera(dt: Double) -> (across: Double, pitch: Double) {
-        let now = CACurrentMediaTime()
-        mix.advance(on: stage?.showLanes == true, dt: now - lastCamera)
-        lastCamera = now
-        let m = mix.peek(on: stage?.showLanes == true, dt: dt)
-        return (exp(log(700) + (log(Self.laneAcross_m) - log(700)) * m), 55 + (Self.lanePitch - 55) * m)
+    static let lanePitch = 60.0
+    private var lastLaneID: String?
+    private var lastLaneWidth = 12.0
+    private var lastLaneDistance = 60.0
+
+    /// Ground width wanted at the car, in metres: both branches and the gore fit between the car and 60 m ahead. The
+    /// polygons' edges are clipped at those distances because the engine simplifies straight runs.
+    private func laneWidth(_ c: LaneCorridor, progress p: GuidanceProgress, size: CGSize) -> Double {
+        let w = Double(size.width), h = Double(size.height)
+        let k = w * sin(Self.lanePitch * .pi / 180) / (1.5 * h)  // how much wider the view is per metre ahead
+        let origin = p.snappedPoint, north = 111_319.49, east = north * cos(origin.latitude * .pi / 180)
+        let heading = p.bearing * .pi / 180, co = cos(heading), si = sin(heading)
+        func local(_ q: [Double]) -> SIMD2<Double> {  // x right of the car, y ahead of it
+            let e = (q[0] - origin.longitude) * east, n = (q[1] - origin.latitude) * north
+            return SIMD2(e * co - n * si, e * si + n * co)
+        }
+        var width = 12.0, found = false
+        func include(_ q: SIMD2<Double>) {
+            width = max(width, 2 * abs(q.x) / (q.y < 0 ? 0.90 : 0.70) - k * q.y)
+            found = true
+        }
+        func scan(_ line: [[Double]]) {
+            var previous: SIMD2<Double>?
+            for coord in line where coord.count >= 2 {
+                let b = local(coord)
+                if b.y >= -8 && b.y <= 60 { include(b) }
+                if let a = previous {
+                    for y in [-8.0, 0.0, 60.0] where (a.y - y) * (b.y - y) < 0 {
+                        let t = (y - a.y) / (b.y - a.y)
+                        include(SIMD2(a.x + (b.x - a.x) * t, y))
+                    }
+                }
+                previous = b
+            }
+        }
+        for lane in c.lanes { scan(lane.polygon) }
+        if let gore = c.gore { scan(gore.polygon) }
+        for mark in c.markings { scan(mark.line) }
+        // start pulling back before the route's bearing swings onto the branch at the junction
+        if p.step == c.maneuver_index { width = max(width, 35 - 0.5 * p.toStep_m) }
+        return found && width.isFinite ? width : 48
     }
 
-    /// The lane camera. The prototype's chase camera (8 m up, 19 m behind, looking 34 m ahead) is about 81° of pitch;
-    /// MapLibre Native 7.1 stops at 60°, so the lane camera is 60°, about 45 m across at the car (zoom 19).
-    static let lanePitch = 60.0
-    static let laneAcross_m = 45.0
+    /// Camera for the next `dt` seconds of following: the cruise camera (700 m, 55°) blended toward the lane camera by the
+    /// stage mix. `across` is MapLibre's eye-to-centre distance, not the width of road on screen: the width wanted is
+    /// converted here (30° vertical field of view), and the map's zoom limit is 21 while following.
+    func camera(dt: Double, progress p: GuidanceProgress, size: CGSize) -> (across: Double, pitch: Double) {
+        let now = CACurrentMediaTime()
+        let elapsed = max(0, now - lastCamera)
+        let on = stage?.showLanes == true
+        mix.advance(on: on, dt: elapsed)
+        lastCamera = now
+        let m = mix.peek(on: on, dt: dt)
+        if let stage, on, size.width > 0, size.height > 0 {
+            let wanted = laneWidth(stage.corridor, progress: p, size: size)
+            // widen at once; tighten at most 0.15 zoom levels a second within the same stage
+            if lastLaneID == stage.id { lastLaneWidth = max(wanted, lastLaneWidth * pow(2, -0.15 * elapsed)) }
+            else { lastLaneWidth = wanted; lastLaneID = stage.id }
+            lastLaneDistance = lastLaneWidth * Double(size.height / size.width) / (2 * tan(Double.pi / 12))
+        } else if mix.progress == 0 {
+            lastLaneID = nil
+        }
+        return (exp(log(700) + (log(lastLaneDistance) - log(700)) * m), 55 + (Self.lanePitch - 55) * m)
+    }
 }
 
 /// MapLibre layers for a lane corridor (route.md "Lane corridors", LB-066): lane strips, target lanes in blue with
@@ -122,7 +172,7 @@ enum LaneStageLayers {
     static let source = "lane_stage"
     static let markerSourceID = "lane_stage_markers"
     static let pathSourceID = "lane_stage_path"
-    static let layers = ["lane_asphalt", "lane_gore", "lane_gore_hatch", "lane_target", "lane_chevrons",
+    static let layers = ["lane_scrim", "lane_asphalt", "lane_gore", "lane_gore_hatch", "lane_target", "lane_chevrons",
                          "lane_marks_solid", "lane_marks_dashed", "lane_arrows", "lane_road_markers", "lane_move_path"]
     /// The route layers faded out while lanes are drawn (their own opacities are restored after).
     static let routeLayers = ["route_glow", "route_casing", "route_line", "route_core", "maneuver_casing", "maneuver"]
@@ -179,10 +229,12 @@ enum LaneStageLayers {
         dashed.predicate = NSPredicate(format: "role == 'mark' AND dashed == YES")
         for l in [solid, dashed] {
             l.lineColor = paint
-            l.lineWidth = metres(0.18, image: 1)
             l.lineCap = NSExpression(forConstantValue: "butt")
+            l.lineJoin = NSExpression(forConstantValue: "round")
         }
-        dashed.lineDashPattern = NSExpression(forConstantValue: [3 / 0.18, 9 / 0.18])  // 3 m dash, 9 m gap (route.md)
+        solid.lineWidth = metres(0.24, image: 1)
+        dashed.lineWidth = metres(0.20, image: 1)
+        dashed.lineDashPattern = NSExpression(forConstantValue: [3 / 0.20, 9 / 0.20])  // 3 m dash, 9 m gap (route.md)
 
         let arrows = MLNSymbolStyleLayer(identifier: "lane_arrows", source: src)
         arrows.predicate = role("arrow")
@@ -218,8 +270,13 @@ enum LaneStageLayers {
         movePath.lineCap = NSExpression(forConstantValue: "round")
         movePath.lineDashPattern = NSExpression(forConstantValue: [0.01, 1.8])
 
+        // the surroundings dim while the lanes are drawn
+        let scrim = MLNBackgroundStyleLayer(identifier: "lane_scrim")
+        scrim.backgroundColor = NSExpression(forConstantValue: UIColor(hex: dark ? "#090E17" : "#E3E8F0"))
+        scrim.backgroundOpacity = NSExpression(forConstantValue: 0)
+
         let below = style.layer(withIdentifier: "water_label") ?? style.layer(withIdentifier: "maneuver_arrow")
-        for l in [asphalt, gore, hatchLayer, target, chevrons, solid, dashed, arrows, markers, movePath] as [MLNStyleLayer] {
+        for l in [scrim, asphalt, gore, hatchLayer, target, chevrons, solid, dashed, arrows, markers, movePath] as [MLNStyleLayer] {
             if let below { style.insertLayer(l, below: below) } else { style.addLayer(l) }
         }
         routeOpacity = [:]
@@ -287,10 +344,11 @@ enum LaneStageLayers {
     static func fade(_ style: MLNStyle, on: Bool, seconds: Double = fadeSeconds) {
         let t = MLNTransition(duration: seconds, delay: 0)
         let opacity: [String: Double] = ["lane_asphalt": 1, "lane_gore": 1, "lane_gore_hatch": 0.35, "lane_target": 0.42,
-                                         "lane_chevrons": 0.9, "lane_marks_solid": 1, "lane_marks_dashed": 1, "lane_arrows": 0.95, "lane_road_markers": 1, "lane_move_path": 1]
+                                         "lane_chevrons": 0.9, "lane_marks_solid": 1, "lane_marks_dashed": 1, "lane_arrows": 0.95, "lane_scrim": installedDark ? 0.76 : 0.68, "lane_road_markers": 1, "lane_move_path": 1]
         for id in layers {
             let v = NSExpression(forConstantValue: on ? opacity[id, default: 1] : 0)
             switch style.layer(withIdentifier: id) {
+            case let l as MLNBackgroundStyleLayer: l.backgroundOpacityTransition = t; l.backgroundOpacity = v
             case let l as MLNFillStyleLayer: l.fillOpacityTransition = t; l.fillOpacity = v
             case let l as MLNLineStyleLayer: l.lineOpacityTransition = t; l.lineOpacity = v
             case let l as MLNSymbolStyleLayer: l.iconOpacityTransition = t; l.iconOpacity = v
