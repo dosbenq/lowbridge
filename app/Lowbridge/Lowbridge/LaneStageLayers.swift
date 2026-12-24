@@ -303,12 +303,14 @@ enum LaneStageLayers {
             let f = MLNPolylineFeature(coordinates: &pts, count: UInt(pts.count))
             f.attributes = attrs; features.append(f)
         }
+        var paths: [[[Double]]] = []
         let order = ["other": 0, "approach": 1, "route": 2]
         for lane in c.lanes.sorted(by: { order[$0.branch, default: 1] < order[$1.branch, default: 1] }) {
             let target = LaneMove.leadsToManeuver(lane, in: c)  // never the merge lane that ends before the exit
             polygon(lane.polygon, ["role": "lane", "branch": lane.branch, "target": target])
-            if target { line(lane.centerline, ["role": "path"]) }  // chevrons run along the lanes to be in
+            if target { paths.append(lane.centerline) }  // chevrons run along the lanes to be in
         }
+        for path in LaneStageLayers.joined(paths) { line(path, ["role": "path"]) }
         if let g = c.gore { polygon(g.polygon, ["role": "gore"]) }
         for m in c.markings {
             line(m.line, ["role": "mark", "type": m.type, "color": m.color, "dashed": m.style == "dashed"])
@@ -329,6 +331,23 @@ enum LaneStageLayers {
         src.shape = p.count > 1 ? MLNPolylineFeature(coordinates: &p, count: UInt(p.count)) : nil
     }
 
+    /// Chains centre lines that meet end to start (within about 3 m), so the chevrons run on without restarting.
+    static func joined(_ lines: [[[Double]]]) -> [[[Double]]] {
+        func meets(_ a: [Double], _ b: [Double]) -> Bool { abs(a[0] - b[0]) < 0.000035 && abs(a[1] - b[1]) < 0.00003 }
+        var out = lines.filter { $0.count > 1 }
+        var i = 0
+        while i < out.count {
+            if let end = out[i].last, let j = out.indices.first(where: { $0 != i && meets(end, out[$0][0]) }) {
+                out[i] += out[j].dropFirst()
+                out.remove(at: j)
+                if j < i { i -= 1 }
+            } else {
+                i += 1
+            }
+        }
+        return out
+    }
+
     /// Puts the lane-stage road warnings on the road (an empty list clears them).
     static func fillMarkers(_ style: MLNStyle, _ markers: [LaneStageOverlay.Marker]) {
         guard let src = style.source(withIdentifier: markerSourceID) as? MLNShapeSource else { return }
@@ -343,7 +362,7 @@ enum LaneStageLayers {
     /// through `Landmarks.Stage.lane`, set from the same lane stage in `MapScreen`.)
     static func fade(_ style: MLNStyle, on: Bool, seconds: Double = fadeSeconds) {
         let t = MLNTransition(duration: seconds, delay: 0)
-        let opacity: [String: Double] = ["lane_asphalt": 1, "lane_gore": 1, "lane_gore_hatch": 0.35, "lane_target": 0.42,
+        let opacity: [String: Double] = ["lane_asphalt": 1, "lane_gore": 0.55, "lane_gore_hatch": 0.18, "lane_target": 0.42,
                                          "lane_chevrons": 0.9, "lane_marks_solid": 1, "lane_marks_dashed": 1, "lane_arrows": 0.95, "lane_scrim": installedDark ? 0.76 : 0.68, "lane_road_markers": 1, "lane_move_path": 1]
         for id in layers {
             let v = NSExpression(forConstantValue: on ? opacity[id, default: 1] : 0)

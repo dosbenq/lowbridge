@@ -84,6 +84,7 @@ struct MapScreen: View {
                     landmarkStage: landmarkStage)
                 .ignoresSafeArea()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
+                .overlay(alignment: .top) { if model.navigating { StatusScrim() } }  // map labels do not collide with the clock
                 .overlay(alignment: .top) { topControls }
                 .overlay(alignment: .bottom) { bottomControls }
                                 .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
@@ -234,6 +235,18 @@ extension MapScreen {
               pen: pen.overlay, bottomCover: homeHeight,
               results: .init(coords: results.hits.map(\.coord), selected: results.selected, tint: results.kind?.tint ?? Theme.catTrip, version: results.version),
               onResult: { picker.clear(); results.select($0) }, homeTick: homeTick)
+    }
+}
+
+/// A soft band under the status bar while navigating, fading into the map.
+private struct StatusScrim: View {
+    var body: some View {
+        LinearGradient(stops: [.init(color: Theme.panel.color.opacity(0.92), location: 0), .init(color: Theme.panel.color.opacity(0.8), location: 0.6), .init(color: .clear, location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .frame(height: 72)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

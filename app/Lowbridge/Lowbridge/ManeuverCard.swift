@@ -31,8 +31,14 @@ struct ManeuverCard: View {
                 .accessibilityIdentifier("move-lanes")
         } else if let line = lookFor {
             VStack(alignment: .leading, spacing: 2) {
-                Text("LOOK FOR").font(Theme.Text.minimum.weight(.heavy)).kerning(0.6)
-                Text([line, warning.flatMap { Self.also($0.chip.kind) }].compactMap { $0 }.joined(separator: " "))
+                HStack(spacing: 6) {
+                    Text("LOOK FOR").font(Theme.Text.minimum.weight(.heavy)).kerning(0.6)
+                    Spacer(minLength: 4)
+                    if let tag = warning.flatMap({ Self.also($0.chip.kind) }) {  // beside the heading, so the card stays short
+                        Label(tag, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum.weight(.bold)).lineLimit(1)
+                    }
+                }
+                Text(line)
                     .font(.system(size: 17, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(Theme.lookInk.color)
@@ -55,9 +61,9 @@ struct ManeuverCard: View {
 
     private static func also(_ kind: RoadWarning.Kind) -> String? {
         switch kind {
-        case .railCrossing: "Railroad crossing too."
-        case .schoolZone: "School zone: slow down."
-        case .calming: "Speed bump: slow down."
+        case .railCrossing: "Railroad crossing"
+        case .schoolZone: "School zone: slow down"
+        case .calming: "Speed bump: slow down"
         default: nil
         }
     }
@@ -96,10 +102,10 @@ struct ManeuverCard: View {
 
     /// The arrow, the distance and the mute button; under them the instruction, with the road name large and only once.
     private func turn(_ m: Maneuver, p: GuidanceProgress, arrived: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 12) {
                 Image(systemName: arrived || p.stopArrival != nil ? "flag.checkered" : m.symbol)
-                    .font(.system(size: 42, weight: .bold)).frame(width: 52, height: 48)
+                    .font(.system(size: 40, weight: .bold)).frame(width: 50, height: 44)
                     .accessibilityHidden(true)
                 Text(arrived ? "You have arrived" : p.stopArrival.map { "Stop \($0)" } ?? RoutePanel.distance(p.toStep_m))
                     .font(arrived ? Theme.Text.distance : Theme.Text.turnDistance).lineLimit(1).minimumScaleFactor(0.6)
@@ -119,7 +125,7 @@ struct ManeuverCard: View {
                     .accessibilityElement(children: .ignore).accessibilityLabel(ArrivalSide.sentence(s)).accessibilityIdentifier("arrival-side")  // NAV-24 (US-27)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, 14).padding(.vertical, 7)
         .foregroundStyle(.white)
     }
 
