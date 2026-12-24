@@ -24,8 +24,10 @@ final class PlacesStore {
     }
 
     func addRecent(_ p: Place) { storage.addRecent(p) }
-    func toggleFavourite(_ p: Place) { storage.toggleFavourite(p) }
-    func setHome(_ p: Place?) { storage.setHome(p) }
-    func setWork(_ p: Place?) { storage.setWork(p) }
-    func clearAll() { storage.clearAll() }
+    func toggleFavourite(_ p: Place) { storage.toggleFavourite(p); namesChanged() }
+    func setHome(_ p: Place?) { storage.setHome(p); namesChanged() }
+    func setWork(_ p: Place?) { storage.setWork(p); namesChanged() }
+    func clearAll() { storage.clearAll(); namesChanged() }
+    /// Siri's "drive to <name> with Lowbridge" is built from the saved places' names.
+    private func namesChanged() { LowbridgeShortcuts.updateAppShortcutParameters() }
 }
