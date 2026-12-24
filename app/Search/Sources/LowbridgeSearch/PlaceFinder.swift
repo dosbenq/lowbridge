@@ -121,6 +121,13 @@ public final class PlaceFinder: @unchecked Sendable {
         return near.filter { SearchIndex.isComplete(name: $0.name, words) }.count >= (words.words.count > 1 ? 1 : max(limit / 2, 1))
     }
 
+    /// Parks within `withinM` metres of a point, nearest first (`SearchIndex.parks`), from the installed region or the shards
+    /// around it, fetched as needed. Nil: no search data for there could be had, which is not the same as no parks.
+    public func parks(near c: Coordinate, withinM: Double, limit: Int = 12) async throws -> [SearchResult]? {
+        let i = try await index(around: [c], km: withinM / 1000)
+        return i.parts.isEmpty ? nil : try i.parks(near: c, withinM: withinM, limit: limit)
+    }
+
     /// The address at a point (a dropped pin, the current location): the nearest door within `withinM` metres, or nil.
     public func address(at c: Coordinate, withinM: Double = 150) async throws -> SearchResult? {
         let i = try await index(around: [c], km: withinM / 1000 + 0.05, maxShards: 8)

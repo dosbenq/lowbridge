@@ -409,6 +409,52 @@ public final class SearchIndex {
         return order(try fetch(user))
     }
 
+    // MARK: parks (the Walk tile)
+
+    /// What the data calls a park: OSM `leisure` values, and Overture's basic categories (search.md, "Parks").
+    static let parkDetails = ["leisure=park", "leisure=garden", "leisure=nature_reserve", "leisure=dog_park", "overture=park",
+                              "overture=national_park", "overture=state_park", "overture=dog_park", "overture=garden", "overture=botanical_garden",
+                              "overture=nature_preserve"]
+    /// Names that say a "park" is not one to walk in.
+    private static let notParks = ["parking", "park and ride", "park & ride", "rv park", "mobile home", "trailer", "business park", "office park",
+                                   "industrial park", "apartments", "self storage"]
+
+    /// Named parks, gardens and nature reserves within `withinM` metres of a point, nearest first. Found by what the data says
+    /// a place is (`place.detail`), not by its name, so "Duke Gardens" counts and "Park Avenue Deli" does not. One park that is
+    /// in the data twice (OpenStreetMap and Overture, or several pieces) is listed once.
+    public func parks(near c: Coordinate, withinM: Double, limit: Int = 12) throws -> [SearchResult] {
+        let dLat = withinM / 111_195, dLon = dLat / max(cos(c.lat * .pi / 180), 0.05)
+        let details = Self.parkDetails.map { "'" + $0 + "'" }.joined(separator: ",")   // values come from the static list
+        let sql = """
+            SELECT id, kind, name, context, lat_e7, lon_e7, rank, osm_type, osm_id FROM place
+            WHERE kind = 3 AND lat_e7 BETWEEN ?1 AND ?2 AND lon_e7 BETWEEN ?3 AND ?4 AND detail IN (\(details))
+            """
+        let found: [SearchResult] = try each { p in
+            try p.rows(sql, bind: { st in
+                for (i, v) in [c.lat - dLat, c.lat + dLat, c.lon - dLon, c.lon + dLon].enumerated() { sqlite3_bind_int64(st, Int32(i + 1), Int64((v * 1e7).rounded())) }
+            }) { self.result($0, focus: c) }
+        }
+        let near = found.filter { r in
+            let name = r.name.lowercased()
+            return r.distanceM! <= withinM && !Self.notParks.contains { name.contains($0) }
+        }
+        // OpenStreetMap first, then the nearest, so the copy kept of a park listed twice is the mapped one
+        let sorted = near.sorted { ($0.osm.hasPrefix("o") ? 1 : 0, $0.distanceM!, $0.id) < ($1.osm.hasPrefix("o") ? 1 : 0, $1.distanceM!, $1.id) }
+        var kept: [(r: SearchResult, name: [String])] = []
+        for r in sorted {
+            let name = Self.tokens(r.name)
+            if kept.contains(where: { k in
+                let d = Self.haversine(k.r.location, r.location)
+                return d < 40 || (d < Self.samePark_m && (name.starts(with: k.name) || k.name.starts(with: name)))
+            }) { continue }
+            kept.append((r, name))
+        }
+        return attachSource(Array(kept.map(\.r).sorted { ($0.distanceM!, $0.id) < ($1.distanceM!, $1.id) }.prefix(limit)))
+    }
+
+    /// Two entries with the same name this close are one park: its outline and its centre can be far apart.
+    private static let samePark_m = 600.0
+
     // MARK: reverse lookup
 
     /// The door nearest to a point, from the address points and OSM's address rows, or nil when there is none within `withinM` metres.

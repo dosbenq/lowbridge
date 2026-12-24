@@ -179,6 +179,14 @@ user. A query that is a town, a state or a ZIP puts it first, from the bundled l
 
 Results from the place list have `kind` `place`, `osm` `"g<n>"`, an `id` with bit 60 set, and the state's name (or "State") as `context`.
 
+## Parks (the Walk tile)
+
+`PlaceFinder.parks(near:withinM:limit:)` lists named places of kind `poi` whose `place.detail` is `leisure=park`, `leisure=garden`,
+`leisure=nature_reserve`, `leisure=dog_park`, or an Overture park or garden category (`SearchIndex.parkDetails`), nearest first. No new
+data: it reads the installed region's index or the shards around the point. Parking, RV and business parks are left out by name, and one
+park listed twice (the same name within 600 m) is listed once, the OpenStreetMap entry first. It returns nil when no search data for the
+point could be had. A park mapped in OpenStreetMap only as a relation is not in the index (the builder reads nodes and ways).
+
 ## Address layers (NAV-4)
 
 House numbers from sources that are not in the search shards. **Each source is a file of its own**, looked up next to the shards and never merged into them, so

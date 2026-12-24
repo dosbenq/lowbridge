@@ -54,35 +54,30 @@ final class PlaceResults {
 
     static let walkSavedWithin_m = 5_000.0, walkParksWithin_m = 3_000.0
 
-    /// "Where to walk": saved places and the parked car in walking range, then parks by name (the search data has no park
-    /// category, so a park is a place whose name has the word Park).
+    /// "Where to walk": saved places and the parked car in walking range, then the parks, found by what the map data says they are.
     private func startWalk(_ k: Kind, near: CLLocationCoordinate2D?) {
         guard let here = near else { loading = false; note = "Waiting for your location. Try again in a moment."; return }
         task = Task {
             var found: [PlaceSearch.Hit] = []
-            func add(_ name: String, _ line: String, _ c: CLLocationCoordinate2D, within m: Double) {
+            func add(_ name: String, _ line: String, _ c: CLLocationCoordinate2D, within m: Double, credit: String? = nil) {
                 let d = Self.metres(c, here)
                 guard d > 30, d <= m, !found.contains(where: { Self.metres($0.coord, c) < 40 }) else { return }
-                found.append(.init(id: -1000 - found.count, name: name, context: "", line: line, coord: c, distance: RoutePanel.distance(d)))
+                found.append(.init(id: -1000 - found.count, name: name, context: "", line: line, coord: c, credit: credit, distance: RoutePanel.distance(d)))
             }
             if let p = model.arrivalSession.parked { add("Your car", "Parked", .init(latitude: p.latitude, longitude: p.longitude), within: Self.walkSavedWithin_m) }
             for e in PlacesStore.shared.places.displayEntries { add(e.place.name, e.kind, e.place.coord, within: Self.walkSavedWithin_m) }
-            let r = await PlaceSearch.shared.search("park ", near: here, limit: 40)  // a whole word: as a prefix, parking lots fill the answer
+            let parks = await PlaceSearch.shared.parks(near: here, withinM: Self.walkParksWithin_m)
             guard !Task.isCancelled else { return }
-            let parks = r.hits.filter { !$0.failed && Self.isPark($0.name) }.sorted { Self.metres($0.coord, here) < Self.metres($1.coord, here) }
-            for h in parks.prefix(12) { add(h.name, "Park", h.coord, within: Self.walkParksWithin_m) }
+            for h in parks ?? [] { add(h.name, "Park", h.coord, within: Self.walkParksWithin_m, credit: h.credit) }
             found.sort { Self.metres($0.coord, here) < Self.metres($1.coord, here) }
             hits = found; loading = false
-            note = found.isEmpty ? "No parks or saved places within walking distance. Search, or press and hold the map, then tap Walk." : nil
+            if found.isEmpty {
+                note = parks == nil ? "Parks could not be loaded. Check your connection and try again."
+                    : "No parks or saved places within walking distance. Search, or press and hold the map, then tap Walk."
+            }
             version += 1
             fit()
         }
-    }
-
-    /// "Central Park", not "Park Avenue Deli" or a parking deck.
-    nonisolated static func isPark(_ name: String) -> Bool {
-        let n = name.lowercased()
-        return (n.hasSuffix(" park") || n.hasSuffix(" gardens") || n.hasSuffix(" greenway") || n.hasSuffix(" trail")) && !n.contains("parking")
     }
 
     /// Typed search: the hits the field already has, one of them selected when it was tapped.
