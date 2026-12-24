@@ -32,7 +32,8 @@ public enum StopRules {
     /// Spoken words per category id (trip_request.md "Stop categories", the ids of StopCategories.all).
     public static let lexicon: [(String, [String])] = [
         ("fuel", ["gas", "gas station", "fuel", "fill up", "petrol", "petrol station", "filling station", "service station"]),
-        ("ev_charging", ["charger", "charging station", "ev charger", "ev charging", "ev charging station", "supercharger"]),
+        ("ev_charging", ["charger", "charging station", "ev charger", "ev charging", "ev charging station", "supercharger",
+                         "chargers", "superchargers", "fast charger", "charge", "charging", "recharge", "recharging", "charging stop", "charging spot"]),
         ("coffee", ["coffee", "coffee shop", "cafe", "coffee place"]),
         ("pharmacy", ["pharmacy", "drugstore", "drug store"]),
         ("restaurant", ["restaurant", "somewhere to eat", "something to eat", "place to eat", "lunch", "dinner", "breakfast", "food",
@@ -231,6 +232,28 @@ public enum StopRules {
             if let b = best { found.append((b.0, id, b.1)) }
         }
         return found.sorted { $0.0 < $1.0 }.map { (["query": $0.1, "kind": "category"], $0.2) }
+    }
+
+    /// True when the sentence, outside the destination's name, asks to stop somewhere. Used to say so when no stop was kept.
+    public static func asksForStop(destinationWords: String, utterance: String) -> Bool {
+        var said = norm(utterance)
+        let destNorm = norm(destinationWords)
+        if !destNorm.isEmpty && destNorm.count <= said.count {
+            for i in 0...(said.count - destNorm.count) where Array(said[i..<(i + destNorm.count)]) == destNorm {
+                said.replaceSubrange(i..<(i + destNorm.count), with: ["|"]); break
+            }
+        }
+        let negations: Set<String> = ["no", "not", "non", "without", "never", "dont", "bus"]
+        for (i, w) in said.enumerated() {
+            let swingBy = w == "swing" && i + 1 < said.count && said[i + 1] == "by"
+            guard w == "stop" || w == "stops" || w == "stopping" || swingBy else { continue }
+            if i + 1 < said.count && said[i + 1] == "sign" { continue }
+            if i > 0 && negations.contains(said[i - 1]) { continue }
+            // "no need to stop", "don't want to stop"
+            if i > 2 && said[i - 1] == "to" && ["need", "want"].contains(said[i - 2]) && negations.contains(said[i - 3]) { continue }
+            return true
+        }
+        return false
     }
 
     public static func rawStops(_ stops: [ModelStop]) -> [[String: Any]] {

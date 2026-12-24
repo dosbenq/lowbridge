@@ -26,6 +26,8 @@ final class VoicePlanner {
         var request: TripRequest
         var plan: Plan
         var readBack: String?
+        /// Something asked for that the plan does not have.
+        var warning: String?
     }
     struct Fallback {
         var title: String
@@ -135,7 +137,7 @@ final class VoicePlanner {
         if Task.isCancelled { return }
         marks.parsed = CACurrentMediaTime()
         NSLog("VOICE_REQUEST %@", String(decoding: parsed.data, as: UTF8.self))
-        await solve(request, heard: text)
+        await solve(request, heard: text, warning: parsed.missedStop ? "No stop was added: I couldn't tell what to stop for. Tap Edit to add it." : nil)
     }
 
     /// A request from manual entry or an edit: solved the same way, from now.
@@ -151,7 +153,7 @@ final class VoicePlanner {
         return (a.tolls ? [Avoid.tolls] : []) + (a.highways ? [.highways] : []) + (a.ferries ? [.ferries] : [])
     }
 
-    private func solve(_ request: TripRequest, heard: String) async {
+    private func solve(_ request: TripRequest, heard: String, warning: String? = nil) async {
         let route = RouteModel.shared
         for _ in 0..<600 where route.isPreparing { try? await Task.sleep(for: .milliseconds(100)) }  // the engine is still loading
         // Right after opening the app the first location may not have arrived.
@@ -180,7 +182,8 @@ final class VoicePlanner {
         switch result {
         case .failure(let e): fail("The trip could not be planned", "\(e)", heard: heard)
         case .success(let plan):
-            let card = Card(heard: heard, request: request, plan: plan, readBack: PlanSummary.readBack(plan))
+            let spokenPlan = PlanSummary.readBack(plan).map { [$0, warning].compactMap { $0 }.joined(separator: " ") }
+            let card = Card(heard: heard, request: request, plan: plan, readBack: spokenPlan, warning: warning)
             awaitingShown = card.id
             phase = .card(card)  // CardView.onAppear -> cardShown(_:) closes the clock and speaks the read-back
         }

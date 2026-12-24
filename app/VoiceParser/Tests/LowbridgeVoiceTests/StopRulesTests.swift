@@ -96,4 +96,26 @@ final class StopRulesTests: XCTestCase {
                                    utterance: "take me to the Raleigh Convention Center, and somewhere to park near the building", whereByRule: true, recover: true)
         XCTAssertEqual(park.first as NSDictionary?, ["query": "parking", "kind": "category", "where": "near_destination"])
     }
+
+    // Natural ways of asking for a charging stop, which were dropped without a word.
+    func testChargingWordingKeepsTheStop() {
+        for u in ["drive to Sacramento and stop to charge", "drive to Sacramento and stop for charging", "drive to Sacramento, charge on the way",
+                  "drive to Sacramento with a charging stop", "drive to Sacramento and stop to charge the car", "drive to Sacramento and stop to recharge"] {
+            let got = StopRules.stops([], destination: ["query": "Sacramento", "kind": "place"], destinationWords: "Sacramento", utterance: u,
+                                      recover: true)
+            XCTAssertEqual(got.map { $0["query"] as? String }, ["ev_charging"], u)
+        }
+        XCTAssertEqual(StopRules.category(for: "a charging stop"), "ev_charging")
+    }
+
+    func testAsksForStop() {
+        func asks(_ u: String, _ d: String = "Cary") -> Bool { StopRules.asksForStop(destinationWords: d, utterance: u) }
+        XCTAssertTrue(asks("take me to Cary and stop for a widget"))
+        XCTAssertTrue(asks("take me to Cary, swing by my cousin's"))
+        XCTAssertFalse(asks("take me to Cary"))
+        XCTAssertFalse(asks("take me to Cary without stopping"))
+        XCTAssertFalse(asks("take me to Cary, no need to stop"))
+        XCTAssertFalse(asks("take me to the bus stop on Main Street"))
+        XCTAssertFalse(asks("take me to Stop and Shop", "Stop and Shop"))
+    }
 }
