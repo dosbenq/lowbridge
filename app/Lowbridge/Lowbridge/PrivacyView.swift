@@ -21,6 +21,9 @@ struct PrivacyView: View {
             Section("Microphone and speech") {
                 Text("Only when you tap the microphone button to plan a trip by voice. Your speech is turned into text on this iPhone and read into a trip by Apple's on-device model. No audio or text is sent anywhere or kept after the plan card closes. If either is unavailable, the app says so and you enter the trip by hand.")
             }
+            Section("Siri") {
+                Text("So that Siri can start a drive, iOS gets the names of your Home, Work and favourite places, not their positions. What you say to Siri is handled by Apple under your Siri settings.")
+            }
             Section("Diagnostics") {
                 Text("There is no crash reporter, analytics SDK or tracking in the app. Apple can show the developer crashes and hangs of people who allow it in Settings (Privacy & Security > Analytics & Improvements). The app also keeps Apple's daily performance and crash summaries and a few counters (routes, reroutes, arrivals) on this phone. About > Send diagnostics shows them as text with no location, places or searches; they go nowhere unless you share them from the share sheet.")
             }

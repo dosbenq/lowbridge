@@ -36,6 +36,7 @@
 		CB2300000000000000000102 /* TrafficMapLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2300000000000000000202 /* TrafficMapLayer.swift */; };
 		CB2300000000000000000101 /* Theme+Traffic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2300000000000000000201 /* Theme+Traffic.swift */; };
 		AB0000000000000000001401 /* TripResume.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000001402 /* TripResume.swift */; };
+		SR1000000000000000000101 /* SiriCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = SR1000000000000000000201 /* SiriCommands.swift */; };
 		AB0000000000000000001403 /* VoiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000001404 /* VoiceSettingsView.swift */; };
 		AB00000000000000000009A1 /* NavBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB00000000000000000009A2 /* NavBackground.swift */; };
 		AB0000000000000000000141 /* VoiceGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000241 /* VoiceGuide.swift */; };
@@ -161,6 +162,7 @@
 		CB2300000000000000000202 /* TrafficMapLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TrafficMapLayer.swift"; sourceTree = "<group>"; };
 		CB2300000000000000000201 /* Theme+Traffic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme+Traffic.swift"; sourceTree = "<group>"; };
 		AB0000000000000000001402 /* TripResume.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripResume.swift; sourceTree = "<group>"; };
+		SR1000000000000000000201 /* SiriCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriCommands.swift; sourceTree = "<group>"; };
 		AB0000000000000000001404 /* VoiceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSettingsView.swift; sourceTree = "<group>"; };
 		AB00000000000000000009A2 /* NavBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavBackground.swift; sourceTree = "<group>"; };
 		AB0000000000000000000241 /* VoiceGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceGuide.swift; sourceTree = "<group>"; };
@@ -308,6 +310,7 @@
 				CB2300000000000000000201 /* Theme+Traffic.swift */,
 				AB0000000000000000000241 /* VoiceGuide.swift */,
 				AB0000000000000000001402 /* TripResume.swift */,
+				SR1000000000000000000201 /* SiriCommands.swift */,
 				AB0000000000000000001404 /* VoiceSettingsView.swift */,
 				AB00000000000000000009A2 /* NavBackground.swift */,
 				AB1600000000000000006A2 /* RouteModel+Alternatives.swift */,
@@ -583,6 +586,7 @@
 				CB2300000000000000000101 /* Theme+Traffic.swift in Sources */,
 				AB0000000000000000000141 /* VoiceGuide.swift in Sources */,
 				AB0000000000000000001401 /* TripResume.swift in Sources */,
+				SR1000000000000000000101 /* SiriCommands.swift in Sources */,
 				AB0000000000000000001403 /* VoiceSettingsView.swift in Sources */,
 				AB00000000000000000009A1 /* NavBackground.swift in Sources */,
 				AB1600000000000000006A1 /* RouteModel+Alternatives.swift in Sources */,
