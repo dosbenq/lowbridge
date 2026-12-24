@@ -52,8 +52,8 @@ struct MapView: UIViewRepresentable {
                 map.setCamera(c, animated: false)
             }
         }
-        map.compassViewPosition = .topLeft  // top-right holds the info button and look picker
-        map.compassViewMargins = CGPoint(x: 12, y: 44)
+        map.compassViewPosition = .topRight  // top-left holds the Driving help button; the menu button sits above the compass
+        map.compassViewMargins = CGPoint(x: 14, y: 68)
         map.minimumZoomLevel = 0  // WW-3: the bundled world skeleton lets the map zoom out to the whole globe
         map.maximumZoomLevel = 19
         map.showsUserLocation = true  // the current (simulated) location is the default start

@@ -160,6 +160,13 @@ final class PlaceSearch: @unchecked Sendable {
 /// Search field at the top of the map; picking a result sets the destination.
 struct SearchBar: View {
     var model: RouteModel
+    /// Opened from Home: the keyboard comes up, `initialText` is searched, and `onDone` closes the search.
+    var autoFocus = false
+    var initialText = ""
+    var onDone: (() -> Void)?
+    /// Set Home or Work: the pick goes here and no route is made.
+    var choose: ((Place) -> Void)?
+    var prompt = "Search destination"
     @State private var text = ""
     @State private var hits: [PlaceSearch.Hit] = []
     @State private var note: String?
@@ -168,6 +175,8 @@ struct SearchBar: View {
     private static let places = PlaceSearch.shared
 
     private func pick(_ name: String, _ c: CLLocationCoordinate2D, onRoute: Bool = false, credit: String? = nil) {
+        if let choose { hits = []; focused = false; choose(Place(name: name, coord: c)); onDone?(); return }
+        defer { onDone?() }
         if onRoute { text = ""; hits = []; focused = false; model.addStop(c, name: name); return }  // a stop along the route is added to the trip
         text = model.addingStop ? "" : name; hits = []; focused = false  // a stop adds to the route, the field starts over
         model.setDestination(c, name: name, credit: credit)  // routes to addStop() while adding a stop
@@ -183,11 +192,11 @@ struct SearchBar: View {
         VStack(spacing: 0) {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(model.addingStop ? "Search for a stop" : "Search destination", text: $text)
+                TextField(model.addingStop ? "Search for a stop" : prompt, text: $text)
                     .focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
                 if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary) }
-                if focused, model.addingStop {  // the card is folded while searching, so its Add stop / cancel button is hidden
-                    Button("Cancel") { text = ""; hits = []; note = nil; model.addingStop = false; focused = false }
+                if onDone != nil || (focused && model.addingStop) {  // the card is folded while searching, so its Add stop / cancel button is hidden
+                    Button("Cancel") { text = ""; hits = []; note = nil; model.addingStop = false; focused = false; onDone?() }
                 }
             }
             .padding(10)
@@ -219,7 +228,14 @@ struct SearchBar: View {
                 Button { area = c } label: { Label("Search this area", systemImage: "map").font(.footnote).padding(.vertical, 8) }
             }
         }
-        .background(.regularMaterial, in: .rect(cornerRadius: 12))
+        .background(.regularMaterial, in: .rect(cornerRadius: 16))
+        .task {
+            guard autoFocus else { return }
+            text = initialText
+            try? await Task.sleep(for: .milliseconds(100))  // the field must be on screen before it can take focus
+            focused = true
+        }
+        .onDisappear { model.searching = false }
         .onChange(of: focused) { _, f in model.searching = f; if f { Self.places.prepare() } }
         .onChange(of: model.destinationName) { _, name in if name == nil { text = "" } }  // cleared or long-pressed
         .onChange(of: text) { _, t in if t.isEmpty { area = nil } }

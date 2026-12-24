@@ -189,22 +189,6 @@ final class PenMapLayer {
     }
 }
 
-/// The pen button (top-right column).
-struct PenButton: View {
-    var pen: SketchPen
-    var body: some View {
-        Button { withAnimation { pen.active.toggle() } } label: {
-            Image(systemName: "pencil.tip")
-                .font(.title3)
-                .foregroundStyle(pen.active ? .white : Theme.go.color)
-                .frame(minWidth: Theme.Size.minTap, minHeight: Theme.Size.minTap)
-                .background(pen.active ? AnyShapeStyle(Theme.goFill.color) : AnyShapeStyle(.ultraThinMaterial), in: .circle)
-        }
-        .accessibilityIdentifier("pen-button")
-        .accessibilityLabel(pen.active ? "Leave pen mode" : "Draw a route sketch")
-    }
-}
-
 /// Bottom panel while pen mode is on: tolerance, point counts, clear and save.
 struct SketchPenPanel: View {
     @Bindable var pen: SketchPen

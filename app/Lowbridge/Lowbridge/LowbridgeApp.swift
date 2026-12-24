@@ -62,6 +62,8 @@ struct MapScreen: View {
     @State private var trip = TripScreenState.shared  // PL-8
     @State private var world = WorldCoverage.shared  // WW-19: is the map looking somewhere search and routing do not cover
     @State private var picker = PlacePick.shared  // NAV-21: the place card
+    @State private var search: HomeSearch?  // the search opened from Home
+    @State private var showHelp = false
     private var tiles: URL { MapStyle.tilesURL }
 
     var body: some View {
@@ -77,66 +79,8 @@ struct MapScreen: View {
             MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text, model.laneStage.map { $0.showLanes ? "lanestage" : "lanestage-nolanes" } ?? "", String(format: "t=%.1f", CACurrentMediaTime())) } : nil, route: overlay,
                     landmarkStage: landmarkStage)
                 .ignoresSafeArea()
-                .overlay(alignment: .top) {
-                    if model.navigating {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ManeuverCard(model: model)
-                            RoadWarningSlot(model: model)  // LB-041: the slot under the card (the lane cue keeps it in the lane stage)
-                            SignalAheadPill(model: model)  // LB-099: "Traffic light in 300 ft" when the chip is not already the light
-                            if showFPS { fpsButton }
-                        }
-                        .padding(.horizontal, 12)
-                    } else {
-                    VStack(spacing: 8) {
-                    HStack(alignment: .top, spacing: 8) {
-                        fpsButton
-                        SearchBar(model: model)
-                        VoiceMicButton(planner: voice)  // LB-065
-                        VStack(alignment: .trailing, spacing: 8) {
-                            Button { showAbout = true } label: { Image(systemName: "info.circle") }
-                                .font(.title3)
-                                .padding(8)
-                                .background(.ultraThinMaterial, in: .circle)
-                            Picker("Map look", selection: $look) {
-                                ForEach(Look.allCases) { Text($0.title).tag($0) }
-                            }
-                            .pickerStyle(.menu)
-                            .font(.caption)
-                            .background(.ultraThinMaterial, in: .capsule)
-                            PenButton(pen: pen)  // PL-1
-                            TripButton(state: trip)  // PL-8
-                            TrafficMapControls(driver: TrafficMapDriver.shared)  // NAV-23: toggle and legend, only with a TomTom key
-                        }
-                    }
-                    if !model.searching { FreeDriveChip(model: model); ApproxPositionChip(model: model); SignalAheadPill(model: model) }  // LB-046: free drive's warning or curve, under the search bar; LB-099: next traffic light
-                    }
-                    .padding(.horizontal, 12)
-                    }
-                }
-                .overlay(alignment: .bottom) {
-                    VStack(alignment: .trailing, spacing: 6) {
-                        OfflineBanner()  // NAV-5
-                        if world.viewOutside { OutsideCoverageBanner().frame(maxWidth: .infinity) }  // WW-19: view-only outside the coverage
-                        if !model.navigating { ResumeOffer(state: TripResume.shared, model: model) }  // NAV-14: Resume navigation after a kill
-                        if !model.navigating { SketchPenPanel(pen: pen) }  // PL-1
-                        if voice.isActive && !model.navigating { VoicePlanCard(planner: voice).padding(.horizontal, 8) }  // LB-065
-                        Credits.link(terrain: look.usesTerrain)
-                        HStack(alignment: .bottom) {
-                            SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12)  // LB-040: bottom-left, just above the ETA/End bar, in every mode
-                            Spacer(minLength: 8)
-                            if model.navigating && freeCamera {  // LB-097: bottom-right, in the same row, clear of the card and the warning chip
-                                RecenterButton { recenterTick += 1; freeCamera = false }.padding(.trailing, 12)
-                            }
-                            FreeDriveButton(model: model).padding(.trailing, 12)  // LB-046: only while not navigating, so it never shares the corner with Recenter
-                        }
-                        if let n = picker.note { Text(n).font(Theme.Text.secondary).padding(8).background(.ultraThinMaterial, in: .capsule).padding(.horizontal, 8) }
-                        if picker.current != nil && !model.navigating && !model.searching {
-                            PlaceCard(pick: picker, model: model).padding(.horizontal, 8)  // NAV-21: replaces the route panel while a place is open
-                        } else {
-                            RoutePanel(model: model).padding(.horizontal, 8)
-                        }
-                    }
-                }
+                .overlay(alignment: .top) { topControls }
+                .overlay(alignment: .bottom) { bottomControls }
                                 .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
                 .onChange(of: model.navigating) { if model.navigating { pen.active = false } }  // PL-1: the map is the driver's again
@@ -147,6 +91,7 @@ struct MapScreen: View {
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
                 .task { await voice.launchArguments() }  // LB-065: -voiceText / -voiceModelAnswer / -voiceRuns / -voiceDemo
                 .sheet(isPresented: $voice.showManual) { ManualTripSheet(planner: voice) }
+                .sheet(isPresented: $showHelp) { DrivingHelpChoice(button: "Done") { showHelp = false }.presentationDragIndicator(.visible) }
         } else {
             ContentUnavailableView {
                 Label("No map file", systemImage: "map").onAppear { if LandmarkBench.requested { LandmarkBench.fail("no map file in Documents") } }
@@ -160,6 +105,86 @@ struct MapScreen: View {
 }
 
 extension MapScreen {
+    /// Nothing is chosen yet and nothing else has the bottom of the screen: the Home sheet's time.
+    private var homeIdle: Bool {
+        !model.navigating && model.route == nil && model.destination == nil && !model.busy && model.error == nil
+            && picker.current == nil && !pen.active && !voice.isActive && !model.addingStop
+    }
+
+    private var mapMenu: some View {
+        MapMenuButton(look: $look, pen: pen, traffic: TrafficMapDriver.shared, about: { showAbout = true }, help: { showHelp = true }, trip: { trip.open() })
+    }
+
+    @ViewBuilder fileprivate var topControls: some View {
+        if model.navigating {
+            VStack(alignment: .leading, spacing: 8) {
+                ManeuverCard(model: model)
+                RoadWarningSlot(model: model)  // LB-041: the slot under the card (the lane cue keeps it in the lane stage)
+                SignalAheadPill(model: model)  // LB-099: "Traffic light in 300 ft" when the chip is not already the light
+                if showFPS { fpsButton }
+            }
+            .padding(.horizontal, 12)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                if let s = search {
+                    SearchBar(model: model, autoFocus: true, initialText: s.text, onDone: { search = nil }, choose: s.choose, prompt: s.prompt)
+                        .id(s.id)
+                } else if homeIdle {
+                    HStack(alignment: .top) {
+                        DrivingHelpButton { showHelp = true }
+                        if showFPS { fpsButton }
+                        Spacer(minLength: 8)
+                        mapMenu
+                    }
+                } else {
+                    HStack(alignment: .top, spacing: 8) {
+                        if showFPS { fpsButton }
+                        SearchBar(model: model)
+                        VoiceMicButton(planner: voice)  // LB-065
+                        mapMenu
+                    }
+                }
+                if !model.searching && search == nil {  // LB-046: free drive's warning or curve; LB-099: next traffic light
+                    FreeDriveChip(model: model); ApproxPositionChip(model: model); SignalAheadPill(model: model)
+                }
+                TrafficMapControls(driver: TrafficMapDriver.shared).frame(maxWidth: .infinity, alignment: .trailing)  // NAV-23: the legend
+                    .padding(.top, homeIdle && search == nil ? 40 : 0)
+            }
+            .padding(.horizontal, 12)
+        }
+    }
+
+    fileprivate var bottomControls: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            OfflineBanner()  // NAV-5
+            if world.viewOutside { OutsideCoverageBanner().frame(maxWidth: .infinity) }  // WW-19: view-only outside the coverage
+            if !model.navigating { ResumeOffer(state: TripResume.shared, model: model) }  // NAV-14: Resume navigation after a kill
+            if !model.navigating { SketchPenPanel(pen: pen) }  // PL-1
+            if voice.isActive && !model.navigating { VoicePlanCard(planner: voice).padding(.horizontal, 8) }  // LB-065
+            if search == nil {
+                Credits.link(terrain: look.usesTerrain)
+                HStack(alignment: .bottom) {
+                    SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12)  // LB-040: bottom-left, just above the ETA/End bar, in every mode
+                    Spacer(minLength: 8)
+                    if model.navigating && freeCamera {  // LB-097: bottom-right, in the same row, clear of the card and the warning chip
+                        RecenterButton { recenterTick += 1; freeCamera = false }.padding(.trailing, 12)
+                    }
+                    FreeDriveButton(model: model).padding(.trailing, 12)  // LB-046: only while not navigating, so it never shares the corner with Recenter
+                }
+            }
+            if let n = picker.note { Text(n).font(Theme.Text.secondary).padding(8).background(.ultraThinMaterial, in: .capsule).padding(.horizontal, 8) }
+            if search != nil {
+                EmptyView()
+            } else if picker.current != nil && !model.navigating && !model.searching {
+                PlaceCard(pick: picker, model: model).padding(.horizontal, 8)  // NAV-21: replaces the route panel while a place is open
+            } else if homeIdle {
+                HomeSheet(model: model, voice: voice, search: { search = $0 }, planTrip: { trip.open() })
+            } else {
+                RoutePanel(model: model).padding(.horizontal, 8)
+            }
+        }
+    }
+
     private var fpsButton: some View {
         Button(showFPS ? fps.text : "fps") { showFPS.toggle() }
             .font(.caption.monospacedDigit())
