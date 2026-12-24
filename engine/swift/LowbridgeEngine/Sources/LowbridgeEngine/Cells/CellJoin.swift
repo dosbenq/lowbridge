@@ -19,7 +19,10 @@ public struct JoinStats {
     /// The same for the highway-level cells that were joined: border edges that lead to a highway-level cell which is not loaded.
     public var hwFrontier: [(node: UInt32, tile: CellTile)] = []
     /// For the engine of the joined graph (`Engine.partlyLoaded`): every engine made from a join needs it.
-    var partlyLoaded: PartlyLoaded { PartlyLoaded(localNodes: localNodes, frontier: Set(frontier.map { Int($0.node) }), cut: cutNodes) }
+    var partlyLoaded: PartlyLoaded {
+        PartlyLoaded(localNodes: localNodes, frontier: Set(frontier.map { Int($0.node) }), cut: cutNodes, tiles: localTiles, zoom: localZoom)
+    }
+    var localTiles: Set<CellTile> = [], localZoom = 0
     /// One flag per node: a road of it was left out by the filter (CellThin.swift). Empty for a join without one.
     var cutNodes: [Bool] = []
 }
@@ -123,7 +126,8 @@ public enum CellJoin {
         var eSrc: [UInt32] = [], eTgt: [UInt32] = []
         var edgeGlobalTmp: [[Int32]] = []  // per cell: local edge -> position in the unsorted list, -1 if left out
         var loadedLocal = Set<CellTile>(), loadedHw = Set<CellTile>()
-        for c in ordered { if c.level == "local" { loadedLocal.insert(CellTile(c.x, c.y)) } else { loadedHw.insert(CellTile(c.x, c.y)) } }
+        for c in ordered { if c.level == "local" { loadedLocal.insert(CellTile(c.x, c.y)); st.localZoom = c.zoom } else { loadedHw.insert(CellTile(c.x, c.y)) } }
+        st.localTiles = loadedLocal
         for (ci, a) in A.enumerated() {
             let isLocal = ordered[ci].level == "local"
             var bNode = 0

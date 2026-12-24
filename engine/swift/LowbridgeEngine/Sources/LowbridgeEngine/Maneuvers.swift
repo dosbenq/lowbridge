@@ -3,7 +3,7 @@ import Foundation
 
 /// Path pieces: (edge, polyline, fraction of the edge used); startIdx: index of each piece's first point in coords.
 func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ startIdx: [Int], _ coords: [LL], costs: EdgeCosts?,
-               turnMs: [Int64]? = nil) -> [Maneuver] {
+               turnMs: [Int64]? = nil, partly: PartlyLoaded? = nil) -> [Maneuver] {
     func lastBearing(_ pts: [LL]) -> Double { pts.count > 1 ? bearing(pts[pts.count - 2], pts[pts.count - 1]) : 0 }
     func firstBearing(_ pts: [LL]) -> Double { pts.count > 1 ? bearing(pts[0], pts[1]) : 0 }
     var cls: [UInt8] = []  // road class after each maneuver (255: none)
@@ -20,6 +20,7 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
     }
     var mans = [mk("depart", nil, 0, 0, firstBearing(pieces[0].pts), pieces[0].e)]
     var inRoundabout: Int? = nil  // index of the open roundabout maneuver
+    var tees: [Int: Double] = [:]  // turns at the end of a road: geometry_index -> bearing after (a turn merged away no longer matches)
     for i in 0..<pieces.count {
         let e = pieces[i].e
         if i > 0 {
@@ -78,6 +79,9 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
                     m.modifier = turn < other ? "slight_left" : "slight_right"
                 }
                 if t == "roundabout" { m.roundabout_exit = 0; inRoundabout = mans.count }
+                // A named street (not a ramp, motorway or service road) that stops in a T: the turn there is "at the end of the road".
+                if t == "turn" && (mod == "left" || mod == "right") && !lkA && !lkB && (1...7).contains(g.roadClass(a))
+                    && !(la.name + la.ref).isEmpty && roadEnds(g, a, partly: partly) { tees[m.geometry_index] = m.bearing_after_deg }
                 mans.append(m)
             }
         }
@@ -106,10 +110,48 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
         let next = k + 1 < mans.count && mans[k + 1].type == "merge" ? mans[k + 1].road : ""
         let prefer = mans[(k + 1)...].prefix(2).flatMap { [$0.road] + signRefs($0.destination_ref) }  // the road the ramp joins says which direction is meant
         mans[k].instruction = instruction(mans[k], ahead: next, prefer: prefer)
+        if mans[k].type == "turn" && tees[mans[k].geometry_index] == mans[k].bearing_after_deg {
+            mans[k].instruction = "At the end of the road, " + mans[k].instruction.prefix(1).lowercased() + mans[k].instruction.dropFirst()
+        }
         mans[k].lane_guidance = laneGuidance(g, mans[k], pieces, startIdx)
     }
     applyLaneLookahead(&mans)  // LB-067: preferred lanes set up the next maneuver
     return mans
+}
+
+/// Does the road driven on edge `a` stop in a T: a road leaving to the left and to the right, and none going on ahead?
+/// Every road at the junction counts, whichever way it may be driven: a one-way street ahead that flows towards the car is
+/// missing from the edges out, but the driver sees it. So does a crossroad piece under 40 m followed by a road going on
+/// (a staggered junction). In a graph joined from cells, false wherever a road may not be loaded. Roads the graph never
+/// holds (private, no access, tracks) are roads the driver cannot go on along.
+func roadEnds(_ g: Graph, _ a: Int, partly: PartlyLoaded? = nil) -> Bool {
+    /// Direction of a polyline from its first point, `reach` metres out (its first segment at least).
+    func heading(_ pts: [LL], _ reach: Double) -> Double {
+        bearing(pts[0], pts.dropFirst().first { dist(pts[0], $0) >= reach } ?? pts[pts.count - 1])
+    }
+    /// The roads at node u, each as a polyline leaving u.
+    func roads(_ u: Int) -> [(e: Int, other: Int, pts: [LL])] {
+        g.outEdges(u).map { ($0, g.target($0), g.shape($0)) }
+            + (Int(g.revFirst[u])..<Int(g.revFirst[u + 1])).map { let e = Int(g.revEdge[$0]); return (e, g.source(e), g.shape(e).reversed()) }
+    }
+    let v = g.target(a), back: [LL] = g.shape(a).reversed()
+    if partly?.mayMiss(v, g.coord(node: v)) == true { return false }
+    let ahead = [1.0, 20].map { angle(heading(back, $0) + 180) }  // at the junction and a car's approach to it
+    var left = false, right = false
+    for r in roads(v) {
+        for h in ahead {
+            for reach in [1.0, 20] {
+                let t = angle(heading(r.pts, reach) - h)
+                if abs(t) < 60 { return false }
+                if abs(t) <= 120 { if t < 0 { left = true } else { right = true } }
+            }
+        }
+        if g.lengthM(r.e) < 40 && r.other != v && r.other != g.source(a) {
+            if partly?.mayMiss(r.other, g.coord(node: r.other)) == true { return false }
+            if roads(r.other).contains(where: { s in s.other != v && ahead.contains { abs(angle(heading(s.pts, 20) - $0)) < 45 } }) { return false }
+        }
+    }
+    return left && right
 }
 
 /// Signed turn angle in (-180, 180].

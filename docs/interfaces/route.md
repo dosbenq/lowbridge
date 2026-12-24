@@ -134,6 +134,10 @@ sharp left and right are `turn` with that modifier; fork keep left/right is `for
 | `roundabout` | `At the roundabout, take the <n>th exit[ onto <road>]` |
 | `arrive` | `Destination ahead` (shown while approaching; on arrival the app says `You have arrived`) |
 
+- **End of road:** a left or right `turn` off a named street (road class 1-7, not a ramp) that stops in a T starts
+  `At the end of the road, turn …`. Every road at the junction counts, one-way streets flowing towards the car too, and a
+  staggered junction (under 40 m) does not count as an end. Private and no-access roads are not in the graph. In a graph
+  joined from cells it is left out wherever a road may not be loaded.
 - **Sign:** `[ for <destination_ref>][ toward <destination>]`, each `;` list joined with ` / `.
 - **Refs:** `I 40` becomes `I-40` (one to three capitals, a space, a digit), and a trailing `North` / `South` / `East` / `West` becomes `N` / `S` / `E` / `W`.
 - **Direction on a road ref** comes only from a sign, never from the bearing. It is taken from `destination_ref` of this

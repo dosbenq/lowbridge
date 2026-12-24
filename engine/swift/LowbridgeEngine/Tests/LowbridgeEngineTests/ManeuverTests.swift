@@ -26,6 +26,48 @@ final class ManeuverTests: XCTestCase {
         XCTAssertEqual(firstExitRef("22A-E"), "22A-E")
     }
 
+    /// North up Oak Avenue into Cross Street, left (west). `ahead`: what else there is north of the junction.
+    enum Ahead { case nothing, road, oneWayTowardsUs, staggered }
+    func leftTurn(_ ahead: Ahead, right: Bool = true, cls: UInt8 = 6, name: String = "Oak Avenue") throws -> String {
+        var f = Fixture()
+        f.nodes = [(35.899, -78.900), (35.900, -78.900), (35.900, -78.901), (35.900, -78.899), (35.901, -78.900), (35.900, -78.8998), (35.901, -78.8998)]
+        f.edge(0, 1, 1110, name: name, roadClass: cls); f.edge(1, 0, 1110, name: name, roadClass: cls)
+        f.road(1, 2, 900, name: "Cross Street")
+        if right && ahead != .staggered { f.road(1, 3, 900, name: "Cross Street") }
+        switch ahead {
+        case .nothing: break
+        case .road: f.road(1, 4, 1110, name: "Oak Avenue")
+        case .oneWayTowardsUs: f.edge(4, 1, 1110, name: "Oak Avenue", flags: 1 << 10)
+        case .staggered:  // the crossroad goes 18 m east, then Oak Avenue carries on north
+            f.road(1, 5, 180, name: "Cross Street"); f.road(5, 3, 720, name: "Cross Street"); f.road(5, 6, 1110, name: "Oak Avenue")
+        }
+        let r = try route(f, (35.8995, -78.900), (35.900, -78.9006), "tee\(ahead)\(right)\(cls)\(name.count)")
+        return r.maneuvers[1].instruction
+    }
+
+    func testEndOfRoad() throws {
+        XCTAssertEqual(try leftTurn(.nothing), "At the end of the road, turn left onto Cross Street")
+        XCTAssertEqual(try leftTurn(.road), "Turn left onto Cross Street")
+        XCTAssertEqual(try leftTurn(.oneWayTowardsUs), "Turn left onto Cross Street")  // no edge goes on, but the road does
+        XCTAssertEqual(try leftTurn(.staggered), "Turn left onto Cross Street")
+        XCTAssertEqual(try leftTurn(.nothing, right: false), "Turn left onto Cross Street")  // a bend, not a T
+        XCTAssertEqual(try leftTurn(.nothing, cls: 8), "Turn left onto Cross Street")  // a service road
+        XCTAssertEqual(try leftTurn(.nothing, name: ""), "Turn left onto Cross Street")  // an unnamed road
+    }
+
+    /// In a graph joined from cells a road may be missing: at a node marked so, and near a cell that is not loaded.
+    func testPartlyLoadedMayMiss() {
+        let at = (lat: 35.9, lon: -78.9), z = 10, home = cellTile(lat: at.lat, lon: at.lon, zoom: z)
+        var tiles: Set<CellTile> = []
+        for x in -1...1 { for y in -1...1 { tiles.insert(CellTile(home.x + x, home.y + y)) } }
+        var p = PartlyLoaded(localNodes: 10, frontier: [3], cut: [], tiles: tiles, zoom: z)
+        XCTAssertFalse(p.mayMiss(1, at))
+        XCTAssertTrue(p.mayMiss(3, at))   // a road leaves towards a cell that is not loaded
+        XCTAssertTrue(p.mayMiss(11, at))  // known from the highway level only
+        p.tiles = []
+        XCTAssertTrue(p.mayMiss(1, at))
+    }
+
     /// An unsigned ramp is "the <road> ramp"; a signed one keeps "for … toward …".
     func testRampWording() {
         XCTAssertEqual(instruction(man("on_ramp", "right"), ahead: "NC-147"), "Turn right onto the NC-147 ramp")
