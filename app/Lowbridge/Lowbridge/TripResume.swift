@@ -7,8 +7,8 @@ import SwiftUI
 
 /// NAV-14 (US-28): saves the active trip while guiding and offers "Resume navigation" after a kill, crash, call or eviction.
 ///
-/// What is saved: the route as driven, the destination, the stops still ahead (`SavedTrip`, rewritten only when the route changes,
-/// so a reroute is saved too) and the last position (`SavedPosition`, at most every 5 s). Both are cleared when guidance ends
+/// What is saved: the route as driven, the destination, the stops still ahead (`SavedTrip`, rewritten only when the route changes
+/// or a stop is reached, so a reroute is saved too) and the last position (`SavedPosition`, at most every 5 s). Both are cleared when guidance ends
 /// (End, arrival). Nothing leaves the phone; the files are in Application Support and are excluded from backups.
 /// `ResumePolicy` (LowbridgeGuidance, unit tested) decides: a last fix older than 2 h or a trip that had arrived is dropped.
 @MainActor @Observable
@@ -20,6 +20,7 @@ final class TripResume {
     @ObservationIgnored private let files: TripFiles
     @ObservationIgnored private var throttle = SaveThrottle(interval_s: 5)
     @ObservationIgnored private var savedRouteID = -1
+    @ObservationIgnored private var savedPassed = 0
     @ObservationIgnored private var trip: SavedTrip?
     @ObservationIgnored private let launchedAt = CACurrentMediaTime()
     @ObservationIgnored private var autoResume = false
@@ -41,12 +42,14 @@ final class TripResume {
     /// Once per fix while guiding (and when guidance starts, `loc` nil). `cells`: the route is on joined graph cells.
     func note(_ model: RouteModel, loc: CLLocation?, cells: Bool, stopsReached: Int) {
         guard model.navigating, let route = model.route, let d = model.destination else { return }
-        if let p = model.progress, p.arrived, model.stretch == nil { clear(); return }
-        if model.routeID != savedRouteID {  // a new route (start, reroute): the trip file again
+        if model.arrivalSession.latched || model.progress?.arrived == true, model.stretch == nil { clear(); return }
+        if loc == nil && state == .resuming { return }  // no fix yet: the saved count of stops passed still stands
+        let passed = model.reachedUncommitted
+        if model.routeID != savedRouteID || passed != savedPassed {  // a new route (start, reroute) or a stop reached: the trip file again
             let t = SavedTrip(savedAt: Self.now, destLat: d.latitude, destLon: d.longitude, destinationName: model.destinationName,
                               stops: model.stops.map { SavedStop(lat: $0.coord.latitude, lon: $0.coord.longitude, name: $0.name) },
-                              stopsReached: stopsReached, usesCellGraph: cells, route: route)
-            do { try files.save(t); savedRouteID = model.routeID; NSLog("TRIPRESUME saved route %d (%.0f km)", model.routeID, route.distance_m / 1000) }
+                              stopsReached: stopsReached, usesCellGraph: cells, route: route, stopsPassed: passed)
+            do { try files.save(t); savedRouteID = model.routeID; savedPassed = passed; NSLog("TRIPRESUME saved route %d (%.0f km)", model.routeID, route.distance_m / 1000) }
             catch { NSLog("TRIPRESUME save failed: %@", error.localizedDescription) }
         }
         guard let loc, throttle.due(now: Self.now) else { return }
@@ -88,6 +91,7 @@ final class TripResume {
         state = .resuming
         Task {
             for _ in 0..<600 where model.isPreparing { try? await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0..<100 where model.here == nil { try? await Task.sleep(for: .milliseconds(100)) }  // tapped before the first fix
             let ready: Bool = if case .ready = model.engineState { true } else { false }
             let here = model.here.map { GeoPoint(latitude: $0.latitude, longitude: $0.longitude) }
             guard case .offer(let restore) = ResumePolicy.decide(trip: t, position: files.loadPosition(), now: Self.now, here: here, regionGraphReady: ready) else {
@@ -127,7 +131,10 @@ struct ResumeOffer: View {
         case .failed(let why):
             VStack(spacing: 8) {
                 Text(why).font(.footnote)
-                Button("Dismiss") { state.dismiss() }.buttonStyle(.bordered)
+                HStack {
+                    Button("Dismiss") { state.dismiss() }.buttonStyle(.bordered)
+                    Button("Try again") { state.resume(model) }.buttonStyle(.borderedProminent).accessibilityIdentifier("resume-retry")
+                }
             }
             .padding(12).background(.regularMaterial, in: .rect(cornerRadius: 14)).padding(.horizontal, 8)
         }

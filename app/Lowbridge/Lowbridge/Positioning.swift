@@ -43,6 +43,9 @@ final class Positioning {
             if approximate { approximate = false; estimate = nil; NSLog("POSITION recovered after %d dead-reckoning ticks", ticks); onChange?() }
             if active { arm(keeper.config.dropout_s) } else { timer?.cancel(); timer = nil }
             return true
+        // Not driving: a rough fix (indoors, up to 500 m) still says where to plan from. Guidance and free drive keep the strict filter.
+        case .ignore(.accuracy) where !active && loc.horizontalAccuracy >= 0 && loc.horizontalAccuracy <= 500:
+            return true
         case .ignore(let why):
             ignored += 1
             if ignored % 20 == 1 { NSLog("POSITION fix ignored (%@), accuracy %.0f m", "\(why)", loc.horizontalAccuracy) }

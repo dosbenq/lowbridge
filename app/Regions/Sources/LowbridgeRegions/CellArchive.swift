@@ -59,7 +59,16 @@ public final class CellArchive: @unchecked Sendable {
         let ck = "\(version)/\(key)"
         if let d = cache.get(ck) { lock.withLock { counted.cache += 1 }; return d }
         guard let want = try await sha256(of: key) else { throw Failure.unknownCell(key) }
-        guard let d = try await reader(String(p[0])).tile(z: z, x: x, y: y) else { throw Failure.missing(key) }
+        // One stalled or refused request must not fail a whole trip: a long trip reads hundreds of cells. No retry with no connection.
+        var got: Data?
+        for attempt in 1...3 {
+            do { got = try await reader(String(p[0])).tile(z: z, x: x, y: y); break }
+            catch {
+                if attempt == 3 || Task.isCancelled || (error as? URLError)?.code == .notConnectedToInternet { throw error }
+                try await Task.sleep(for: .milliseconds(attempt * 700))
+            }
+        }
+        guard let d = got else { throw Failure.missing(key) }
         guard SHA256.hash(data: d).map({ String(format: "%02x", $0) }).joined() == want else { throw Failure.wrongBytes(key) }
         cache.put(ck, d)
         lock.withLock { counted.network += 1; counted.networkBytes += d.count }

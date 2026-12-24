@@ -243,7 +243,7 @@ extension Engine {
         for (i, c) in points.enumerated() {
             if i & 63 == 0 && ctx.cancelled { throw RouteError.cancelled }
             guard (-90...90).contains(c.lat), (-180...180).contains(c.lon) else { continue }
-            snaps[i] = snap(c, o)
+            snaps[i] = snap(c, o, arriving: true)  // as a stop snaps when the trip is planned through it
         }
         // Destination-only roads stay open at the ends of a leg (VehicleAccess.swift): here the route's ends and every point's road.
         func sides(_ e: Int) -> [Int] { [e] + (g.twin(e).map { [$0] } ?? []) }

@@ -5,10 +5,10 @@ import MapKit
 import Observation
 import SwiftUI
 
-/// NAV-24 (US-27): what happens at the end of a drive. The first fix within 20 m of the end latches the arrival (it stays even if
-/// the car then creeps off the line in a car park, and no reroute starts from there): which side of the street the destination is on, the trip
-/// summary, parking near it, "Park here", and a walking handoff to Apple Maps. The logic is in `LowbridgeGuidance` (Arrival.swift); this
-/// is the state the views read.
+/// NAV-24 (US-27): what happens at the end of a drive. The first fix within 20 m of the end latches the arrival, as do slow fixes in a
+/// car park by the pin just short of it (`NearArrival`). It stays even if the car then creeps off the line, and no reroute starts from
+/// there. Then: which side of the street the destination is on, the trip summary, parking near it, "Park here", and a walking handoff
+/// to Apple Maps. The logic is in `LowbridgeGuidance` (Arrival.swift, RouteTracker.swift); this is the state the views read.
 @MainActor @Observable
 final class ArrivalSession {
     private(set) var latched = false
@@ -22,6 +22,8 @@ final class ArrivalSession {
     @ObservationIgnored private(set) var destination: CLLocationCoordinate2D?
     @ObservationIgnored private var odometer = TripOdometer()
     @ObservationIgnored private var gate = ArrivalLatch()  // NAV-24b: one bad fix near the end does not latch
+    @ObservationIgnored private var lot = NearArrival()
+    @ObservationIgnored private var lastFix: CLLocation?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var routeID = -1
 
@@ -31,20 +33,26 @@ final class ArrivalSession {
     /// Guidance ended or the route was cleared.
     func reset() {
         task?.cancel(); task = nil
-        gate.reset(); latched = false; reading = nil; cached = nil; summary = nil; parking = .searching; destinationName = nil; destination = nil
+        gate.reset(); lot.reset(); lastFix = nil; latched = false; reading = nil; cached = nil; summary = nil; parking = .searching; destinationName = nil; destination = nil
         odometer.reset()
     }
 
     /// Every fix while navigating (before the arrival: afterwards the summary stays as it was).
     func fix(_ loc: CLLocation) {
         guard !latched else { return }
+        lastFix = loc
         if !odometer.isRunning { odometer.begin(at: loc.timestamp) }
         odometer.add(GeoPoint(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude), accuracy_m: loc.horizontalAccuracy, at: loc.timestamp)
     }
 
     /// Every fix's progress. The first one that has arrived latches; the side is read from the route as it ended.
     func progress(_ p: GuidanceProgress, model: RouteModel, at: Date, accuracy_m: Double) {
-        guard !latched, model.stretch == nil, gate.latches(arrived: p.arrived, accuracy_m: accuracy_m), model.route != nil, let d = model.destination else { return }
+        guard !latched, model.stretch == nil, let r = model.route, let d = model.destination else { return }
+        let atEnd = gate.latches(arrived: p.arrived, accuracy_m: accuracy_m)
+        let inLot = lot.latches(lastLeg: p.step == r.maneuvers.count - 1, remaining_m: p.remaining_m, offset_m: p.offset_m,
+                                pin_m: lastFix?.distance(from: CLLocation(latitude: d.latitude, longitude: d.longitude)) ?? .infinity,
+                                speed_mps: lastFix?.speed ?? -1, accuracy_m: accuracy_m)
+        guard atEnd || inLot else { return }
         latched = true
         destination = d; destinationName = model.destinationName
         reading = sideOfStreet(model: model)

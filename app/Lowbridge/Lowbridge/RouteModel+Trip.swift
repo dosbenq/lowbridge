@@ -40,7 +40,10 @@ extension RouteModel {
         if restoreRoute && cellEngine == nil {
             seq += 1; routes = [t.route]; selected = 0; error = nil; busy = false
             setRoute(t.route)
-        } else { await compute() }
+        } else {
+            StopNumbering.commit(passed: t.stopsPassed ?? 0, stops: &stops, reached: &stopsReached)  // not routed back to stops already made
+            await compute()
+        }
         if route != nil, error == nil, !navigating { startNavigation(); tracker?.seekOnFirstFix = true }  // the car is somewhere along the saved route
     }
 

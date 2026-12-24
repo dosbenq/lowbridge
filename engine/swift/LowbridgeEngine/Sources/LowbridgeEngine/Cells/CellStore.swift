@@ -155,7 +155,10 @@ public final class CellStore {
         let batches = stride(from: 0, to: want.count, by: batch).map { Array(want[$0..<min($0 + batch, want.count)]) }
         let missing = batches.map { $0.compactMap { index.row($0.level, $0.tile.x, $0.tile.y) }.filter { cache[$0.key] == nil } }
         let total = missing.reduce(0) { $0 + $1.reduce(0) { $0 + $1.size } }
-        let fetcher = fetcher, lock = NSLock(), ready = DispatchSemaphore(value: 0), room = DispatchSemaphore(value: 2)
+        let fetcher = fetcher, lock = NSLock(), ready = DispatchSemaphore(value: 0), room = DispatchSemaphore(value: 0)
+        // Two batches ahead. Signalled here, not `value: 2`: libdispatch traps when a semaphore is freed below the value it was made with,
+        // which happened when a cancelled or failed read left the prefetch thread waiting.
+        room.signal(); room.signal()
         var failed: [Error?] = missing.map { _ in nil }, stop = false, waited = 0.0, read = 0, out: [CellFile] = []
         DispatchQueue.global(qos: .userInitiated).async {
             for (i, rows) in missing.enumerated() {

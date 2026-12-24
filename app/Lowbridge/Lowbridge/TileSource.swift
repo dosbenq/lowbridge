@@ -103,7 +103,12 @@ final class TileSource: @unchecked Sendable {
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.timeoutInterval = 15
         guard let (data, resp) = try? await NetMeter.shared.rawSession.data(for: req), (resp as? HTTPURLResponse)?.statusCode == 200,
-              let m = try? WorldManifest.decode(data), !m.coverage.isEmpty, Self.reader(for: m, cache: cache) != nil else { return }
+              let m = try? WorldManifest.decode(data), !m.coverage.isEmpty, Self.reader(for: m, cache: cache) != nil
+        else {
+            // A first launch with no network has no map source at all: keep asking until one manifest has been read.
+            if lock.withLock({ manifest == nil }) { Task { [weak self] in try? await Task.sleep(for: .seconds(20)); await self?.refresh() } }
+            return
+        }
         let old = lock.withLock { manifest }
         try? data.write(to: Self.manifestURL, options: .atomic)
         await MainActor.run { WorldCoverage.shared.reload() }  // WW-19: the coverage shape comes from the same file
