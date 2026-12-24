@@ -17,6 +17,7 @@ argv = sys.argv[sys.argv.index("--") + 1:]
 OUT = argv[0]
 def opt(name, default): return argv[argv.index(name) + 1] if name in argv else default
 SIZE, SAMPLES = int(opt("--size", "0")), int(opt("--samples", "96"))
+BASE = []  # the arrow's base: dark under a white arrow, white under the others
 PAINT = []  # the sockets that hold the body colour
 COLORS = {"Blue": 0x1F5BFF, "Red": 0xD81F26, "Green": 0x12874A, "Orange": 0xF07A12, "Purple": 0x6A3DF0, "Black": 0x15181E, "White": 0xEFF2F6}
 
@@ -283,6 +284,7 @@ def arrow(night):
     import bmesh
     paint = mat("paint", (.5, 0, .25, 1), .26, .15, 1.); PAINT.append(next(n for n in paint.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"])
     white = mat("base", (.92, .94, .97, 1), .35, 0, .5, .25)
+    BASE.append(next(n for n in white.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs)
     def solid(k, z0, z1, ridge, m, bevel):
         tip, side, notch = (0, 2.55 * k), (1.38 * k, -1.95 * k), (0, -1.10 * k)
         o2 = [tip, side, notch, (-side[0], side[1])]
@@ -344,7 +346,7 @@ def camera(view):
 def main():
     for mode in opt("--modes", "day").split(","):
         for kind in opt("--kinds", "arrow,sport,sedan,suv").split(","):
-            bpy.ops.wm.read_factory_settings(use_empty=True); PAINT.clear()
+            bpy.ops.wm.read_factory_settings(use_empty=True); PAINT.clear(); BASE.clear()
             scene(mode == "night"); {"sport": sport, "arrow": arrow}[kind](mode == "night") if kind in ("sport", "arrow") else build(kind, mode == "night")
             sc = bpy.context.scene
             for v in opt("--views", "chase,top").split(","):
@@ -354,5 +356,6 @@ def main():
                 ground.hide_render = False; sc.cycles.samples = SAMPLES
                 for name in opt("--colors", ",".join(COLORS)).split(","):
                     for c in PAINT: c.default_value = lin(COLORS[name])
+                    for b in BASE: b["Base Color"].default_value = b["Emission Color"].default_value = lin(0x1B2A4A) if name == "White" else (.92, .94, .97, 1)
                     sc.render.filepath = f"{OUT}/{kind}-{v}-{name}-{mode}.png"; bpy.ops.render.render(write_still=True)
 main()

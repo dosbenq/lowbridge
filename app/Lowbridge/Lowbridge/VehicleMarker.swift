@@ -65,6 +65,7 @@ final class VehicleMarkerView: UIView {
     /// Seen from behind on the tilted guidance map, from above on the flat one.
     var angle = VehicleMarkerAngle.above { didSet { if angle != oldValue { settingsChanged() } } }
     private let picture = UIImageView()
+    private var color: VehicleMarkerColor { idle ? VehicleMarkerColor.all[0] : VehicleMarkerSettings.color }  // the blue "you are here" arrow
     private var kind: VehicleMarkerKind { idle ? .arrow : VehicleMarkerSettings.kind }
 
     override init(frame: CGRect) {
@@ -86,7 +87,7 @@ final class VehicleMarkerView: UIView {
     }
 
     private func rebuild() {
-        picture.image = VehicleGlyph.image(kind: kind, color: VehicleMarkerSettings.color, angle: angle, traits: traitCollection, estimated: estimated)
+        picture.image = VehicleGlyph.image(kind: kind, color: color, angle: angle, traits: traitCollection, estimated: estimated)
         picture.sizeToFit()
         picture.center = CGPoint(x: bounds.midX, y: bounds.midY)
         accessibilityLabel = estimated ? "Your approximate position" : "Your position"
