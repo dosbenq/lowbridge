@@ -60,6 +60,14 @@ final class StopUTurnTests: XCTestCase {
         XCTAssertEqual(passed(t, p), 1)
     }
 
+    func testPassingOnARoadBesideTheStopDoesNotCountIt() throws {
+        var t = try makeTracker()
+        _ = try drive(&t, [1, 3, 4.4])
+        var p: GuidanceProgress?
+        for n in [4.78, 4.85, 4.9] { p = t.update(fix(n, east_m: 25)) }
+        XCTAssertEqual(passed(t, try XCTUnwrap(p)), 0)
+    }
+
     func testTurningRoundFarShortDoesNotCountTheStop() throws {
         var t = try makeTracker()
         let p = try drive(&t, [1, 3, 4.4, 4.55, 4.3, 4, 3])  // 50 m short

@@ -79,7 +79,7 @@ struct ManeuverCard: View {
         if let r = model.route, let p = model.progress, !r.maneuvers.isEmpty {
             let i = min(p.step, r.maneuvers.count - 1)
             let m = r.maneuvers[i]
-            let arrived = (p.arrived || model.arrivalSession.latched) && model.stretch == nil  // NAV-24: stays once reached; NAV-1b: the end of a first stretch is not the end of the trip
+            let arrived = (p.arrived || model.arrivalSession.latched) && !model.routeIsPartial  // NAV-24: stays once reached; NAV-1b: the end of a first stretch is not the end of the trip
             VStack(alignment: .leading, spacing: 0) {
                 turn(m, p: p, arrived: arrived)
                 extras(r, i: i, p: p, arrived: arrived)

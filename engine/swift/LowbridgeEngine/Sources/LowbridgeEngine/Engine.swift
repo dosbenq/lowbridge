@@ -280,10 +280,11 @@ public final class Engine {
     /// `at` replaces the request's departure time (a later waypoint leg, Waypoints.swift); `addTripConstant: false` leaves the learned per-trip constant to the caller.
     /// `computeNearest`, and when the nearest road leads nowhere (a one-way aisle in a parking lot behind a turn ban), the
     /// next roads within 120 m of that end. A driver leaving the lot they were routed into must not be told there is no route.
-    func compute(_ req: RouteRequest, _ ctx: RequestContext, at override: Date? = nil, addTripConstant: Bool = true) throws -> Computed {
+    /// `moveOrigin`: false for a leg after a stop, which has to start exactly where the leg before it ended.
+    func compute(_ req: RouteRequest, _ ctx: RequestContext, at override: Date? = nil, addTripConstant: Bool = true, moveOrigin: Bool = true) throws -> Computed {
         do { return try payingToll(req, computeNearest(req, ctx, at: override, addTripConstant: addTripConstant), ctx, at: override, addTripConstant: addTripConstant) }
         catch let e as RouteError where e.code == "no_route" && (req.waypoints ?? []).isEmpty {
-            for atOrigin in [true, false] {
+            for atOrigin in moveOrigin ? [true, false] : [false] {
                 for c in nextRoads(atOrigin ? req.origin : req.destination) {
                     var r = req
                     if atOrigin { r.origin.lat = c.lat; r.origin.lon = c.lon } else { r.destination.lat = c.lat; r.destination.lon = c.lon }

@@ -42,7 +42,7 @@ final class TripResume {
     /// Once per fix while guiding (and when guidance starts, `loc` nil). `cells`: the route is on joined graph cells.
     func note(_ model: RouteModel, loc: CLLocation?, cells: Bool, stopsReached: Int) {
         guard model.navigating, let route = model.route, let d = model.destination else { return }
-        if model.arrivalSession.latched || model.progress?.arrived == true, model.stretch == nil { clear(); return }
+        if model.arrivalSession.latched || model.progress?.arrived == true, !model.routeIsPartial { clear(); return }
         if loc == nil && state == .resuming { return }  // no fix yet: the saved count of stops passed still stands
         let passed = model.reachedUncommitted
         if model.routeID != savedRouteID || passed != savedPassed {  // a new route (start, reroute) or a stop reached: the trip file again
