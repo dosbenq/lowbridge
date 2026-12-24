@@ -36,7 +36,7 @@ public enum JunctionCue {
 
     /// Turns and keeps only. An on-ramp counts when the instruction is itself a turn ("Turn left onto the ramp").
     static func eligible(_ m: Maneuver) -> Bool {
-        ["turn", "end of road", "keep", "fork"].contains(m.type) || (m.type == "on_ramp" && m.instruction.hasPrefix("Turn "))
+        ["turn", "keep", "fork"].contains(m.type) || (m.type == "on_ramp" && m.instruction.hasPrefix("Turn "))
     }
 
     /// `instruction` (the sentence about maneuver `step`, chained or not) with "At the light, " or "At the stop sign, " in front when
@@ -54,7 +54,9 @@ public enum JunctionCue {
         if features.contains(where: { $0.type == c.control.feature && $0.distance_m >= car && $0.distance_m < c.from_m - RoadWarnings.mergeWithin_m }) {
             return instruction
         }
-        return c.control.phrase + ", " + instruction.prefix(1).lowercased() + instruction.dropFirst()
+        // "At the end of the road" gives way to the light or sign: one "At the …" is enough to hear
+        let body = instruction.hasPrefix("At the end of the road, ") ? String(instruction.dropFirst("At the end of the road, ".count)) : instruction
+        return c.control.phrase + ", " + body.prefix(1).lowercased() + body.dropFirst()
     }
 }
 

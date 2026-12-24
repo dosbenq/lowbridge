@@ -37,6 +37,11 @@ final class JunctionCueTests: XCTestCase {
         XCTAssertEqual(VoicePrompt.text(instruction: t, type: "turn", threshold: 250, last: false, d: 240), "In 800 feet, at the light, turn left onto Main Street")
     }
 
+    func testEndOfRoadGivesWayToTheLight() {
+        XCTAssertEqual(say([feature("traffic_signals", 1000)], text: "At the end of the road, turn left onto Main Street"),
+                       "At the light, turn left onto Main Street")
+    }
+
     func testNothingMappedNothingSaid() {
         XCTAssertEqual(say(nil), plain)
         XCTAssertEqual(say([]), plain)
