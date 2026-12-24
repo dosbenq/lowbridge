@@ -136,14 +136,14 @@ public enum VoicePrompt {
     public static func brief(_ instruction: String) -> String {
         // "the I-85 / US-15 ramp" is the I-85 ramp.
         let line = instruction.replacingOccurrences(of: #"( the [^/,]+?)(?: / [^/,]+?)+ ramp\b"#, with: "$1 ramp", options: .regularExpression)
-        let markers = [" onto ", " for ", " toward "]
+        let markers = [" onto ", " stay on ", " for ", " toward "]
         let cuts = markers.compactMap { line.range(of: $0) }.sorted { $0.lowerBound < $1.lowerBound }
         guard let first = cuts.first else { return line }
         var out = String(line[..<first.lowerBound])
         for (i, m) in cuts.enumerated() {
             let end = i + 1 < cuts.count ? max(cuts[i + 1].lowerBound, m.upperBound) : line.endIndex
             let parts = line[m.upperBound..<end].components(separatedBy: " / ")
-            out += line[m] + (line[m] == " onto " ? parts[0] : parts.prefix(2).joined(separator: " and "))
+            out += line[m] + (line[m] == " onto " || line[m] == " stay on " ? parts[0] : parts.prefix(2).joined(separator: " and "))
         }
         return out
     }
@@ -178,8 +178,8 @@ public enum VoicePrompt {
         guard laneTypes.contains(m.type), let l = lanes(m.lane_guidance) else { return body }
         let tee = "At the end of the road, "
         if body.hasPrefix(tee) { return tee + "use \(l) to " + body.dropFirst(tee.count) }
-        // "Keep right at the fork to take exit 5": the lane says which side already.
-        let action = body.range(of: #"^Keep (left|right)( at the fork)? to (?=take )"#, options: .regularExpression).map { String(body[$0.upperBound...]) } ?? body
+        // "Keep right to stay on 9th Avenue" and "Keep right at the fork to take exit 5": the lane says which side already.
+        let action = body.range(of: #"^(Keep|Bear) (left|right)( at the fork)? to (?=take |stay on )"#, options: .regularExpression).map { String(body[$0.upperBound...]) } ?? body
         return "Use \(l) to " + lowered(action)
     }
 

@@ -134,6 +134,11 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertEqual(VoicePrompt.brief("Take the NC-147 / US-15 ramp on the right"), "Take the NC-147 ramp on the right")
     }
 
+    func testStayOnWithLanes() {
+        XCTAssertEqual(VoicePrompt.sentence(exit("Keep right to stay on 9th Avenue", "..**", type: "keep"), next: nil, legSpeed: 15, d: 100), "Use the right 2 lanes to stay on 9th Avenue")
+        XCTAssertEqual(VoicePrompt.brief("Keep left to stay on I-40 E / I-85 S"), "Keep left to stay on I-40 E")
+    }
+
     func testSignListsAreShortenedForSpeech() {
         XCTAssertEqual(VoicePrompt.brief("Take exit 8A for VA-27 toward Pentagon South Parking / Washington Boulevard / South Arlington Ridge Road"),
                        "Take exit 8A for VA-27 toward Pentagon South Parking and Washington Boulevard")
