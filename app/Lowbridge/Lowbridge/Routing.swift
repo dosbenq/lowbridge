@@ -289,7 +289,8 @@ final class RouteModel {
 
     /// Hands the upcoming maneuver to the voice; what is said and when is `VoicePrompter.guide`.
     func speak(_ p: GuidanceProgress) {
-        guard let ms = route?.maneuvers, p.step < ms.count, !p.arrived else { return }
+        // Arrived still speaks the arrival (once): on a last stretch of a few metres the first fix there is already "arrived".
+        guard let ms = route?.maneuvers, p.step < ms.count, !p.arrived || ms[p.step].type == "arrive" else { return }
         let side = p.step > 0 && ms[VoicePrompt.spokenStep(ms, from: p.step)].type == "arrive" && stretch == nil ? arrivalSession.sideOfStreet(model: self)?.side : nil  // NAV-24
         voice.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: speechSpeed, at: p.snappedPoint,
                     features: route?.road_features, arrivalSide: side)

@@ -121,6 +121,13 @@ public struct NewDriverCoach {
     public var alertsOnly = false     // turn prompts are not spoken, so cues about turns are not either
     private var said = Set<String>()  // maneuvers ("m:route:step") and warning places already coached
     private var signalSaid = false    // "Light ahead." once per trip
+    private var route = -1            // the route the two below are measured on
+    private var lastCue_m: Double?    // where the car was when the last cue was said
+    private var lineAt: [String: Double] = [:]  // the place (along the route) each warning line was last said for
+    private var hush = 0              // fixes still to pass in silence after something else was said (one fix a second)
+    public static let breathFixes = 2
+    public static let apart_s = 6.0          // from one cue to the next, so two never run together
+    public static let bumpSeries_m = 200.0   // humps closer than this to each other are one series, said once
     public static let clearBefore_s = 11.0  // a prompt due within this is not talked into: room for the cue itself
     public static let sameJunction_m = 40.0
 
@@ -142,37 +149,49 @@ public struct NewDriverCoach {
                                 busy: Bool) -> SpokenPrompt? {
         guard level.coaches else { return nil }
         let v = max(speed_mps, 3)
+        // `busy` ends when the other voice does: a cue on the very next fix would run into its last word.
+        let breathing = !busy && hush > 0
+        hush = busy ? Self.breathFixes : max(hush - 1, 0)
         let ts = VoicePrompt.thresholds(legSpeed: legSpeed)
         let key = "m:\(s.route):\(s.step)"
         let junction = warnings.filter { abs($0.at_m - s.at_m) < Self.sameJunction_m }
-        let signedHere = junction.contains { $0.kind == .stop || $0.kind == .giveWay }  // a stop or yield sign takes the junction's one cue
+        let circle = s.type == "roundabout" || s.type == "rotary"  // its own line says to yield, and which exit
+        let signedHere = junction.contains { $0.kind == .stop || ($0.kind == .giveWay && !circle) }  // a stop or yield sign takes the junction's one cue
 
+        if s.route != route { route = s.route; lastCue_m = nil; lineAt = [:] }  // a reroute measures from its own start
         // What could be said now.
-        var options: [(ahead: Double, key: String, line: String)] = []
+        var options: [(ahead: Double, key: String, line: String, at_m: Double?)] = []
         if !said.contains(key), !signedHere, !alertsOnly, d < (ts.first ?? 0),
            let line = Coaching.maneuverLine(type: s.type, modifier: s.modifier, roundaboutExit: s.roundaboutExit,
                                             signal: junction.contains { $0.kind == .signals }, inNYC: s.inNYC) {
-            options.append((d, key, line))
+            options.append((d, key, line, nil))
         }
         for w in warnings where !said.contains(w.placeKey) && w.at_m <= s.at_m + Self.sameJunction_m {  // not past the maneuver: the road turns there
             let ahead = w.at_m - t
             guard ahead > 0, ahead <= RoadWarnings.lookahead_m(speed_mps: v, kind: w.kind), let line = Coaching.warningLine(w) else { continue }
             // Rail crossings and school zones have their own spoken alert, which speaks the coaching words at a coached level.
             if w.kind == .railCrossing || w.kind == .schoolZone { continue }
+            if w.kind == .giveWay && circle && junction.contains(where: { $0.id == w.id }) { continue }  // the circle's own yield sign
             // A signal: beginners, once per trip, and not the one the turn's own line already covers.
             if w.kind == .signals && (level != .beginner || signalSaid || junction.contains(where: { $0.id == w.id })) { continue }
-            options.append((ahead, w.placeKey, line))
+            if let prev = lineAt[line] {
+                if w.kind == .calming, w.at_m - prev < Self.bumpSeries_m { said.insert(w.placeKey); lineAt[line] = max(prev, w.at_m); continue }
+                if prev > t { continue }  // the same words again only once the car is past the place they were said for
+            }
+            options.append((ahead, w.placeKey, line, w.at_m))
         }
         // Too late to be useful: dropped, not spoken late.
         for o in options where o.ahead / v < RoadWarningAnnouncer.latest_s { said.insert(o.key) }
-        guard !busy, RoadWarningAnnouncer.turnQuiet(toStep_m: d, legSpeed: legSpeed, speed_mps: v, clearBefore: Self.clearBefore_s),
+        guard !busy, !breathing, lastCue_m.map({ t - $0 >= v * Self.apart_s }) ?? true, RoadWarningAnnouncer.turnQuiet(toStep_m: d, legSpeed: legSpeed, speed_mps: v, clearBefore: Self.clearBefore_s),
               let pick = options.filter({ !said.contains($0.key) }).min(by: { $0.ahead < $1.ahead }) else { return nil }
         said.insert(pick.key)
+        lastCue_m = t
+        if let at = pick.at_m { lineAt[pick.line] = at }
         if pick.line == "Light ahead." { signalSaid = true }
         if signedHere { said.insert(key) }
         return SpokenPrompt(text: pick.line, audible: !muted)
     }
 
     /// Navigation ended: forget what was said.
-    public mutating func reset() { said = []; signalSaid = false }
+    public mutating func reset() { said = []; signalSaid = false; route = -1; lastCue_m = nil; lineAt = [:]; hush = 0 }
 }

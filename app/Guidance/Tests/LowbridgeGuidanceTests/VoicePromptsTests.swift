@@ -134,6 +134,17 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertEqual(VoicePrompt.brief("Take the NC-147 / US-15 ramp on the right"), "Take the NC-147 ramp on the right")
     }
 
+    /// Far out, the last prompt keeps its distance: a bare "Take exit 4A" a quarter mile early can be taken for the exit before it.
+    func testTheLastPromptSaysHowFarWhenItIsFar() {
+        func say(_ d: Double, _ v: Double) -> String? {
+            var p = VoicePrompter()
+            _ = p.update(route: 1, step: 1, type: "off_ramp", instruction: "Take exit 4A", legSpeed: v, toStep_m: 700)
+            return p.update(route: 1, step: 1, type: "off_ramp", instruction: "Take exit 4A", legSpeed: v, toStep_m: d)?.text
+        }
+        XCTAssertEqual(say(345, 29), "In a quarter mile, take exit 4A")
+        XCTAssertEqual(say(58, 8), "Take exit 4A")
+    }
+
     func testStayOnWithLanes() {
         XCTAssertEqual(VoicePrompt.sentence(exit("Keep right to stay on 9th Avenue", "..**", type: "keep"), next: nil, legSpeed: 15, d: 100), "Use the right 2 lanes to stay on 9th Avenue")
         XCTAssertEqual(VoicePrompt.brief("Keep left to stay on I-40 E / I-85 S"), "Keep left to stay on I-40 E")
@@ -160,7 +171,7 @@ final class VoicePromptsTests: XCTestCase {
     func testHighwayPromptDistances() {
         var p = VoicePrompter()
         let said = [4000.0, 3300, 3100, 2000, 1600, 900, 700, 320, 100].map { say(&p, d: $0, speed: 27)?.text }
-        XCTAssertEqual(said, [nil, nil, "In 2 miles, take exit 4A", nil, "In 1 mile, take exit 4A", nil, nil, "Take exit 4A", nil])
+        XCTAssertEqual(said, [nil, nil, "In 2 miles, take exit 4A", nil, "In 1 mile, take exit 4A", nil, nil, "In a quarter mile, take exit 4A", nil])
     }
 
     func testCityPromptDistances() {
@@ -349,7 +360,8 @@ final class VoicePromptsTests: XCTestCase {
     func testAMiddleLaneIsSaidOnlyWhereTheMapHasTheLanes() {
         let m = exit("Keep right for I-5 N", ".*.", type: "fork")  // lanes mapped 100 m back
         XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 29, d: 700), "Keep right for I-5 N")
-        XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 29, d: 200), "Use the middle lane to keep right for I-5 N")
+        XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 29, d: 200), "Keep right for I-5 N")  // not before the mapped lanes (Astra)
+        XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 29, d: 90), "Use the middle lane to keep right for I-5 N")
     }
 
     func testSaysWhichWayToStart() {
@@ -376,5 +388,92 @@ final class VoicePromptsTests: XCTestCase {
 
     private func say(_ p: inout VoicePrompter, route: Int = 1, step: Int = 1, d: Double, speed: Double) -> SpokenPrompt? {
         p.update(route: route, step: step, type: "off_ramp", instruction: "Take exit 4A", legSpeed: speed, toStep_m: d)
+    }
+}
+
+/// What whole simulated drives showed (guidance audit).
+final class VoiceDriveAuditTests: XCTestCase {
+    private func man(_ type: String, _ text: String, dist: Double, secs: Double, road: String = "") -> Maneuver {
+        let j: [String: Any] = ["type": type, "location": ["lat": 0, "lon": 0], "geometry_index": 0, "bearing_before_deg": 0, "bearing_after_deg": 0, "distance_m": dist,
+                                "duration_s": secs, "street_name": "", "ref": "", "destination": "", "destination_ref": "", "exit_ref": "", "instruction": text, "road": road, "distance_before_m": 0]
+        return try! JSONDecoder().decode(Maneuver.self, from: JSONSerialization.data(withJSONObject: j))
+    }
+
+    /// Astra, Dec 24: the merge is reached on a slow ramp and left at speed, so the exit right after it is told at the merge.
+    func testAnExitSoonAfterAMergeIsChainedByTheSpeedBetweenThem() {
+        let merge = man("merge", "Merge onto I-635", dist: 280, secs: 10), exit = man("off_ramp", "Take exit 18B", dist: 600, secs: 20)
+        XCTAssertEqual(VoicePrompt.chained(merge, next: exit, legSpeed: 13), "Merge onto I-635, then take exit 18B")
+        XCTAssertEqual(VoicePrompt.chained(man("merge", "Merge onto I-635", dist: 280, secs: 40), next: exit, legSpeed: 13), "Merge onto I-635")
+    }
+
+    func testArrivalIsSaidAtThePlace() {
+        XCTAssertEqual(VoicePrompt.stages(type: "arrive", legSpeed: 12, speed: 25).map(\.distance_m), [50])
+        XCTAssertEqual(VoicePrompt.stages(type: "arrive", legSpeed: 12, speed: 5).map(\.distance_m), [35])
+    }
+
+    func testDirectionOnly() {
+        XCTAssertEqual(VoicePrompt.directionOnly("Turn left onto Main Street"), "Turn left")
+        XCTAssertEqual(VoicePrompt.directionOnly("At the end of the road, turn right onto Oak Avenue"), "Turn right")
+        XCTAssertEqual(VoicePrompt.directionOnly("Keep right to stay on 9th Avenue"), "Keep right")
+        XCTAssertEqual(VoicePrompt.directionOnly("Keep left at the fork for I-85 toward Durham"), "Keep left at the fork")
+    }
+
+    /// A turn a few metres after the one before: only the direction, not a sentence that ends past it.
+    func testATurnOnTopOfTheCarIsToldByItsDirection() {
+        var p = VoicePrompter()
+        let ms = [man("depart", "Head north", dist: 500, secs: 50), man("turn", "Turn right onto A Street", dist: 5, secs: 1),
+                  man("turn", "Turn left onto Martin Luther King Junior Boulevard", dist: 400, secs: 40), man("arrive", "Destination ahead", dist: 0, secs: 0)]
+        XCTAssertEqual(p.guide(route: 1, maneuvers: ms, step: 2, toStep_m: 5, speed_mps: 8, at: nil, arrivalSide: nil)?.text, "Turn left")
+    }
+
+    func testLeavingAStopTheWayItWasReachedIsSaidOnce() {
+        var stop = man("arrive_waypoint", "Stop 1 ahead", dist: 0, secs: 0), leave = man("depart", "Head south", dist: 600, secs: 60)
+        stop.bearing_before_deg = 0; leave.bearing_after_deg = 178
+        let ms = [man("depart", "Head north", dist: 500, secs: 50), stop, leave, man("turn", "Turn left onto Main Street", dist: 300, secs: 30), man("arrive", "Destination ahead", dist: 0, secs: 0)]
+        var p = VoicePrompter()
+        XCTAssertEqual(p.guide(route: 1, maneuvers: ms, step: 3, toStep_m: 598, speed_mps: 4, at: nil, arrivalSide: nil)?.text, "Head back the way you came")
+        XCTAssertNil(p.guide(route: 1, maneuvers: ms, step: 3, toStep_m: 595, speed_mps: 4, at: nil, arrivalSide: nil))
+        var straight = ms
+        straight[2].bearing_after_deg = 10  // on the same way: nothing to say
+        p.stop()
+        XCTAssertNil(p.guide(route: 1, maneuvers: straight, step: 3, toStep_m: 598, speed_mps: 4, at: nil, arrivalSide: nil))
+    }
+
+    func testATurnNamedAfterThenIsNotToldAgainUntilItIsDue() {
+        let ms = [man("depart", "Head north", dist: 800, secs: 80), man("turn", "Turn right onto A Street", dist: 110, secs: 11),
+                  man("turn", "Turn left onto B Street", dist: 900, secs: 90), man("arrive", "Destination ahead", dist: 0, secs: 0)]
+        var p = VoicePrompter()
+        XCTAssertEqual(p.guide(route: 1, maneuvers: ms, step: 1, toStep_m: 65, speed_mps: 10, at: nil, arrivalSide: nil)?.text,
+                       "Turn right onto A Street, then turn left onto B Street")
+        XCTAssertNil(p.guide(route: 1, maneuvers: ms, step: 2, toStep_m: 108, speed_mps: 10, at: nil, arrivalSide: nil))
+        XCTAssertEqual(p.guide(route: 1, maneuvers: ms, step: 2, toStep_m: 55, speed_mps: 10, at: nil, arrivalSide: nil)?.text, "Turn left onto B Street")
+    }
+
+    func testAFarPromptThatWouldRunIntoTheTurnOneIsSkipped() {  // "In 350 feet, turn right onto Pickett Road", then the same at once
+        func first(_ d: Double) -> String? {
+            var p = VoicePrompter()
+            return p.update(route: 1, step: 1, type: "turn", instruction: "Turn right onto Pickett Road", legSpeed: 11.2, talk_s: 6 / 2.7, toStep_m: d)?.text
+        }
+        let near = VoicePrompt.stages(legSpeed: 11.2, talk_s: 6 / 2.7).last!.distance_m
+        XCTAssertNil(first(near + 11.2 * (6 / 2.7 + 2)))
+        XCTAssertNotNil(first(near + 11.2 * (6 / 2.7 + 3)))
+    }
+
+    func testTheStartIsNotSaidOverTheFirstTurn() {
+        func heard(_ toTurn: Double) -> String? {
+            let ms = [man("depart", "Head west on Nation Avenue", dist: toTurn, secs: toTurn / 9, road: "Nation Avenue"),
+                      man("turn", "Turn left onto James Street", dist: 400, secs: 36), man("arrive", "Destination ahead", dist: 0, secs: 0)]
+            var p = VoicePrompter()
+            return p.guide(route: 1, maneuvers: ms, step: 1, toStep_m: toTurn, speed_mps: 9, at: nil, arrivalSide: nil)?.text
+        }
+        XCTAssertEqual(heard(105), "Head west on Nation Avenue")  // no room for the farther prompt after it: the turn is said at its point
+        XCTAssertNil(heard(75))                                    // the turn is due before the start could be said
+        XCTAssertEqual(heard(240)?.hasPrefix("Head west on Nation Avenue. In "), true)
+    }
+
+    func testThenDoesNotRepeatAtTheEndOfTheRoad() {
+        let first = man("turn", "Turn right onto Vineyard Street", dist: 100, secs: 9)
+        let next = man("turn", "At the end of the road, turn left onto Chapel Hill Road", dist: 400, secs: 36)
+        XCTAssertEqual(VoicePrompt.chained(first, next: next, legSpeed: 11), "Turn right onto Vineyard Street, then turn left onto Chapel Hill Road")
     }
 }

@@ -177,3 +177,51 @@ final class NewDriverCuesTests: XCTestCase {
         XCTAssertEqual(b.update(sel, traveled_m: 0, toStep_m: 5000, legSpeed: 25, speed_mps: 25, busy: false)?.text, "Railroad crossing in 1000 feet")
     }
 }
+
+/// What whole simulated drives showed (guidance audit): cues two seconds apart, the same words twice.
+final class NewDriverCueSpacingTests: XCTestCase {
+    private func warning(_ kind: RoadWarning.Kind, at: Double) -> RoadWarning {
+        RoadWarning(kind: kind, at_m: at, location: GeoPoint(latitude: 36 + at / 111_195, longitude: -78.9))
+    }
+    /// A long quiet road at 10 m/s, one fix a second, a turn far ahead: (where the car was, what it heard).
+    private func drive(_ ws: [RoadWarning]) -> [(t: Double, text: String)] {
+        var c = NewDriverCoach(); c.level = .newToUS
+        let step = NewDriverCoach.Step(route: 1, step: 1, type: "turn", modifier: "straight", roundaboutExit: nil, at_m: 3000, inNYC: false)
+        var out: [(Double, String)] = []
+        for t in stride(from: 0.0, to: 1500, by: 10) {
+            if let p = c.update(step, warnings: ws, traveled_m: t, toStep_m: 3000 - t, legSpeed: 10, speed_mps: 10, busy: false) { out.append((t, p.text)) }
+        }
+        return out
+    }
+
+    func testCuesAreSpacedAndTheSameStopWordsWaitForTheFirstSignToBePassed() {
+        let r = drive([warning(.stop, at: 500), warning(.stop, at: 560)])
+        XCTAssertEqual(r.map(\.text), ["Stop sign ahead. Stop fully.", "Stop sign ahead. Stop fully."])
+        XCTAssertGreaterThanOrEqual(r[1].t, 500)
+        let mixed = drive([warning(.giveWay, at: 500), warning(.stop, at: 540)])
+        XCTAssertEqual(mixed.count, 2)
+        XCTAssertGreaterThanOrEqual(mixed[1].t - mixed[0].t, 60)
+    }
+
+    func testARoundaboutKeepsItsOwnCueAtItsYieldSign() {
+        var c = NewDriverCoach(); c.level = .beginner
+        let step = NewDriverCoach.Step(route: 1, step: 1, type: "roundabout", modifier: nil, roundaboutExit: 2, at_m: 600, inNYC: false)
+        var heard: [String] = []
+        for t in stride(from: 0.0, to: 600.0, by: 10) {
+            if let p = c.update(step, warnings: [warning(.giveWay, at: 590)], traveled_m: t, toStep_m: 600 - t, legSpeed: 10, speed_mps: 10, busy: false) { heard.append(p.text) }
+        }
+        XCTAssertEqual(heard, ["Roundabout. Yield, take the second exit."])
+    }
+
+    func testARunOfSpeedBumpsIsSaidOnce() {
+        XCTAssertEqual(drive([500, 580, 660, 740].map { warning(.calming, at: $0) }).map(\.text), ["Speed bump ahead. Slow down."])
+    }
+
+    func testACueLeavesABreathAfterOtherSpeech() {
+        var c = NewDriverCoach(); c.level = .newToUS
+        let step = NewDriverCoach.Step(route: 1, step: 1, type: "turn", modifier: "straight", roundaboutExit: nil, at_m: 3000, inNYC: false)
+        let ws = [warning(.stop, at: 500)]
+        let said = (0..<8).map { i in c.update(step, warnings: ws, traveled_m: 300 + Double(i) * 10, toStep_m: 2700 - Double(i) * 10, legSpeed: 10, speed_mps: 10, busy: i < 3) != nil }
+        XCTAssertEqual(said.firstIndex(of: true), 5)  // busy on fixes 0-2, then two fixes of quiet
+    }
+}

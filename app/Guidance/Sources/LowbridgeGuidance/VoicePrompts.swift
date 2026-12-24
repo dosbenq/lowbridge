@@ -21,7 +21,7 @@ public enum VoicePrompt {
         let near = road >= 20 ? last(12, 200, 480) : road >= 11 ? last(9, 130, 230) : last(7, 60, 110)
         switch type {
         case "continue": return []
-        case "arrive", "arrive_waypoint": return [(.now, min(max(v * 7, 70), 110).rounded())]  // "You have arrived" is said at the place, not before it
+        case "arrive", "arrive_waypoint": return [(.now, min(max(v * 3, 35), 50).rounded())]  // "You have arrived" is said at the place, not before it
         case "merge": return [(.now, near)]
         default:
             let halfMile: [(Stage, Double)] = lanes ? [(.ahead, detailWithin_m)] : []  // lanes are said within half a mile: in time to take them
@@ -71,7 +71,7 @@ public enum VoicePrompt {
             let n = (mi * 2).rounded() / 2
             return n == 1 ? "1 mile" : n.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(n)) miles" : "\(n) miles"
         }
-        if mi >= 0.4 { return "half a mile" }
+        if mi >= 0.375 { return "half a mile" }  // 0.4 mi is nearer a half than a quarter
         if mi >= 0.2 { return "a quarter mile" }
         let ft = m * 3.28084
         return "\(Int((ft / (ft > 500 ? 100 : 50)).rounded()) * (ft > 500 ? 100 : 50)) feet"
@@ -119,9 +119,12 @@ public enum VoicePrompt {
 
     private static func then(_ first: Maneuver, next: Maneuver?, legSpeed: Double, after head: String) -> String? {
         guard let n = next, !["arrive", "arrive_waypoint", "depart", "continue", "merge"].contains(n.type),
-              !["arrive", "arrive_waypoint", "continue"].contains(first.type),
-              first.distance_m <= min(max(legSpeed * 10, 120), 300) else { return nil }
+              !["arrive", "arrive_waypoint", "continue"].contains(first.type) else { return nil }
+        // Close in time on the stretch between the two, not on the way to the first: a merge is reached on a slow ramp and left at speed.
+        let between = first.duration_s > 0 ? first.distance_m / first.duration_s : 0
+        guard first.distance_m <= min(max(max(legSpeed, between) * 10, 120), between >= 20 ? 450 : 300) else { return nil }
         var t = ["fork", "keep", "off_ramp"].contains(n.type) ? withLanes(n) : brief(n.instruction)
+        if t.hasPrefix("At the end of the road, ") { t = String(t.dropFirst("At the end of the road, ".count)) }  // "then" says it is next
         if n.type == "roundabout" { t = t.replacingOccurrences(of: "At the roundabout", with: "At the next roundabout") }
         if head.split(separator: " ").count > 8, let cut = [" onto ", " for ", " toward "].compactMap({ t.range(of: $0)?.lowerBound }).min() {
             t = String(t[..<cut])
@@ -183,6 +186,17 @@ public enum VoicePrompt {
         return "Use \(l) to " + lowered(action)
     }
 
+    /// Only the direction: "Turn left", "Keep right at the fork". For a turn so close that the full sentence would end after it.
+    public static func directionOnly(_ instruction: String) -> String {
+        var t = instruction
+        if t.hasPrefix("At the end of the road, ") { t = String(t.dropFirst("At the end of the road, ".count)) }
+        if let cut = [" onto ", " to stay on ", " on ", " to take ", " for ", " toward "].compactMap({ t.range(of: $0)?.lowerBound }).min() { t = String(t[..<cut]) }
+        return t.prefix(1).uppercased() + t.dropFirst()
+    }
+
+    /// Nearer than this (about 500 feet) the last prompt is the bare instruction: "Turn left" means this turn.
+    public static let bareWithin_m = 150.0
+
     /// Lanes and "then …" are said only this close to the maneuver (the lane window of `LaneMoments`): farther out the road may
     /// not have these lanes yet, and the second turn is too early to matter.
     public static let detailWithin_m = 805.0
@@ -192,7 +206,7 @@ public enum VoicePrompt {
     public static func sentence(_ m: Maneuver, next: Maneuver?, legSpeed: Double, d: Double) -> String {
         guard d <= detailWithin_m else { return brief(m.instruction) }
         let sided = lanes(m.lane_guidance).map { $0.hasPrefix("the left") || $0.hasPrefix("the right") } ?? true
-        let head = sided || d <= max(m.lane_guidance?.starts_at_m ?? 0, 250) ? withLanes(m) : brief(m.instruction)
+        let head = sided || d <= max(m.lane_guidance?.starts_at_m ?? 0, 60) ? withLanes(m) : brief(m.instruction)
         return head + (then(m, next: next, legSpeed: legSpeed, after: head) ?? "")
     }
 
@@ -229,6 +243,8 @@ public struct VoicePrompter {
     /// A reroute that says a sentence again within this distance of where it was said is a stationary reroute loop
     /// (a parked phone drifts tens of meters, and each reroute starts from a different drifted fix).
     public static let repeatRadius_m = 150.0
+    /// The time of the "In 350 feet, " a farther prompt starts with, and a breath before the next one. Not counted for a lane prompt: lanes are worth hearing early.
+    static let leadIn_s = 2.5
 
     public init() {}
 
@@ -239,9 +255,13 @@ public struct VoicePrompter {
         if self.route != route { reset(for: route) }
         if halted { return nil }
         let stages = VoicePrompt.stages(type: type, legSpeed: legSpeed, speed: speed_mps, talk_s: talk_s, lanes: lanes)
-        guard let stage = VoicePrompt.due(stages: stages, spoken: &spoken[step, default: []], d: d, talking_m: (speed_mps ?? legSpeed) * talk_s),
+        guard let stage = VoicePrompt.due(stages: stages, spoken: &spoken[step, default: []], d: d, talking_m: (speed_mps ?? legSpeed) * (talk_s + (lanes ? 0 : Self.leadIn_s))),
               let t = stages.first(where: { $0.stage == stage })?.distance_m else { return nil }
-        let text = VoicePrompt.text(instruction: instruction, type: type, threshold: t, last: stage == .now, d: d, metric: metric)
+        // An early prompt that would read the same distance as the next one ("In half a mile" twice) is left to that one.
+        if stage != .now, let next = stages.first(where: { $0.stage > stage }),
+           VoicePrompt.distance(d >= t * 0.8 ? t : d) == VoicePrompt.distance(next.distance_m) { return nil }
+        // The last prompt says "In a quarter mile, …" when it is farther out than `bareWithin_m`: another exit or side street can sit in between.
+        let text = VoicePrompt.text(instruction: instruction, type: type, threshold: t, last: stage == .now && d <= VoicePrompt.bareWithin_m, d: d, metric: metric)
         // LB-077: parked with GPS drift, the car goes off the route, reroutes and is told the same thing again, over and over
         // (each new route starts with nothing spoken). The same sentence on a new route, with the car still where it was said, is not new.
         if let at {
@@ -283,28 +303,66 @@ public struct VoicePrompter {
             said = ArrivalSide.spoken(instruction: said, side: arrivalSide)
             full = said
         }
-        let turn = update(route: route, step: step, type: m.type, instruction: said, legSpeed: legSpeed, speed_mps: speed_mps,
+        var turn = update(route: route, step: step, type: m.type, instruction: said, legSpeed: legSpeed, speed_mps: speed_mps,
                           talk_s: Double(full.split(separator: " ").count) / 2.7, lanes: VoicePrompt.hasLanes(m), toStep_m: d, at: at)
-        return departing(ms[0], upcoming: upcoming, driven_m: before.distance_m - toStep_m, then: turn ?? long)  // one prompt a fix: a second would cut the first off
+        // Just named after "then": not told again on its own a few seconds later, only where it is due.
+        if turn?.text.contains(", then ") == true, m.distance_m <= Self.namedWithin_m { spoken[step + 1, default: []].formUnion([.twoMiles, .oneMile, .ahead]) }
+        // A turn that comes up right after the one before (or a route that starts on top of one): if the car is there before the
+        // sentence ends, only the direction. Off-ramps keep their number, roundabouts their exit.
+        if let t = turn, !["arrive", "arrive_waypoint", "roundabout", "off_ramp", "on_ramp", "merge"].contains(m.type),
+           d <= VoicePrompt.bareWithin_m, d < max(speed_mps ?? legSpeed, 3) * Double(t.text.split(separator: " ").count) / 2.7 {
+            let chain = t.text.range(of: ", then ")
+            var short = VoicePrompt.directionOnly(String(t.text[..<(chain?.lowerBound ?? t.text.endIndex)]))  // lanes stay, the road name goes
+            if d < max(speed_mps ?? legSpeed, 3) * Double(short.split(separator: " ").count) / 2.7 { short = VoicePrompt.directionOnly(m.instruction) }
+            if let chain { short += String(t.text[chain.lowerBound...]) }  // the turn after it is still named
+            turn = SpokenPrompt(text: VoicePrompt.speakable(short), audible: t.audible)
+        }
+        // How long the car takes to reach the point where the next prompt cuts in: what is said at the start has to fit.
+        let v = speed_mps.flatMap { $0 >= 0 ? $0 : nil } ?? legSpeed
+        let ahead = VoicePrompt.stages(type: m.type, legSpeed: legSpeed, speed: speed_mps, talk_s: Double(full.split(separator: " ").count) / 2.7,
+                                       lanes: VoicePrompt.hasLanes(m)).first { $0.distance_m < d }
+        let room_s = v > 0 ? max(d - (ahead?.distance_m ?? d), 0) / v : .infinity
+        let out = departing(ms[0], upcoming: upcoming, driven_m: before.distance_m - toStep_m, room_s: room_s, then: turn ?? long)  // one prompt a fix: a second would cut the first off
+        return turningBack(ms, upcoming: upcoming, driven_m: before.distance_m - toStep_m, room_s: room_s, then: out)
     }
 
+    private var turnedBack: Set<Int> = []
+    /// Leaving a stop against the way it was reached: "Head back the way you came", once, ahead of the first turn after the stop.
+    private mutating func turningBack(_ ms: [Maneuver], upcoming: Int, driven_m: Double, room_s: Double, then next: SpokenPrompt?) -> SpokenPrompt? {
+        guard !halted, upcoming >= 2, ms[upcoming - 1].type == "depart", ms[upcoming - 2].type == "arrive_waypoint",
+              driven_m < Self.departWithin_m, turnedBack.insert(upcoming - 2).inserted else { return next }
+        let change = abs((ms[upcoming - 1].bearing_after_deg - ms[upcoming - 2].bearing_before_deg).truncatingRemainder(dividingBy: 360))
+        guard min(change, 360 - change) >= 150 else { return next }
+        let head = "Head back the way you came"
+        let alone = SpokenPrompt(text: head, audible: !muted && !alertsOnly)
+        guard let next else { return alone }
+        guard next.text.hasPrefix("In ") || next.text.hasPrefix("Continue on ") else { return next }  // a turn that is due now comes first
+        return Double((head + " " + next.text).split(separator: " ").count) / 2.7 <= room_s ? SpokenPrompt(text: head + ". " + next.text, audible: next.audible) : alone
+    }
+
+    static let namedWithin_m = 200.0
     private var departed = false  // the way to start was said, or its moment passed; a reroute does not bring it back
     static let departWithin_m = 40.0
 
     /// "Head north on State Street" as the drive starts, ahead of what there is to say about the first turn. Nothing when that
-    /// turn is already due: it is the direction then.
-    private mutating func departing(_ start: Maneuver, upcoming: Int, driven_m: Double, then next: SpokenPrompt?) -> SpokenPrompt? {
+    /// turn's next prompt is due before the words are out (`room_s`): it is the direction then. When the start and a farther prompt do not
+    /// both fit, the start is said alone and the turn comes at its own point.
+    private mutating func departing(_ start: Maneuver, upcoming: Int, driven_m: Double, room_s: Double, then next: SpokenPrompt?) -> SpokenPrompt? {
         guard !departed else { return next }
         departed = true
         guard !halted, upcoming == 1, driven_m < Self.departWithin_m, start.type == "depart", !start.road.isEmpty else { return next }
         let head = VoicePrompt.speakable(VoicePrompt.brief(start.instruction))
-        guard let next else { return SpokenPrompt(text: head, audible: !muted && !alertsOnly) }
+        func fits(_ s: String) -> Bool { Double(s.split(separator: " ").count) / 2.7 <= room_s }
+        let alone = SpokenPrompt(text: head, audible: !muted && !alertsOnly)
+        guard let next else { return fits(head) ? alone : nil }
         guard next.text.hasPrefix("In ") || next.text.hasPrefix("Continue on ") else { return next }
-        return SpokenPrompt(text: head + ". " + next.text, audible: next.audible)
+        let both = head + ". " + next.text
+        if fits(both) { return SpokenPrompt(text: both, audible: next.audible) }
+        return fits(head) ? alone : next
     }
 
     /// Starts over for `route` (a reroute, or the first route): nothing spoken yet, and prompts are allowed again.
-    public mutating func reset(for route: Int = -1) { self.route = route; spoken = [:]; reassured = []; halted = false }
+    public mutating func reset(for route: Int = -1) { self.route = route; spoken = [:]; reassured = []; turnedBack = []; halted = false }
 
     /// Navigation ended: forget everything, what was said too.
     public mutating func stop() { reset(); said = [:]; departed = false }

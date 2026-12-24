@@ -171,15 +171,17 @@ final class ManeuverTests: XCTestCase {
 
     /// Main Street runs east and splits round an island; the two ways meet again 100 m on, or (`rejoin` false) do not.
     func testIslandSplitIsSilent() throws {
-        func kinds(rejoin: Bool) throws -> [String] {
+        func kinds(rejoin: Bool, banned: Bool = false) throws -> [String] {
             var f = Fixture()
             f.nodes = [(35.900, -78.902), (35.900, -78.900), (35.900, -78.8989), (35.900, -78.897), (35.90012, -78.89945), (35.9012, -78.897)]
             f.road(0, 1, 1800, name: "Main Street"); f.road(1, 2, 990, name: "Main Street"); f.road(2, 3, 1710, name: "Main Street")
             f.road(1, 4, 520, name: "Main Street")
             if rejoin { f.road(4, 2, 520, name: "Main Street") } else { f.road(4, 5, 2500, name: "Main Street") }
-            return try route(f, (35.900, -78.9015), (35.900, -78.8975), "island\(rejoin)").maneuvers.map(\.type)
+            if banned { f.restrictions = [[f.edges.count - 4, f.edges.count - 2]] }  // 1 -> 4 -> 2 is not allowed
+            return try route(f, (35.900, -78.9015), (35.900, -78.8975), "island\(rejoin)\(banned)").maneuvers.map(\.type)
         }
         XCTAssertEqual(try kinds(rejoin: true), ["depart", "arrive"])
+        XCTAssertEqual(try kinds(rejoin: true, banned: true), ["depart", "keep", "arrive"])  // no legal way back: the side matters
         XCTAssertEqual(try kinds(rejoin: false), ["depart", "keep", "arrive"])
     }
 
