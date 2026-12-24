@@ -20,14 +20,14 @@ final class StopNumberingTests: XCTestCase {
         let json: [String: Any] = [
             "distance_m": 1112, "duration_s": 100, "geometry": ["type": "LineString", "coordinates": coords],
             "snapped_origin": ["lat": 35.0, "lon": -78.9], "snapped_destination": ["lat": 35.01, "lon": -78.9],
-            "maneuvers": [m("depart", 0, "Head north"), stop, m("arrive", 10, "You have arrived")], "warnings": [],
+            "maneuvers": [m("depart", 0, "Head north"), stop, m("arrive", 10, "Destination ahead")], "warnings": [],
         ]
         let route = try JSONDecoder().decode(Route.self, from: JSONSerialization.data(withJSONObject: json))
         return (route, coords.map { GeoPoint(latitude: $0[1], longitude: $0[0]) })
     }
 
     func testRerouteCardAndSpeechUseTheEnginesStopNumber() throws {
-        let (route, line) = try rerouted(stopText: "You have arrived at stop 2, Duke Chapel")
+        let (route, line) = try rerouted(stopText: "Stop 2 ahead: Duke Chapel")
         XCTAssertEqual(route.maneuvers[1].waypoint_number, 2)
         var tracker = RouteTracker(route: route, line: line)
         let near = try XCTUnwrap(tracker.update(GeoPoint(latitude: 35.0049, longitude: -78.9)))
