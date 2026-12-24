@@ -12,19 +12,49 @@ struct ManeuverCard: View {
     var body: some View {
         VStack(spacing: 8) {
             card
-            if let line = lookFor {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("LOOK FOR").font(.system(size: 13, weight: .heavy)).kerning(0.6)
-                    Text(line).font(Theme.Text.instruction).fixedSize(horizontal: false, vertical: true)
-                }
-                .foregroundStyle(Theme.lookInk.color)
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.lookFill.color, in: .rect(cornerRadius: Theme.Size.cardRadius + 4, style: .continuous))
+            secondary
+        }
+    }
+
+    /// One thing under the card, the most urgent: a truck that will not fit comes on top of anything; then the lane move,
+    /// the Look for card (which takes in a crossing or school zone at the same place), the road warning, the next light.
+    @ViewBuilder private var secondary: some View {
+        let warning = model.roadWarnings.flatMap { s in s.chip.map { (chip: $0, selection: s) } }
+        let vehicle = warning.map { $0.chip.emphasis == .tight || $0.chip.emphasis == .exceeded } == true
+        if vehicle { RoadWarningSlot(model: model) }
+        if let n = model.lanesToMove {  // amber is "act now"; only with a lane the estimate is sure of
+            Label(LaneMove.phrase(n), systemImage: n > 0 ? "arrow.right.to.line" : "arrow.left.to.line")
+                .font(Theme.Text.instruction.weight(.bold)).foregroundStyle(Theme.lookInk.color)
+                .padding(.horizontal, 18).frame(minHeight: Theme.Size.minTap)
+                .background(Theme.lookFill.color, in: .capsule)
                 .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("look-for")
+                .accessibilityIdentifier("move-lanes")
+        } else if let line = lookFor {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("LOOK FOR").font(.system(size: 13, weight: .heavy)).kerning(0.6)
+                Text([line, warning.flatMap { Self.also($0.chip.kind) }].compactMap { $0 }.joined(separator: " "))
+                    .font(Theme.Text.instruction).fixedSize(horizontal: false, vertical: true)
             }
+            .foregroundStyle(Theme.lookInk.color)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.lookFill.color, in: .rect(cornerRadius: Theme.Size.cardRadius + 4, style: .continuous))
+            .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("look-for")
+        } else if warning != nil && !vehicle {
+            RoadWarningSlot(model: model)
+        } else if warning == nil {
+            SignalAheadPill(model: model)
+        }
+    }
+
+    private static func also(_ kind: RoadWarning.Kind) -> String? {
+        switch kind {
+        case .railCrossing: "Railroad crossing too."
+        case .schoolZone: "School zone: slow down."
+        case .calming: "Speed bump: slow down."
+        default: nil
         }
     }
 
