@@ -8,7 +8,11 @@ import SwiftUI
 @MainActor @Observable
 final class PlaceResults {
     static let shared = PlaceResults()
-    struct Kind { var title: String, symbol: String, tint: Theme.Token, queries: [String] }
+    struct Kind {
+        var title: String, symbol: String, tint: Theme.Token, queries: [String]
+        /// Places to walk to: the ones you saved and the parks, all within walking range; a row walks there.
+        var walk = false
+    }
 
     private(set) var kind: Kind?
     private(set) var hits: [PlaceSearch.Hit] = []
@@ -31,6 +35,7 @@ final class PlaceResults {
         self.around = around
         kind = k; hits = []; selected = nil; note = nil; loading = true; version += 1
         let near = around ?? model.origin ?? WorldCoverage.shared.mapCenter
+        if k.walk { return startWalk(k, near: near) }
         task = Task {
             var found: [PlaceSearch.Hit] = [], complete = true
             for q in k.queries {
@@ -45,6 +50,39 @@ final class PlaceResults {
             version += 1
             fit()
         }
+    }
+
+    static let walkSavedWithin_m = 5_000.0, walkParksWithin_m = 3_000.0
+
+    /// "Where to walk": saved places and the parked car in walking range, then parks by name (the search data has no park
+    /// category, so a park is a place whose name has the word Park).
+    private func startWalk(_ k: Kind, near: CLLocationCoordinate2D?) {
+        guard let here = near else { loading = false; note = "Waiting for your location. Try again in a moment."; return }
+        task = Task {
+            var found: [PlaceSearch.Hit] = []
+            func add(_ name: String, _ line: String, _ c: CLLocationCoordinate2D, within m: Double) {
+                let d = Self.metres(c, here)
+                guard d > 30, d <= m, !found.contains(where: { Self.metres($0.coord, c) < 40 }) else { return }
+                found.append(.init(id: -1000 - found.count, name: name, context: "", line: line, coord: c, distance: RoutePanel.distance(d)))
+            }
+            if let p = model.arrivalSession.parked { add("Your car", "Parked", .init(latitude: p.latitude, longitude: p.longitude), within: Self.walkSavedWithin_m) }
+            for e in PlacesStore.shared.places.displayEntries { add(e.place.name, e.kind, e.place.coord, within: Self.walkSavedWithin_m) }
+            let r = await PlaceSearch.shared.search("park ", near: here, limit: 40)  // a whole word: as a prefix, parking lots fill the answer
+            guard !Task.isCancelled else { return }
+            let parks = r.hits.filter { !$0.failed && Self.isPark($0.name) }.sorted { Self.metres($0.coord, here) < Self.metres($1.coord, here) }
+            for h in parks.prefix(12) { add(h.name, "Park", h.coord, within: Self.walkParksWithin_m) }
+            found.sort { Self.metres($0.coord, here) < Self.metres($1.coord, here) }
+            hits = found; loading = false
+            note = found.isEmpty ? "No parks or saved places within walking distance. Search, or press and hold the map, then tap Walk." : nil
+            version += 1
+            fit()
+        }
+    }
+
+    /// "Central Park", not "Park Avenue Deli" or a parking deck.
+    nonisolated static func isPark(_ name: String) -> Bool {
+        let n = name.lowercased()
+        return (n.hasSuffix(" park") || n.hasSuffix(" gardens") || n.hasSuffix(" greenway") || n.hasSuffix(" trail")) && !n.contains("parking")
     }
 
     /// Typed search: the hits the field already has, one of them selected when it was tapped.
@@ -83,7 +121,7 @@ final class PlaceResults {
         return CameraCommand(id: (model.camera?.id ?? 0) + 1, coords: c, bottom: max(sheetHeight + 60, expected))
     }
 
-    private static func metres(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
+    private nonisolated static func metres(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
         CLLocation(latitude: a.latitude, longitude: a.longitude).distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
     }
 }
@@ -159,10 +197,15 @@ struct ResultsSheet: View {
             .accessibilityIdentifier("result-\(i)")
             if on {
                 HStack(spacing: 10) {
-                    Button { model.setDestination(h.coord, name: h.name, credit: h.credit); results.close() } label: {
-                        Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                    if k.walk {
+                        Button { WalkSession.shared.plan(to: h.coord, name: h.name) } label: { Label("Walk", systemImage: "figure.walk") }
+                            .buttonStyle(DriveButtonStyle()).accessibilityIdentifier("results-walk")
+                    } else {
+                        Button { model.setDestination(h.coord, name: h.name, credit: h.credit); results.close() } label: {
+                            Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                        }
+                        .buttonStyle(DriveButtonStyle()).accessibilityIdentifier("results-directions")
                     }
-                    .buttonStyle(DriveButtonStyle()).accessibilityIdentifier("results-directions")
                     Button { details(h) } label: { Text("Details").font(Theme.Text.tile).padding(.horizontal, 12).frame(minHeight: Theme.Size.minTap) }
                         .buttonStyle(.bordered).accessibilityIdentifier("results-details")
                 }
@@ -175,7 +218,7 @@ struct ResultsSheet: View {
 
     /// The map's centre when it shows somewhere over 5 km from the results.
     private var movedMap: CLLocationCoordinate2D? {
-        guard !results.loading, let k = results.kind, k.symbol != "magnifyingglass", let c = WorldCoverage.shared.mapCenter else { return nil }
+        guard !results.loading, let k = results.kind, !k.walk, k.symbol != "magnifyingglass", let c = WorldCoverage.shared.mapCenter else { return nil }
         guard let from = results.hits.first?.coord ?? model.origin else { return nil }
         let d = CLLocation(latitude: c.latitude, longitude: c.longitude).distance(from: CLLocation(latitude: from.latitude, longitude: from.longitude))
         return d > 5000 ? c : nil

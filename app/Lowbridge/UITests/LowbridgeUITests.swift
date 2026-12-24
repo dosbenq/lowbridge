@@ -89,6 +89,7 @@ final class CoreFlowTests: LowbridgeUITestCase {
         XCTAssertTrue(app.buttons["map-menu"].firstMatch.exists, "menu button")
         XCTAssertTrue(app.buttons["driving-help"].exists, "driving help button")
         XCTAssertTrue(app.buttons["tile-fuel"].exists, "category tiles")
+        XCTAssertFalse(app.buttons["tile-walk"].exists, "no walking data (the servers are dead), so no Walk tile")
         XCTAssertTrue(app.buttons["start-driving"].exists == false, "no route yet, so no Start")
     }
 
@@ -701,6 +702,26 @@ final class WalkUITests: LowbridgeUITestCase {
         let parts = field.dropFirst("walkEnd=".count).split(separator: ",").compactMap { Double($0) }
         XCTAssertEqual(parts.count, 2, "a walk is planned: \(value)")
         return (parts[0], parts[1])
+    }
+
+    /// The Walk tile shows where there is walking data, lists somewhere to walk to, and a row plans the walk.
+    func testWalkTileListsPlacesAndPlans() {
+        place(35.9936, -78.9040)
+        launch(["-walkTiles", Self.tiles])
+        waitStatus(["engine=ready", "walk=idle"], timeout: 120)
+        let tile = app.buttons["tile-walk"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 30), "Walk is offered where there is walking data")
+        tile.tap()
+        let first = app.buttons["result-0"]
+        XCTAssertTrue(first.waitForExistence(timeout: 30), "a park or saved place within walking distance")
+        shot("walk-places")
+        first.tap()
+        let walk = app.buttons["results-walk"]
+        XCTAssertTrue(walk.waitForExistence(timeout: 10), "Walk on the selected row")
+        walk.tap()
+        waitStatus(["walk=preview"], timeout: 60)
+        app.buttons["walk-close"].tap()
+        waitStatus(["walk=idle"], timeout: 10)
     }
 
     /// Long-press a place, Walk, Start walking, get there, Done.

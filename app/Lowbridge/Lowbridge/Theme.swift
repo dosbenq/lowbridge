@@ -66,6 +66,7 @@ enum Theme {
     static let catFuel = Token(light: "#CC2532", dark: "#CC2532")
     static let catThings = Token(light: "#6D32D9", dark: "#7741E8")
     static let catTrip = Token(light: "#1457F0", dark: "#1F63FF")
+    static let catWalk = Token(light: "#0C7580", dark: "#0C7580")
 
     /// A quiet second button with white text (4.5:1).
     static let doneFill = Token(light: "#475569", dark: "#47557A")
