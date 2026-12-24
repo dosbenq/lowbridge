@@ -153,6 +153,11 @@ final class PlacePick {
         clear()
     }
 
+    func walk() {
+        guard let p = current else { return }
+        WalkSession.shared.plan(to: p.coord, name: p.routeName)
+    }
+
     /// "Directions from here": the start of the route is this place; with a destination chosen the route is made again.
     func directionsFromHere() {
         guard let p = current else { return }
@@ -213,8 +218,12 @@ struct PlaceCard: View {
                 if let t = p.phone, let u = URL(string: "tel:" + t.filter { $0.isNumber || $0 == "+" }) { Link(destination: u) { Label(t, systemImage: "phone") }.font(Theme.Text.secondary) }
                 if let w = p.website, let u = URL(string: w) { Link(destination: u) { Label(u.host() ?? w, systemImage: "safari") }.font(Theme.Text.secondary).lineLimit(1) }
                 if let c = p.credit { Text(c).font(.caption2).foregroundStyle(.secondary) }
-                Button { pick.directions() } label: { Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill").frame(maxWidth: .infinity) }
-                    .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("placeCardDirections")
+                HStack(spacing: 8) {
+                    Button { pick.directions() } label: { Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill").frame(maxWidth: .infinity) }
+                        .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("placeCardDirections")
+                    Button { pick.walk() } label: { Label("Walk", systemImage: "figure.walk") }
+                        .buttonStyle(DriveButtonStyle(fill: Theme.doneFill)).accessibilityIdentifier("placeCardWalk")
+                }
                 HStack(spacing: 8) {
                     let saved = store.places.isFavourite(p.place)
                     Button { pick.toggleSave() } label: { action(saved ? "Saved" : "Save", saved ? "star.fill" : "star") }
