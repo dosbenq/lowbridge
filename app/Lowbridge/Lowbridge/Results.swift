@@ -15,6 +15,7 @@ final class PlaceResults {
     private(set) var selected: Int?  // index into `hits`
     private(set) var loading = false
     private(set) var note: String?
+    private(set) var around: CLLocationCoordinate2D?  // where the category search looked, for "Try again"
     /// Bumped with every change the map draws.
     private(set) var version = 0
     /// The height of the list over the map, so the pins are fitted above it.
@@ -27,6 +28,7 @@ final class PlaceResults {
     /// A category tile: search around you (or around the map, when it shows somewhere else).
     func start(_ k: Kind, around: CLLocationCoordinate2D? = nil) {
         task?.cancel()
+        self.around = around
         kind = k; hits = []; selected = nil; note = nil; loading = true; version += 1
         let near = around ?? model.origin ?? WorldCoverage.shared.mapCenter
         task = Task {
@@ -105,7 +107,11 @@ struct ResultsSheet: View {
                         .foregroundStyle(.secondary).accessibilityLabel("Close results").accessibilityIdentifier("results-close")
                 }
                 if results.loading { HStack(spacing: 8) { ProgressView(); Text("Searching…").foregroundStyle(.secondary) }.frame(minHeight: Theme.Size.minTap) }
-                if let n = results.note { Text(n).font(Theme.Text.secondary).foregroundStyle(.secondary) }
+                if let n = results.note {
+                    Text(n).font(Theme.Text.secondary).foregroundStyle(.secondary)
+                    Button { results.start(k, around: results.around) } label: { Label("Try again", systemImage: "arrow.clockwise").font(Theme.Text.tile).frame(minHeight: Theme.Size.minTap) }
+                        .accessibilityIdentifier("results-retry")
+                }
                 if !results.hits.isEmpty { list(k) }
                 if let c = movedMap {
                     Button { results.start(k, around: c) } label: { Label("Search this area", systemImage: "map").font(Theme.Text.tile).frame(minHeight: Theme.Size.minTap) }
@@ -140,11 +146,11 @@ struct ResultsSheet: View {
                         .frame(width: 30, height: 30).background(k.tint.color, in: .circle)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(h.name).font(Theme.Text.tile).foregroundStyle(.primary).lineLimit(1)
-                        Text(h.line).font(Theme.Text.minimum).foregroundStyle(.secondary).lineLimit(1)
+                        if !h.lineWithoutDistance.isEmpty { Text(h.lineWithoutDistance).font(Theme.Text.minimum).foregroundStyle(.secondary).lineLimit(1) }
                         if let c = h.credit, on { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084
                     }
                     Spacer(minLength: 4)
-                    if let d = h.distance, !h.line.hasSuffix(d) { Text(d).font(Theme.Text.minimum).monospacedDigit().foregroundStyle(.secondary) }
+                    if let d = h.distance { Text(d).font(Theme.Text.minimum).monospacedDigit().foregroundStyle(.secondary) }
                 }
                 .frame(minHeight: Theme.Size.minTap).contentShape(.rect)
             }
@@ -193,7 +199,7 @@ enum ResultPins {
             l.iconAllowsOverlap = NSExpression(forConstantValue: true)
             l.iconIgnoresPlacement = NSExpression(forConstantValue: true)
             l.iconAnchor = NSExpression(forConstantValue: "bottom")  // the tail marks the place: your arrow there hides only that
-            l.symbolSortKey = NSExpression(forKeyPath: "order")  // the nearest always on top, then the selected (larger, so it rings it)
+            l.symbolSortKey = NSExpression(forKeyPath: "order")  // the selected on top, then the nearest
             style.addLayer(l)
         }
         var features: [MLNPointFeature] = []
@@ -202,21 +208,24 @@ enum ResultPins {
             // places a block or so apart land on top of each other: each later one steps to the side, so every number shows
             let here = CLLocation(latitude: c.latitude, longitude: c.longitude)
             let under = min(2, o.coords[..<i].filter { here.distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude)) < 250 }.count)
-            let name = "result-\(i)-\(on)-\(under)-\(o.tint.light)"
-            if style.image(forName: name) == nil { style.setImage(pin(i + 1, o.tint, selected: on, step: under), forName: name) }
+            let dim = o.selected != nil && !on
+            let name = "result-\(i)-\(on)-\(dim)-\(under)-\(o.tint.light)"
+            if style.image(forName: name) == nil { style.setImage(pin(i + 1, o.tint, selected: on, dim: dim, step: under), forName: name) }
             let f = MLNPointFeature(); f.coordinate = c
-            f.attributes = ["img": name, "index": i, "order": i == 0 ? 2000 : on ? 1000 : 500 - i]
+            f.attributes = ["img": name, "index": i, "order": on ? 3000 : i == 0 ? 2000 : 500 - i]
             features.append(f)
         }
         src.shape = MLNShapeCollectionFeature(shapes: features)
     }
 
-    private static func pin(_ n: Int, _ tint: Theme.Token, selected: Bool, step: Int) -> UIImage {
+    private static func pin(_ n: Int, _ tint: Theme.Token, selected: Bool, dim: Bool, step: Int) -> UIImage {
         let d: CGFloat = selected ? 42 : 30, pad: CGFloat = 4
         let tail: CGFloat = 8
         let shift = CGFloat(step) * 56  // the image is centred on the place: empty space on the left moves the pin right by half of it
         return UIGraphicsImageRenderer(size: CGSize(width: d + pad * 2 + shift, height: d + pad + tail)).image { ctx in
             let r = CGRect(x: pad + shift, y: pad, width: d, height: d)
+            if dim { ctx.cgContext.setAlpha(0.55); ctx.cgContext.beginTransparencyLayer(auxiliaryInfo: nil) }  // the others step back
+            defer { if dim { ctx.cgContext.endTransparencyLayer() } }
             ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.35).cgColor)
             UIColor.white.setFill()
             let point = UIBezierPath()

@@ -67,6 +67,7 @@ struct MapScreen: View {
     @State private var search: HomeSearch?  // the search opened from Home
     @State private var showHelp = false
     @State private var homeHeight: CGFloat = 0  // the map opens with your position above the sheet
+    @State private var screenHeight: CGFloat = 844
     private var tiles: URL { MapStyle.tilesURL }
 
     var body: some View {
@@ -82,6 +83,7 @@ struct MapScreen: View {
             MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text, model.laneStage.map { $0.showLanes ? "lanestage" : "lanestage-nolanes" } ?? "", String(format: "t=%.1f", CACurrentMediaTime())) } : nil, route: overlay,
                     landmarkStage: landmarkStage)
                 .ignoresSafeArea()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
                 .overlay(alignment: .top) { topControls }
                 .overlay(alignment: .bottom) { bottomControls }
                                 .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
@@ -91,7 +93,9 @@ struct MapScreen: View {
                 .onChange(of: model.navigating) { if model.navigating { pen.active = false } }  // PL-1: the map is the driver's again
                 .task { pen.launchDemo() }  // PL-1
                 .task { if TripScreenState.launchOpen { trip.open() } }  // PL-8
-                .fullScreenCover(isPresented: $trip.show) { TripScreenView(state: trip, speak: { voice.micTapped() }, draw: { pen.active = true }) }  // PL-8
+                .fullScreenCover(isPresented: $trip.show, onDismiss: { if trip.typeAfterClose { trip.typeAfterClose = false; voice.enterManually() } }) {  // the sheet waits for the cover to go
+                    TripScreenView(state: trip, speak: { voice.micTapped() }, draw: { pen.active = true })  // PL-8
+                }
                 .task { TripResume.shared.checkAtLaunch(model) }  // NAV-14: offer the trip a kill or crash interrupted
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
                 .task { await voice.launchArguments() }  // LB-065: -voiceText / -voiceModelAnswer / -voiceRuns / -voiceDemo
@@ -165,10 +169,12 @@ extension MapScreen {
             if !model.navigating { ResumeOffer(state: TripResume.shared, model: model) }  // NAV-14: Resume navigation after a kill
             if !model.navigating { SketchPenPanel(pen: pen) }  // PL-1
             if voice.isActive && !model.navigating { VoicePlanCard(planner: voice).padding(.horizontal, 8) }  // LB-065
-            if search == nil {
+            if search == nil && !model.searching {
                 Credits.link(terrain: look.usesTerrain)
                 HStack(alignment: .bottom) {
-                    SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12)  // LB-040: bottom-left, just above the ETA/End bar, in every mode
+                    if !(model.navigating && model.arrivalSession.latched) {  // LB-040: bottom-left, just above the ETA/End bar; gone once parked at the end
+                        SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12)
+                    }
                     Spacer(minLength: 8)
                     if model.navigating && freeCamera {  // LB-097: bottom-right, in the same row, clear of the card and the warning chip
                         RecenterButton { recenterTick += 1; freeCamera = false }.padding(.trailing, 12)
@@ -177,9 +183,16 @@ extension MapScreen {
                 }
             }
             if let n = picker.note { Text(n).font(Theme.Text.secondary).padding(8).background(.ultraThinMaterial, in: .capsule).padding(.horizontal, 8) }
-            if search != nil {
-                EmptyView()
-            } else if picker.current != nil && !model.navigating && !model.searching {
+            if homeIdle && search == nil && model.start != nil {  // "From here" with no destination yet: say so, and let it be undone
+                Button { model.start = nil; model.overlayVersion += 1 } label: {
+                    Label("Start is a chosen point. Use my location", systemImage: "xmark.circle.fill").font(Theme.Text.tile)
+                        .padding(.horizontal, 12).frame(minHeight: Theme.Size.minTap).background(Theme.panel.color, in: .capsule)
+                }
+                .buttonStyle(.plain).padding(.horizontal, 8).accessibilityIdentifier("start-reset")
+            }
+            if search != nil || (!model.navigating && (model.searching || voice.isActive || pen.active)) {
+                EmptyView()  // searching, speaking or drawing has the screen; nothing under it but the map
+            } else if picker.current != nil && !model.navigating {
                 PlaceCard(pick: picker, model: model)  // NAV-21: replaces the route panel while a place is open
             } else if results.active && !model.navigating && model.route == nil && !model.busy && model.error == nil && !model.addingStop {
                 ResultsSheet(results: results, model: model) { picker.show(hit: $0) }
@@ -188,8 +201,8 @@ extension MapScreen {
                 HomeSheet(model: model, voice: voice, search: { search = $0 },
                           browse: { c in results.start(.init(title: c.title, symbol: c.symbol, tint: c.tint, queries: c.queries)) }, planTrip: { trip.open() })
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { homeHeight = $0 }
-            } else {
-                RoutePanel(model: model).padding(.horizontal, model.route != nil && !model.navigating ? 0 : 8)
+            } else if model.navigating || model.route != nil || model.destination != nil || model.busy || model.error != nil || model.addingStop || model.isPreparing {
+                RoutePanel(model: model, screenHeight: screenHeight).padding(.horizontal, model.route != nil && !model.navigating ? 0 : 8)
             }
         }
     }

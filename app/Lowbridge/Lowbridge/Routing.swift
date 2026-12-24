@@ -363,7 +363,7 @@ final class RouteModel {
 
     func compute() async {
         guard let o = origin, let d = destination else {
-            error = "No start yet: long-press the map to set one, or set a simulated location."
+            error = "Your location is not known yet. Press and hold the map, then choose From here to set a start."
             return
         }
         // WW-19: the road data and search cover the manifest's coverage only; say so instead of failing with a vague error.

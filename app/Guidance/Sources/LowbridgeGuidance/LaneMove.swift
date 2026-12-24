@@ -1,4 +1,4 @@
-// Geometry for the lane view (which lane to move into, and the dotted path). No wording or timing of directions lives here
+// Geometry for the lane view (which lane to move into, the dotted path, and where the car is drawn). No wording or timing of directions lives here
 // beyond the lane pill.
 import Foundation
 import LowbridgeEngine

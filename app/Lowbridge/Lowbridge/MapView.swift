@@ -188,6 +188,7 @@ struct MapView: UIViewRepresentable {
             runScriptedGesture(map)
             reportView(map)
             drawRoute(style)
+            if puck != nil { setRouteWidth(style, Self.guidingWidth) }
             ResultPins.draw(style, route.results)
             lanes.reapply(style)  // LB-068
             PenMapLayer.install(style)  // PL-1
@@ -288,6 +289,7 @@ struct MapView: UIViewRepresentable {
                 map.addSubview(v)
                 puck = v
                 map.userTrackingMode = .none
+                if let style = map.style { setRouteWidth(style, Self.guidingWidth) }
                 map.setContentInset(UIEdgeInsets(top: map.bounds.height * 0.35, left: 0, bottom: 0, right: 0), animated: false, completionHandler: nil)
             }
             guard camera.follows else { puck?.isHidden = true; return }  // free mode: the map stays where the driver put it
@@ -299,6 +301,16 @@ struct MapView: UIViewRepresentable {
                 map.setCamera(cam, withDuration: ease, animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut))
             } else {
                 map.setCamera(cam, withDuration: dt * 1.05, animationTimingFunction: CAMediaTimingFunction(name: .linear))
+            }
+        }
+
+        /// While navigating the route line is wider than on the free map (`w(k)` in Looks.swift, times `scale`).
+        private static let guidingWidth = 1.35
+        private func setRouteWidth(_ style: MLNStyle, _ scale: Double) {
+            for (id, k) in [("route_casing", 1.45), ("route_line", 1.0), ("route_core", 0.25), ("maneuver_casing", 0.6), ("maneuver", 0.45)] {
+                guard let l = style.layer(withIdentifier: id) as? MLNLineStyleLayer else { continue }
+                let a = k * scale
+                l.lineWidth = NSExpression(mglJSONObject: ["interpolate", ["exponential", 1.5], ["zoom"], 8, 4 * a, 13, 7 * a, 17, 16 * a])
             }
         }
 
@@ -350,6 +362,7 @@ struct MapView: UIViewRepresentable {
             if !camera.follows { setFree(false) }
             camera.reset(); lastProgress = nil; lastSnapped = nil
             puck?.removeFromSuperview(); puck = nil
+            if let style = map.style { setRouteWidth(style, 1) }
             map.setContentInset(.zero, animated: false, completionHandler: nil)
             let cam = map.camera; cam.pitch = 0; cam.heading = 0
             map.setCamera(cam, animated: false)

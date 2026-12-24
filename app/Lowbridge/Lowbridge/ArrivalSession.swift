@@ -138,7 +138,7 @@ struct ArrivalPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             if let s = a.summary {
                 HStack(spacing: 6) {
-                    Image(systemName: "flag.checkered").foregroundStyle(.secondary)
+                    Image(systemName: "flag.checkered").foregroundStyle(Theme.inkSoft.color)
                     Text("\(RoutePanel.distance(s.distance_m)) · \(RoutePanel.duration(s.duration_s)) · arrived \(s.arrivedAt.formatted(date: .omitted, time: .shortened))")
                         .font(Theme.Text.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 }
@@ -181,32 +181,39 @@ struct ParkingList: View {
         VStack(alignment: .leading, spacing: 4) {
             switch model.arrivalSession.parking {
             case .searching:
-                Label("Looking for parking…", systemImage: "parkingsign").font(Theme.Text.secondary).foregroundStyle(.secondary)
+                Label("Looking for parking…", systemImage: "parkingsign").font(Theme.Text.secondary).foregroundStyle(Theme.inkSoft.color)
                     .accessibilityIdentifier("arrival-parking-state")
             case .options(let lots):
                 Text("Parking nearby").font(Theme.Text.secondary.weight(.semibold))
-                Text("The map data does not say which lots are private or paid.").font(Theme.Text.minimum).foregroundStyle(.secondary)
-                ForEach(lots) { l in
-                    Button { go(l) } label: {
-                        HStack {
-                            Image(systemName: "parkingsign.circle.fill").foregroundStyle(Theme.poiAuto.color)
-                            Text(l.name).lineLimit(1)
-                            Spacer()
-                            Text(ParkingRanker.label(l.distance_m)).foregroundStyle(.secondary)
-                        }
-                        .font(Theme.Text.secondary).frame(minHeight: Theme.Size.minTap).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain).accessibilityIdentifier("arrival-parking-option")
-                    .accessibilityLabel("\(l.name), \(ParkingRanker.label(l.distance_m)) from the destination. Drive there")
+                Text("The map data does not say which lots are private or paid.").font(Theme.Text.minimum).foregroundStyle(Theme.inkSoft.color)
+                    .fixedSize(horizontal: false, vertical: true)
+                if lots.count > 3 {  // three and a half rows, so it shows that the list scrolls
+                    ScrollView { VStack(spacing: 4) { ForEach(lots) { row($0) } } }.frame(height: Theme.Size.minTap * 3.5 + 12)
+                } else {
+                    ForEach(lots) { row($0) }
                 }
             case .noneNearby(let r):
                 Label("No parking within \(ParkingRanker.label(r)) in the place data.", systemImage: "parkingsign")
-                    .font(Theme.Text.secondary).foregroundStyle(.secondary).accessibilityIdentifier("arrival-parking-state")
+                    .font(Theme.Text.secondary).foregroundStyle(Theme.inkSoft.color).accessibilityIdentifier("arrival-parking-state")
             case .noData:
                 Label("No place data on this phone for here, so no parking to suggest.", systemImage: "parkingsign")
-                    .font(Theme.Text.secondary).foregroundStyle(.secondary).accessibilityIdentifier("arrival-parking-state")
+                    .font(Theme.Text.secondary).foregroundStyle(Theme.inkSoft.color).accessibilityIdentifier("arrival-parking-state")
             }
         }
+    }
+
+    private func row(_ l: ParkingOption) -> some View {
+        Button { go(l) } label: {
+            HStack {
+                Image(systemName: "parkingsign.circle.fill").foregroundStyle(Theme.poiAuto.color)
+                Text(l.name).lineLimit(1)
+                Spacer()
+                Text(ParkingRanker.label(l.distance_m)).foregroundStyle(Theme.inkSoft.color)
+            }
+            .font(Theme.Text.secondary).frame(minHeight: Theme.Size.minTap).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityIdentifier("arrival-parking-option")
+        .accessibilityLabel("\(l.name), \(ParkingRanker.label(l.distance_m)) from the destination. Drive there")
     }
 
     /// Drive to the lot: this trip ends and a route to it is planned from here; Start begins it.

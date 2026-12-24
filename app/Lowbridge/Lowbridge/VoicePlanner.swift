@@ -72,7 +72,9 @@ final class VoicePlanner {
         // Check the model first: no point in listening to a sentence that cannot be read.
         if scripted == nil, case .unavailable(let why) = VoiceModel.status { return unavailable(why) }
         phase = .listening("")
-        if let f = await SpeechListener.authorize() { return fail("Cannot listen", f.message) }
+        let denied = await SpeechListener.authorize()
+        if Task.isCancelled { return }  // cancelled while iOS was asking
+        if let f = denied { return fail("Cannot listen", f.message) }
         do {
             try listener.start(partial: { [weak self] t in if self?.isListening == true { self?.phase = .listening(t) } },
                                end: { [weak self] t in self?.speechEnded(t) })
@@ -118,10 +120,12 @@ final class VoicePlanner {
             parsed = try await NarrowParser.parse(text, model: model)
             request = try TripRequest.fromSpoken(parsed.data, avoid: appAvoid)
         } catch let e as VoiceParseError {
+            if Task.isCancelled { return }
             if case .modelUnavailable(let why) = e { return unavailable(why) }
             if case .failed(let detail) = e { NSLog("VOICE_PARSE_ERROR %@", detail) }
             return fail("I could not understand that", e.message, heard: text, canRetry: true)
         } catch {
+            if Task.isCancelled { return }
             NSLog("VOICE_PARSE_ERROR %@", "\(error)")
             return fail("I could not understand that", "Say it again, or enter the trip yourself.", heard: text, canRetry: true)
         }
@@ -147,6 +151,7 @@ final class VoicePlanner {
     private func solve(_ request: TripRequest, heard: String) async {
         let route = RouteModel.shared
         for _ in 0..<600 where route.isPreparing { try? await Task.sleep(for: .milliseconds(100)) }  // the engine is still loading
+        if Task.isCancelled { return }
         guard let engine = route.engine, case .ready = route.engineState else {
             return fail("The map is not ready", "The road data is not loaded yet. Try again in a moment, or enter the trip yourself.", heard: heard)
         }
@@ -156,10 +161,11 @@ final class VoicePlanner {
         if let w = places.work { saved["work"] = SavedPlace(name: w.name, lat: w.lat, lon: w.lon) }
         let ctx = SolveContext(now: Date(), timeZone: .current, currentLocation: route.origin.map { EngineCoordinate(lat: $0.latitude, lon: $0.longitude) },
                                savedPlaces: saved, vehicle: route.vehicle.request, profileIsHGV: route.vehicle.hgv)
-        guard let result = await PlaceSearch.shared.solve(request, context: ctx, engine: engine) else {
+        let solved = await PlaceSearch.shared.solve(request, context: ctx, engine: engine)
+        if Task.isCancelled { return }
+        guard let result = solved else {
             return fail("Search data is missing", "The place index is not installed, so the trip cannot be planned. Install a region under About, Regions.", heard: heard)
         }
-        if Task.isCancelled { return }
         marks.solved = CACurrentMediaTime()
         switch result {
         case .failure(let e): fail("The trip could not be planned", "\(e)", heard: heard)
