@@ -77,6 +77,7 @@ final class RouteModel {
     @ObservationIgnored var restLoaded = false
     @ObservationIgnored var switching = false
     @ObservationIgnored var driveSpeed = 0.0  // m/s, of the last fix
+    @ObservationIgnored var speechSpeed: Double?  // the same for the voice: nil when the fix has no speed
     @ObservationIgnored var stretchWanted: Int?  // the request (`seq`) a first stretch may still be shown for
     @ObservationIgnored var cellCancel: RouteService.Cancel?
     @ObservationIgnored var rerouteRetryAt = 0.0
@@ -249,6 +250,7 @@ final class RouteModel {
         progress = p
         arrival = estimate(p)
         driveSpeed = max(loc.speed, 0)
+        speechSpeed = loc.speed >= 0 ? loc.speed : nil
         if pendingWhole != nil { Task { await switchToWhole() } }  // NAV-1b
         arrivalSession.fix(loc); arrivalSession.progress(p, model: self, at: loc.timestamp, accuracy_m: ArrivalLatch.accuracy(approximate: positioning.approximate, horizontalAccuracy: loc.horizontalAccuracy))  // NAV-24; a dead-reckoned position is not a fix: it never counts toward arrival, and resets the streak
         feedLanes(loc, p)
@@ -265,7 +267,10 @@ final class RouteModel {
         let confirmed = !arrivalSession.latched && offRoute.record(offset_m: m.offRouteOffset_m, at: GeoPoint(loc.coordinate), speed_mps: loc.speed,
                                         accuracy_m: loc.horizontalAccuracy)  // LB-049: on another road, or far off the line; LB-081: only while moving
         if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
-        if m.offRouteOffset_m <= offRoute.threshold_m { speak(p) }  // no new prompt on a fix that may be the first off-route one
+        if m.offRouteOffset_m <= offRoute.threshold_m {  // no new prompt on a fix that may be the first off-route one
+            if !rerouting { voice.backOnRoute() }  // a reroute that failed must not leave the voice silent on the old route
+            speak(p)
+        }
         if confirmed && !rerouting && CACurrentMediaTime() >= rerouteRetryAt { Task { await reroute(from: loc, road: m.road, since: t0) } }
     }
 
@@ -279,8 +284,8 @@ final class RouteModel {
     /// Hands the upcoming maneuver to the voice; what is said and when is `VoicePrompter.guide`.
     func speak(_ p: GuidanceProgress) {
         guard let ms = route?.maneuvers, p.step < ms.count, !p.arrived else { return }
-        let side = ms[p.step].type == "arrive" && stretch == nil ? arrivalSession.sideOfStreet(model: self)?.side : nil  // NAV-24
-        voice.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: driveSpeed > 0 ? driveSpeed : nil, at: p.snappedPoint, arrivalSide: side)
+        let side = p.step > 0 && ms[VoicePrompt.spokenStep(ms, from: p.step)].type == "arrive" && stretch == nil ? arrivalSession.sideOfStreet(model: self)?.side : nil  // NAV-24
+        voice.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: speechSpeed, at: p.snappedPoint, arrivalSide: side)
     }
 
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.

@@ -13,7 +13,7 @@ public enum VoicePrompt {
     /// there (m/s); the last prompt comes from the speed the car is doing now, so it is heard the same number of seconds ahead
     /// however fast that is (freeway 12 s, main road 9 s, city street 7 s, more for a long sentence: `talk_s`). Without a
     /// speed the leg's is used. Name-only "continue"s are not spoken; a merge and an arrival are said once, when there.
-    public static func stages(type: String = "turn", legSpeed: Double, speed: Double? = nil, talk_s: Double = 0) -> [(stage: Stage, distance_m: Double)] {
+    public static func stages(type: String = "turn", legSpeed: Double, speed: Double? = nil, talk_s: Double = 0, lanes: Bool = false) -> [(stage: Stage, distance_m: Double)] {
         let v = speed.flatMap { $0 >= 0 ? $0 : nil } ?? legSpeed
         let road = max(legSpeed, v - 4)  // well over the planned speed: treated as the faster kind of road
         let extra = max(0, talk_s - 3)
@@ -24,7 +24,8 @@ public enum VoicePrompt {
         case "arrive", "arrive_waypoint": return [(.now, min(max(v * 7, 70), 110).rounded())]  // "You have arrived" is said at the place, not before it
         case "merge": return [(.now, near)]
         default:
-            let far: [(Stage, Double)] = road >= 20 ? [(.twoMiles, 3219), (.oneMile, 1609)] : road >= 11 ? [(.ahead, 805)] : [(.ahead, 250)]
+            let halfMile: [(Stage, Double)] = lanes ? [(.ahead, detailWithin_m)] : []  // lanes are said within half a mile: in time to take them
+            let far: [(Stage, Double)] = road >= 20 ? [(.twoMiles, 3219), (.oneMile, 1609)] + halfMile : road >= 11 ? [(.ahead, 805)] : [(.ahead, 250)]
             return far.map { (stage: $0.0, distance_m: $0.1) } + [(stage: .now, distance_m: near)]
         }
     }
@@ -37,11 +38,12 @@ public enum VoicePrompt {
     /// The stage to speak now for a maneuver `d` meters ahead. `spoken` holds the ones already used; the rest that are due are
     /// marked used too, but only the nearest is spoken (after a short leg, say, the 2 mi prompt is skipped), and not even that
     /// when the next one is within 25%. Nothing farther out than a stage already used is ever said.
-    public static func due(stages: [(stage: Stage, distance_m: Double)], spoken: inout Set<Stage>, d: Double) -> Stage? {
+    public static func due(stages: [(stage: Stage, distance_m: Double)], spoken: inout Set<Stage>, d: Double, talking_m: Double = 0) -> Stage? {
         let used = spoken.max()
         let due = stages.filter { s in d <= s.distance_m && (used.map { s.stage > $0 } ?? true) }
         spoken.formUnion(due.map(\.stage))
-        if let next = stages.first(where: { $0.distance_m < d }), d < next.distance_m * 1.25, !spoken.contains(next.stage) { return nil }  // the next one is about to be due
+        // Not when the next one is about to be due, or would fall while this one is still being said (`talking_m`: how far the car gets meanwhile).
+        if let next = stages.first(where: { $0.distance_m < d }), d < max(next.distance_m * 1.25, next.distance_m + talking_m), !spoken.contains(next.stage) { return nil }
         return due.last?.stage
     }
 
@@ -110,7 +112,7 @@ public enum VoicePrompt {
         guard let n = next, !["arrive", "arrive_waypoint", "depart", "continue", "merge"].contains(n.type),
               !["arrive", "arrive_waypoint", "continue"].contains(first.type),
               first.distance_m <= min(max(legSpeed * 10, 120), 300) else { return nil }
-        var t = brief(n.instruction)
+        var t = ["fork", "keep", "off_ramp"].contains(n.type) ? withLanes(n) : brief(n.instruction)
         if n.type == "roundabout" { t = t.replacingOccurrences(of: "At the roundabout", with: "At the next roundabout") }
         if head.split(separator: " ").count > 8, let cut = [" onto ", " for ", " toward "].compactMap({ t.range(of: $0)?.lowerBound }).min() {
             t = String(t[..<cut])
@@ -149,10 +151,20 @@ public enum VoicePrompt {
         return c == 1 && k < ordinals.count ? "the \(ordinals[k]) lane from the \(side)" : nil
     }
 
+    /// The first maneuver at or after `step` that is spoken about: "continue onto" (a new name, the same way ahead) is not.
+    public static func spokenStep(_ ms: [Maneuver], from step: Int) -> Int {
+        var k = step
+        while k + 1 < ms.count && ms[k].type == "continue" { k += 1 }
+        return k
+    }
+
+    static let laneTypes: Set<String> = ["off_ramp", "on_ramp", "fork", "keep", "turn", "u_turn"]
+    static func hasLanes(_ m: Maneuver) -> Bool { laneTypes.contains(m.type) && lanes(m.lane_guidance) != nil }
+
     /// The maneuver with its lanes: "Use the right 2 lanes to take exit 4A toward Raleigh". For exits, ramps, splits and turns.
     static func withLanes(_ m: Maneuver) -> String {
         let body = brief(m.instruction)
-        guard ["off_ramp", "on_ramp", "fork", "keep", "turn", "u_turn"].contains(m.type), let l = lanes(m.lane_guidance) else { return body }
+        guard laneTypes.contains(m.type), let l = lanes(m.lane_guidance) else { return body }
         // "Keep right to take exit 5": the lane says which side already.
         let action = body.range(of: #"^Keep (left|right) to (?=take )"#, options: .regularExpression).map { String(body[$0.upperBound...]) } ?? body
         return "Use \(l) to " + lowered(action)
@@ -162,10 +174,12 @@ public enum VoicePrompt {
     /// not have these lanes yet, and the second turn is too early to matter.
     public static let detailWithin_m = 805.0
 
-    /// What is said for maneuver `m` when it is `d` meters ahead.
+    /// What is said for maneuver `m` when it is `d` meters ahead. "The left lanes" and "the right lanes" hold as the road widens;
+    /// a middle lane, or one counted from a side, only where the map has the lanes, so it is left out farther back.
     public static func sentence(_ m: Maneuver, next: Maneuver?, legSpeed: Double, d: Double) -> String {
         guard d <= detailWithin_m else { return brief(m.instruction) }
-        let head = withLanes(m)
+        let sided = lanes(m.lane_guidance).map { $0.hasPrefix("the left") || $0.hasPrefix("the right") } ?? true
+        let head = sided || d <= max(m.lane_guidance?.starts_at_m ?? 0, 250) ? withLanes(m) : brief(m.instruction)
         return head + (then(m, next: next, legSpeed: legSpeed, after: head) ?? "")
     }
 
@@ -208,11 +222,11 @@ public struct VoicePrompter {
     /// Once per fix. A new route (a reroute) starts with nothing spoken. Returns the prompt due now, if any.
     /// `speed_mps`: how fast the car is going (nil: the leg's planned speed). `talk_s`: how long the last prompt takes to say.
     public mutating func update(route: Int, step: Int, type: String, instruction: String, legSpeed: Double, speed_mps: Double? = nil,
-                                talk_s: Double = 0, toStep_m d: Double, at: GeoPoint? = nil) -> SpokenPrompt? {
+                                talk_s: Double = 0, lanes: Bool = false, toStep_m d: Double, at: GeoPoint? = nil) -> SpokenPrompt? {
         if self.route != route { reset(for: route) }
         if halted { return nil }
-        let stages = VoicePrompt.stages(type: type, legSpeed: legSpeed, speed: speed_mps, talk_s: talk_s)
-        guard let stage = VoicePrompt.due(stages: stages, spoken: &spoken[step, default: []], d: d),
+        let stages = VoicePrompt.stages(type: type, legSpeed: legSpeed, speed: speed_mps, talk_s: talk_s, lanes: lanes)
+        guard let stage = VoicePrompt.due(stages: stages, spoken: &spoken[step, default: []], d: d, talking_m: (speed_mps ?? legSpeed) * talk_s),
               let t = stages.first(where: { $0.stage == stage })?.distance_m else { return nil }
         let text = VoicePrompt.text(instruction: instruction, type: type, threshold: t, last: stage == .now, d: d, metric: metric)
         // LB-077: parked with GPS drift, the car goes off the route, reroutes and is told the same thing again, over and over
@@ -237,12 +251,16 @@ public struct VoicePrompter {
     /// Once per fix, what the turn voice says about the upcoming maneuver (the app and `guidance-dump` both call this, so
     /// the dump shows exactly what the driver hears). `maneuvers`, `step`: the route and the maneuver ahead. `speed_mps`: the
     /// car's speed. `arrivalSide`: the destination's side of the street, when known.
-    public mutating func guide(route: Int, maneuvers ms: [Maneuver], step: Int, toStep_m d: Double, speed_mps: Double? = nil, at: GeoPoint?,
+    public mutating func guide(route: Int, maneuvers ms: [Maneuver], step upcoming: Int, toStep_m: Double, speed_mps: Double? = nil, at: GeoPoint?,
                                arrivalSide: StreetSide?) -> SpokenPrompt? {
-        guard step > 0, step < ms.count else { return nil }
+        guard upcoming > 0, upcoming < ms.count else { return nil }
+        let before = ms[upcoming - 1]
+        let long = reassure(route: route, step: upcoming, road: VoicePrompt.legRoad(before), toStep_m: toStep_m, legLength_m: before.distance_m)
+        // A name change is not spoken, so what comes after it is what the driver needs to hear about, in good time.
+        let step = VoicePrompt.spokenStep(ms, from: upcoming)
+        let d = toStep_m + ms[upcoming..<step].reduce(0) { $0 + $1.distance_m }
         let m = ms[step], prev = ms[step - 1], next = step + 1 < ms.count ? ms[step + 1] : nil
         let legSpeed = prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0
-        let long = reassure(route: route, step: step, road: VoicePrompt.legRoad(prev), toStep_m: d, legLength_m: prev.distance_m)
         var said = VoicePrompt.sentence(m, next: next, legSpeed: legSpeed, d: d)
         var full = VoicePrompt.sentence(m, next: next, legSpeed: legSpeed, d: 0)
         if m.type == "arrive" {  // NAV-24: "…Your destination is on the right"
@@ -250,7 +268,7 @@ public struct VoicePrompter {
             full = said
         }
         let turn = update(route: route, step: step, type: m.type, instruction: said, legSpeed: legSpeed, speed_mps: speed_mps,
-                          talk_s: Double(full.split(separator: " ").count) / 2.7, toStep_m: d, at: at)
+                          talk_s: Double(full.split(separator: " ").count) / 2.7, lanes: VoicePrompt.hasLanes(m), toStep_m: d, at: at)
         return turn ?? long  // one prompt a fix: a second would cut the first off
     }
 
@@ -263,4 +281,7 @@ public struct VoicePrompter {
     /// Off-route detected (LB-036): no more prompts for the old route, so none is stale when the reroute lands.
     /// The first prompt after `reset(for: newRoute)` (or an update with a new route id) is for the new route.
     public mutating func onOffRoute() { halted = true }
+
+    /// The car is on the route again and no new route is coming (the reroute found no signal or no way): speak it again.
+    public mutating func onBackOnRoute() { halted = false }
 }

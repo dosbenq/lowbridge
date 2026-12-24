@@ -64,6 +64,8 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         end()
     }
 
+    func backOnRoute() { prompter.onBackOnRoute() }
+
     /// Cuts the prompt being spoken. What was already said stays said, so unmuting does not repeat it.
     private func silence() { synth.stopSpeaking(at: .immediate); end() }
 

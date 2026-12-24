@@ -286,6 +286,44 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertEqual(said, ["In 800 feet, take exit 4A", "Take exit 4A"])
     }
 
+    /// A reroute that fails leaves the old route: once back on it the driver is told again.
+    func testSpeaksAgainBackOnTheOldRoute() {
+        var p = VoicePrompter()
+        XCTAssertNil(say(&p, d: 400, speed: 7))
+        p.onOffRoute()
+        XCTAssertNil(say(&p, d: 240, speed: 7))
+        p.onBackOnRoute()
+        XCTAssertNotNil(say(&p, d: 230, speed: 7))
+    }
+
+    /// A silent "continue" must not eat the warning for the turn right after it.
+    func testLooksPastAContinue() {
+        var p = VoicePrompter()
+        var before = man("turn", "Turn right", dist: 500), name = man("continue", "Continue onto Broadway", dist: 60)
+        before.duration_s = 50; name.duration_s = 6
+        let ms = [man("depart", "Head north", dist: 300), before, name, man("turn", "Turn left onto Main Street", dist: 400)]
+        XCTAssertEqual(p.guide(route: 1, maneuvers: ms, step: 2, toStep_m: 150, speed_mps: 10, at: nil, arrivalSide: nil)?.text, "In 800 feet, turn left onto Main Street")
+        XCTAssertNil(p.guide(route: 1, maneuvers: ms, step: 3, toStep_m: 200, speed_mps: 10, at: nil, arrivalSide: nil))  // the same turn, already told
+    }
+
+    func testFreewayExitWithLanesIsSaidAtHalfAMileToo() {
+        XCTAssertEqual(VoicePrompt.stages(legSpeed: 29, lanes: true).map(\.stage), [.twoMiles, .oneMile, .ahead, .now])
+        XCTAssertEqual(VoicePrompt.stages(legSpeed: 29).map(\.stage), [.twoMiles, .oneMile, .now])
+    }
+
+    func testNotStartedWhenTheNextPromptWouldCutItOff() {
+        var s = Set<VoicePrompt.Stage>(); let city = VoicePrompt.stages(legSpeed: 10)  // 250 and 70 m
+        XCTAssertNil(VoicePrompt.due(stages: city, spoken: &s, d: 100, talking_m: 40))
+        s = []
+        XCTAssertEqual(VoicePrompt.due(stages: city, spoken: &s, d: 120, talking_m: 40), .ahead)
+    }
+
+    func testAMiddleLaneIsSaidOnlyWhereTheMapHasTheLanes() {
+        let m = exit("Keep right for I-5 N", ".*.", type: "fork")  // lanes mapped 100 m back
+        XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 29, d: 700), "Keep right for I-5 N")
+        XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 29, d: 200), "Use the middle lane to keep right for I-5 N")
+    }
+
     private func say(_ p: inout VoicePrompter, route: Int = 1, step: Int = 1, d: Double, speed: Double) -> SpokenPrompt? {
         p.update(route: route, step: step, type: "off_ramp", instruction: "Take exit 4A", legSpeed: speed, toStep_m: d)
     }
