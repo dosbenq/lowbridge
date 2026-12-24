@@ -16,7 +16,7 @@
 /* Begin PBXFileReference section */
 		WC0000000000000000000001 /* LowbridgeWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LowbridgeWatchApp.swift"; sourceTree = "<group>"; };
 		WC0000000000000000000002 /* TurnView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TurnView.swift"; sourceTree = "<group>"; };
-		WC0000000000000000000003 /* WatchCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchCard.swift; path = "../../Guidance/Sources/LowbridgeGuidance/WatchCard.swift"; sourceTree = SOURCE_ROOT; };
+		WC0000000000000000000003 /* WatchCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchCard.swift; path = "../Guidance/Sources/LowbridgeGuidance/WatchCard.swift"; sourceTree = SOURCE_ROOT; };
 		WC0000000000000000000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		WC0000000000000000000005 /* LowbridgeWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LowbridgeWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
