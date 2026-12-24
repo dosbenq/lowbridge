@@ -121,7 +121,7 @@ final class PlaceResults {
         return CameraCommand(id: (model.camera?.id ?? 0) + 1, coords: c, bottom: max(sheetHeight + 60, expected))
     }
 
-    private static func metres(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
+    private nonisolated static func metres(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
         CLLocation(latitude: a.latitude, longitude: a.longitude).distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
     }
 }
