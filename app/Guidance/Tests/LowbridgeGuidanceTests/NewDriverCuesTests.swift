@@ -31,6 +31,21 @@ final class NewDriverCuesTests: XCTestCase {
         var w = RoadWarning(kind: k, at_m: at, location: GeoPoint(latitude: 35.9 + at * 1e-5, longitude: -79.0)); w.detail = detail; return w
     }
 
+    func testLookForCardNeverSaysItIsSafeAndCoversEachTurn() {
+        for type in ["turn", "end of road", "merge", "off ramp", "roundabout", "fork", "depart"] {
+            for mod in ["left", "right", "slight right", "uturn", nil] as [String?] {
+                for flags in 0..<16 {
+                    guard let l = Coaching.lookFor(type: type, modifier: mod, signal: flags & 1 != 0, stop: flags & 2 != 0, giveWay: flags & 4 != 0,
+                                                   inNYC: flags & 8 != 0)?.lowercased() else { continue }
+                    XCTAssertFalse(l.contains("safe") || l.contains("clear to") || l.contains("you can go"), l)
+                }
+            }
+        }
+        let right = Coaching.lookFor(type: "turn", modifier: "right", signal: true, stop: false, giveWay: false, inNYC: false)!
+        XCTAssertTrue(right.contains("No Turn on Red") && right.contains("people crossing"))
+        XCTAssertTrue(Coaching.lookFor(type: "turn", modifier: "right", signal: true, stop: false, giveWay: false, inNYC: true)!.hasPrefix("No right on red"))
+    }
+
     func testEveryLineIsShortAndNeverSaysItIsSafe() {
         var lines: [String] = []
         for exit in [nil, 1, 2, 3, 9] as [Int?] { lines.append(Coaching.maneuverLine(type: "roundabout", modifier: nil, roundaboutExit: exit, signal: false, inNYC: false)!) }

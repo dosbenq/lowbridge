@@ -24,7 +24,9 @@ struct RouteChoiceBlock: View {
             }
             if model.routes.indices.contains(model.selected), facts.indices.contains(model.selected) {
                 let i = model.selected
-                if let t = tags[safe: i], !t.isEmpty { FlowTags(tags: t).accessibilityIdentifier("route-tags") }
+                // "No tolls" is said once, on the toll line in the details; "Fastest" is already on the card or in the sentence
+                let t = (tags[safe: i] ?? []).filter { $0 != "No tolls" && !($0 == "Fastest" && (model.routes.count > 1 || model.calmTradeoff != nil)) }
+                if !t.isEmpty { FlowTags(tags: t).accessibilityIdentifier("route-tags") }
                 Text(Self.why(model.calmTradeoff, i) ?? RouteChoice.why(facts, i)).font(.subheadline).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("route-why")
             }
         }

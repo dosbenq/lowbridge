@@ -67,6 +67,12 @@ enum Theme {
     static let catThings = Token(light: "#6D32D9", dark: "#7741E8")
     static let catTrip = Token(light: "#1457F0", dark: "#1F63FF")
 
+    /// A quiet second button with white text (4.5:1).
+    static let doneFill = Token(light: "#475569", dark: "#47557A")
+    /// The "Look for" card (coached driving): amber, with dark ink (12:1).
+    static let lookFill = Token(light: "#FFE7A8", dark: "#FFCB57")
+    static let lookInk = Token(light: "#331C02", dark: "#1F1302")
+
     /// The position puck and its ring.
     static let puck = go
     static let puckRing = Token(light: "#FFFFFF", dark: "#0B1220")

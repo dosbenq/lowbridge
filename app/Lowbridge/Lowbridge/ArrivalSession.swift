@@ -120,7 +120,7 @@ extension PlaceSearch {
 
 // MARK: views
 
-/// The arrival panel under the guidance card: side of street, summary, parking, "Park here" and the walk. Replaces the time-left row.
+/// The arrival panel under the guidance card: summary, "Remember where I parked", the walk, Done and parking nearby. Replaces the time-left row.
 struct ArrivalPanel: View {
     var model: RouteModel
     private var a: ArrivalSession { model.arrivalSession }
@@ -137,23 +137,26 @@ struct ArrivalPanel: View {
                 .accessibilityElement(children: .combine).accessibilityIdentifier("arrival-summary")
             }
             CoachBriefing(model: model, after: true)  // ND-4: the recap
+            if let n = a.destinationName, !n.isEmpty { Text(n).font(Theme.Text.heading).lineLimit(2) }
+            Button { model.arrivalSession.parkHere(at: model.here ?? a.destination ?? .init(), note: a.destinationName) } label: {
+                Label(a.parked == nil ? "Remember where I parked" : "Parking spot saved", systemImage: a.parked == nil ? "parkingsign.circle.fill" : "checkmark.circle.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("arrival-park-here")
             HStack(spacing: 8) {
                 if let d = a.destination {
-                    Button { ArrivalSession.walk(to: d, name: a.destinationName) } label: { Label("Walk", systemImage: "figure.walk") }
-                        .buttonStyle(ArrivalButtonStyle()).accessibilityLabel("Walk the last bit in Apple Maps").accessibilityIdentifier("arrival-walk")
+                    Button { ArrivalSession.walk(to: d, name: a.destinationName) } label: { Label("Walk there", systemImage: "figure.walk") }
+                        .buttonStyle(ArrivalButtonStyle(fill: Theme.catTrip)).accessibilityLabel("Walk the last bit in Apple Maps").accessibilityIdentifier("arrival-walk")
                 }
-                Button { model.arrivalSession.parkHere(at: model.here ?? a.destination ?? .init(), note: a.destinationName) } label: {
-                    Label(a.parked == nil ? "Park here" : "Parked", systemImage: a.parked == nil ? "parkingsign.circle" : "checkmark.circle.fill")
-                }
-                .buttonStyle(ArrivalButtonStyle(fill: Theme.routeEnd)).accessibilityIdentifier("arrival-park-here")
-                Button("End") { model.stopNavigation(); model.reset() }.buttonStyle(ArrivalButtonStyle(fill: Theme.stopFill))  // the trip is over: the route and its pin go
+                Button("Done") { model.stopNavigation(); model.reset() }  // the trip is over: the route and its pin go
+                    .buttonStyle(ArrivalButtonStyle(fill: Theme.doneFill)).accessibilityIdentifier("arrival-done")
             }
             ParkingList(model: model)
         }
     }
 }
 
-/// Three buttons share the width of the panel (the drive style is fixed-size and too wide for three).
+/// Buttons that share the width of the panel.
 private struct ArrivalButtonStyle: ButtonStyle {
     var fill = Theme.goFill
     func makeBody(configuration: Configuration) -> some View {

@@ -10,6 +10,37 @@ struct ManeuverCard: View {
     var model: RouteModel
 
     var body: some View {
+        VStack(spacing: 8) {
+            card
+            if let line = lookFor {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("LOOK FOR").font(.system(size: 13, weight: .heavy)).kerning(0.6)
+                    Text(line).font(Theme.Text.instruction).fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(Theme.lookInk.color)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.lookFill.color, in: .rect(cornerRadius: Theme.Size.cardRadius + 4, style: .continuous))
+                .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("look-for")
+            }
+        }
+    }
+
+    /// Coached levels only, close to the turn (about 1,000 ft): what to look for there.
+    private var lookFor: String? {
+        guard model.voice.settings.level.coaches, let r = model.route, let p = model.progress, !p.arrived, !model.arrivalSession.latched,
+              p.stopArrival == nil, !model.rerouting, p.step > 0, p.step < r.maneuvers.count, p.toStep_m < 300 else { return nil }
+        let m = r.maneuvers[p.step]
+        let at = max(r.distance_m - p.remaining_m, 0) + p.toStep_m
+        let here = model.roadWarningList.filter { abs($0.at_m - at) < NewDriverCoach.sameJunction_m }
+        return Coaching.lookFor(type: m.type, modifier: m.modifier, signal: here.contains { $0.kind == .signals },
+                                stop: here.contains { $0.kind == .stop }, giveWay: here.contains { $0.kind == .giveWay },
+                                inNYC: Coaching.inNewYorkCity(latitude: m.location.lat, longitude: m.location.lon))
+    }
+
+    private var card: some View {
         Group {
             if let r = model.route, let p = model.progress {
                 let m = r.maneuvers[min(p.step, r.maneuvers.count - 1)]
@@ -20,8 +51,8 @@ struct ManeuverCard: View {
                         Image(systemName: arrived || p.stopArrival != nil ? "flag.checkered" : m.symbol).font(.system(size: 40, weight: .semibold)).frame(width: 52, height: 52)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(arrived ? "Arrived" : p.stopArrival.map { "Stop \($0)" } ?? RoutePanel.distance(p.toStep_m)).font(Theme.Text.distance)
-                            Text(arrived ? "You have arrived" : m.instruction).font(Theme.Text.instruction).fixedSize(horizontal: false, vertical: true)
+                            Text(arrived ? "You have arrived" : p.stopArrival.map { "Stop \($0)" } ?? RoutePanel.distance(p.toStep_m)).font(Theme.Text.distance).lineLimit(1).minimumScaleFactor(0.7)
+                            if !arrived { Text(m.instruction).font(Theme.Text.instruction).fixedSize(horizontal: false, vertical: true) }
                             if arrived, let s = model.arrivalSession.side {
                                 Label(ArrivalSide.sentence(s), systemImage: s == .right ? "arrow.turn.up.right" : "arrow.turn.up.left").font(Theme.Text.instruction)
                                     .accessibilityElement(children: .ignore).accessibilityLabel(ArrivalSide.sentence(s)).accessibilityIdentifier("arrival-side")  // NAV-24 (US-27)
@@ -34,13 +65,17 @@ struct ManeuverCard: View {
                         }
                         .accessibilityLabel(model.voice.muted ? "Unmute voice prompts" : "Mute voice prompts")
                     }
+                    .padding(12)
+                    .foregroundStyle(.white)
+                    .environment(\.colorScheme, .dark)  // secondary text stays readable on the blue
+                    .background(Theme.goFill.color, in: .rect(cornerRadius: Theme.Size.cardRadius, style: .continuous))
                     if !arrived {
                         LaneStrip(guidance: m.lane_guidance, distance_m: p.toStep_m)  // lane slot (LB-029)
                         if let h = heads { if h.inStage { LaneNowRow(heads: h) } else { LaneHeadsUpRow(heads: h, isCardManeuver: h.moment.maneuver_index == p.step) } }
                     }
                     if model.rerouting { Label("Rerouting…", systemImage: "arrow.triangle.2.circlepath").font(Theme.Text.secondary) }
                 }
-                .padding(14)
+                .padding(8)
             } else {
                 Label("Waiting for your location…", systemImage: "location").font(Theme.Text.secondary).padding(14)
             }
