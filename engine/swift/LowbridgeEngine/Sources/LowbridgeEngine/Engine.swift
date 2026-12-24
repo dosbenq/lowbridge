@@ -330,7 +330,10 @@ public final class Engine {
     static let timedDetourMs: Int64 = 20 * 60 * 1000
 
     /// `useTimed`: the search may use roads that change direction or close by the hour (set when there is no other way).
-    private func computeNearest(_ req: RouteRequest, _ ctx: RequestContext, at override: Date?, addTripConstant: Bool, useTimed: Bool = false) throws -> Computed {
+    /// `openTimed`: the edges of such roads that it may use. A retry is a whole new calculation with more of them open, so
+    /// that every other rule (destination-only roads, the vehicle's limits) is worked out again. `judge`: see `timedDetourMs`.
+    private func computeNearest(_ req: RouteRequest, _ ctx: RequestContext, at override: Date?, addTripConstant: Bool, useTimed: Bool = false,
+                                openTimed: Set<UInt32> = [], judge: Bool = true) throws -> Computed {
         if let w = req.waypoints, !w.isEmpty { return Computed(route: try computeVia(req, w, ctx)) }  // Waypoints.swift
         if ctx.cancelled { throw RouteError.cancelled }
         func bad(_ m: String) -> RouteError { RouteError(code: "invalid_request", message: m) }
@@ -364,7 +367,7 @@ public final class Engine {
         // Roads that change by the hour are closed after the ends are snapped, so a car already on one is not moved off it.
         var closedByTime = false
         if !useTimed {
-            for (e, b) in timedBlocks(ends: Set((sides(so) + sides(sd)).map { graph.wayId($0) })) where vehBlocks[e] == nil {
+            for (e, b) in timedBlocks(ends: Set((sides(so) + sides(sd)).map { graph.wayId($0) })) where vehBlocks[e] == nil && !openTimed.contains(e) {
                 vehBlocks[e] = b; o.blocked.insert(e); closedByTime = true
             }
         }
@@ -398,7 +401,7 @@ public final class Engine {
         // Search without the filter first. If its route avoids every closed edge it is also the vehicle's best route
         // (one search); else the closed edges it uses explain the detour, and the real search follows.
         var r: SearchResult?, hit: [(Int, Block)] = [], directMs: Int64? = nil  // directMs: the travel time with nothing closed
-        /// Travel time over a result's roads, without the penalties that only steer the choice.
+        /// Time over a result's roads without the penalties that only steer the choice; rough (whole edges, no turns).
         func travel(_ s: SearchResult) -> Int64 { s.edges.reduce(0) { $0 + Int64(chosenBy?.wt[$1] ?? graph.weightMs($1)) } }
         func search() {
             r = vehBlocks.isEmpty ? run(o) : run(free); hit = []; directMs = r.map(travel)
@@ -435,28 +438,7 @@ public final class Engine {
             var open = vf.openedAtEnds(timed, hard: hard.subtracting(timed), nodes: outNodes, forward: true)
             open.formUnion(vf.openedAtEnds(timed, hard: hard.subtracting(timed), nodes: inNodes, forward: false))
             if !open.isEmpty {
-                for e in open { vehBlocks[e] = nil }
-                o.blocked.subtract(open)
-                search()
-                if r == nil && ctx.cancelled { throw RouteError.cancelled }
-            }
-        }
-        // Going round is only right while it is a reasonable way round: reversible lanes at a ferry terminal must not send a car
-        // 160 km round the water. So the timed roads of the direct route are opened, and that route is kept when it saves more
-        // than the limit (its warning says what to check). The direct route also ignores the vehicle's own limits, so its time
-        // only says when to look: a truck sent far round by a low bridge saves little by opening anything.
-        if closedByTime, let kept = r, let direct = directMs, travel(kept) - direct > Self.timedDetourMs {
-            let ways = Set(hit.filter { $0.1.timed != nil }.map { graph.wayId($0.0) })
-            if !ways.isEmpty {
-                let before = (blocks: vehBlocks, closed: o.blocked, hit: hit)
-                for e in vehBlocks.filter({ $0.value.timed != nil && ways.contains(graph.wayId(Int($0.key))) }).map({ $0.key }) {
-                    vehBlocks[e] = nil; o.blocked.remove(e)
-                }
-                search()
-                if r == nil && ctx.cancelled { throw RouteError.cancelled }
-                if r.map({ travel(kept) - travel($0) <= Self.timedDetourMs }) ?? true {
-                    vehBlocks = before.blocks; o.blocked = before.closed; hit = before.hit; r = kept
-                }
+                return try computeNearest(req, ctx, at: override, addTripConstant: addTripConstant, openTimed: openTimed.union(open), judge: judge)
             }
         }
         // Only roads that change by the hour may stand in the way: use them, and say what to check (`timedWarnings`).
@@ -516,6 +498,18 @@ public final class Engine {
             return route
         }
         let route = finish(r)
+        // Going round is only right while it is a reasonable way round: reversible lanes at a ferry terminal must not send a car
+        // 160 km round the water. So the timed roads of the direct route are opened, and that route is kept when its time is
+        // better by more than the limit (its warning says what to check). The direct route also ignores the vehicle's limits,
+        // so its time only says when to look: a truck sent far round by a low bridge gains little by opening anything.
+        if judge && closedByTime, let direct = directMs, travel(r) - direct > Self.timedDetourMs / 2 {
+            let ways = Set(hit.filter { $0.1.timed != nil }.map { graph.wayId($0.0) })
+            if !ways.isEmpty {
+                let more = openTimed.union(timedEdges.filter { ways.contains(graph.wayId(Int($0))) })
+                let other = try computeNearest(req, ctx, at: override, addTripConstant: addTripConstant, openTimed: more, judge: false)
+                if route.duration_s - other.route.duration_s > Double(Self.timedDetourMs) / 1000 { return other }
+            }
+        }
         guard let n = opt?.alternatives, n > 0 else { return Computed(route: route) }
         return Computed(route: route, routes: [route] + (try alternatives(n, best: r, bestDuration: route.duration_s, o, fs: fs, bs: bs, run: run, finish: finish)))  // Alternatives.swift
     }
