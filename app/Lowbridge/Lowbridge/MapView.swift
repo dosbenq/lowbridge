@@ -31,6 +31,7 @@ struct MapView: UIViewRepresentable {
         var onLocation: (CLLocation) -> Void = { _ in }
         var marker: PositionMarker?  // NAV-17: the dead-reckoned position, or a simulated GPX drive's
         var pen = PenOverlay()  // PL-1: freehand sketch capture (SketchPen.swift)
+        var bottomCover: CGFloat = 0  // the Home sheet's height: the first position fix is centred above it
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -100,6 +101,8 @@ struct MapView: UIViewRepresentable {
         if old.pen.version != route.pen.version, let style = map.style { c.penLayer.draw(style, route.pen) }
         if route.signs.map(\.id) != old.signs.map(\.id), let style = map.style { RoadSignLayer.update(style, signs: route.signs) }
         if route.marker != old.marker { ApproxPositionLayer.update(map, route.marker) }  // NAV-17
+        c.centreOnUser(map)
+        VehicleUserLocationView.setDriving(route.followUser)  // the car only while driving; an arrow when idle
         VehicleUserLocationView.setGuiding(route.follow != nil || route.marker != nil)  // then the system dot is the small raw-fix dot
         c.puck?.estimated = route.marker?.approximate == true || UserDefaults.standard.bool(forKey: "debugMarkerEstimated")  // the debug flag shows the estimated look without a real dropout  // an estimated position is drawn orange and dashed, not as sure as a fix
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
@@ -223,8 +226,22 @@ struct MapView: UIViewRepresentable {
             return VehicleUserLocationView(reuseIdentifier: "vehicle-user-location")
         }
 
-        func mapView(_ map: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
+        func mapView(_ mapView: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
             if let l = userLocation?.location { route.onLocation(l) }
+            centreOnUser(mapView)
+        }
+
+        /// Once, at launch: the map comes to where you are, in the part the Home sheet leaves free. Not with `-camera` (tests,
+        /// screenshots), not once you have moved the map, and not while a route is on it.
+        private var centred = false
+        func centreOnUser(_ map: MLNMapView) {
+            guard !centred, route.bottomCover > 0, map.bounds.height > 0, route.follow == nil, !route.followUser, route.line.isEmpty,
+                  UserDefaults.standard.string(forKey: "camera") == nil, let here = map.userLocation?.location?.coordinate,
+                  CLLocationCoordinate2DIsValid(here) else { return }
+            centred = true
+            map.setCenter(here, zoomLevel: 14.5, animated: false)
+            let below = CGPoint(x: map.bounds.midX, y: map.bounds.midY + route.bottomCover / 2)
+            map.setCenter(map.convert(below, toCoordinateFrom: map), animated: false)
         }
 
         /// Guidance camera: heading up, tilted, the snapped position in the lower third under a fixed puck (MapLibre's
@@ -287,6 +304,7 @@ struct MapView: UIViewRepresentable {
 
         /// LB-097: only the driver's own gestures; the camera moves the app makes (follow, fit, fly) carry `.programmatic`.
         func mapView(_ map: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+            if !reason.isDisjoint(with: Self.userMoves) { centred = true }  // the map is yours now
             guard puck != nil, !reason.isDisjoint(with: Self.userMoves) else { return }
             if camera.follows { setFree(true) }
             camera.gestureBegan(at: CACurrentMediaTime())

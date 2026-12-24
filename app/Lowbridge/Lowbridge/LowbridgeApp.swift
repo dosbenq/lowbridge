@@ -64,6 +64,7 @@ struct MapScreen: View {
     @State private var picker = PlacePick.shared  // NAV-21: the place card
     @State private var search: HomeSearch?  // the search opened from Home
     @State private var showHelp = false
+    @State private var homeHeight: CGFloat = 0  // the map opens with your position above the sheet
     private var tiles: URL { MapStyle.tilesURL }
 
     var body: some View {
@@ -112,7 +113,7 @@ extension MapScreen {
     }
 
     private var mapMenu: some View {
-        MapMenuButton(look: $look, pen: pen, traffic: TrafficMapDriver.shared, about: { showAbout = true }, help: { showHelp = true }, trip: { trip.open() })
+        MapMenuButton(look: $look, pen: pen, traffic: TrafficMapDriver.shared, model: model, about: { showAbout = true }, help: { showHelp = true }, trip: { trip.open() })
     }
 
     @ViewBuilder fileprivate var topControls: some View {
@@ -169,7 +170,7 @@ extension MapScreen {
                     if model.navigating && freeCamera {  // LB-097: bottom-right, in the same row, clear of the card and the warning chip
                         RecenterButton { recenterTick += 1; freeCamera = false }.padding(.trailing, 12)
                     }
-                    FreeDriveButton(model: model).padding(.trailing, 12)  // LB-046: only while not navigating, so it never shares the corner with Recenter
+                    if model.freeDrive { FreeDriveButton(model: model).padding(.trailing, 12) }  // LB-046: while on, to end or mute it (it starts from the menu)
                 }
             }
             if let n = picker.note { Text(n).font(Theme.Text.secondary).padding(8).background(.ultraThinMaterial, in: .capsule).padding(.horizontal, 8) }
@@ -179,6 +180,7 @@ extension MapScreen {
                 PlaceCard(pick: picker, model: model).padding(.horizontal, 8)  // NAV-21: replaces the route panel while a place is open
             } else if homeIdle {
                 HomeSheet(model: model, voice: voice, search: { search = $0 }, planTrip: { trip.open() })
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { homeHeight = $0 }
             } else {
                 RoutePanel(model: model).padding(.horizontal, 8)
             }
@@ -209,7 +211,7 @@ extension MapScreen {
               onLongPress: { model.longPress($0) }, onTap: { picker.tap($0) }, pin: picker.current.map(\.coord), onChoose: { model.choose($0) },
               onLocation: { NavBackground.shared.deliver($0, into: model) },  // LB-092: dropped while a simulated drive runs
               marker: model.positionMarker,
-              pen: pen.overlay)
+              pen: pen.overlay, bottomCover: homeHeight)
     }
 }
 

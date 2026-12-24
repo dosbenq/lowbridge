@@ -65,7 +65,6 @@ struct HomeSheet: View {
                     tile("Plan a trip", symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", tint: Theme.catTrip, id: "trip", action: planTrip)
                 }
                 recents
-                VehicleChip(model: model)
             }
         }
         .padding(.horizontal, 16).padding(.bottom, 10)
@@ -222,6 +221,7 @@ struct MapMenuButton: View {
     @Binding var look: Look
     var pen: SketchPen
     var traffic: TrafficMapDriver
+    var model: RouteModel
     var about: () -> Void
     var help: () -> Void
     var trip: () -> Void
@@ -230,6 +230,10 @@ struct MapMenuButton: View {
         Menu {
             Button(action: about) { Label("Settings and about", systemImage: "gearshape") }.accessibilityIdentifier("menu-about")
             Button(action: help) { Label("Driving help", systemImage: "graduationcap") }
+            if !model.navigating {
+                Button { withAnimation { model.toggleFreeDrive() } } label: { Label(model.freeDrive ? "End free drive" : "Free drive", systemImage: "car") }
+                    .accessibilityIdentifier("menu-free-drive")
+            }
             Picker(selection: $look) { ForEach(Look.allCases) { Text($0.title).tag($0) } } label: { Label("Map look", systemImage: "square.3.layers.3d") }
                 .pickerStyle(.menu)
             if traffic.available {
