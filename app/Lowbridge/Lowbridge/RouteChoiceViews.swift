@@ -25,8 +25,21 @@ struct RouteChoiceBlock: View {
             if model.routes.indices.contains(model.selected), facts.indices.contains(model.selected) {
                 let i = model.selected
                 if let t = tags[safe: i], !t.isEmpty { FlowTags(tags: t).accessibilityIdentifier("route-tags") }
-                Text(RouteChoice.why(facts, i)).font(.subheadline).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("route-why")
+                Text(Self.why(model.calmTradeoff, i) ?? RouteChoice.why(facts, i)).font(.subheadline).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("route-why")
             }
+        }
+    }
+
+    /// Beginner (#385): what the calmer route costs and saves, in measured numbers only, or why there is no calmer one.
+    static func why(_ t: CalmTradeoff?, _ index: Int) -> String? {
+        guard let t, index == 0 else { return nil }
+        if t.chosen == "calm" { return "Easier roads: " + t.summary }
+        switch t.reason {
+        case "already_calm": return "Fastest, and it has no hard turns."
+        case "no_calmer_route": return "Fastest. No route with fewer hard turns was found."
+        case "over_cap": return "Fastest. Routes with fewer hard turns take much longer."
+        case "too_long": return "Fastest. Easier roads are only worked out for trips under 2 hours."
+        default: return nil
         }
     }
 }
@@ -44,7 +57,7 @@ private struct RouteCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(RoutePanel.duration(route.duration_s)).font(.subheadline.bold())
                 Text("\(RoutePanel.distance(route.distance_m)) · \(model.arrival(of: route).formatted(date: .omitted, time: .shortened))").font(.caption).lineLimit(1)
-                Text(index == fastest ? "Fastest" : extra > 0 ? "+\(extra) min" : "Same time").font(.caption).foregroundStyle(.secondary)
+                Text(index == 0 && model.calmTradeoff?.chosen == "calm" ? "Easier roads" : index == fastest ? "Fastest" : extra > 0 ? "+\(extra) min" : "Same time").font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(8)
             .background(on ? Theme.go.color.opacity(0.18) : Color.secondary.opacity(0.08), in: .rect(cornerRadius: 10))

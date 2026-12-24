@@ -10,7 +10,8 @@ struct RoutePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if model.navigating { if model.arrivalSession.latched { ArrivalPanel(model: model) } else { guidance } } else { VehicleChip(model: model) }
+            if model.navigating { if model.arrivalSession.latched { ArrivalPanel(model: model) } else { guidance } }
+            else if model.route == nil { VehicleChip(model: model) }
             if !model.navigating && model.route == nil { ParkedCarRow(model: model) }  // NAV-24: where the car is
             if model.navigating, model.route?.traffic != nil { TrafficCredit(delay_s: nil) }
             if model.navigating, model.stretch == nil, let m = CorridorPrefetcher.shared.message {  // NAV-5: roads for the rest of the trip
@@ -18,35 +19,53 @@ struct RoutePanel: View {
             }
             if model.navigating, let n = model.trafficNote { Label(n, systemImage: "arrow.triangle.turn.up.right.diamond.fill").font(Theme.Text.secondary) }
             if let r = model.route, !model.navigating {
-                HStack(alignment: .center, spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
+                        if let n = model.destinationName { Text("To \(n)").font(Theme.Text.heading).lineLimit(1) }
                         let more = model.stretch  // the rest of a long trip is an estimate until it is planned
                         let s = r.duration_s + (more?.rest_s ?? 0)
-                        Text((more == nil ? "" : "About ") + Self.duration(s)).font(Theme.Text.sheetTitle)
-                        Text("\(Self.distance(r.distance_m + (more?.rest_m ?? 0))) · arrive \(more == nil ? "" : "about ")\(model.departureDate.addingTimeInterval(s).formatted(date: .omitted, time: .shortened))")
-                            .font(Theme.Text.secondary).foregroundStyle(.secondary)
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text((more == nil ? "" : "About ") + Self.duration(s)).font(Theme.Text.sheetTitle).foregroundStyle(Theme.go.color)
+                            Text("\(Self.distance(r.distance_m + (more?.rest_m ?? 0))) · arrive \(more == nil ? "" : "about ")\(model.departureDate.addingTimeInterval(s).formatted(date: .omitted, time: .shortened))")
+                                .font(Theme.Text.secondary).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer(minLength: 4)
-                    Button("Start") { model.startNavigation() }.buttonStyle(DriveButtonStyle())
-                    Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").minTap() }.foregroundStyle(.secondary).accessibilityLabel("Clear route")
+                    Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").font(.title2).minTap() }.foregroundStyle(.secondary).accessibilityLabel("Clear route")
                 }
-                if let n = model.destinationName { Text("To \(n)").font(.subheadline).lineLimit(1) }
-                CoachBriefing(model: model)  // ND-4: Beginner: what is on the route, with the rule cards
-                if model.stretch != nil { Text("You can set off now: the first \(Self.distance(r.distance_m)) are ready.").font(Theme.Text.secondary).accessibilityIdentifier("first-stretch") }
-                if !model.searching && model.stretch == nil { SaveTripRow(model: model) }  // NAV-5
                 if let c = model.destinationCredit { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084
                 if let t = r.traffic { TrafficCredit(delay_s: t.delay_s) }  // LB-199: TomTom attribution whenever live traffic was used
                 if !model.searching && model.stretch == nil { RouteChoiceBlock(model: model) }  // NAV-22: depart/arrive, cards, tags, why
+                if model.voice.settings.level.coaches {
+                    Label("Guided drive: I'll say what to look for at each turn.", systemImage: "graduationcap.fill")
+                        .font(Theme.Text.secondary.weight(.semibold)).foregroundStyle(Theme.act.color).fixedSize(horizontal: false, vertical: true)
+                }
+                if model.stretch != nil { Text("You can set off now: the first \(Self.distance(r.distance_m)) are ready.").font(Theme.Text.secondary).accessibilityIdentifier("first-stretch") }
+                HStack(spacing: 10) {
+                    Button { model.startNavigation() } label: { Label("Start driving", systemImage: "location.north.fill").frame(maxWidth: .infinity) }
+                        .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("start-driving")
+                    Button { model.addingStop.toggle() } label: {
+                        Image(systemName: model.addingStop ? "xmark" : "plus").font(.title3.bold()).foregroundStyle(Theme.go.color)
+                            .frame(width: Theme.Size.driveButton, height: Theme.Size.driveButton)
+                            .background(Theme.panelInset.color, in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(model.addingStop ? "Cancel adding a stop" : "Add stop").accessibilityIdentifier("add-stop")
+                }
+                if model.addingStop { Text("Search or long-press the map for a stop.").font(Theme.Text.secondary) }
                 if !model.searching {  // NAV-22: the details scroll in a short window, so the map keeps the route in view while choosing
                     ScrollView { VStack(alignment: .leading, spacing: 8) {
-                if model.stretch == nil { TollCostCard(model: model, route: r) }  // NAV-12
-                stopList(r)
-                ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
-                    Label(w.message, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum).foregroundStyle(Theme.act.color)
-                }
-                RouteWarningSummary(model: model)  // LB-041: signs, crossings and vehicle limits on this route
-                sheetList(r)
-                    } }.frame(maxHeight: 150).accessibilityIdentifier("route-details")
+                        if model.stretch == nil { TollCostCard(model: model, route: r) }  // NAV-12
+                        CoachBriefing(model: model)  // ND-4: Beginner: what is on the route, with the rule cards
+                        stopList(r)
+                        if model.stretch == nil { SaveTripRow(model: model) }  // NAV-5
+                        ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
+                            Label(w.message, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum).foregroundStyle(Theme.act.color)
+                        }
+                        RouteWarningSummary(model: model)  // LB-041: signs, crossings and vehicle limits on this route
+                        sheetList(r)
+                        VehicleChip(model: model)
+                    } }.frame(maxHeight: 140).accessibilityIdentifier("route-details")
                 }
             }
             if model.navigating, let n = model.stretchNote {  // NAV-1b: this is not the whole trip yet
@@ -58,11 +77,11 @@ struct RoutePanel: View {
             if let e = model.error { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.stop.color).font(Theme.Text.secondary) }
             if model.isPreparing { PreparingMap(model: model) }
             else if model.route == nil && !model.busy && model.error == nil { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
-            if let t = model.timing { Text(t).font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
+            if let t = model.timing, ProcessInfo.processInfo.arguments.contains("-fps") { Text(t).font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .drivePanel()
+        .modifier(PanelSurface(sheet: model.route != nil && !model.navigating))
         .sheet(isPresented: $alongOpen) { AlongRouteSheet(model: model, first: UserDefaults.standard.string(forKey: "alongSheet")) }
         .onChange(of: model.route != nil) { _, has in if has, UserDefaults.standard.string(forKey: "alongSheet") != nil { alongOpen = true } }  // -alongSheet gas|coffee|...: screenshots and tests
         .background(GeometryReader { g in Color.clear.onAppear { model.panelHeightChanged(g.size.height) }.onChange(of: g.size.height) { _, h in model.panelHeightChanged(h) } })  // NAV-22: the map fits the route above the panel
@@ -89,13 +108,10 @@ struct RoutePanel: View {
         if !model.stops.isEmpty || { if case .arriveBy = model.tripTime { return true }; return false }() {
             TripStopsSummary(model: model)  // NAV-25 (US-33): the stops, times and deadline open as a sheet with drag to reorder
         }
-        HStack(spacing: 16) {
-            Button { model.addingStop.toggle() } label: {
-                Label(model.addingStop ? "Search or long-press the map for a stop (tap to cancel)" : "Add stop", systemImage: "plus.circle")
-            }
-            if !model.addingStop { Button { alongOpen = true } label: { Label("Along the route", systemImage: "fuelpump") }.accessibilityIdentifier("along-route-button") }
+        if !model.addingStop {
+            Button { alongOpen = true } label: { Label("Stops along the route", systemImage: "fuelpump").font(.subheadline).frame(minHeight: Theme.Size.minTap) }
+                .accessibilityIdentifier("along-route-button")
         }
-        .font(.subheadline)
     }
 
     /// While navigating: a round button for the same sheet (add a gas or coffee stop without leaving the drive).
@@ -183,6 +199,14 @@ struct PreparingMap: View {
     private var percent: String {
         if case .preparing(let f) = model.engineState, f > 0 { return " \(Int(f * 100))%" }
         return "…"
+    }
+}
+
+/// The route's own screen is a bottom sheet like Home; the driving panels stay floating cards.
+private struct PanelSurface: ViewModifier {
+    var sheet: Bool
+    func body(content: Content) -> some View {
+        if sheet { content.sheetSurface() } else { content.drivePanel() }
     }
 }
 

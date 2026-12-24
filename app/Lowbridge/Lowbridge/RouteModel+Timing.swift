@@ -93,7 +93,7 @@ extension RouteModel {
             all += stride(from: 0, to: c.count, by: step).map { .init(latitude: c[$0][1], longitude: c[$0][0]) }
             if let l = c.last { all.append(.init(latitude: l[1], longitude: l[0])) }
         }
-        camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: all, bottom: panelHeight > 0 ? panelHeight + 12 : nil)
+        camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: all, bottom: panelHeight > 0 ? panelHeight + 52 : nil)  // the safe area and the credits line above the sheet
     }
 
     /// The panel's measured height changed (it grows with tags and a sentence): refit once if it moved enough to cover the route.
