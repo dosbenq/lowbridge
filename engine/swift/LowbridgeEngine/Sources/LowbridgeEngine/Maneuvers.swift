@@ -55,9 +55,11 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
             } else if mod == "uturn" {
                 type = "u_turn"
             } else if !lkA && lkB {
-                type = g.roadClass(a) <= 1 ? "off_ramp" : "on_ramp"
+                // A ramp is left at a shallow angle. A sharp turn onto one from a trunk road (two left-turn lanes onto an interstate) is a turn, not an exit.
+                type = g.roadClass(a) <= 1 && abs(turn) < 45 ? "off_ramp" : "on_ramp"
             } else if lkA && !lkB {
-                type = g.roadClass(e) <= 1 ? "merge" : (abs(turn) < 20 ? "continue" : "turn")
+                // The same at the other end: a 90 degree turn off a ramp onto a trunk road is not a merge (and must not mark the through lanes).
+                type = g.roadClass(e) <= 1 && abs(turn) < 45 ? "merge" : (abs(turn) < 20 ? "continue" : "turn")
             } else if abs(turn) < 45 && altTurns.contains(where: { abs($0) < 45 }) {
                 // Staying on the road past a ramp, or past a smaller road that branches off at a sharper angle, is
                 // silent; a real split (I-40 / I-85) is a keep.
@@ -274,6 +276,7 @@ func instruction(_ m: Maneuver, ahead: String = "", prefer: [String] = []) -> St
         return verb + sign
     case "off_ramp": return (m.exit_ref.isEmpty ? "Take the exit" : "Take exit \(m.exit_ref)") + (sign.isEmpty ? onto : sign)
     case "roundabout":
+        if m.roundabout_exit == 0 { return "Enter the roundabout" + onto }  // the destination is on it: no exit is reached
         let n = m.roundabout_exit ?? 1, sfx = n % 10 == 1 && n != 11 ? "st" : n % 10 == 2 && n != 12 ? "nd" : n % 10 == 3 && n != 13 ? "rd" : "th"
         return "At the roundabout, take the \(n)\(sfx) exit" + onto
     default: return "Continue" + onto
