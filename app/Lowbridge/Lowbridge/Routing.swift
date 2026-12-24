@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import LowbridgeEngine
+import LowbridgeGuidance
 import LowbridgePlaces
 import LowbridgeRegions
 import LowbridgeTripPlanner
@@ -43,6 +44,15 @@ final class RouteModel {
     var avoid = AvoidOptions.load() {
         didSet { avoid.save(); if avoid != oldValue, destination != nil { Task { await compute() } } }
     }
+    /// ND-6: what a trip is planned with: the avoid options and, for the Beginner level, `calm` (the calmer route first, the fastest after it, with
+    /// `route.tradeoff` for the card). Not while driving: a reroute is the ordinary search, so it stays quick.
+    var planOptions: RouteOptions? {
+        guard voice.settings.level == .beginner, !navigating else { return avoid.request }
+        var o = avoid.request ?? RouteOptions(); o.calm = true
+        return o
+    }
+    /// ND-6: how the shown route compares with the fastest, when the Beginner level asked for the calm one; nil otherwise. The route card (redesign) reads it.
+    var calmTradeoff: CalmTradeoff? { routes.first?.tradeoff }
     var timing: String?                           // debug label
     /// NAV-22 (US-31): leave now, depart at or arrive by (RouteModel+Timing.swift); a change re-routes.
     var tripTime = TripTiming.fromLaunchArguments() { didSet { if tripTime != oldValue { timingChanged(); if destination != nil && !navigating { Task { await compute() } } } } }
@@ -373,7 +383,7 @@ final class RouteModel {
         let via = remainingStops(passed: passed)
         var regional: RouteResponse?, wallMs = 0.0
         if regionReady || (!CellDirections.enabled) {
-            let r = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, via: via, traffic: navigating && cellEngine == nil ? currentTraffic : nil)
+            let r = await service.route(o, d, vehicle: vehicle.request, options: planOptions, via: via, traffic: navigating && cellEngine == nil ? currentTraffic : nil)
             guard mine == seq, let got = r.0 else { return }  // a newer request replaced this one
             (regional, wallMs) = (got, r.1)
         }
@@ -385,7 +395,7 @@ final class RouteModel {
             busyNote = "Getting the roads for this trip…"
             let t0 = CACurrentMediaTime(), t1 = Date.timeIntervalSinceReferenceDate
             if !navigating && DepartureOverride.shared.departure() == nil { stretchWanted = mine }  // "set off now" is for a trip that starts now
-            let out = await CellDirections.shared.route(service.request(o, d, vehicle: vehicle.request, options: avoid.request, heading: nil, via: via), cancel: cancel,
+            let out = await CellDirections.shared.route(service.request(o, d, vehicle: vehicle.request, options: planOptions, heading: nil, via: via), cancel: cancel,
                 early: { f in Task { @MainActor [weak self] in await self?.showStretch(f, request: mine, began: t1) } },
                 progress: { p in Task { @MainActor [weak self] in self?.showProgress(p, request: mine) } })
             guard mine == seq else { return }

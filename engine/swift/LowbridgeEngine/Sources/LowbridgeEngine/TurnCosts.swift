@@ -77,8 +77,13 @@ public final class IntersectionModel {
     /// One packed record per edge for the search's hot loop: bits 0-7 bearing at the start (leaving the source, 256 steps per
     /// turn), 8-15 bearing at the end (arriving at the target), 16 roundabout, 17 the target is a junction (3 or more distinct
     /// neighbour nodes; a node with 2 is a bend, where going on is free and turning round is not allowed), 18 the target is a
-    /// dead end (1 neighbour: turning round is the only way on), 19 the edge is a service road.
+    /// dead end (1 neighbour: turning round is the only way on), 19 the edge is a service road, 20 a ramp (link road), 21 a motorway or trunk
+    /// that is not a ramp, 22 a primary road or larger that is not a ramp (ND-5: `hardKinds`, ND-6: the calm profile).
     let rec: UnsafeMutablePointer<UInt32>
+    /// false in a calm variant (`calmVariant`), which borrows the base model's `rec`.
+    let ownsRec: Bool
+    /// Extra turn costs of the calm profile (ND-6); nil in the ordinary model.
+    let calm: CalmTurnCosts?
     /// Turn cost in ms by bearing change (out - in, wrapping), 256 entries each: `tbl` at a junction, `tblRb` where either edge
     /// is on a roundabout (no oncoming traffic to cross).
     let tbl: UnsafeMutablePointer<Int32>, tblRb: UnsafeMutablePointer<Int32>, uturnMs: Int64, serviceMs: Int64
@@ -96,9 +101,24 @@ public final class IntersectionModel {
     /// The last two search tables with the minor-road preference, by the table they were made from.
     var preferenceCache: [(key: Int, costs: EdgeCosts)] = []
     var truckCache: EdgeCosts?
+    /// Calm variants by scale, and their edge weights (CalmRoutes.swift); they live and die with this model.
+    var calmVariants: [Double: IntersectionModel] = [:]
+    var calmCostCache: [(key: String, costs: EdgeCosts)] = []
+    /// The model a calm variant borrows `rec` from, kept so the bytes outlive it.
+    private let owner: IntersectionModel?
     /// Fixed linear projection of the graph's nodes to metres, for the search potentials (SearchTurns.swift).
     let proj: Projection
     var vmaxCache: [Int: Double] = [:], vmaxGraph: Double? = nil
+
+    /// A calm variant of `b` (CalmRoutes.swift): the same graph data, its own angle tables from `p`, and the extra turn costs `c`.
+    init(calmOf b: IntersectionModel, params p: IntersectionParams, calm c: CalmTurnCosts) {
+        g = b.g; params = p; rightHand = b.rightHand; rec = b.rec; ownsRec = false; calm = c; owner = b
+        let (a, r) = Self.angleTables(p, rightHand: b.rightHand)
+        let tp = UnsafeMutablePointer<Int32>.allocate(capacity: 256), rp = UnsafeMutablePointer<Int32>.allocate(capacity: 256)
+        for d in 0..<256 { tp[d] = a[d]; rp[d] = r[d] }
+        tbl = tp; tblRb = rp; uturnMs = b.uturnMs; serviceMs = b.serviceMs; junctions = b.junctions
+        signalMs = b.signalMs; stopMs = b.stopMs; kind = b.kind; urbanEdges = b.urbanEdges; junctionCells = b.junctionCells; proj = b.proj
+    }
 
     /// `towns`: squares known to be towns, for a graph that does not have all their side streets.
     public init(_ g: Graph, _ p: IntersectionParams = .init(), towns: TownSquares? = nil) {
@@ -110,7 +130,7 @@ public final class IntersectionModel {
         var ob = [UInt8](repeating: 0, count: m), ib = ob, rb = [Bool](repeating: false, count: m)
         let recP = UnsafeMutablePointer<UInt32>.allocate(capacity: max(m, 1)), t = UnsafeMutablePointer<Int32>.allocate(capacity: 256)
         let tr = UnsafeMutablePointer<Int32>.allocate(capacity: 256)
-        rec = recP; tbl = t; tblRb = tr
+        rec = recP; tbl = t; tblRb = tr; ownsRec = true; calm = nil; owner = nil
         var pts: [LL] = []
         func byte(_ a: LL, _ b: LL) -> UInt8 { UInt8(Int((bearing(a, b) / 360 * 256).rounded()) & 255) }
         for e in 0..<m {
@@ -142,16 +162,12 @@ public final class IntersectionModel {
         for e in 0..<m {
             recP[e] = UInt32(ob[e]) | UInt32(ib[e]) << 8 | (rb[e] ? 1 << 16 : 0) | (rd[Int(g.tgt[e])] >= 3 ? 1 << 17 : 0) | (rd[Int(g.tgt[e])] == 1 ? 1 << 18 : 0)
                 | (g.roadClass(e) == 8 ? 1 << 19 : 0)
-        }        // Angle tables (OSRM car.lua process_turn, with its constants as the starting point).
-        let bias = rightHand ? p.turn_bias : 1 / p.turn_bias
-        for d in 0..<256 {
-            let ang = Double(Int8(bitPattern: UInt8(d))) * 360 / 256  // positive: clockwise, a right turn
-            let s = ang >= 0 ? p.turn_penalty_s / (1 + exp(-((13 / bias) * ang / 180 - 6.5 * bias)))
-                             : p.turn_penalty_s / (1 + exp(-((13 * bias) * -ang / 180 - 6.5 / bias)))
-            let crosses = rightHand ? ang < 0 : ang > 0
-            let onc = crosses ? p.oncoming_penalty_s / (1 + exp(-(13 * abs(ang) / 180 - 3.25))) : 0
-            tr[d] = Int32((s * 1000).rounded()); t[d] = Int32(((s + onc) * 1000).rounded())
+            let link = g.flags(e) & EdgeFlag.link != 0, rc = g.roadClass(e)
+            if link { recP[e] |= 1 << 20 } else if rc <= 1 { recP[e] |= 1 << 21 }
+            if !link && rc <= 2 { recP[e] |= 1 << 22 }
         }
+        let (angle, roundabout) = Self.angleTables(p, rightHand: rightHand)
+        for d in 0..<256 { t[d] = angle[d]; tr[d] = roundabout[d] }
         uturnMs = Int64((p.u_turn_s * 1000).rounded()); serviceMs = Int64((p.service_penalty_s * 1000).rounded())
         // Junction controls, one linear pass over FEATURES (or NODE_FLAGS on graphs before 1.2).
         var sig: [Int: UInt32] = [:], stop: [Int: UInt32] = [:]
@@ -204,6 +220,22 @@ public final class IntersectionModel {
         proj = Projection(g, midLat: n > 0 ? (la0 + la1) / 2 : 0)
     }
 
+    /// Angle tables (OSRM car.lua process_turn, with its constants as the starting point): turn cost in ms by bearing change, at a
+    /// junction and on a roundabout (no oncoming traffic to cross).
+    static func angleTables(_ p: IntersectionParams, rightHand: Bool) -> (junction: [Int32], roundabout: [Int32]) {
+        let bias = rightHand ? p.turn_bias : 1 / p.turn_bias
+        var t = [Int32](repeating: 0, count: 256), tr = t
+        for d in 0..<256 {
+            let ang = Double(Int8(bitPattern: UInt8(d))) * 360 / 256  // positive: clockwise, a right turn
+            let s = ang >= 0 ? p.turn_penalty_s / (1 + exp(-((13 / bias) * ang / 180 - 6.5 * bias)))
+                             : p.turn_penalty_s / (1 + exp(-((13 * bias) * -ang / 180 - 6.5 / bias)))
+            let crosses = rightHand ? ang < 0 : ang > 0
+            let onc = crosses ? p.oncoming_penalty_s / (1 + exp(-(13 * abs(ang) / 180 - 3.25))) : 0
+            tr[d] = Int32((s * 1000).rounded()); t[d] = Int32(((s + onc) * 1000).rounded())
+        }
+        return (t, tr)
+    }
+
     static func densityCell(_ c: LL) -> Int64 { Int64((c.lat / 0.01).rounded(.down)) << 32 | Int64(Int32((c.lon / 0.01).rounded(.down))) & 0xFFFF_FFFF }
     /// Junctions per km2 in the 0.01 degree grid cell of the edge's start.
     func density(_ e: Int) -> Double {
@@ -227,11 +259,12 @@ public final class IntersectionModel {
         return best
     }
 
-    deinit { rec.deallocate(); tbl.deallocate(); tblRb.deallocate() }
+    deinit { if ownsRec { rec.deallocate() }; tbl.deallocate(); tblRb.deallocate() }
 
     /// The turn cost function over raw buffers (the search passes its own views of the graph's source and target arrays).
     func fn(src: UnsafePointer<UInt32>, tgt: UnsafePointer<UInt32>) -> TurnFn {
-        TurnFn(rec: rec, tbl: tbl, tblRb: tblRb, uturn: uturnMs, service: serviceMs, src: src, tgt: tgt, edges: g.edgeBase)
+        TurnFn(rec: rec, tbl: tbl, tblRb: tblRb, uturn: uturnMs, service: serviceMs, src: src, tgt: tgt, edges: g.edgeBase,
+               mergeMs: calm?.mergeMs ?? 0, largeMs: calm?.largeMs ?? 0)
     }
 
     /// Cost in ms of driving edge a then edge k (k leaves a's target); `TurnFn.forbidden` for a U-turn at a bend.
@@ -391,6 +424,8 @@ struct TurnFn {
     static let forbidden: Int64 = -1
     let rec: UnsafeMutablePointer<UInt32>, tbl: UnsafeMutablePointer<Int32>, tblRb: UnsafeMutablePointer<Int32>, uturn: Int64, service: Int64
     let src: UnsafePointer<UInt32>, tgt: UnsafePointer<UInt32>, edges: UnsafeRawPointer
+    /// Calm profile only (ND-6): a ramp joining a motorway or trunk, and a turn between two primary or larger roads. 0 otherwise.
+    var mergeMs: Int64 = 0, largeMs: Int64 = 0
     @inline(__always) func callAsFunction(_ a: Int, _ k: Int) -> Int64 {
         let ra = rec[a], rk = rec[k]
         let d = Int(UInt8(truncatingIfNeeded: rk) &- UInt8(truncatingIfNeeded: ra >> 8))
@@ -398,8 +433,10 @@ struct TurnFn {
         if tgt[k] == src[a] && edges.loadUnaligned(fromByteOffset: 32 * k + 8, as: UInt32.self) == edges.loadUnaligned(fromByteOffset: 32 * a + 8, as: UInt32.self) {
             return ra & (3 << 17) == 0 ? TurnFn.forbidden : uturn + Int64(tbl[d])
         }
-        let svc = rk & ~ra & (1 << 19) != 0 ? service : 0  // onto a service road from another class
+        var svc = rk & ~ra & (1 << 19) != 0 ? service : 0  // onto a service road from another class
+        if mergeMs != 0 && ra & (1 << 20) != 0 && rk & (1 << 21) != 0 { svc += mergeMs }  // ramp onto a motorway or trunk
         if ra & (1 << 17) == 0 { return svc }
+        if largeMs != 0 && ra & rk & (1 << 22) != 0 && abs(Int(Int8(truncatingIfNeeded: d))) >= 32 { svc += largeMs }  // a turn of 45 degrees or more between big roads
         return svc + Int64((ra | rk) & (1 << 16) != 0 ? tblRb[d] : tbl[d])
     }
 }
