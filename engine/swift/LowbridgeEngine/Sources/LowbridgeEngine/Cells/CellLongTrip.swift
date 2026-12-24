@@ -112,8 +112,10 @@ extension CellRouter {
             if resp.status == "ok", let route = resp.route {
                 // all roads around the route, and every cell that ground or a side road of the route's junctions lies in
                 var band = TileSet(zoom: filter.full.zoom)
-                Self.surround(route, on: g!, with: &band)
-                let tiles = filter.full.tiles.count, ids = route.edge_ids ?? [], on = Set(ids.map { UInt32(g!.source($0)) } + ids.map { UInt32(g!.target($0)) })
+                // a calm answer carries the fastest route too: the roads around it are loaded as well, as a plain request would load them
+                let shown = [route] + (route.tradeoff?.chosen == "calm" ? Array((resp.routes ?? []).dropFirst()) : [])
+                for r in shown { Self.surround(r, on: g!, with: &band) }
+                let tiles = filter.full.tiles.count, ids = shown.flatMap { $0.edge_ids ?? [] }, on = Set(ids.map { UInt32(g!.source($0)) } + ids.map { UInt32(g!.target($0)) })
                 filter.full.tiles.formUnion(band.tiles)
                 let around = band.tiles.map { CellTile($0.x >> (band.zoom - zl), $0.y >> (band.zoom - zl)) } + js.frontier.filter { on.contains($0.node) }.map(\.tile)
                 let new = Set(around).filter { exists("local", $0) }.subtracting(local)
