@@ -449,11 +449,11 @@ public final class SearchIndex {
             }) { continue }
             kept.append((r, name))
         }
-        // A big park holds many small named beds and lawns, all nearer than its neighbours: when there is more than fits,
-        // places whose name says park go first, so "North Garden" never pushes Grant Park off the list.
+        // When there is more than fits: names that say park before the small beds and lawns inside one, and within each,
+        // OpenStreetMap before Overture, whose "parks" include misspellings and events ("Millienum Park").
+        func rank(_ r: SearchResult) -> Int { (Self.saysPark(r.name) ? 0 : 2) + (r.osm.hasPrefix("o") ? 1 : 0) }
         func nearestFirst(_ a: SearchResult, _ b: SearchResult) -> Bool { (a.distanceM!, a.id) < (b.distanceM!, b.id) }
-        let all = kept.map(\.r).sorted(by: nearestFirst)
-        let chosen = (all.filter { Self.saysPark($0.name) } + all.filter { !Self.saysPark($0.name) }).prefix(limit)
+        let chosen = kept.map(\.r).sorted { (rank($0), $0.distanceM!, $0.id) < (rank($1), $1.distanceM!, $1.id) }.prefix(limit)
         return attachSource(chosen.sorted(by: nearestFirst))
     }
 
