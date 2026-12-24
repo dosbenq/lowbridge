@@ -99,7 +99,7 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
         mans[mans.count - 1].duration_s += (Double(costs?.wt[e] ?? g.weightMs(e)) * part + Double(turnMs?[i] ?? 0)) / 1000  // a turn counts in the maneuver it starts
     }
     mans.append(mk("arrive", nil, pieces.count, lastBearing(pieces.last!.pts), 0, nil))
-    collapseTiny(&mans, &cls)
+    collapseTiny(&mans, &cls, rightHand: !leftHandCountries.contains((g.metadata["country"] as? String ?? "US").uppercased()))
     for k in mans.indices {
         let hints = signRefs(mans[k].destination_ref) + (mans[k].type == "merge" ? signRefs(mans[k - 1].destination_ref) : [])
         mans[k].road = roadName(mans[k], motorway: cls[k] == 0, hints: hints)
@@ -178,7 +178,7 @@ func angle(_ d: Double) -> Double { d > 180 ? d - 360 : d <= -180 ? d + 360 : d 
 
 /// A turn or name change followed within 30 m by another (crossing a median, a short unnamed connector) is one
 /// maneuver. A jog (left then right) stays two.
-func collapseTiny(_ mans: inout [Maneuver], _ cls: inout [UInt8]) {
+func collapseTiny(_ mans: inout [Maneuver], _ cls: inout [UInt8], rightHand: Bool = true) {
     let kinds: Set<String> = ["turn", "continue", "u_turn"]
     var k = 1
     while k + 2 < mans.count {  // b is never arrive
@@ -186,6 +186,9 @@ func collapseTiny(_ mans: inout [Maneuver], _ cls: inout [UInt8]) {
         let ta = angle(a.bearing_after_deg - a.bearing_before_deg), tb = angle(b.bearing_after_deg - b.bearing_before_deg)
         guard a.distance_m < 30, kinds.contains(a.type), kinds.contains(b.type),
               a.type == "continue" || b.type == "continue" || (ta < 0) == (tb < 0) else { k += 1; continue }
+        // A U-turn across a median is two turns toward the middle of the road (two lefts, driving on the right). Two turns the
+        // other way round a corner stay two: "make a U-turn" there would send the driver back the way they came.
+        if abs(ta + tb) >= 170 && a.type != "continue" && b.type != "continue" && (ta > 0) == rightHand && (tb > 0) == rightHand { k += 1; continue }
         var m = b
         let mod = abs(ta + tb) >= 170 ? "uturn" : modifier(angle(b.bearing_after_deg - a.bearing_before_deg))
         m.type = mod == "uturn" ? "u_turn" : mod == "straight" ? "continue" : "turn"

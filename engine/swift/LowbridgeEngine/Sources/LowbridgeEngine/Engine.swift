@@ -159,10 +159,12 @@ public final class Engine {
         return (resp, nodes.map { buf[Int($0)] != 0 })
     }
 
-    func snap(_ c: Coordinate, _ o: SearchOptions, skipping: Set<Int> = []) -> Snap? {
+    /// `arriving`: for a destination or stop. A motorway or trunk road must then be 40 m nearer than a street to be taken: a place
+    /// is not reached from one, and a tunnel under a market is often a few metres nearer than the street it stands on.
+    func snap(_ c: Coordinate, _ o: SearchOptions, skipping: Set<Int> = [], arriving: Bool = false) -> Snap? {
         let p: LL = (c.lat, c.lon)
         let cosLat = cos(c.lat * .pi / 180), q = xy(p, cosLat)
-        var best: Snap?
+        var best: Snap?, bestScore = Double.infinity
         for e in snapIndex.near(p) {
             if o.blocked.contains(UInt32(e)) || skipping.contains(e) { continue }
             let pts = graph.shape(e)
@@ -180,7 +182,8 @@ public final class Engine {
                 }
                 along += segLen
             }
-            if let h = bestHere, h.d <= 500, best == nil || h.d < best!.dist {
+            if let h = bestHere, h.d <= 500, case let score = h.d + (arriving && graph.roadClass(e) <= 1 ? 40 : 0), score < bestScore {
+                bestScore = score
                 best = Snap(edge: e, frac: along > 0 ? h.at / along : 0, point: h.pt, dist: h.d)
             }
         }
@@ -329,7 +332,7 @@ public final class Engine {
         let reportTurns = ctx.calmScale != nil ? intersections : o.turns  // times and hard turns are the ordinary model's, also for a calm search (ND-6)
         func ex(_ e: Int) -> Int64 { o.searchCosts.map { Int64($0.wt[e]) - Int64(chosenBy?.wt[e] ?? graph.weightMs(e)) } ?? 0 }  // penalty on edge e
         // `o` closes what this vehicle may not use at the departure time; `free` ignores that, for the detour comparison.
-        guard let so = snap(req.origin, o), let sd = snap(req.destination, o) else {
+        guard let so = snap(req.origin, o), let sd = snap(req.destination, o, arriving: true) else {
             throw RouteError(code: "no_road_nearby", message: "no routable edge within 500 m")
         }
         // Destination-only roads stay open only at the two ends (VehicleAccess.swift); `free` keeps them closed too.
