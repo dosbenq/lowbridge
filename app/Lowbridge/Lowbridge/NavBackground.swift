@@ -126,7 +126,13 @@ final class NavAudio {
     /// False while a call or Siri has the audio: the prompt is dropped, not queued.
     func mayPlay() -> Bool { gate.mayPlay() }
 
+    /// The microphone is open (voice trip planner): no prompt starts and the session stays as it is until it closes.
+    private(set) var micInUse = false
+    func holdForMic() { micInUse = true; onStop() }
+    func releaseMic() { micInUse = false }
+
     func configure() {
+        guard !micInUse else { return }
         let s = AVAudioSession.sharedInstance()
         try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
         configured += 1
@@ -134,10 +140,11 @@ final class NavAudio {
 
     /// Before each spoken prompt.
     func activate() {
+        guard !micInUse else { return }
         configure()
         try? AVAudioSession.sharedInstance().setActive(true)
         activations += 1
     }
 
-    func deactivate() { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+    func deactivate() { guard !micInUse else { return }; try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
 }

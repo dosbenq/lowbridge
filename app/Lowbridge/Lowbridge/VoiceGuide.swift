@@ -15,11 +15,15 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     @ObservationIgnored private var prompter = VoicePrompter()  // timing, wording, once-only and mute (LowbridgeGuidance)
     @ObservationIgnored private let t0 = Date()
     /// NAV-14 (US-26): volume, voice, mute on calls, alerts only and units; saved on every change (About > Voice).
-    var settings = VoiceSettings.load() { didSet { settings.save(); applySettings() } }
-    @ObservationIgnored private var voice: AVSpeechSynthesisVoice? { VoiceCatalog.voice(settings.voiceID) }
+    var settings = VoiceSettings.load() { didSet { settings.save(); applySettings(); if settings.voiceID != oldValue.voiceID { loadVoice() } } }
+    /// The voice to speak with, looked up off the main thread (`loadVoice`); nil until then, which is the system's default voice.
+    @ObservationIgnored private var voice: AVSpeechSynthesisVoice?
 
     override init() {
-        super.init(); synth.delegate = self; prompter.muted = muted; coach.muted = muted; applySettings()
+        super.init(); synth.delegate = self; prompter.muted = muted; coach.muted = muted; applySettings(); loadVoice()
+        NotificationCenter.default.addObserver(forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.loadVoice() }  // a voice was downloaded or deleted
+        }
         NavAudio.shared.onStop = { [weak self] in self?.synth.stopSpeaking(at: .immediate) }  // NAV-9: a call or lost output cuts the prompt
     }
 
@@ -112,6 +116,17 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
 
     private func end() { NavAudio.shared.deactivate() }
 
+    /// Asking the system for its voices can block for seconds (minutes were seen on a busy Mac's new simulator), so it is never done
+    /// on the main thread and never per prompt.
+    private func loadVoice() {
+        let id = settings.voiceID
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let v = VoiceCatalog.voice(id)
+            await self?.use(v, chosen: id)
+        }
+    }
+    private func use(_ v: AVSpeechSynthesisVoice?, chosen id: String?) { if settings.voiceID == id { voice = v } }
+
     // NAV-14 (US-26)
     private func applySettings() {
         prompter.alertsOnly = settings.alertsOnly
@@ -122,10 +137,10 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         let u = AVSpeechUtterance(string: text); u.voice = voice; u.volume = Float(settings.volume); return u
     }
     /// A call, Siri or an alarm has the audio: with "mute on calls" (the default) the prompt is dropped.
-    private var mayPlay: Bool { !settings.muteOnCalls || NavAudio.shared.mayPlay() }
+    private var mayPlay: Bool { !NavAudio.shared.micInUse && (!settings.muteOnCalls || NavAudio.shared.mayPlay()) }
     /// The sample sentence in Settings; honors the mute switch like every prompt. Returns whether it was spoken.
     @discardableResult func preview() -> Bool {
-        guard !muted else { return false }
+        guard !muted, !NavAudio.shared.micInUse else { return false }
         if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
         NavAudio.shared.activate()
         synth.speak(utterance("In half a mile, turn right onto Main Street."))
