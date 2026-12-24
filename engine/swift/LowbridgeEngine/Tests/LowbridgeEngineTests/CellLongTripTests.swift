@@ -261,6 +261,35 @@ final class CellLongTripTests: XCTestCase {
         XCTAssertThrowsError(try r.route(req)) { XCTAssertEqual(($0 as? RouteError)?.code, "too_many_roads") }
     }
 
+    /// Beginner (ND-6b): a long calm request plans the normal route on the roads a plain one loads, then looks for an easier one on them; with little memory it does not.
+    func testALongCalmRequestLoadsNoMoreRoadsThanAPlainOne() throws {
+        let r = try router(try store())
+        var checked = 0
+        for var req in CellTests.trips where r.crowKm([req.origin, req.destination]) >= 4 && req.vehicle?.hgv != true && (req.waypoints ?? []).isEmpty {
+            req.options?.alternatives = nil
+            let plain = try r.route(req)
+            guard let p = plain.response.route else { continue }
+            var ask = req
+            if ask.options == nil { ask.options = RouteOptions() }
+            ask.options!.calm = true
+            let calm = try r.route(ask)
+            XCTAssertEqual(calm.stats.edges, plain.stats.edges)
+            XCTAssertEqual(calm.stats.localCells, plain.stats.localCells)
+            let fastest = try XCTUnwrap(calm.response.routes?.last)
+            XCTAssertEqual(fastest.geometry.coordinates, p.geometry.coordinates)
+            XCTAssertEqual(fastest.duration_s, p.duration_s)
+            XCTAssertNotNil(calm.response.route?.tradeoff)
+            r.availableMemory = { 170_000_000 }  // enough for the fixture's roads, not for a second search
+            let short = try r.route(ask)
+            XCTAssertEqual(short.response.route?.tradeoff?.reason, "low_memory")
+            XCTAssertEqual(short.response.route?.geometry.coordinates, p.geometry.coordinates)
+            r.availableMemory = nil
+            checked += 1
+            if checked == 5 { break }
+        }
+        XCTAssertGreaterThan(checked, 0)
+    }
+
     /// A long trip gives a first stretch from few cells: it starts like the whole route, ends on the way, and leaves the loaded roads alone.
     func testTheFirstStretchStartsLikeTheWholeRoute() throws {
         let r = try router(try store())
