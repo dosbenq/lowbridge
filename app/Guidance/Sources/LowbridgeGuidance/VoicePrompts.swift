@@ -122,6 +122,7 @@ public enum VoicePrompt {
               !["arrive", "arrive_waypoint", "continue"].contains(first.type),
               first.distance_m <= min(max(legSpeed * 10, 120), 300) else { return nil }
         var t = ["fork", "keep", "off_ramp"].contains(n.type) ? withLanes(n) : brief(n.instruction)
+        if t.hasPrefix("At the end of the road, ") { t = String(t.dropFirst("At the end of the road, ".count)) }  // "then" says it is next
         if n.type == "roundabout" { t = t.replacingOccurrences(of: "At the roundabout", with: "At the next roundabout") }
         if head.split(separator: " ").count > 8, let cut = [" onto ", " for ", " toward "].compactMap({ t.range(of: $0)?.lowerBound }).min() {
             t = String(t[..<cut])
@@ -232,6 +233,8 @@ public struct VoicePrompter {
     /// A reroute that says a sentence again within this distance of where it was said is a stationary reroute loop
     /// (a parked phone drifts tens of meters, and each reroute starts from a different drifted fix).
     public static let repeatRadius_m = 150.0
+    /// The time of the "In 350 feet, " a farther prompt starts with, and a breath before the next one. Not counted for a lane prompt: lanes are worth hearing early.
+    static let leadIn_s = 2.5
 
     public init() {}
 
@@ -242,7 +245,7 @@ public struct VoicePrompter {
         if self.route != route { reset(for: route) }
         if halted { return nil }
         let stages = VoicePrompt.stages(type: type, legSpeed: legSpeed, speed: speed_mps, talk_s: talk_s, lanes: lanes)
-        guard let stage = VoicePrompt.due(stages: stages, spoken: &spoken[step, default: []], d: d, talking_m: (speed_mps ?? legSpeed) * talk_s),
+        guard let stage = VoicePrompt.due(stages: stages, spoken: &spoken[step, default: []], d: d, talking_m: (speed_mps ?? legSpeed) * (talk_s + (lanes ? 0 : Self.leadIn_s))),
               let t = stages.first(where: { $0.stage == stage })?.distance_m else { return nil }
         // The last prompt says "In a quarter mile, …" when it is farther out than `bareWithin_m`: another exit or side street can sit in between.
         let text = VoicePrompt.text(instruction: instruction, type: type, threshold: t, last: stage == .now && d <= VoicePrompt.bareWithin_m, d: d, metric: metric)
@@ -289,22 +292,32 @@ public struct VoicePrompter {
         }
         let turn = update(route: route, step: step, type: m.type, instruction: said, legSpeed: legSpeed, speed_mps: speed_mps,
                           talk_s: Double(full.split(separator: " ").count) / 2.7, lanes: VoicePrompt.hasLanes(m), toStep_m: d, at: at)
-        return departing(ms[0], upcoming: upcoming, driven_m: before.distance_m - toStep_m, then: turn ?? long)  // one prompt a fix: a second would cut the first off
+        // How long the car takes to reach the point where the next prompt cuts in: what is said at the start has to fit.
+        let v = speed_mps.flatMap { $0 >= 0 ? $0 : nil } ?? legSpeed
+        let ahead = VoicePrompt.stages(type: m.type, legSpeed: legSpeed, speed: speed_mps, talk_s: Double(full.split(separator: " ").count) / 2.7,
+                                       lanes: VoicePrompt.hasLanes(m)).first { $0.distance_m < d }
+        let room_s = v > 0 ? max(d - (ahead?.distance_m ?? d), 0) / v : .infinity
+        return departing(ms[0], upcoming: upcoming, driven_m: before.distance_m - toStep_m, room_s: room_s, then: turn ?? long)  // one prompt a fix: a second would cut the first off
     }
 
     private var departed = false  // the way to start was said, or its moment passed; a reroute does not bring it back
     static let departWithin_m = 40.0
 
     /// "Head north on State Street" as the drive starts, ahead of what there is to say about the first turn. Nothing when that
-    /// turn is already due: it is the direction then.
-    private mutating func departing(_ start: Maneuver, upcoming: Int, driven_m: Double, then next: SpokenPrompt?) -> SpokenPrompt? {
+    /// turn's next prompt is due before the words are out (`room_s`): it is the direction then. When the start and a farther prompt do not
+    /// both fit, the start is said alone and the turn comes at its own point.
+    private mutating func departing(_ start: Maneuver, upcoming: Int, driven_m: Double, room_s: Double, then next: SpokenPrompt?) -> SpokenPrompt? {
         guard !departed else { return next }
         departed = true
         guard !halted, upcoming == 1, driven_m < Self.departWithin_m, start.type == "depart", !start.road.isEmpty else { return next }
         let head = VoicePrompt.speakable(VoicePrompt.brief(start.instruction))
-        guard let next else { return SpokenPrompt(text: head, audible: !muted && !alertsOnly) }
+        func fits(_ s: String) -> Bool { Double(s.split(separator: " ").count) / 2.7 <= room_s }
+        let alone = SpokenPrompt(text: head, audible: !muted && !alertsOnly)
+        guard let next else { return fits(head) ? alone : nil }
         guard next.text.hasPrefix("In ") || next.text.hasPrefix("Continue on ") else { return next }
-        return SpokenPrompt(text: head + ". " + next.text, audible: next.audible)
+        let both = head + ". " + next.text
+        if fits(both) { return SpokenPrompt(text: both, audible: next.audible) }
+        return fits(head) ? alone : next
     }
 
     /// Starts over for `route` (a reroute, or the first route): nothing spoken yet, and prompts are allowed again.
