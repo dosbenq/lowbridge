@@ -144,7 +144,6 @@ struct ArrivalPanel: View {
                 }
                 .accessibilityElement(children: .combine).accessibilityIdentifier("arrival-summary")
             }
-            CoachBriefing(model: model, after: true)  // ND-4: the recap
             if let n = a.destinationName, !n.isEmpty { Text(n).font(Theme.Text.heading).lineLimit(2) }
             Button { model.arrivalSession.parkHere(at: model.here ?? a.destination ?? .init(), note: a.destinationName) } label: {
                 Label(a.parked == nil ? "Remember where I parked" : "Parking spot saved", systemImage: a.parked == nil ? "parkingsign.circle.fill" : "checkmark.circle.fill")
@@ -159,6 +158,7 @@ struct ArrivalPanel: View {
                 Button("Done") { model.stopNavigation(); model.reset() }  // the trip is over: the route and its pin go
                     .buttonStyle(ArrivalButtonStyle(fill: Theme.doneFill)).accessibilityIdentifier("arrival-done")
             }
+            CoachBriefing(model: model, after: true)  // ND-4: the recap
             ParkingList(model: model)
         }
     }

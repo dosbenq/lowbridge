@@ -123,9 +123,7 @@ extension MapScreen {
     @ViewBuilder fileprivate var topControls: some View {
         if model.navigating {
             VStack(alignment: .leading, spacing: 8) {
-                ManeuverCard(model: model)
-                RoadWarningSlot(model: model)  // LB-041: the slot under the card (the lane cue keeps it in the lane stage)
-                SignalAheadPill(model: model)  // LB-099: "Traffic light in 300 ft" when the chip is not already the light
+                ManeuverCard(model: model)  // with the one thing under it: lane move, Look for, road warning (LB-041) or next light (LB-099)
                 if showFPS { fpsButton }
             }
             .padding(.horizontal, 12)
