@@ -2,6 +2,7 @@ import CoreLocation
 import Foundation
 import LowbridgeEngine
 import LowbridgeRegions
+import LowbridgeTripPlanner
 import os
 
 /// Directions from the published graph cells of the US (docs/interfaces/graph_cells.md), for trips the installed region graph does not
@@ -52,6 +53,16 @@ final class CellDirections: @unchecked Sendable {
            let t = try? CellConnectivity(json: Data(contentsOf: u)) { r.connectivity = t }
         router = r
         return r
+    }
+
+    /// One request of the trip solver (voice and typed trips), answered on the cell queue. Blocks: call it off the main thread
+    /// and never from `queue`.
+    func tripAnswer(_ req: RouteRequest, cancel: CancelToken) -> TripAnswer {
+        prefetcher.withLock { $0?.cancel(); $0 = nil }
+        return queue.sync { [self] in
+            guard let r = try? open() else { return .none(code: "offline", message: "the roads for this trip could not be downloaded; check the connection") }
+            return r.tripAnswer(req, cancel: cancel)
+        }
     }
 
     /// `reroute`: the car left a route planned here. The roads already loaded for that route are tried first, so most reroutes need

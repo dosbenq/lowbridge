@@ -112,6 +112,18 @@ final class PlaceFinderTests: XCTestCase {
         XCTAssertEqual(typed, ["Philadelphia"])
     }
 
+    /// What a voice trip takes as a town: the big ones by name alone, any with its state, nothing else.
+    func testTownNamed() {
+        let f = PlaceFinder(archive: nil), nashville = Coordinate(lat: 36.16, lon: -86.78), columbus = Coordinate(lat: 39.96, lon: -83.0)
+        XCTAssertEqual(f.town(named: "Memphis", focus: nashville)?.state, "TN")
+        XCTAssertEqual(f.town(named: "Cleveland", focus: columbus)?.state, "OH")
+        XCTAssertEqual(f.town(named: "Knoxville Tennessee", focus: nil)?.state, "TN")
+        XCTAssertNil(f.town(named: "Duke Chapel", focus: nashville))
+        XCTAssertNil(f.town(named: "coffee", focus: nashville))
+        XCTAssertNil(f.town(named: "Virginia", focus: nashville).flatMap { $0.kind == .state ? $0 : nil })
+        XCTAssertNil(f.town(named: "the airport", focus: columbus))
+    }
+
     func testMisspelledTown() async throws {
         let f = finder()
         for (q, name) in [("ralegih", "Raleigh"), ("pittsburg pa", "Pittsburgh"), ("sna antonio", "San Antonio"), ("philadelpia", "Philadelphia")] {

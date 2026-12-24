@@ -77,7 +77,12 @@ public enum StopRules {
     public static func cleanQuery(_ words: String) -> String {
         var parts = words.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters.subtracting(CharacterSet(charactersIn: "'"))))
             .split(separator: " ").map(String.init)
-        while let f = parts.first, parts.count > 1, ["like", "um", "uh", "a", "an", "my", "nearest", "closest", "some"].contains(f.lowercased()) { parts.removeFirst() }
+        while let f = parts.first, parts.count > 1 {
+            // "the" goes only before "nearest" or "closest": it starts real names too ("The Streets at Southpoint")
+            let theNearest = f.lowercased() == "the" && ["nearest", "closest"].contains(parts[1].lowercased())
+            guard theNearest || ["like", "um", "uh", "a", "an", "my", "nearest", "closest", "some"].contains(f.lowercased()) else { break }
+            parts.removeFirst()
+        }
         return String(parts.joined(separator: " ").prefix(80))
     }
 

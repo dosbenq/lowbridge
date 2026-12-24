@@ -52,6 +52,7 @@ final class VoicePlanner {
 
     private let listener = SpeechListener()
     private var task: Task<Void, Never>?
+    private var solving: CancelToken?  // stops the road downloads and searches of a plan no longer wanted
     private var scripted: ScriptedTripModel?  // -voiceModelAnswer: stands in for the model in the simulator
     private var marks = (end: 0.0, parsed: 0.0, solved: 0.0)
     private var awaitingShown: UUID?
@@ -91,7 +92,7 @@ final class VoicePlanner {
     }
 
     func dismiss() {
-        task?.cancel(); listener.cancel()
+        task?.cancel(); listener.cancel(); solving?.cancel()
         phase = .idle; showManual = false
     }
 
@@ -153,8 +154,12 @@ final class VoicePlanner {
     private func solve(_ request: TripRequest, heard: String) async {
         let route = RouteModel.shared
         for _ in 0..<600 where route.isPreparing { try? await Task.sleep(for: .milliseconds(100)) }  // the engine is still loading
+        // Right after opening the app the first location may not have arrived.
+        for _ in 0..<50 where request.origin == nil && route.origin == nil && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
         if Task.isCancelled { return }
-        guard let engine = route.engine, case .ready = route.engineState else {
+        let region: Engine? = if case .ready = route.engineState { route.regionEngine } else { nil }
+        // Without an installed region, trips are routed on graph cells fetched for them.
+        guard region != nil || CellDirections.enabled else {
             return fail("The map is not ready", "The road data is not loaded yet. Try again in a moment, or enter the trip yourself.", heard: heard)
         }
         let places = PlacesStore.shared.places
@@ -163,7 +168,10 @@ final class VoicePlanner {
         if let w = places.work { saved["work"] = SavedPlace(name: w.name, lat: w.lat, lon: w.lon) }
         let ctx = SolveContext(now: Date(), timeZone: .current, currentLocation: route.origin.map { EngineCoordinate(lat: $0.latitude, lon: $0.longitude) },
                                savedPlaces: saved, vehicle: route.vehicle.request, profileIsHGV: route.vehicle.hgv)
-        let solved = await PlaceSearch.shared.solve(request, context: ctx, engine: engine)
+        solving?.cancel()
+        let cancel = CancelToken()
+        solving = cancel
+        let solved = await PlaceSearch.shared.solve(request, context: ctx, region: region, cancel: cancel)
         if Task.isCancelled { return }
         guard let result = solved else {
             return fail("Search data is missing", "The place index is not installed, so the trip cannot be planned. Install a region under About, Regions.", heard: heard)

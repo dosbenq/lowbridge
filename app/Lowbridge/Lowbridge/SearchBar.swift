@@ -70,15 +70,73 @@ final class PlaceSearch: @unchecked Sendable {
         await t.value
     }
 
-    /// LB-065: solves a trip request. Nil: there is no search data for where it is.
-    func solve(_ request: TripRequest, context: SolveContext, engine: Engine) async -> Result<Plan, Error>? {
+    /// LB-065: solves a trip request on `region` (the installed graph, when it covers the trip) or graph cells. Nil: there is no
+    /// search data for where it is.
+    func solve(_ request: TripRequest, context: SolveContext, region: Engine?, cancel: CancelToken) async -> Result<Plan, Error>? {
         await opened()
         let here = context.currentLocation.map { LowbridgeSearch.Coordinate(lat: $0.lat, lon: $0.lon) }
-        let named = finder.places(in: [request.origin, request.destination].compactMap { $0?.query } + request.stops.map(\.query), focus: here)
-        guard let index = try? await finder.index(around: (here.map { [$0] } ?? []) + named, km: PlaceFinder.homeKm), !index.parts.isEmpty else { return nil }
-        return await withCheckedContinuation { c in
-            queue.async { c.resume(returning: Result { try TripSolver(engine: engine, index: index).solve(request, context: context) }) }
+        let queries = [request.origin, request.destination].compactMap { $0?.query } + request.stops.map(\.query)
+        var named = finder.places(in: queries, focus: here)
+        // A town is taken from the bundled place list. Another place beyond the ground around the start ("the Biltmore Estate") is
+        // found by the search bar's own search.
+        let places = [request.origin, request.destination].compactMap { $0 }.filter { $0.kind == .place }.map(\.query)
+            + request.stops.filter { $0.kind == .place }.map(\.query)
+        var context = context
+        for q in places {
+            let key = q.lowercased().trimmingCharacters(in: .whitespaces)
+            if context.savedPlaces[key] != nil { continue }
+            if let t = finder.town(named: q, focus: here) {
+                context.towns[key] = KnownTown(name: t.name, state: t.state, lat: t.location.lat, lon: t.location.lon)
+                named.append(t.location)
+            } else {
+                let found = try? await finder.search(SearchQuery(text: q, focus: here, limit: 3))
+                named += found?.results.map(\.location) ?? []
+            }
         }
+        named += queries.compactMap { context.savedPlaces[$0.lowercased()] }.map { LowbridgeSearch.Coordinate(lat: $0.lat, lon: $0.lon) }
+        guard let index = try? await finder.index(around: (here.map { [$0] } ?? []) + named, km: PlaceFinder.homeKm), !index.parts.isEmpty else { return nil }
+        let cells: ((RouteRequest) -> TripAnswer)? = CellDirections.enabled ? { CellDirections.shared.tripAnswer($0, cancel: cancel) } : nil
+        let box = (region?.graph.metadata["bbox"] as? [NSNumber])?.map(\.doubleValue)
+        let roads = RegionOrCellRoads(region: region, inRegion: { points in
+            guard let b = box, b.count == 4 else { return true }
+            return points.allSatisfy { $0.lon >= b[0] && $0.lat >= b[1] && $0.lon <= b[2] && $0.lat <= b[3] }
+        }, cells: cells)
+        nonisolated(unsafe) let known = context, routing = roads  // used on `queue` only, one solve at a time
+        return await withCheckedContinuation { c in
+            queue.async { [self] in
+                let solver = TripSolver(roads: routing, index: index, indexAlong: { self.indexAlong($0) })
+                c.resume(returning: Result { try solver.solve(request, context: known) })
+            }
+        }
+    }
+
+    private final class IndexBox: @unchecked Sendable { var index: SearchIndex? }
+
+    /// The search data along `route` for the solver's stop search: the first `alongWindowM` of it, loaded while the solver waits.
+    /// Only from `queue` (it blocks).
+    private func indexAlong(_ route: Route) -> SearchIndex? {
+        let points = Self.points(along: route, from: 0)
+        let box = IndexBox(), done = DispatchSemaphore(value: 0)
+        Task.detached { [finder] in
+            box.index = try? await finder.index(around: points, km: 8)
+            done.signal()
+        }
+        done.wait()
+        return box.index.flatMap { $0.parts.isEmpty ? nil : $0 }
+    }
+
+    /// A point every 8 km of `route`, from `from_m` to `alongWindowM` past it: where the search data for stops is loaded.
+    private static func points(along route: Route, from from_m: Double) -> [LowbridgeSearch.Coordinate] {
+        let end = min(route.distance_m, from_m + alongWindowM)
+        var points: [LowbridgeSearch.Coordinate] = [], m = 0.0, next = from_m, last: LowbridgeSearch.Coordinate?
+        for p in route.geometry.coordinates {
+            let c = LowbridgeSearch.Coordinate(lat: p[1], lon: p[0])
+            if let l = last { m += CLLocation(latitude: l.lat, longitude: l.lon).distance(from: CLLocation(latitude: c.lat, longitude: c.lon)) }
+            last = c
+            if m > end + 8000 { break }
+            if m >= next { points.append(c); next = m + 8000 }
+        }
+        return points
     }
 
     /// Parks in walking range, nearest first (the Walk tile). Nil: the search data around the point could not be had.
@@ -129,16 +187,9 @@ final class PlaceSearch: @unchecked Sendable {
     /// detour search early and returns `.stops([])`; the queue is serial, so a stale search must not hold the next one.
     func alongStops(_ a: Along, _ q: StopQuery, n: Int = 5, cancel: CancelToken = CancelToken()) async -> AlongOutcome {
         await opened()
-        // the shards along the road ahead: a point every 8 km, from where the driver is
+        // the shards along the road ahead
+        let points = Self.points(along: a.route, from: a.from_m)
         let end = min(a.route.distance_m, a.from_m + Self.alongWindowM)
-        var points: [LowbridgeSearch.Coordinate] = [], m = 0.0, next = a.from_m, last: LowbridgeSearch.Coordinate?
-        for p in a.route.geometry.coordinates {
-            let c = LowbridgeSearch.Coordinate(lat: p[1], lon: p[0])
-            if let l = last { m += CLLocation(latitude: l.lat, longitude: l.lon).distance(from: CLLocation(latitude: c.lat, longitude: c.lon)) }
-            last = c
-            if m > end + 8000 { break }
-            if m >= next { points.append(c); next = m + 8000 }
-        }
         let t0 = DispatchTime.now().uptimeNanoseconds
         let index: SearchIndex
         do {
