@@ -68,6 +68,34 @@ final class DetourTests: XCTestCase {
         XCTAssertGreaterThan(differs, 0, "no ban changed any detour: the test does not exercise restrictions")
     }
 
+    /// A ban over two junctions (a via way) walks the detour's parent chain. With turn costs that walk read past the end of the edge buffers,
+    /// which crashed the app while it looked for stops along a trip (iPhone, Dec 17) and could miss the ban.
+    func testViaWayRestrictionsHoldWithTurnCosts() throws {
+        let pts = [Coordinate(lat: 35.991, lon: -78.8995), Coordinate(lat: 35.9915, lon: -78.899), Coordinate(lat: 35.9915, lon: -78.898), Coordinate(lat: 35.992, lon: -78.8995)]
+        let free = try gridEngine()
+        let plainRoute = try XCTUnwrap(free.route(RouteRequest(origin: at(0, 0), destination: at(0, 2))).route)
+        let without = try free.detours(route: plainRoute, points: pts, maxDetourS: 600).map { $0?.detour_s ?? -1 }
+        var differs = 0
+        // Ban a -> b -> c -> d, for chains off the route and ones that leave it.
+        for (a, b, c, d) in [(1, 4, 7, 8), (0, 3, 4, 7), (1, 4, 3, 6), (0, 1, 4, 7), (7, 4, 1, 2), (8, 7, 4, 1), (6, 3, 4, 1), (3, 4, 5, 2)] {
+            var f = grid()
+            let ids = [(a, b), (b, c), (c, d)].map { pair in f.edges.firstIndex { $0.u == pair.0 && $0.v == pair.1 }! }
+            f.restrictions = [ids]
+            let p = tmpPath("detours-viaway"); try f.write(p)
+            let e = try Engine(graphPath: p)
+            let req = RouteRequest(origin: at(0, 0), destination: at(0, 2))  // turn costs on, as in the app
+            let route = try XCTUnwrap(e.route(req).route)
+            let got = try e.detours(route: route, points: pts, request: req, maxDetourS: 600)
+            for (i, pt) in pts.enumerated() {
+                var via = req; via.waypoints = [pt]
+                let full = try XCTUnwrap(e.route(via).route).duration_s - route.duration_s
+                XCTAssertEqual(got[i]?.detour_s ?? -1, full, accuracy: 0.05, "ban \(a)->\(b)->\(c)->\(d), point \(i)")
+                if abs((got[i]?.detour_s ?? -1) - without[i]) > 0.05 { differs += 1 }
+            }
+        }
+        XCTAssertGreaterThan(differs, 0, "no ban changed any detour: the test does not exercise restrictions")
+    }
+
     func testRouteWindowAndErrors() throws {
         let e = try gridEngine()
         let route = try XCTUnwrap(e.route(plainReq).route)

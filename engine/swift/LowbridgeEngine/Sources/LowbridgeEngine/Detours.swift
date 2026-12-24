@@ -89,6 +89,7 @@ extension Router {
         // Edge states (turn costs): state n + e stands for edge e, and the edge buffers stay at the node-based size (#198), so they
         // hold nothing for it and the edge is read from the state.
         let edgeSt = turn != nil
+        edgeStates = edgeSt  // `banned` walks the parent chain and must read the edge from the state too (`pfE` / `pbE` end at the node-based size)
         @inline(__always) func eOf(_ s: Int) -> UInt32 { edgeSt && s >= n ? UInt32(s - n) : pE[s] }
         @inline(__always) func setE(_ s: Int, _ e: UInt32) { if !(edgeSt && s >= n) { pE[s] = e } }
         var heap = DHeap(), touched: [UInt32] = [], hits = [DetourHit](repeating: DetourHit(), count: candidates)
@@ -97,6 +98,7 @@ extension Router {
             for e in o.blocked { skip[Int(e)] = false }
             for r in o.inactiveRestrictions { inactive[r] = false }
             for k in targets.keys { tmark[k] = false }
+            edgeStates = false
         }
         var seedReal: [Int: Int64] = [:]  // real (clock) cost of the seed that won each seed state
         for (x, e, c, rc) in seeds where c < lab[x] && !(useSkip && e != Int(NONE) && skip[e]) {
