@@ -25,7 +25,7 @@ public struct WalkStep: Equatable, Sendable {
 
 /// Something the walker should look for, on a stretch of the route.
 public struct WalkNote: Equatable, Sendable {
-    public enum Kind: Sendable { case noSidewalk, unknownSidewalk, crossing, stairs, unlit, gap, quietStreets }
+    public enum Kind: Sendable { case noSidewalk, unknownSidewalk, crossing, busyCrossing, stairs, unlit, gap, quietStreets }
     public var kind: Kind
     public var from_m: Double, to_m: Double
     public var text: String
@@ -39,6 +39,17 @@ public struct WalkRoute: Equatable, Sendable {
     public var notes: [WalkNote]
     public var crossings: Int
     public var hasStairs: Bool
+
+    /// The notes to read before setting out: many crossings with nothing on the map are said once, not one by one.
+    public var overview: [WalkNote] {
+        let plain = notes.filter { $0.kind == .crossing }
+        guard plain.count > 2, let first = notes.firstIndex(where: { $0.kind == .crossing }) else { return notes }
+        var out = notes.filter { $0.kind != .crossing }
+        out.insert(WalkNote(kind: .crossing, from_m: plain[0].from_m, to_m: plain[plain.count - 1].to_m,
+                            text: "The map shows no crosswalk or signal at \(plain.count) of the streets you cross. Look for one at each, and check traffic both ways before you step out."),
+                   at: first)
+        return out
+    }
 
     /// US units, as a walker reads them.
     public static func distanceText(_ m: Double) -> String {
@@ -59,7 +70,7 @@ extension WalkRoute {
         var endNode: Int32?  // the graph node at `b`, nil for the snapped end
     }
 
-    private struct Crossing { var segment: Int; var road: String; var control: CrossingControl; var major: Bool }
+    private struct Crossing { var segment: Int; var road: String; var control: CrossingControl; var busy: Bool }
 
     static func build(_ g: WalkGraph, nodes: [Int32], ways: [Int32], start s: WalkGraph.Snap, end t: WalkGraph.Snap,
                       asked: (WalkPoint, WalkPoint), options: WalkOptions) -> WalkRoute {
@@ -94,49 +105,52 @@ extension WalkRoute {
             seconds += seg.length_m / (options.speed_mps * WalkRouter.pace(seg.way.kind))
             if let n = seg.endNode { seconds += WalkRouter.wait(g.nodeBits[Int(n)]) }
         }
-        let steps = makeSteps(g, segments, crossings, total: total, end: t.point, asked: asked.1)
-        let notes = makeNotes(segments, steps, total: total, startGap: metres(asked.0, s.point), endGap: metres(t.point, asked.1))
+        let (steps, busy) = makeSteps(g, segments, crossings, total: total, end: t.point, asked: asked.1)
+        let notes = makeNotes(segments, steps, busy: busy, total: total, startGap: metres(asked.0, s.point), endGap: metres(t.point, asked.1))
         return WalkRoute(coordinates: coordinates, distance_m: total, duration_s: seconds, steps: steps, notes: notes,
                          crossings: steps.filter { if case .cross = $0.kind { return true }; return false }.count,
                          hasStairs: segments.contains { $0.way.kind == .steps })
     }
 
-    /// The places the walk gets from one side of a street to the other: at a node of the street, where the way in and the way out lie
-    /// on different sides of it. This finds crossings the map draws as footways, crossing nodes, and unmarked side streets alike.
+    /// The street a walk gets across when it passes node `v` coming from `a` and going on to `b`: two arms of it carry on into each
+    /// other and the way in and the way out lie on different sides of them. nil when the walk stays on its side.
+    static func streetCrossed(_ g: WalkGraph, at v: Int32, from a: WalkPoint, to b: WalkPoint) -> WalkGraph.Way? {
+        let here = g.points[Int(v)]
+        let back = bearing(here, a), on = bearing(here, b)
+        var arms: [(bearing: Double, way: WalkGraph.Way)] = []
+        for ei in g.edgesAt(v) {
+            let e = g.edges[Int(ei)], o = g.points[Int(g.other(ei, v))]
+            let w = g.ways[Int(e.way)]
+            guard w.kind.isStreet, w.kind != .service, w.kind != .livingStreet, !w.bits.contains(.minor) else { continue }
+            let d = bearing(here, o)
+            // Not an arm the walk itself comes or goes along.
+            if angle(d, back) < 1 || angle(d, on) < 1 { continue }
+            arms.append((d, w))
+        }
+        var found: WalkGraph.Way?
+        for x in 0..<arms.count {
+            for y in (x + 1)..<max(x + 1, arms.count) {
+                if angle(arms[x].bearing, arms[y].bearing) < 135 { continue }
+                if between(back, arms[x].bearing, arms[y].bearing) != between(on, arms[x].bearing, arms[y].bearing) {
+                    let w = arms[x].way.kind.rawValue >= arms[y].way.kind.rawValue ? arms[x].way : arms[y].way
+                    if w.kind.rawValue > (found?.kind.rawValue ?? 0) { found = w }
+                }
+            }
+        }
+        return found
+    }
+
+    /// The places the walk gets from one side of a street to the other: at a node of the street. This finds crossings the map draws as
+    /// footways, crossing nodes, and unmarked side streets alike.
     private static func roadCrossings(_ g: WalkGraph, _ segments: [Segment]) -> [Crossing] {
         var out: [Crossing] = []
         for i in 0..<max(0, segments.count - 1) {
-            guard let v = segments[i].endNode else { continue }
-            let here = g.points[Int(v)]
-            let back = bearing(here, segments[i].a), on = bearing(here, segments[i + 1].b)
-            var arms: [(bearing: Double, way: WalkGraph.Way, bits: NodeBits)] = []
-            for ei in g.edgesAt(v) {
-                let e = g.edges[Int(ei)], o = g.points[Int(g.other(ei, v))]
-                let w = g.ways[Int(e.way)]
-                guard w.kind.isStreet, w.kind != .service, w.kind != .livingStreet, !w.bits.contains(.minor) else { continue }
-                let a = bearing(here, o)
-                // Not an arm the walk itself comes or goes along.
-                if angle(a, back) < 1 || angle(a, on) < 1 { continue }
-                arms.append((a, w, g.nodeBits[Int(v)]))
-            }
-            // Two arms that carry on into each other: the street being crossed.
-            var found: (WalkGraph.Way, Double)?
-            for x in 0..<arms.count {
-                for y in (x + 1)..<max(x + 1, arms.count) {
-                    let spread = angle(arms[x].bearing, arms[y].bearing)
-                    if spread < 135 { continue }
-                    if between(back, arms[x].bearing, arms[y].bearing) != between(on, arms[x].bearing, arms[y].bearing) {
-                        let w = arms[x].way.kind.rawValue >= arms[y].way.kind.rawValue ? arms[x].way : arms[y].way
-                        if w.kind.rawValue > (found?.0.kind.rawValue ?? 0) { found = (w, spread) }
-                    }
-                }
-            }
-            guard let (road, _) = found else { continue }
+            guard let v = segments[i].endNode, let road = streetCrossed(g, at: v, from: segments[i].a, to: segments[i + 1].b) else { continue }
             var control = control(g.nodeBits[Int(v)])
             for w in [segments[i].way, segments[i + 1].way] where w.kind == .crossing {
                 control = max(control, w.bits.contains(.signals) ? .signals : w.bits.contains(.marked) ? .marked : control)
             }
-            out.append(Crossing(segment: i, road: road.name, control: control, major: road.kind.isMajor))
+            out.append(Crossing(segment: i, road: road.name, control: control, busy: road.kind == .trunk || road.kind == .primary))
         }
         return out
     }
@@ -151,7 +165,9 @@ extension WalkRoute {
     /// What a stretch is called in an instruction.
     private static func label(_ w: WalkGraph.Way) -> String {
         switch w.kind {
-        case .sidewalk: return w.name.isEmpty ? "the sidewalk" : "the \(w.name) sidewalk"
+        case .sidewalk:
+            if w.name.hasSuffix("Greenway") || w.name.hasSuffix("Trail") { return "the \(w.name)" }
+            return w.name.isEmpty ? "the sidewalk" : "the \(w.name) sidewalk"
         case .crossing: return "the crosswalk"
         case .footway, .pedestrian: return w.name.isEmpty ? "the footpath" : w.name
         case .path, .cycleway, .track: return w.name.isEmpty ? "the path" : w.name
@@ -161,30 +177,41 @@ extension WalkRoute {
         }
     }
 
-    private static func makeSteps(_ g: WalkGraph, _ segments: [Segment], _ crossings: [Crossing], total: Double, end: WalkPoint, asked: WalkPoint) -> [WalkStep] {
+    /// A step being put together; a crossing is worded only once the two halves of a divided street have been made one.
+    private struct Draft {
+        var step: WalkStep
+        var road = ""
+        var side = TurnSide.straight
+        var busy = false
+    }
+
+    private static func makeSteps(_ g: WalkGraph, _ segments: [Segment], _ crossings: [Crossing], total: Double, end: WalkPoint,
+                                  asked: WalkPoint) -> (steps: [WalkStep], busy: [Double: String]) {
         guard let first = segments.first else {
-            return [WalkStep(kind: .arrive, instruction: "You have arrived", at_m: 0, length_m: 0, point: end)]
+            return ([WalkStep(kind: .arrive, instruction: "You have arrived", at_m: 0, length_m: 0, point: end)], [:])
         }
         // Stretches under one name. A stretch of a few metres is a link in the drawing, not something to say.
-        var runs: [(from: Int, to: Int, label: String, kind: WayKind, length: Double)] = []
+        var runs: [(from: Int, to: Int, label: String, name: String, kind: WayKind, length: Double)] = []
         for (i, s) in segments.enumerated() {
             let l = label(s.way)
             let special = s.way.kind == .steps || s.way.kind == .crossing
             if var last = runs.last, last.label == l, special == (last.kind == .steps || last.kind == .crossing) {
-                // The same name, but a sharp turn at a junction is still a turn.
+                // The same name, but a sharp turn at a junction is still a turn. Not in a parking lot, which is all junctions.
                 let turned = angle(heading(segments, upTo: i), heading(segments, from: i)) > 60
                 let junction = segments[i - 1].endNode.map { g.edgesAt($0).count > 2 } ?? false
-                if !(turned && junction) {
+                if !(turned && junction) || s.way.bits.contains(.minor) {
                     last.to = i
                     last.length += s.length_m
                     runs[runs.count - 1] = last
                     continue
                 }
             }
-            runs.append((i, i, l, s.way.kind, s.length_m))
+            runs.append((i, i, l, s.way.name, s.way.kind, s.length_m))
         }
-        var steps = [WalkStep(kind: .depart, instruction: "Head \(compass(heading(segments, from: 0))) on \(label(first.way))", at_m: 0, length_m: 0, point: first.a)]
+        var drafts = [Draft(step: WalkStep(kind: .depart, instruction: "Head \(compass(heading(segments, from: 0))) on \(label(first.way))",
+                                           at_m: 0, length_m: 0, point: first.a))]
         var used = Set<Int>()
+        var walkingName = first.way.kind == .crossing || first.way.kind == .steps ? "" : first.way.name  // the street or path last walked
         for (r, run) in runs.enumerated() {
             let at = segments[run.from].at_m, point = segments[run.from].a
             if run.kind == .crossing {
@@ -198,26 +225,61 @@ extension WalkRoute {
                 }
                 let road = hit.first { !$0.element.road.isEmpty }?.element.road ?? segments[run.from].way.name
                 let side = r == 0 ? .straight : turn(heading(segments, upTo: run.from), heading(segments, from: run.from))
-                steps.append(WalkStep(kind: .cross(control), instruction: crossText(road, control, side), at_m: at, length_m: 0, point: point))
+                drafts.append(Draft(step: WalkStep(kind: .cross(control), instruction: "", at_m: at, length_m: 0, point: point),
+                                    road: road, side: side, busy: hit.contains { $0.element.busy }))
                 continue
             }
             if r == 0 { continue }
             if run.kind == .steps {
-                steps.append(WalkStep(kind: .stairs, instruction: "Take the stairs", at_m: at, length_m: 0, point: point))
+                // Flights a few metres apart are one set of stairs to the walker.
+                if drafts.contains(where: { $0.step.kind == .stairs && at - $0.step.at_m < 40 }) { continue }
+                drafts.append(Draft(step: WalkStep(kind: .stairs, instruction: "Take the stairs", at_m: at, length_m: 0, point: point)))
                 continue
             }
-            let side = turn(heading(segments, upTo: run.from), heading(segments, from: run.from))
-            let afterCrossing = runs[r - 1].kind == .crossing || runs[r - 1].kind == .steps
             // A link a few metres long with no turn either side of it is not worth a sentence.
             if run.length < 12, r < runs.count - 1 { continue }
-            if side == .straight, !afterCrossing, steps.last.map({ $0.instruction.hasSuffix(run.label) }) == true { continue }
-            steps.append(WalkStep(kind: .turn(side), instruction: turnText(side, run.label), at_m: at, length_m: 0, point: point))
+            // Nor is a short one that only leads to a crossing: the crossing says which way to go.
+            if run.length < 15, r < runs.count - 1, runs[r + 1].kind == .crossing { continue }
+            let side = turn(heading(segments, upTo: run.from), heading(segments, from: run.from))
+            let before = walkingName
+            walkingName = run.name
+            // Carrying straight on is news only onto a street or path with a new name.
+            if side == .straight, run.name.isEmpty || run.name == before { continue }
+            drafts.append(Draft(step: WalkStep(kind: .turn(side), instruction: turnText(side, run.label), at_m: at, length_m: 0, point: point)))
         }
         // Streets crossed without a drawn crosswalk.
         for (k, c) in crossings.enumerated() where !used.contains(k) {
             let at = segments[c.segment].at_m + segments[c.segment].length_m
-            if steps.contains(where: { if case .cross = $0.kind { return abs($0.at_m - at) < 20 }; return false }) { continue }
-            steps.append(WalkStep(kind: .cross(c.control), instruction: crossText(c.road, c.control, .straight), at_m: at, length_m: 0, point: segments[c.segment].b))
+            if drafts.contains(where: { if case .cross = $0.step.kind { return abs($0.step.at_m - at) < 20 && $0.road == c.road }; return false }) { continue }
+            drafts.append(Draft(step: WalkStep(kind: .cross(c.control), instruction: "", at_m: at, length_m: 0, point: segments[c.segment].b),
+                                road: c.road, busy: c.busy))
+        }
+        drafts = drafts.enumerated().sorted { ($0.element.step.at_m, $0.offset) < ($1.element.step.at_m, $1.offset) }.map(\.element)
+        // The two halves of a divided street, or a crosswalk drawn in pieces, are one street to cross. The lesser of the two controls is kept.
+        var joined: [Draft] = []
+        var reach = 0.0  // where the last crossing joined in was
+        for d in drafts {
+            if case let .cross(c) = d.step.kind, var last = joined.last, case let .cross(was) = last.step.kind {
+                let gap = d.step.at_m - reach
+                if (gap < 30 && d.road == last.road) || (gap < 10 && (d.road.isEmpty || last.road.isEmpty)) {
+                    last.step.kind = .cross(min(c, was))
+                    last.busy = last.busy || d.busy
+                    if last.road.isEmpty { last.road = d.road }
+                    joined[joined.count - 1] = last
+                    reach = d.step.at_m
+                    continue
+                }
+            }
+            if case .cross = d.step.kind { reach = d.step.at_m }
+            joined.append(d)
+        }
+        var steps: [WalkStep] = [], busy: [Double: String] = [:]  // where a big road is crossed, and its name
+        for var d in joined {
+            if case let .cross(c) = d.step.kind {
+                d.step.instruction = crossText(d.road, c, d.side)
+                if d.busy { busy[d.step.at_m] = d.road.isEmpty ? "This" : d.road }
+            }
+            steps.append(d.step)
         }
         var side = ""
         if metres(end, asked) > 8, let last = segments.last {
@@ -225,9 +287,8 @@ extension WalkRoute {
             if d > 30 && d < 150 { side = ", on your right" } else if d > 210 && d < 330 { side = ", on your left" }
         }
         steps.append(WalkStep(kind: .arrive, instruction: "Arrive at your destination\(side)", at_m: total, length_m: 0, point: end))
-        steps.sort { $0.at_m < $1.at_m }
         for i in 0..<(steps.count - 1) { steps[i].length_m = steps[i + 1].at_m - steps[i].at_m }
-        return steps
+        return (steps, busy)
     }
 
     private static func crossText(_ road: String, _ control: CrossingControl, _ side: TurnSide) -> String {
@@ -258,7 +319,7 @@ extension WalkRoute {
 
     // MARK: notes
 
-    private static func makeNotes(_ segments: [Segment], _ steps: [WalkStep], total: Double, startGap: Double, endGap: Double) -> [WalkNote] {
+    private static func makeNotes(_ segments: [Segment], _ steps: [WalkStep], busy: [Double: String], total: Double, startGap: Double, endGap: Double) -> [WalkNote] {
         var notes: [WalkNote] = []
         if startGap > 30 { notes.append(WalkNote(kind: .gap, from_m: 0, to_m: 0, text: "The mapped way starts \(distanceText(startGap)) from where you are. Find your own way to it.")) }
 
@@ -297,6 +358,11 @@ extension WalkRoute {
         // Crossings with nothing on the map to stop the traffic.
         for st in steps {
             guard case let .cross(c) = st.kind, c < .marked else { continue }
+            if let road = busy[st.at_m] {
+                notes.append(WalkNote(kind: .busyCrossing, from_m: st.at_m, to_m: st.at_m,
+                                      text: "\(road) is a busy road, and the map shows no crosswalk or signal where you cross it. Check that you are willing to cross there before you set out."))
+                continue
+            }
             let what = c == .unmarked ? "The map shows an unmarked crossing here." : "The map shows no crosswalk or signal here."
             notes.append(WalkNote(kind: .crossing, from_m: st.at_m, to_m: st.at_m, text: "\(what) Look for one, and check traffic both ways before you step out."))
         }

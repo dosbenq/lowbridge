@@ -216,7 +216,7 @@ GRID = 500  # micro-degrees: about 55 m north to south
 
 
 def borrow_names(ways):
-    """An unnamed sidewalk takes the name of the street it runs beside, and an unnamed crossing the name of the street it crosses."""
+    """An unnamed sidewalk takes the name of the street it runs beside. A crossing is named for the street it crosses, or not at all."""
     at_node = defaultdict(list)  # node -> names of named streets through it
     segs = defaultdict(list)  # grid square -> (ax, ay, bx, by, name) in metres-like units
     for w in ways:
@@ -233,11 +233,11 @@ def borrow_names(ways):
     out, borrowed = [], Counter()
     for w in ways:
         wid, kind, bits, name, ids, lats, lons, fl = w
-        if not name and kind == CROSSING:
+        if kind == CROSSING:
+            # its own name, when it has one, is the trail or path it belongs to: what the walker crosses is the street
             names = Counter(n for i in ids for n in at_node.get(i, ()))
-            if names:
-                name = names.most_common(1)[0][0]
-                borrowed["crossing"] += 1
+            name = names.most_common(1)[0][0] if names else ""
+            borrowed["crossing"] += bool(names)
         elif not name and kind == SIDEWALK:
             name = beside(lats, lons, segs)
             borrowed["sidewalk"] += bool(name)

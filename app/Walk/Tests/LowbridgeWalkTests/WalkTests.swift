@@ -137,7 +137,7 @@ final class WalkTests: XCTestCase {
         let r = try await t.route((0, 0), (20, 140))
         XCTAssertTrue(r.hasStairs)
         XCTAssertEqual(r.steps.map(\.instruction),
-                       ["Head north on Campus Walk", "Take the stairs", "Continue onto Campus Walk", "Arrive at your destination, on your right"])
+                       ["Head north on Campus Walk", "Take the stairs", "Arrive at your destination, on your right"])
         XCTAssertEqual(Set(r.notes.map(\.kind)), [.stairs, .unlit])
     }
 
@@ -172,6 +172,58 @@ final class WalkTests: XCTestCase {
         XCTAssertNoThrow(try WalkTile(good))
         for n in 0..<good.count { XCTAssertThrowsError(try WalkTile(good.prefix(n)), "cut at \(n)") }
         XCTAssertThrowsError(try WalkTile(Data("LBWK".utf8) + Data([9])))
+    }
+
+    func testAWalkGoesRoundToASignalRatherThanAcrossABigRoadWithNothing() async throws {
+        var t = Town()
+        let s = t.node(0, -50), j = t.node(0, 0), n = t.node(0, 50)                        // straight over, nothing mapped
+        let s2 = t.node(120, -50), x = t.node(120, 0, .signals), n2 = t.node(120, 50)      // round by the signal
+        let w = t.node(-100, 0), e = t.node(250, 0)
+        t.way(.primary, "Broad Street", [w, j, x, e], bits: sidewalkYes)
+        t.way(.footway, "", [s, j, n])
+        t.way(.footway, "", [s, s2, x, n2, n])
+        let r = try await t.route((0, -50), (0, 50))
+        XCTAssertEqual(r.distance_m, 340, accuracy: 3)
+        XCTAssertEqual(r.steps.filter { $0.kind == .cross(.signals) }.map(\.instruction), ["Cross Broad Street at the signal"])
+        XCTAssertTrue(r.notes.isEmpty)
+    }
+
+    func testABigRoadCrossedWithNothingMappedIsSaidAsBusy() async throws {
+        var t = Town()
+        let s = t.node(0, -50), j = t.node(0, 0), n = t.node(0, 50), w = t.node(-100, 0), e = t.node(100, 0)
+        t.way(.primary, "Broad Street", [w, j, e], bits: sidewalkYes)
+        t.way(.footway, "", [s, j, n])
+        let r = try await t.route((0, -50), (0, 50))
+        XCTAssertEqual(r.notes.map(\.kind), [.busyCrossing])
+        XCTAssertTrue(r.notes[0].text.hasPrefix("Broad Street is a busy road"), r.notes[0].text)
+    }
+
+    func testTheTwoHalvesOfADividedStreetAreOneCrossing() async throws {
+        var t = Town()
+        let s = t.node(0, -50), a = t.node(0, -6), b = t.node(0, 6), n = t.node(0, 50)
+        let w1 = t.node(-100, -6), e1 = t.node(100, -6), w2 = t.node(-100, 6), e2 = t.node(100, 6)
+        t.way(.secondary, "Divided Road", [w1, a, e1], bits: sidewalkYes)
+        t.way(.secondary, "Divided Road", [e2, b, w2], bits: sidewalkYes)
+        t.way(.footway, "", [s, a, b, n])
+        let r = try await t.route((0, -50), (0, 50))
+        XCTAssertEqual(r.steps.map(\.instruction), ["Head north on the footpath", "Cross Divided Road", "Arrive at your destination"])
+        XCTAssertEqual(r.crossings, 1)
+    }
+
+    func testManyPlainCrossingsAreOneNoteBeforeSettingOut() async throws {
+        var t = Town()
+        let s = t.node(0, -20)
+        var line = [s]
+        for i in 0..<4 {
+            let j = t.node(0, Double(i) * 80), w = t.node(-50, Double(i) * 80), e = t.node(50, Double(i) * 80)
+            t.way(.residential, "Street \(i)", [w, j, e], bits: sidewalkYes)
+            line.append(j)
+        }
+        line.append(t.node(0, 260))
+        t.way(.footway, "", line)
+        let r = try await t.route((0, -20), (0, 260))
+        XCTAssertEqual(r.notes.filter { $0.kind == .crossing }.count, 4)
+        XCTAssertEqual(r.overview.map(\.text), ["The map shows no crosswalk or signal at 4 of the streets you cross. Look for one at each, and check traffic both ways before you step out."])
     }
 
     func testTrackerFollowsTheStepsAndSeesAStray() async throws {

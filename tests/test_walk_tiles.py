@@ -50,6 +50,17 @@ def test_a_way_is_split_between_tiles_and_keeps_the_joint():
     assert [list(p[4]) for _, p in pieces] == [[1, 2], [2, 3]]
 
 
+def test_a_crossing_is_named_for_the_street_not_the_trail():
+    def way(wid, kind, name, ids):
+        n = len(ids)
+        return (wid, kind, 0, name, array("q", ids), array("i", [35990000] * n), array("i", [-78900000 + i for i in ids]), array("B", [0] * n))
+    road = way(1, W.RESIDENTIAL, "Sandy Creek Drive", [1, 2, 3])
+    over_road = way(2, W.CROSSING, "Mine Creek Greenway", [4, 2, 5])
+    over_nothing_named = way(3, W.CROSSING, "Mine Creek Greenway", [6, 7])
+    named, _ = W.borrow_names([road, over_road, over_nothing_named])
+    assert [w[3] for w in named] == ["Sandy Creek Drive", "Sandy Creek Drive", ""]
+
+
 def test_extract_and_tiles(tmp_path):
     src = tmp_path / "town.osm.pbf"
     with osmium.SimpleWriter(str(src)) as w:

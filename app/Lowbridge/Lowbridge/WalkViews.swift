@@ -29,7 +29,7 @@ struct WalkPanel: View {
                 }
             case .preview(let r):
                 header(r)
-                notes(r.notes)
+                notes(r.overview)
                 Button { walk.start() } label: { Label("Start walking", systemImage: "figure.walk").frame(maxWidth: .infinity) }
                     .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("walk-start")
             case .walking(let r, let p):

@@ -96,6 +96,27 @@ public struct WalkRouter: Sendable {
         return 0
     }
 
+    /// Seconds added for getting across a big road at `v`, from the edge `came` to the edge `going`, when the map shows nothing that
+    /// stops its traffic. A walker would rather go some way to a signal.
+    static func crossingPrice(_ g: WalkGraph, at v: Int32, came: Int32, going: Int32) -> Double {
+        guard g.edgesAt(v).contains(where: { g.ways[Int(g.edges[Int($0)].way)].kind.isMajor }), !g.nodeBits[Int(v)].contains(.signals) else { return 0 }
+        let a = g.points[Int(g.other(came, v))], b = g.points[Int(g.other(going, v))]
+        guard let road = WalkRoute.streetCrossed(g, at: v, from: a, to: b), road.kind.isMajor else { return 0 }
+        var marked = g.nodeBits[Int(v)].contains(.marked)
+        for e in [came, going] {
+            let w = g.ways[Int(g.edges[Int(e)].way)]
+            guard w.kind == .crossing else { continue }
+            if w.bits.contains(.signals) { return 0 }
+            if w.bits.contains(.marked) { marked = true }
+        }
+        switch road.kind {
+        case .trunk: return marked ? 90 : 900
+        case .primary: return marked ? 40 : 360
+        case .secondary: return marked ? 0 : 60
+        default: return marked ? 0 : 20
+        }
+    }
+
     // MARK: search
 
     static func search(_ g: WalkGraph, from start: WalkPoint, to end: WalkPoint, options: WalkOptions) throws -> WalkRoute {
@@ -127,14 +148,17 @@ public struct WalkRouter: Sendable {
             if f >= best { break }
             if done[Int(v)] { continue }
             done[Int(v)] = true
+            let came = from[Int(v)] >= 0 ? from[Int(v)] : s.edge
             if v == te.a || v == te.b {
-                let total = cost[Int(v)] + seconds(tw, Double(te.length_m) * (v == te.a ? t.t : 1 - t.t))
+                let over = came == t.edge ? 0 : crossingPrice(g, at: v, came: came, going: t.edge)
+                let total = cost[Int(v)] + over + seconds(tw, Double(te.length_m) * (v == te.a ? t.t : 1 - t.t))
                 if total < best { best = total; last = v }
             }
             for ei in g.edgesAt(v) {
                 let e = g.edges[Int(ei)], o = g.other(ei, v)
                 if done[Int(o)] || g.nodeBits[Int(o)].contains(.blocked) { continue }
-                let next = cost[Int(v)] + seconds(g.ways[Int(e.way)], Double(e.length_m)) + wait(g.nodeBits[Int(o)])
+                let over = came == ei ? 0 : crossingPrice(g, at: v, came: came, going: ei)
+                let next = cost[Int(v)] + over + seconds(g.ways[Int(e.way)], Double(e.length_m)) + wait(g.nodeBits[Int(o)])
                 if next < cost[Int(o)] {
                     cost[Int(o)] = next
                     from[Int(o)] = ei

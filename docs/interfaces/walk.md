@@ -38,7 +38,7 @@ OSM node ids. A way's direction is kept, but a walker may go either way.
 
 Streets from living street to trunk, and footways, paths, steps, pedestrian streets, cycleways, tracks and bridleways. Left out:
 motorways, ferries, indoor corridors, anything tagged `foot=no|private|use_sidepath`, and `access=no|private` without a `foot` tag that
-allows it. An unnamed sidewalk takes the name of the parallel street within 25 m; an unnamed crossing the name of the street at its nodes.
+allows it. An unnamed sidewalk takes the name of the parallel street within 25 m; a crossing is named for the street at its nodes, or not at all.
 
 ## What the walker is told
 
