@@ -13,7 +13,8 @@ import os
 ///
 /// Trips 5 to 8 are long trips for the US set, with `-cellConfig auto,end4,pop30,long100` (results/nav/NAV-1.md).
 /// Trips 3 and 4 are metro trips for the US set (`-cellversion us-20261215-v1`), where peak memory is largest. `-cellLowmem YES` maps decoded
-/// cells and the joined graph from temporary files, as Directions does.
+/// cells and the joined graph from temporary files, as Directions does. `-cellCalm YES` asks as the Beginner level does (ND-6b), with the app's
+/// free-memory check, so its peak compares with the same trip without it.
 enum CellBench {
     static var requested: Bool { UserDefaults.standard.bool(forKey: "cellBench") }
     static var root: URL { URL.documentsDirectory.appending(path: "cells-bench") }
@@ -80,6 +81,7 @@ enum CellBench {
                 } else { store = try CellStore(fetcher: FileCellFetcher(root: root), decode: decode) }
                 if d.bool(forKey: "cellLowmem") { store.scratchDirectory = FileManager.default.temporaryDirectory }
                 let r = CellRouter(store: store, config: cfg)
+                if d.bool(forKey: "cellCalm") { r.availableMemory = { let n = os_proc_available_memory(); return n > 0 ? n : nil } }  // 0 in the simulator
                 if cfg.long != nil, let u = Bundle.main.url(forResource: "us-highways.lbsk", withExtension: "xz", subdirectory: "MapAssets") { r.skeleton = try CellSkeleton(data: Data(contentsOf: u)) }
                 return r
             }
@@ -98,6 +100,7 @@ enum CellBench {
                     peak.withLock { $0 = start }
                     var req = RouteRequest(origin: t.o, destination: t.d)
                     req.departure_time = "2026-12-16T10:00:00-05:00"; req.options = RouteOptions(cost_model: "base")
+                    if d.bool(forKey: "cellCalm") { req.options?.calm = true }
                     var row: [String: Any] = ["trip": t.name, "pass": pass]
                     do {
                         let o0 = CFAbsoluteTimeGetCurrent()
@@ -108,6 +111,7 @@ enum CellBench {
                         if let n = source?.archive.stats { row["network_mb"] = Double(n.networkBytes) / 1e6; row["network_files"] = n.network }
                         row["status"] = resp.status; row["error"] = resp.error?.code ?? ""
                         row["duration_s"] = resp.route?.duration_s ?? -1; row["km"] = (resp.route?.distance_m ?? -1) / 1000
+                        if let c = resp.route?.tradeoff { row["calm"] = c.chosen == "calm" ? c.summary : c.reason ?? c.chosen }
                         row["iterations"] = st.iterations; row["local_cells"] = st.localCells; row["hw_cells"] = st.hwCells; row["hw_level"] = st.hwLevel
                         row["fetched_mb"] = Double(st.fetchedBytes) / 1e6; row["fetched_files"] = st.fetchedFiles; row["decoded_mb"] = Double(st.decodedBytes) / 1e6
                         row["read_s"] = st.fetchSeconds; row["decode_s"] = st.decodeSeconds; row["join_s"] = st.joinSeconds; row["route_s"] = st.routeSeconds; row["total_s"] = st.totalSeconds

@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         RegionManager.shared.reconnect()
         Task { @MainActor in Diagnostics.start() }  // US-43: MetricKit payloads and counters, on this device only
         StreamBench.setUp()  // WW-0: network meter when tiles stream or the bench runs
+        LowbridgeShortcuts.updateAppShortcutParameters()  // Siri learns the saved places' names
         Task { @MainActor in  // saves that only look complete; after the first map and network state
             try? await Task.sleep(for: .seconds(5))
             await OfflineSaver.shared.repair()
@@ -92,7 +93,7 @@ struct MapScreen: View {
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
                 .onChange(of: model.route != nil) { _, has in if has { results.close() } else { homeTick += 1 } }  // a route: the results are done
                 .onChange(of: results.active) { _, on in if !on && model.route == nil { homeTick += 1 } }
-                .onChange(of: model.navigating) { if model.navigating { pen.active = false; walk.end() } }  // PL-1: the map is the driver's again
+                .onChange(of: model.navigating) { if model.navigating { pen.active = false; walk.end(); search = nil } }  // PL-1: the map is the driver's again (Siri can start a drive while a search is open)
                 .onChange(of: model.destination != nil) { _, has in if has { walk.end() } }  // a drive was chosen instead of the walk
                 .onChange(of: walk.active) { _, on in if !on && model.route == nil { homeTick += 1 } }
                 .task { pen.launchDemo() }  // PL-1
@@ -103,6 +104,7 @@ struct MapScreen: View {
                 .task { TripResume.shared.checkAtLaunch(model) }  // NAV-14: offer the trip a kill or crash interrupted
                 .task { await model.loadOnce() }  // graph load and snap-index build run off the main thread
                 .task { await voice.launchArguments() }  // LB-065: -voiceText / -voiceModelAnswer / -voiceRuns / -voiceDemo
+                .task { await SiriDrive.shared.launchArguments() }  // -siri / -siriStop
                 .sheet(isPresented: $voice.showManual) { ManualTripSheet(planner: voice) }
                 .sheet(isPresented: $showHelp) { DrivingHelpChoice(button: "Done") { showHelp = false }.presentationDragIndicator(.visible) }
         } else {
