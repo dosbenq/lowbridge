@@ -285,14 +285,29 @@ public struct VoicePrompter {
         }
         let turn = update(route: route, step: step, type: m.type, instruction: said, legSpeed: legSpeed, speed_mps: speed_mps,
                           talk_s: Double(full.split(separator: " ").count) / 2.7, lanes: VoicePrompt.hasLanes(m), toStep_m: d, at: at)
-        return turn ?? long  // one prompt a fix: a second would cut the first off
+        return departing(ms[0], upcoming: upcoming, driven_m: before.distance_m - toStep_m, then: turn ?? long)  // one prompt a fix: a second would cut the first off
+    }
+
+    private var departed = false  // the way to start was said, or its moment passed; a reroute does not bring it back
+    static let departWithin_m = 40.0
+
+    /// "Head north on State Street" as the drive starts, ahead of what there is to say about the first turn. Nothing when that
+    /// turn is already due: it is the direction then.
+    private mutating func departing(_ start: Maneuver, upcoming: Int, driven_m: Double, then next: SpokenPrompt?) -> SpokenPrompt? {
+        guard !departed else { return next }
+        departed = true
+        guard !halted, upcoming == 1, driven_m < Self.departWithin_m, start.type == "depart", !start.road.isEmpty else { return next }
+        let head = VoicePrompt.speakable(VoicePrompt.brief(start.instruction))
+        guard let next else { return SpokenPrompt(text: head, audible: !muted && !alertsOnly) }
+        guard next.text.hasPrefix("In ") || next.text.hasPrefix("Continue on ") else { return next }
+        return SpokenPrompt(text: head + ". " + next.text, audible: next.audible)
     }
 
     /// Starts over for `route` (a reroute, or the first route): nothing spoken yet, and prompts are allowed again.
     public mutating func reset(for route: Int = -1) { self.route = route; spoken = [:]; reassured = []; halted = false }
 
     /// Navigation ended: forget everything, what was said too.
-    public mutating func stop() { reset(); said = [:] }
+    public mutating func stop() { reset(); said = [:]; departed = false }
 
     /// Off-route detected (LB-036): no more prompts for the old route, so none is stale when the reroute lands.
     /// The first prompt after `reset(for: newRoute)` (or an update with a new route id) is for the new route.
