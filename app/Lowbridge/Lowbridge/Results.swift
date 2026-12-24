@@ -3,6 +3,7 @@ import LowbridgePlaces
 import MapLibre
 import Observation
 import SwiftUI
+import struct LowbridgeSearch.ChargerInfo
 
 /// What a search found, shown twice: as numbered pins on the map and as a list under it, with one row selected in both.
 @MainActor @Observable
