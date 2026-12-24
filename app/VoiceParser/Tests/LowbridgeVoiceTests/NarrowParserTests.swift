@@ -67,3 +67,28 @@ final class NarrowParserTests: XCTestCase {
         #endif
     }
 }
+
+/// "Take me to the nearest IHOP": whatever kind the model picks, a chain is a brand, so the solver takes the nearest of its branches.
+final class NearestPlaceTests: XCTestCase {
+    func parsed(_ sentence: String, _ words: String, kind: PlaceKind) -> [String: Any]? {
+        let model = ModelAnswer(destination: ModelPlace(words: words, kind: kind, category: "restaurant"), stops: [])
+        return NarrowParser.finish(NarrowParser.prepare(sentence), answer: model).request["destination"] as? [String: Any]
+    }
+
+    func testTheNearestChainIsThatBrand() {
+        for (words, kind) in [("nearest IHOP", PlaceKind.brand), ("the nearest IHOP", .place), ("IHOP", .brand)] {
+            let d = parsed("take me to the nearest IHOP", words, kind: kind)
+            XCTAssertEqual(d?["query"] as? String, "IHOP", words)
+            XCTAssertEqual(d?["kind"] as? String, "brand", words)
+        }
+        let w = parsed("take me to the closest Whataburger", "the closest Whataburger", kind: .place)
+        XCTAssertEqual(w?["query"] as? String, "Whataburger")
+        XCTAssertEqual(w?["kind"] as? String, "brand")
+    }
+
+    func testTheNearestKindOfPlaceIsItsCategory() {
+        let d = parsed("take me to the nearest gas station", "nearest gas station", kind: .place)
+        XCTAssertEqual(d?["query"] as? String, "fuel")
+        XCTAssertEqual(d?["kind"] as? String, "category")
+    }
+}

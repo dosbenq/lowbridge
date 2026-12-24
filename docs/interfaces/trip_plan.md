@@ -5,7 +5,7 @@ deterministic: the same request, context, graph and search index give the same p
 sees the map. It parses speech into the request and reads the plan back, and the solver does everything in between. Swift only, no
 UIKit: package `app/TripPlanner` (`LowbridgeTripPlanner`), which depends on `LowbridgeEngine` (routes),
 `LowbridgeSearch` (names) and `LowbridgeAlongRoute` (stops along a route, [along_route.md](along_route.md)). The plan card is
-#115; the app does not link this package yet.
+#115.
 
 ## API
 
@@ -15,6 +15,11 @@ let ctx = SolveContext(now: Date(), timeZone: .current, currentLocation: here,
                        savedPlaces: ["home": SavedPlace(name: "Home", lat: .., lon: ..)],
                        vehicle: confirmedProfile /* optional */, profileIsHGV: false, costModel: nil)
 let plan = try solver.solve(request, context: ctx)                   // Plan, Codable
+
+// Outside an installed region the roads are graph cells (graph_cells.md). The solver takes any `TripRoads`: an `Engine`, or
+// `RegionOrCellRoads` (the region graph inside its box, else `CellRouter.tripAnswer`). `indexAlong` gives the search data
+// along a route when `index` only covers the ground around the start (the app loads the first 150 miles of the route).
+let anywhere = TripSolver(roads: roads, index: searchIndex, indexAlong: { route in ... })
 
 // a follow-up ("actually skip the coffee"): apply the model's TripEdit, then solve again
 let next = try plan.request.apply(edit)                              // throws TripEditError.invalid for a bad index or clear+set

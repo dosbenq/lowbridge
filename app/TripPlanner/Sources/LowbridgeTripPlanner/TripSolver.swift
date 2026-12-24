@@ -64,14 +64,24 @@ public struct SolverConfig {
 
 /// Not thread safe (the search index is not): call from the queue that owns `index`.
 public final class TripSolver {
-    public let engine: Engine, index: SearchIndex, config: SolverConfig
-    let resolver: PlaceResolver, along: AlongRoute
+    public let roads: TripRoads, index: SearchIndex, config: SolverConfig
+    let resolver: PlaceResolver
+    /// The index to search for stops along a route: `index` unless it only covers the ground around the start (streamed
+    /// search data), then the caller loads the data along the route here.
+    let indexAlong: ((Route) -> SearchIndex?)?
     static let metersPerMile = 1609.344
 
-    public init(engine: Engine, index: SearchIndex, config: SolverConfig = SolverConfig()) {
-        self.engine = engine; self.index = index; self.config = config
-        resolver = PlaceResolver(index: index); along = AlongRoute(engine: engine, index: index)
+    public init(roads: TripRoads, index: SearchIndex, config: SolverConfig = SolverConfig(), indexAlong: ((Route) -> SearchIndex?)? = nil) {
+        self.roads = roads; self.index = index; self.config = config; self.indexAlong = indexAlong
+        resolver = PlaceResolver(index: index)
     }
+
+    public convenience init(engine: Engine, index: SearchIndex, config: SolverConfig = SolverConfig()) {
+        self.init(roads: engine, index: index, config: config)
+    }
+
+    /// Stops along `route`, on the graph the route belongs to.
+    func along(_ route: Route, on engine: Engine) -> AlongRoute { AlongRoute(engine: engine, index: indexAlong?(route) ?? index) }
 
     // MARK: working state
 
@@ -180,13 +190,10 @@ public final class TripSolver {
             }
         }
         var picks = fixed
-        func leg(from: EngineCoordinate, to: EngineCoordinate, via: [EngineCoordinate]) -> (RouteRequest, Route?) {
+        func leg(from: EngineCoordinate, to: EngineCoordinate, via: [EngineCoordinate]) -> (RouteRequest, (route: Route, engine: Engine)?) {
             var r = routeRequest(req, ctx: ctx, from: from, to: to, depart: depart, clock: clock)
             r.waypoints = via.isEmpty ? nil : via
-            run.routes += 1
-            let resp = engine.route(r)
-            if resp.route == nil { run.conflict(.no_route, "No route: \(resp.error?.message ?? "unknown error")") }
-            return (r, resp.route)
+            return (r, routed(r, run: run))
         }
         if !flexible.isEmpty && req.order == .given {
             // in the spoken order, each stop on the leg from the stop before it to the next fixed stop (or the destination)
@@ -197,19 +204,19 @@ public final class TripSolver {
                 }
                 guard flexible.contains(where: { $0.0 == i }) else { continue }
                 let next = fixed.filter { $0.requestIndex > i }.min { $0.requestIndex < $1.requestIndex }.map { Point(place: $0.place).coord } ?? Point(place: destP).coord
-                let (r, route) = leg(from: prev, to: next, via: [])
-                guard let route else { run.plan.status = .needs_input; return finish() }
-                if let p = try onTheWay(s, index: i, route: route, request: r, safeM: safeM.map { max($0 - driven, 0) }, run: run) {
+                let (r, found) = leg(from: prev, to: next, via: [])
+                guard let found else { run.plan.status = .needs_input; return finish() }
+                if let p = try onTheWay(s, index: i, route: found.route, on: found.engine, request: r, safeM: safeM.map { max($0 - driven, 0) }, run: run) {
                     picks.append(p); driven += (p.alongM ?? 0); prev = Point(place: p.place).coord
                 }
             }
         } else if !flexible.isEmpty {
             // the base route: origin, the fixed stops in spoken order, destination; the ordering below decides where each stop goes
             let via = fixed.sorted { $0.requestIndex < $1.requestIndex }.map { Point(place: $0.place).coord }
-            let (r, route) = leg(from: Point(place: originP).coord, to: Point(place: destP).coord, via: via)
-            guard let base = route else { run.plan.status = .needs_input; return finish() }
+            let (r, found) = leg(from: Point(place: originP).coord, to: Point(place: destP).coord, via: via)
+            guard let base = found else { run.plan.status = .needs_input; return finish() }
             for (i, s) in flexible {
-                if let p = try onTheWay(s, index: i, route: base, request: r, safeM: safeM, run: run) { picks.append(p) }
+                if let p = try onTheWay(s, index: i, route: base.route, on: base.engine, request: r, safeM: safeM, run: run) { picks.append(p) }
             }
         }
         run.plan.timing.stops_ms = ms(ts)
@@ -226,7 +233,7 @@ public final class TripSolver {
             var r = routeRequest(req, ctx: ctx, from: pts[a].coord, to: pts[b].coord, depart: depart, clock: clock)
             r.options?.alternatives = nil
             run.routes += 1
-            let l = engine.route(r).route.map { Leg(distance_m: $0.distance_m, duration_s: $0.duration_s) }
+            let l = roads.answer(r).route.map { Leg(distance_m: $0.distance_m, duration_s: $0.duration_s) }
             matrix[a, default: [:]][b] = .some(l)
             return l
         }
@@ -262,19 +269,14 @@ public final class TripSolver {
             EngineCoordinate(lat: p.place.lat, lon: p.place.lon, name: p.place.name, number: k + 1)
         }
         let dwellS = config.dwellMin * 60 * Double(ordered.count)
-        func routeFinal() -> Route? {
-            run.routes += 1
-            let resp = engine.route(finalReq)
-            if resp.route == nil { run.conflict(.no_route, "No route: \(resp.error?.message ?? "unknown error")") }
-            return resp.route
-        }
-        guard var route = routeFinal() else { run.plan.status = .needs_input; return finish() }
+        guard let first = routed(finalReq, run: run) else { run.plan.status = .needs_input; return finish() }
+        var (route, routeEngine) = first
         if backPlan, let dl = deadline {
             let buffer = bufferS(driveS: route.duration_s)
             depart = max(ctx.now, dl.addingTimeInterval(-(route.duration_s + dwellS + buffer)))
             finalReq.departure_time = clock.iso(depart)
-            guard let r2 = routeFinal() else { run.plan.status = .needs_input; return finish() }
-            route = r2
+            guard let r2 = routed(finalReq, run: run) else { run.plan.status = .needs_input; return finish() }
+            (route, routeEngine) = r2
             run.plan.notes.append("Leave by \(clock.hhmm(depart)) to arrive by \(req.arrive_by ?? clock.hhmm(dl)) with the buffer")
         }
         run.plan.route_request = finalReq
@@ -323,7 +325,7 @@ public final class TripSolver {
             var r = routeRequest(req, ctx: ctx, from: Point(place: originP).coord, to: Point(place: destP).coord, depart: depart, clock: clock)
             r.options?.alternatives = nil
             run.routes += 1
-            return engine.route(r).route.map { Leg(distance_m: $0.distance_m, duration_s: $0.duration_s) }
+            return roads.answer(r).route.map { Leg(distance_m: $0.distance_m, duration_s: $0.duration_s) }
         }
 
         // fuel
@@ -360,7 +362,7 @@ public final class TripSolver {
                 run.conflict(.fuel_unreachable, msg, stop: idx, opts)
             case .fuel_stop_needed:
                 var opts = [PlanOption(code: .add_fuel_stop, message: "Add a gas stop on the way", edit: TripEdit(add_stops: [TripStop(kind: .category, query: "fuel")]))]
-                if let c = try? along.stopsAlongRoute(route: route, query: .category("fuel"), n: 1, maxDetourMin: config.maxDetourMin, request: finalReq,
+                if let c = try? along(route, on: routeEngine).stopsAlongRoute(route: route, query: .category("fuel"), n: 1, maxDetourMin: config.maxDetourMin, request: finalReq,
                                                       alongRangeM: 0...min(safe, route.distance_m)).stops.first {
                     opts[0].message = "Add a gas stop on the way: \(c.name), \(c.detourLabel)"
                     opts[0].candidate = ResolvedPlace(query: "fuel", kind: .category, match: .category, name: c.name, context: "", lat: c.lat, lon: c.lon,
@@ -432,6 +434,15 @@ public final class TripSolver {
 
     // MARK: pieces
 
+    /// The route for `r`, or nil with the reason on the plan.
+    func routed(_ r: RouteRequest, run: Run) -> (route: Route, engine: Engine)? {
+        run.routes += 1
+        switch roads.answer(r) {
+        case .route(let route, let engine): return (route, engine)
+        case .none(_, let message): run.conflict(.no_route, "No route: \(message)"); return nil
+        }
+    }
+
     func bufferS(driveS: Double) -> Double { config.bufferS(driveS: driveS) }
 
     func routeRequest(_ req: TripRequest, ctx: SolveContext, from: EngineCoordinate, to: EngineCoordinate, depart: Date, clock: Clock) -> RouteRequest {
@@ -501,7 +512,7 @@ public final class TripSolver {
             var q = base
             q.destination = EngineCoordinate(lat: r.location.lat, lon: r.location.lon)
             run.routes += 1
-            if let rt = engine.route(q).route, best == nil || rt.duration_s < best!.s - 1 { best = (r, rt.duration_s) }
+            if let rt = roads.answer(q).route, best == nil || rt.duration_s < best!.s - 1 { best = (r, rt.duration_s) }
         }
         guard let b = best ?? rs.first.map({ ($0, 0.0) }) else {
             run.conflict(.place_not_found, "No \(StopCategories.category(id: p.query)?.label.lowercased() ?? p.query) was found near the start"); return nil
@@ -535,7 +546,7 @@ public final class TripSolver {
     /// The best place for an "on_the_way" stop along `route`: fewest added minutes. Searched once with the wide limit
     /// (`wideDetourMin`, corridor up to 6 km); a best stop over `maxDetourMin` is used with a `stop_too_far` conflict.
     /// A fuel stop must leave the route within `safeM`.
-    func onTheWay(_ s: TripStop, index i: Int, route: Route, request: RouteRequest, safeM: Double?, run: Run) throws -> StopPick? {
+    func onTheWay(_ s: TripStop, index i: Int, route: Route, on engine: Engine, request: RouteRequest, safeM: Double?, run: Run) throws -> StopPick? {
         let isCat = s.kind == .category && StopCategories.category(id: s.query) != nil
         let words = PlaceResolver.core(PlaceResolver.words(s.query)).joined(separator: " ")
         let query: StopQuery = isCat ? .category(s.query) : .text(words)
@@ -546,7 +557,7 @@ public final class TripSolver {
         func sim(_ st: AlongRouteStop) -> Double {
             isCat ? 1 : max(PlaceResolver.similarity(query: s.query, name: st.name), st.brand.map { PlaceResolver.similarity(query: s.query, name: $0) } ?? 0)
         }
-        var found = try along.stopsAlongRoute(route: route, query: query, n: fuelCat ? 30 : 10, maxDetourMin: config.wideDetourMin, request: request,
+        var found = try along(route, on: engine).stopsAlongRoute(route: route, query: query, n: fuelCat ? 30 : 10, maxDetourMin: config.wideDetourMin, request: request,
                                               alongRangeM: range, corridorM: corridor).stops.filter { sim($0) >= PlaceResolver.minSimilarity }
         if fuelCat, let safe = safeM, found.count > 1 {
             // The range limit above is where the detour leaves the route; the station itself can be farther along the side road. Take the
@@ -586,7 +597,7 @@ public final class TripSolver {
         q.origin = from; q.destination = to; q.waypoints = nil
         q.options?.alternatives = nil
         run.routes += 1
-        return engine.route(q).route?.distance_m ?? .infinity
+        return roads.answer(q).route?.distance_m ?? .infinity
     }
 
     struct NearFuel { var place: ResolvedPlace; var miles: Double }
@@ -597,7 +608,7 @@ public final class TripSolver {
             var q = base
             q.destination = EngineCoordinate(lat: r.location.lat, lon: r.location.lon)
             run.routes += 1
-            if let rt = engine.route(q).route, best == nil || rt.distance_m < best!.m - 1 { best = (r, rt.distance_m) }
+            if let rt = roads.answer(q).route, best == nil || rt.distance_m < best!.m - 1 { best = (r, rt.distance_m) }
         }
         return best.map { NearFuel(place: place($0.r, query: "fuel", kind: .category), miles: ($0.m / Self.metersPerMile * 10).rounded() / 10) }
     }

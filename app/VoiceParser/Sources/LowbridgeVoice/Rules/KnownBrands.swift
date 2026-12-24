@@ -41,11 +41,17 @@ public enum KnownBrands {
         "United States Post Office", "Valero", "Valvoline", "Verizon", "Waffle House", "Walgreens", "Walmart",
         "Wells Fargo", "Wendy's", "Wingstop", "YMCA", "Zaxby's", "sweetFrog",
     ]
+    /// National and large regional chains the North Carolina index does not have: trips are planned anywhere in the US.
+    public static let elsewhere: [String] = [
+        "Buc-ee's", "Casey's", "Del Taco", "Dutch Bros", "H-E-B", "In-N-Out", "In-N-Out Burger", "Jack in the Box", "Kroger",
+        "Kwik Trip", "Meijer", "Panda Express", "Safeway", "Shake Shack", "Tim Hortons", "Trader Joe's", "Wawa", "Wegmans",
+        "Whataburger", "White Castle", "Whole Foods", "Whole Foods Market",
+    ]
     static let generic: Set<String> = ["pharmacy", "bread", "subs", "grill", "restaurant", "cafe", "deli", "store", "stores"]
 
     static let keys: Set<String> = {
         var k = Set<String>()
-        for n in names {
+        for n in names + elsewhere {
             var w = StopRules.norm(n)
             if w.first == "the" { w.removeFirst() }
             k.insert(w.joined(separator: " "))

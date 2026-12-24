@@ -146,6 +146,7 @@ final class RouteModel {
 
     var origin: CLLocationCoordinate2D? { start ?? here }
     var engine: Engine? { cellEngine ?? service.engine }
+    var regionEngine: Engine? { service.engine }  // the installed region's graph, for voice and typed trips
 
     /// The route, the request it was made with and the part still ahead, for stops along the route (LB-063). nil without a route.
     var alongRoute: (route: Route, request: RouteRequest, from_m: Double)? {
