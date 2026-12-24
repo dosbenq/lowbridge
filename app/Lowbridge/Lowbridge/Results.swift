@@ -65,8 +65,8 @@ final class PlaceResults {
 
     private func fit() {
         guard !hits.isEmpty else { return }
-        // the nearest dozen and where you are, so one far match does not zoom the map out to another town
-        var coords = hits.prefix(8).map(\.coord)
+        // every pin and where you are, except that one far match does not zoom the map out to another town
+        var coords = hits.map(\.coord)
         if let here = model.here, coords.contains(where: { Self.metres($0, here) < 30_000 }) {
             coords.removeAll { Self.metres($0, here) >= 30_000 }
             coords.append(here)
@@ -75,7 +75,10 @@ final class PlaceResults {
     }
 
     private func command(_ c: [CLLocationCoordinate2D]) -> CameraCommand {
-        CameraCommand(id: (model.camera?.id ?? 0) + 1, coords: c, bottom: sheetHeight + 60)  // the safe area and a pin's own size
+        // the list grows after the hits arrive, so its height comes from their number and not only from the last measurement;
+        // then the header, the safe area, the credits line and a pin's own size
+        let expected = min(CGFloat(hits.count) * 66 + 70, 260) + 150
+        return CameraCommand(id: (model.camera?.id ?? 0) + 1, coords: c, bottom: max(sheetHeight + 60, expected))
     }
 
     private static func metres(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
@@ -189,27 +192,37 @@ enum ResultPins {
             l.iconImageName = NSExpression(forKeyPath: "img")
             l.iconAllowsOverlap = NSExpression(forConstantValue: true)
             l.iconIgnoresPlacement = NSExpression(forConstantValue: true)
-            l.symbolSortKey = NSExpression(forKeyPath: "order")  // the selected pin on top, then the first results
+            l.iconAnchor = NSExpression(forConstantValue: "bottom")  // the tail marks the place: your arrow there hides only that
+            l.symbolSortKey = NSExpression(forKeyPath: "order")  // the nearest always on top, then the selected (larger, so it rings it)
             style.addLayer(l)
         }
         var features: [MLNPointFeature] = []
         for (i, c) in o.coords.enumerated() {
             let on = o.selected == i
-            let name = "result-\(i)-\(on)-\(o.tint.light)"
-            if style.image(forName: name) == nil { style.setImage(pin(i + 1, o.tint, selected: on), forName: name) }
+            // places a block or so apart land on top of each other: each later one steps to the side, so every number shows
+            let here = CLLocation(latitude: c.latitude, longitude: c.longitude)
+            let under = min(2, o.coords[..<i].filter { here.distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude)) < 250 }.count)
+            let name = "result-\(i)-\(on)-\(under)-\(o.tint.light)"
+            if style.image(forName: name) == nil { style.setImage(pin(i + 1, o.tint, selected: on, step: under), forName: name) }
             let f = MLNPointFeature(); f.coordinate = c
-            f.attributes = ["img": name, "index": i, "order": on ? 1000 : 500 - i]
+            f.attributes = ["img": name, "index": i, "order": i == 0 ? 2000 : on ? 1000 : 500 - i]
             features.append(f)
         }
         src.shape = MLNShapeCollectionFeature(shapes: features)
     }
 
-    private static func pin(_ n: Int, _ tint: Theme.Token, selected: Bool) -> UIImage {
+    private static func pin(_ n: Int, _ tint: Theme.Token, selected: Bool, step: Int) -> UIImage {
         let d: CGFloat = selected ? 42 : 30, pad: CGFloat = 4
-        return UIGraphicsImageRenderer(size: CGSize(width: d + pad * 2, height: d + pad * 2)).image { ctx in
-            let r = CGRect(x: pad, y: pad, width: d, height: d)
+        let tail: CGFloat = 8
+        let shift = CGFloat(step) * 56  // the image is centred on the place: empty space on the left moves the pin right by half of it
+        return UIGraphicsImageRenderer(size: CGSize(width: d + pad * 2 + shift, height: d + pad + tail)).image { ctx in
+            let r = CGRect(x: pad + shift, y: pad, width: d, height: d)
             ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.35).cgColor)
-            UIColor.white.setFill(); UIBezierPath(ovalIn: r).fill()
+            UIColor.white.setFill()
+            let point = UIBezierPath()
+            point.move(to: CGPoint(x: r.midX - 7, y: r.maxY - 3)); point.addLine(to: CGPoint(x: r.midX + 7, y: r.maxY - 3))
+            point.addLine(to: CGPoint(x: r.midX, y: r.maxY + tail)); point.close(); point.fill()
+            UIBezierPath(ovalIn: r).fill()
             ctx.cgContext.setShadow(offset: .zero, blur: 0, color: nil)
             UIColor(hex: tint.light).setFill(); UIBezierPath(ovalIn: r.insetBy(dx: selected ? 4 : 2.5, dy: selected ? 4 : 2.5)).fill()
             let s = "\(n)" as NSString
