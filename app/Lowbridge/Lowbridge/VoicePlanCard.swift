@@ -82,6 +82,9 @@ private struct PlanCardView: View {
             header
             if let a = plan.arrive { arrival(a) }
             stopRows
+            if let w = card.warning {
+                Label(w, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.secondary).foregroundStyle(Theme.act.color)
+            }
             ForEach(Array(plan.conflicts.enumerated()), id: \.offset) { _, c in conflict(c) }
             if plan.conflicts.isEmpty { ForEach(plan.notes, id: \.self) { Text($0).font(Theme.Text.secondary).foregroundStyle(.secondary) } }
             buttons

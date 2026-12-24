@@ -34,6 +34,8 @@ public struct PreparedSentence: Sendable {
 public struct ParsedTrip: @unchecked Sendable {
     public var request: [String: Any]
     public var raw: [String: Any]
+    /// The driver asked to stop somewhere and no stop came out of it: the app says so instead of planning without it.
+    public var missedStop = false
     public var destinationQuery: String? { (request["destination"] as? [String: Any])?["query"] as? String }
     public var stopCount: Int { (request["stops"] as? [[String: Any]])?.count ?? 0 }
     public var data: Data { (try? JSONSerialization.data(withJSONObject: request, options: [.sortedKeys])) ?? Data("{}".utf8) }
@@ -84,7 +86,9 @@ public enum NarrowParser {
                                                                whereByRule: true, recover: true)]
         var raw: [String: Any] = ["destination": StopRules.rawPlace(answer.destination), "stops": StopRules.rawStops(answer.stops)]
         for (k, v) in s.times.json { request[k] = v; raw[k] = v }
-        return ParsedTrip(request: request, raw: raw)
+        var trip = ParsedTrip(request: request, raw: raw)
+        trip.missedStop = trip.stopCount == 0 && StopRules.asksForStop(destinationWords: place.words, utterance: s.utterance)
+        return trip
     }
 
     /// Sentence in, trip out. Throws `VoiceParseError`.

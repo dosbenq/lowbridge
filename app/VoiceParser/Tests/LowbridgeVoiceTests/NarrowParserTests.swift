@@ -32,6 +32,16 @@ final class NarrowParserTests: XCTestCase {
         XCTAssertEqual(t.stopCount, 0, "an avoid phrase is not a stop")
     }
 
+    func testAStopThatCannotBePlacedIsFlagged() async throws {
+        let dropped = try await NarrowParser.parse("Take me to Maple Street Library and stop for a widget",
+                                                   model: answer("Maple Street Library", stops: [("thingamajig", .place, "")]))
+        XCTAssertEqual(dropped.stopCount, 0); XCTAssertTrue(dropped.missedStop)
+        let charging = try await NarrowParser.parse("Drive to Maple Street Library and stop to charge", model: answer("Maple Street Library"))
+        XCTAssertEqual(stops(charging).map { $0["query"] as? String }, ["ev_charging"]); XCTAssertFalse(charging.missedStop)
+        let plain = try await NarrowParser.parse("Take me to Maple Street Library", model: answer("Maple Street Library"))
+        XCTAssertFalse(plain.missedStop)
+    }
+
     func testInventedStopIsDropped() async throws {
         let t = try await NarrowParser.parse("Take me to Maple Street Library", model: answer("Maple Street Library", stops: [("Birchwood Diner", .place, "")]))
         XCTAssertEqual(t.stopCount, 0)
