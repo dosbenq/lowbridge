@@ -67,7 +67,7 @@ final class PlaceResults {
             }
             if let p = model.arrivalSession.parked { add("Your car", "Parked", .init(latitude: p.latitude, longitude: p.longitude), within: Self.walkSavedWithin_m) }
             for e in PlacesStore.shared.places.displayEntries { add(e.place.name, e.kind, e.place.coord, within: Self.walkSavedWithin_m) }
-            let r = await PlaceSearch.shared.search("park", near: here, limit: 40)
+            let r = await PlaceSearch.shared.search("park ", near: here, limit: 40)  // a whole word: as a prefix, parking lots fill the answer
             guard !Task.isCancelled else { return }
             let parks = r.hits.filter { !$0.failed && Self.isPark($0.name) }.sorted { Self.metres($0.coord, here) < Self.metres($1.coord, here) }
             for h in parks.prefix(12) { add(h.name, "Park", h.coord, within: Self.walkParksWithin_m) }
