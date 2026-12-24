@@ -5,19 +5,18 @@ import SwiftUI
 /// A search opened from Home: what to start with, and (for Set Home / Set Work) where the pick goes.
 struct HomeSearch {
     let id = UUID()
-    var text = ""
     var prompt = "Search destination"
     var choose: ((Place) -> Void)?
 }
 
-/// The kinds of place offered on Home. `query` is a phrase the search knows, the same as typing it.
+/// The kinds of place offered on Home. Each query is a phrase the search knows, the same as typing it.
 struct HomeCategory: Identifiable {
-    let id: String, title: String, symbol: String, query: String, tint: Theme.Token
+    let id: String, title: String, symbol: String, queries: [String], tint: Theme.Token
     static let all: [HomeCategory] = [
-        .init(id: "food", title: "Food and drink", symbol: "fork.knife", query: "restaurant", tint: Theme.catFood),
-        .init(id: "grocery", title: "Groceries", symbol: "cart.fill", query: "grocery", tint: Theme.catGrocery),
-        .init(id: "fuel", title: "Fuel", symbol: "fuelpump.fill", query: "gas station", tint: Theme.catFuel),
-        .init(id: "things", title: "Things to do", symbol: "ticket.fill", query: "museum", tint: Theme.catThings),
+        .init(id: "food", title: "Food and drink", symbol: "fork.knife", queries: ["restaurant"], tint: Theme.catFood),
+        .init(id: "grocery", title: "Groceries", symbol: "cart.fill", queries: ["grocery"], tint: Theme.catGrocery),
+        .init(id: "fuel", title: "Fuel", symbol: "fuelpump.fill", queries: ["gas station"], tint: Theme.catFuel),
+        .init(id: "things", title: "Things to do", symbol: "ticket.fill", queries: ["museum", "theater", "zoo"], tint: Theme.catThings),
     ]
 }
 
@@ -27,6 +26,7 @@ struct HomeSheet: View {
     var model: RouteModel
     var voice: VoicePlanner
     var search: (HomeSearch) -> Void
+    var browse: (HomeCategory) -> Void
     var planTrip: () -> Void
     @State private var small = UserDefaults.standard.string(forKey: "homeSheet") == "small"  // `-homeSheet small`: tests that tap the map
     private let store = PlacesStore.shared
@@ -60,7 +60,7 @@ struct HomeSheet: View {
                 Text("What do you need?").font(Theme.Text.heading).accessibilityAddTraits(.isHeader)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                     ForEach(HomeCategory.all) { c in
-                        tile(c.title, symbol: c.symbol, tint: c.tint, id: c.id) { search(HomeSearch(text: c.query)) }
+                        tile(c.title, symbol: c.symbol, tint: c.tint, id: c.id) { browse(c) }
                     }
                     tile("Plan a trip", symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", tint: Theme.catTrip, id: "trip", action: planTrip)
                 }

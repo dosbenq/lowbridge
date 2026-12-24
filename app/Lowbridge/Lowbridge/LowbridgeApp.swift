@@ -62,6 +62,7 @@ struct MapScreen: View {
     @State private var trip = TripScreenState.shared  // PL-8
     @State private var world = WorldCoverage.shared  // WW-19: is the map looking somewhere search and routing do not cover
     @State private var picker = PlacePick.shared  // NAV-21: the place card
+    @State private var results = PlaceResults.shared  // pins on the map and the list under it
     @State private var search: HomeSearch?  // the search opened from Home
     @State private var showHelp = false
     @State private var homeHeight: CGFloat = 0  // the map opens with your position above the sheet
@@ -84,6 +85,7 @@ struct MapScreen: View {
                 .overlay(alignment: .bottom) { bottomControls }
                                 .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
+                .onChange(of: model.route != nil) { _, has in if has { results.close() } }  // a route: the results are done
                 .onChange(of: model.navigating) { if model.navigating { pen.active = false } }  // PL-1: the map is the driver's again
                 .task { pen.launchDemo() }  // PL-1
                 .task { if TripScreenState.launchOpen { trip.open() } }  // PL-8
@@ -109,7 +111,7 @@ extension MapScreen {
     /// Nothing is chosen yet and nothing else has the bottom of the screen: the Home sheet's time.
     private var homeIdle: Bool {
         !model.navigating && model.route == nil && model.destination == nil && !model.busy && model.error == nil
-            && picker.current == nil && !pen.active && !voice.isActive && !model.addingStop
+            && picker.current == nil && !pen.active && !voice.isActive && !model.addingStop && !results.active
     }
 
     private var mapMenu: some View {
@@ -128,9 +130,10 @@ extension MapScreen {
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 if let s = search {
-                    SearchBar(model: model, autoFocus: true, initialText: s.text, onDone: { search = nil }, choose: s.choose, prompt: s.prompt)
+                    SearchBar(model: model, autoFocus: true, onDone: { search = nil }, choose: s.choose, prompt: s.prompt,
+                              results: { results.show($0, $1, selected: $2) })
                         .id(s.id)
-                } else if homeIdle {
+                } else if homeIdle || (results.active && picker.current == nil && model.route == nil && !model.addingStop) {
                     HStack(alignment: .top) {
                         DrivingHelpButton { showHelp = true }
                         if showFPS { fpsButton }
@@ -178,8 +181,12 @@ extension MapScreen {
                 EmptyView()
             } else if picker.current != nil && !model.navigating && !model.searching {
                 PlaceCard(pick: picker, model: model).padding(.horizontal, 8)  // NAV-21: replaces the route panel while a place is open
+            } else if results.active && !model.navigating && model.route == nil && !model.busy && model.error == nil && !model.addingStop {
+                ResultsSheet(results: results, model: model) { picker.show(hit: $0) }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { results.sheetHeight = $0 }
             } else if homeIdle {
-                HomeSheet(model: model, voice: voice, search: { search = $0 }, planTrip: { trip.open() })
+                HomeSheet(model: model, voice: voice, search: { search = $0 },
+                          browse: { c in results.start(.init(title: c.title, symbol: c.symbol, tint: c.tint, queries: c.queries)) }, planTrip: { trip.open() })
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { homeHeight = $0 }
             } else {
                 RoutePanel(model: model).padding(.horizontal, 8)
@@ -211,7 +218,9 @@ extension MapScreen {
               onLongPress: { model.longPress($0) }, onTap: { picker.tap($0) }, pin: picker.current.map(\.coord), onChoose: { model.choose($0) },
               onLocation: { NavBackground.shared.deliver($0, into: model) },  // LB-092: dropped while a simulated drive runs
               marker: model.positionMarker,
-              pen: pen.overlay, bottomCover: homeHeight)
+              pen: pen.overlay, bottomCover: homeHeight,
+              results: .init(coords: results.hits.map(\.coord), selected: results.selected, tint: results.kind?.tint ?? Theme.catTrip, version: results.version),
+              onResult: { picker.clear(); results.select($0) })
     }
 }
 

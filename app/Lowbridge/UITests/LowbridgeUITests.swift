@@ -95,11 +95,32 @@ final class CoreFlowTests: LowbridgeUITestCase {
         field.typeText("Durham Bulls")
         let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Durham Bulls Athletic Park'")).firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 20), "search result for Durham Bulls")
-        hit.tap()
+        hit.tap()  // the hits become pins and a list, with this one selected
+        let directions = app.buttons["results-directions"]
+        XCTAssertTrue(directions.waitForExistence(timeout: 10), "Directions on the selected result")
+        directions.tap()
         waitStatus(["route=1"], timeout: 60)
         XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 10), "Start on the route sheet")
         XCTAssertTrue(app.staticTexts["To Durham Bulls Athletic Park"].exists, "destination line")
         XCTAssertTrue(app.buttons["Clear route"].exists)
+    }
+
+    /// A category tile lists places with pins; a row selects, and Close goes back to Home.
+    func testCategoryResults() {
+        launch()
+        waitStatus(["engine=ready"], timeout: 120)
+        app.buttons["tile-fuel"].tap()
+        let first = app.buttons["result-0"]
+        XCTAssertTrue(first.waitForExistence(timeout: 20), "a fuel result")
+        shot("results-fuel")
+        first.tap()
+        XCTAssertTrue(app.buttons["results-directions"].waitForExistence(timeout: 10), "Directions on the selected row")
+        app.buttons["results-details"].tap()
+        XCTAssertTrue(app.buttons["placeCardDirections"].waitForExistence(timeout: 10), "the place card")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 10), "back to the results")
+        app.buttons["results-close"].tap()
+        XCTAssertTrue(whereTo.waitForExistence(timeout: 10), "back to Home")
     }
 
     /// 3. Start guidance from the route sheet, see the maneuver card, mute state, and end it.

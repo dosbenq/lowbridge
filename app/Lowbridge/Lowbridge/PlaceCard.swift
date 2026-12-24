@@ -92,6 +92,13 @@ final class PlacePick {
 
     func clear() { lookup?.cancel(); current = nil; version += 1 }
 
+    /// "Details" on a search result: the same card as a tap on the map.
+    func show(hit: PlaceSearch.Hit) {
+        var p = PickedPlace(kind: .poi, lat: hit.coord.latitude, lon: hit.coord.longitude, name: hit.name, category: nil)
+        p.credit = hit.credit
+        show(p)
+    }
+
     private func show(_ p: PickedPlace) {
         lookup?.cancel()
         current = p; version += 1

@@ -32,6 +32,8 @@ struct MapView: UIViewRepresentable {
         var marker: PositionMarker?  // NAV-17: the dead-reckoned position, or a simulated GPX drive's
         var pen = PenOverlay()  // PL-1: freehand sketch capture (SketchPen.swift)
         var bottomCover: CGFloat = 0  // the Home sheet's height: the first position fix is centred above it
+        var results = ResultPins.Overlay()  // what a search found, as numbered pins
+        var onResult: (Int) -> Void = { _ in }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -94,6 +96,8 @@ struct MapView: UIViewRepresentable {
         let old = c.route
         c.route = route
         if old.version != route.version, let style = map.style { c.drawRoute(style) }
+        if old.results.version != route.results.version, let style = map.style { ResultPins.draw(style, route.results) }
+        if let i = route.results.selected, i != old.results.selected, route.results.coords.indices.contains(i) { c.reveal(map, route.results.coords[i]) }
         c.lanes.update(map, route.lanes)
         if route.recenterTick != old.recenterTick { c.recenter(map) }
         if let p = route.follow { if p != old.follow { c.follow(map, p) } } else if old.follow != nil { c.unfollow(map) }
@@ -152,6 +156,7 @@ struct MapView: UIViewRepresentable {
         @objc func tap(_ g: UITapGestureRecognizer) {
             guard let map = g.view as? MLNMapView, !route.pen.enabled else { return }
             let p = g.location(in: map), box = CGRect(x: p.x - 16, y: p.y - 16, width: 32, height: 32)
+            if let i = map.visibleFeatures(in: box, styleLayerIdentifiers: [ResultPins.layer]).first?.attribute(forKey: "index") as? Int { route.onResult(i); return }
             if let i = map.visibleFeatures(in: box, styleLayerIdentifiers: ["route_alt"]).first?.attribute(forKey: "index") as? Int { route.onChoose(i); return }
             route.onTap(map.tapTarget(at: p))  // NAV-21: a POI, building or road opens the place card
         }
@@ -180,6 +185,7 @@ struct MapView: UIViewRepresentable {
             runScriptedGesture(map)
             reportView(map)
             drawRoute(style)
+            ResultPins.draw(style, route.results)
             lanes.reapply(style)  // LB-068
             PenMapLayer.install(style)  // PL-1
             penLayer.draw(style, route.pen)
@@ -229,6 +235,16 @@ struct MapView: UIViewRepresentable {
         func mapView(_ mapView: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
             if let l = userLocation?.location { route.onLocation(l) }
             centreOnUser(mapView)
+        }
+
+        /// A selected result the list or the search bar covers is moved into view; one already in sight stays put.
+        func reveal(_ map: MLNMapView, _ c: CLLocationCoordinate2D) {
+            guard map.bounds.height > 0 else { return }
+            let free = map.bounds.inset(by: UIEdgeInsets(top: 120, left: 30, bottom: map.bounds.height * 0.45, right: 30))
+            let p = map.convert(c, toPointTo: map)
+            guard !free.contains(p) else { return }
+            let centre = CGPoint(x: map.bounds.midX + p.x - free.midX, y: map.bounds.midY + p.y - free.midY)
+            map.setCenter(map.convert(centre, toCoordinateFrom: map), animated: true)
         }
 
         /// Once, at launch: the map comes to where you are, in the part the Home sheet leaves free. Not with `-camera` (tests,
