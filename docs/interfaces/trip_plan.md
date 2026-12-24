@@ -86,7 +86,7 @@ pick one.
 | `saved_place_missing` | "home" / "work" not in `savedPlaces` | none |
 | `no_route` | the engine found no route (its message is included, e.g. a vehicle limit) | none |
 | `invalid_request` | the request fails trip_request.md "Validation" | none |
-| `stop_unsupported` | an `ev_charging` stop (out of scope for v1); the stop is left out | `drop_stop` |
+| `stop_unsupported` | no longer produced (charger stops are planned, see below) | `drop_stop` |
 | `stop_not_found` | nothing of the category or brand on the way, or within 10 mi of the destination | `drop_stop` |
 | `stop_too_far` | the best one adds more than 10 min (or lies beyond `within_mi` of the destination); it is still in the plan | `drop_stop` |
 | `fuel_unreachable` | the fuel stop is beyond the safe range, or none was found within it | `fuel_first` (edit `order: best`, when the spoken order puts gas later), `use_stop` (the gas station nearest by road, if nearer) |
@@ -207,3 +207,10 @@ The solve times below are from a release build on the Mac, not the phone; re-mea
 NC search index (`data/m8`), all 60 LB-060 cases, and 5 runs after a warm-up give these per-case medians: median 52 ms, p90 116 ms,
 max 218 ms (`results/m7/LB-064.md`). The engine's one-time snap index build (1 s) is not included. The slowest case is vr-024: a
 fuzzy name (about 150 ms of searches), 8 engine routes, and 2 along-route searches.
+
+## Charging stops
+
+An `ev_charging` stop is planned like a gas stop: a charger on the way (never one tagged as not for public use), within the safe
+share of `fuel_range_mi` when a range is given (`is_fuel` is true for it, and the `fuel_*` / `range_short` conflicts apply). The notes
+give the charger's plugs and speed as far as the data has them, and say that the arrival time does not include charging. One stop only:
+no planning of several charges along a long trip, no charging time, no preference for fast chargers yet.

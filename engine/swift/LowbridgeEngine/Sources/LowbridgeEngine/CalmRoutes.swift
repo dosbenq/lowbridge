@@ -50,7 +50,7 @@ public struct HardCounts: Codable, Equatable {
 public struct CalmTradeoff: Codable, Equatable {
     /// `calm`: `routes[0]` is the calmer route and `routes[1]` the fastest. `fastest`: only the fastest came back, and `reason` says why.
     public var chosen: String
-    /// For `chosen == "fastest"`: `already_calm` (it has no hard turn), `no_calmer_route` (nothing has fewer), `over_cap` (every calmer route takes more than the cap longer), or `too_long` (the trip is over `max_fastest_s`, no calm search was made).
+    /// For `chosen == "fastest"`: `already_calm` (it has no hard turn), `no_calmer_route` (nothing has fewer), `over_cap` (every calmer route takes more than the cap longer), `too_long` (the trip is over `max_fastest_s`) or `low_memory` (a long trip on a phone with too little memory free): no calm search was made in the last two.
     public var reason: String?
     /// Seconds the chosen route takes over the fastest (0 when it is the fastest) and the most a calm route may take over it.
     public var extra_s: Double, cap_s: Double
@@ -73,9 +73,10 @@ public struct CalmParams: Codable, Equatable {
     public var ramp_s_per_km = 30.0, big_road_s_per_km = 3.0
     /// A calm route may take at most min(`max_extra_fraction` x the fastest time, `max_extra_s`) longer (a first guess, to be tuned).
     public var max_extra_fraction = 0.2, max_extra_s = 480.0
-    /// No calm search for a trip whose fastest route takes longer than this (2 hours, lowered from the first guess of 5 until the memory is measured on a phone): a second and third search over a whole-country join took up to twice the memory
-    /// and time of the plain route (results/nav/ND-6.md), and on a long trip the extra choices are mostly the same highway.
-    public var max_fastest_s = 7_200.0
+    /// No calm search for a trip whose fastest route takes longer than this (72 hours, so every drive in the contiguous US gets one). It was 2 hours,
+    /// from a measurement on a whole-country join with no long-trip thinning (results/nav/ND-6.md). With the app's settings, where long trips are
+    /// planned on thinned roads mapped from files, the calm search adds little memory (results/nav/ND-6b.md).
+    public var max_fastest_s = 259_200.0
     /// Strengths tried in order, strongest first; the first route that fits the cap and has fewer hard turns wins.
     public var strengths: [Double] = [1, 0.5, 0.25]
     public init() {}
@@ -144,6 +145,15 @@ extension Engine {
 
     func wantsCalm(_ req: RouteRequest) -> Bool {
         req.options?.calm == true && (req.waypoints ?? []).isEmpty && req.vehicle?.hgv != true && req.options?.intersection_costs != false
+    }
+
+    /// Marks an answer to a calm request whose easier route was not looked for: the fastest route stands, and `reason` says why.
+    func calmSkipped(_ resp: inout RouteResponse, reason: String) {
+        guard var f = resp.route else { return }
+        let counts = HardCounts(f.hard_turns), cap = min(calmParams.max_extra_fraction * f.duration_s, calmParams.max_extra_s)
+        f.tradeoff = CalmTradeoff(chosen: "fastest", reason: reason, extra_s: 0, cap_s: cap, fastest_duration_s: f.duration_s, fastest: counts, route: counts,
+                                  fewer: HardCounts(), strength: nil, summary: "A calmer route was not looked for: the phone is short of memory.")
+        resp.route = f; resp.routes = [f]
     }
 
     /// The fastest route and, if there is one inside the cap with fewer hard turns, a calmer one (ND-6). Runs under the request lock.

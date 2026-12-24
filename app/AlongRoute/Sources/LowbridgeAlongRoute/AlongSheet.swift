@@ -55,7 +55,9 @@ public enum AlongSheetModel {
         stops.map { AlongRow($0, side: RouteSide.side(of: $0, route: route), rangeStartM: rangeStartM) }
     }
 
-    public static func nothingText(query: StopQuery) -> String { "No \(query.label.lowercased()) within 10 minutes of your route" }
+    public static func nothingText(query: StopQuery) -> String {
+        "No \(query == .category("ev_charging") ? "EV charging" : query.label.lowercased()) within 10 minutes of your route"
+    }
 }
 
 public enum Side: String, Equatable { case left, right, onRoute }
@@ -70,6 +72,8 @@ public struct AlongRow: Equatable, Identifiable {
         id = s.id; stop = s; self.side = side; absoluteAlongM = rangeStartM + s.distance_along_route_m
     }
     public var title: String { stop.name }
+    /// A charger's plugs and speed as far as the data has them; nil for any other stop.
+    public var chargerLine: String? { stop.category == "ev_charging" ? ChargerInfo.line(ChargerDirectory.info(osm: stop.osm)) : nil }
     /// "+2 min": minutes the stop adds, the list's sort key (shown big on the row).
     public var minutesText: String { stop.detourLabel }
     /// "Gas station · Shell · 4.2 mi ahead · on the right".
@@ -90,7 +94,9 @@ public struct AlongRow: Equatable, Identifiable {
     }
     /// "Gas station · Shell · 4.2 mi ahead": the line under the name (the side is its own caption).
     public var subtitle: String { detail.components(separatedBy: " · ").dropLast().joined(separator: " · ") }
-    public var accessibilityText: String { "\(title), \(stop.on_route ? "on your route" : "adds \(minutesText.dropFirst())"), \(detail)" }
+    public var accessibilityText: String {
+        (["\(title), \(stop.on_route ? "on your route" : "adds \(minutesText.dropFirst())"), \(detail)"] + (chargerLine.map { [$0] } ?? [])).joined(separator: ", ")
+    }
 
     static func miles(_ m: Double) -> String {
         let mi = m / 1609.344

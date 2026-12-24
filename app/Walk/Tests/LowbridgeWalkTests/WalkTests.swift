@@ -235,6 +235,22 @@ final class WalkTests: XCTestCase {
         XCTAssertEqual(r.overview.map(\.text), ["The map shows no crosswalk or signal at 4 of the streets you cross. Look for one at each, and check traffic both ways before you step out."])
     }
 
+    func testTwoPlainCrossingsDoNotSayTheSameWarningTwice() async throws {
+        var t = Town()
+        let s = t.node(0, -20)
+        var line = [s]
+        for i in 0..<2 {
+            let j = t.node(0, Double(i) * 80), w = t.node(-50, Double(i) * 80), e = t.node(50, Double(i) * 80)
+            t.way(.residential, "Street \(i)", [w, j, e], bits: sidewalkYes)
+            line.append(j)
+        }
+        line.append(t.node(0, 100))
+        t.way(.footway, "", line)
+        let r = try await t.route((0, -20), (0, 100))
+        XCTAssertEqual(r.notes.filter { $0.kind == .crossing }.count, 2, "each is still said on the way")
+        XCTAssertEqual(r.overview.map(\.text), ["The map shows no crosswalk or signal at 2 of the streets you cross. Look for one at each, and check traffic both ways before you step out."])
+    }
+
     func testTrackerFollowsTheStepsAndSeesAStray() async throws {
         let r = try await crossroads().route((0, -90), (0, 90))
         var tracker = WalkTracker(route: r)
