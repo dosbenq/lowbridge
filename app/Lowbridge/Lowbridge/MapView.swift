@@ -109,6 +109,7 @@ struct MapView: UIViewRepresentable {
         if route.marker != old.marker { ApproxPositionLayer.update(map, route.marker) }  // NAV-17
         if route.homeTick != old.homeTick { c.centred = false }
         c.centreOnUser(map)
+        if route.onFoot != old.onFoot { map.compassViewMargins = CGPoint(x: 14, y: route.onFoot ? 120 : 68) }  // below the walk's step card
         VehicleUserLocationView.setDriving(route.followUser && !route.onFoot)  // the car only while driving; an arrow when idle
         VehicleUserLocationView.setGuiding(route.follow != nil || route.marker != nil)  // then the system dot is the small raw-fix dot
         c.puck?.estimated = route.marker?.approximate == true || UserDefaults.standard.bool(forKey: "debugMarkerEstimated")  // the debug flag shows the estimated look without a real dropout  // an estimated position is drawn orange and dashed, not as sure as a fix

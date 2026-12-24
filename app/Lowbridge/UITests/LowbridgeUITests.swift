@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 
 /// US-44: the core flows of the app on the simulator, with no network, no sound and no real map data.
@@ -676,5 +677,66 @@ private extension XCUIElement {
         let end = Date().addingTimeInterval(timeout)
         while Date() < end { if exists, check(label) { return true }; Thread.sleep(forTimeInterval: 0.5) }
         return false
+    }
+}
+
+/// Walking: the fixture's walking tiles (downtown Durham, `WalkTiles/`, cut by `make_walk_tiles.py`) are read from the folder, so
+/// these use no network either. The walker is moved with the simulator's location.
+final class WalkUITests: LowbridgeUITestCase {
+    static let tiles = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "WalkTiles").path
+
+    private func place(_ lat: Double, _ lon: Double) {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: lat, longitude: lon))
+    }
+
+    override func tearDown() {
+        place(36.004622, -78.919453)  // back to the start of the test drive, where the other tests expect to be
+        super.tearDown()
+    }
+
+    /// The end of the planned walk, from the status element.
+    private func walkEnd() throws -> (Double, Double) {
+        let value = try XCTUnwrap(status.value as? String)
+        let field = try XCTUnwrap(value.split(separator: " ").first { $0.hasPrefix("walkEnd=") })
+        let parts = field.dropFirst("walkEnd=".count).split(separator: ",").compactMap { Double($0) }
+        XCTAssertEqual(parts.count, 2, "a walk is planned: \(value)")
+        return (parts[0], parts[1])
+    }
+
+    /// Long-press a place, Walk, Start walking, get there, Done.
+    func testWalkToAPinAndArrive() throws {
+        place(35.9936, -78.9040)
+        launch(["-walkTiles", Self.tiles, "-camera", "35.9922,-78.9030,17", "-homeSheet", "small"])
+        waitStatus(["engine=ready", "walk=idle"], timeout: 120)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+        waitStatus(["card=pin"], timeout: 30)
+        app.buttons["placeCardWalk"].tap()
+        waitStatus(["walk=preview", "card=none", "route=0"], timeout: 60)
+        XCTAssertTrue(app.staticTexts["walk-summary"].waitForExistence(timeout: 10), "time and distance")
+        shot("walk-preview")
+        app.buttons["walk-start"].tap()
+        waitStatus(["walk=walking"], timeout: 10)
+        XCTAssertTrue(app.descendants(matching: .any)["walk-step"].firstMatch.waitForExistence(timeout: 10), "the next thing to do")
+        shot("walk-walking")
+        let end = try walkEnd()
+        place(end.0, end.1)
+        waitStatus(["walk=arrived"], timeout: 60)
+        XCTAssertTrue(app.staticTexts["walk-arrived"].exists)
+        shot("walk-arrived")
+        app.buttons["walk-done"].tap()
+        waitStatus(["walk=idle"], timeout: 10)
+    }
+
+    /// The arrival panel's "Walk there" plans the walk from the car, in the app.
+    func testWalkThereAfterADrive() {
+        launch(["-walkTiles", Self.tiles, "-route", Self.drive, "-simDrive", "1", "-simSpeed", "8"])
+        waitStatus(["arrived=1"], timeout: 360)
+        let walk = app.buttons["arrival-walk"]
+        XCTAssertTrue(walk.waitForExistence(timeout: 15))
+        walk.tap()
+        waitStatus(["walk=preview", "navigating=0"], timeout: 60)
+        XCTAssertTrue(app.buttons["walk-start"].waitForExistence(timeout: 10))
+        app.buttons["walk-close"].tap()
+        waitStatus(["walk=idle"], timeout: 10)
     }
 }

@@ -76,10 +76,10 @@ final class WalkSession {
 
     var line: [CLLocationCoordinate2D] { route?.coordinates.map { .init(latitude: $0.lat, longitude: $0.lon) } ?? [] }
 
-    /// A walk to `c` from the chosen start, else from where the phone is.
-    func plan(to c: CLLocationCoordinate2D, name: String?) {
+    /// A walk to `c` from the chosen start, else from where the phone is. `fromHere` leaves a chosen start out: the walk from the car.
+    func plan(to c: CLLocationCoordinate2D, name: String?, fromHere: Bool = false) {
         guard !model.navigating else { return }  // never while driving
-        let from = model.start ?? model.here
+        let from = fromHere ? model.here : model.start ?? model.here
         model.reset()  // a driving route and its pins give way to the walk
         PlacePick.shared.clear()
         PlaceResults.shared.close()
@@ -132,6 +132,7 @@ final class WalkSession {
 
     func start() {
         guard case .preview(let r) = phase else { return }
+        if model.freeDrive { model.toggleFreeDrive() }  // on foot now: no speed limit, road warnings or car marker
         tracker = WalkTracker(route: r)
         spoken = -1
         phase = .walking(r, nil)

@@ -48,6 +48,7 @@ struct UITestStatus: View {
     @State private var sim = SimDrive.shared
     @State private var pick = PlacePick.shared  // NAV-21
     @State private var along = AlongSheetStatus.shared  // NAV-25
+    @State private var walk = WalkSession.shared
     /// The route id when guidance began: a larger one later is a reroute.
     @State private var routeAtStart = -1
 
@@ -61,6 +62,17 @@ struct UITestStatus: View {
         }
     }
 
+    private var walkWord: String {
+        switch walk.phase {
+        case .idle: "idle"
+        case .planning: "planning"
+        case .preview: "preview"
+        case .walking: "walking"
+        case .arrived: "arrived"
+        case .failed: "failed"
+        }
+    }
+
     private var value: String {
         var ready = false
         if case .ready = model.engineState { ready = true }
@@ -70,6 +82,6 @@ struct UITestStatus: View {
             + "card=\(pick.current?.kind.rawValue ?? "none") start=\(model.start != nil ? 1 : 0) dest=\(model.destination != nil ? 1 : 0) "
             + "routes=\(model.routes.count) selected=\(model.selected) preview=\(model.previewFits.map { $0 ? "fits" : "cut" } ?? "none") "
             + "arrivalSide=\(model.arrivalSession.side?.rawValue ?? "none") parking=\(model.arrivalSession.statusWord) parked=\(model.arrivalSession.parked != nil ? 1 : 0) "
-            + "busy=\(model.busy ? 1 : 0) along=\(along.text) stops=\(model.stops.map(\.name).joined(separator: ";"))"
+            + "busy=\(model.busy ? 1 : 0) walk=\(walkWord) walkEnd=\(walk.route?.coordinates.last.map { "\($0.lat),\($0.lon)" } ?? "none") along=\(along.text) stops=\(model.stops.map(\.name).joined(separator: ";"))"
     }
 }

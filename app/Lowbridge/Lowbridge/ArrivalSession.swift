@@ -152,7 +152,7 @@ struct ArrivalPanel: View {
             .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("arrival-park-here")
             HStack(spacing: 8) {
                 if let d = a.destination {
-                    Button { let n = a.destinationName; model.stopNavigation(); WalkSession.shared.plan(to: d, name: n) } label: { Label("Walk there", systemImage: "figure.walk") }
+                    Button { let n = a.destinationName; model.stopNavigation(); WalkSession.shared.plan(to: d, name: n, fromHere: true) } label: { Label("Walk there", systemImage: "figure.walk") }
                         .buttonStyle(ArrivalButtonStyle(fill: Theme.catTrip)).accessibilityLabel("Walk the last bit").accessibilityIdentifier("arrival-walk")
                 }
                 Button("Done") { model.stopNavigation(); model.reset() }  // the trip is over: the route and its pin go
@@ -236,7 +236,7 @@ struct ParkedCarRow: View {
                     Text(p.note.isEmpty ? p.age(now: .now) : "\(p.age(now: .now)) · near \(p.note)").font(Theme.Text.minimum).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Button { WalkSession.shared.plan(to: .init(latitude: p.latitude, longitude: p.longitude), name: "Your car") } label: { Image(systemName: "figure.walk").minTap() }
+                Button { WalkSession.shared.plan(to: .init(latitude: p.latitude, longitude: p.longitude), name: "Your car", fromHere: true) } label: { Image(systemName: "figure.walk").minTap() }
                     .accessibilityLabel("Walk to your car")
                 Button { model.arrivalSession.forgetParked() } label: { Image(systemName: "xmark.circle.fill").minTap() }
                     .foregroundStyle(.secondary).accessibilityLabel("Forget where the car is")
