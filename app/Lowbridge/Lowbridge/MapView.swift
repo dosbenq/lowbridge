@@ -59,7 +59,7 @@ struct MapView: UIViewRepresentable {
         map.compassViewPosition = .topRight  // top-left holds the Driving help button; the menu button sits above the compass
         map.compassViewMargins = CGPoint(x: 14, y: 68)
         map.minimumZoomLevel = 0  // WW-3: the bundled world skeleton lets the map zoom out to the whole globe
-        map.maximumZoomLevel = Coordinator.freeMaxZoom
+        map.maximumZoomLevel = 19
         map.showsUserLocation = true  // the current (simulated) location is the default start
         let spy = TouchSpy(target: nil, action: nil)  // LB-097: a finger on the map holds off the auto-recenter
         spy.onTouch = { [weak c = context.coordinator] down in c?.touch(down: down) }
@@ -100,7 +100,6 @@ struct MapView: UIViewRepresentable {
         if old.results.version != route.results.version, let style = map.style { ResultPins.draw(style, route.results) }
         if let i = route.results.selected, i != old.results.selected, route.results.coords.indices.contains(i) { c.reveal(map, route.results.coords[i]) }
         c.lanes.update(map, route.lanes)
-        c.movePuck(map, toLane_m: route.lanes?.carOffset_m ?? 0)
         if route.recenterTick != old.recenterTick { c.recenter(map) }
         if let p = route.follow { if p != old.follow { c.follow(map, p) } } else if old.follow != nil { c.unfollow(map) }
         c.penLayer.setEnabled(route.pen.enabled, map, onStroke: route.pen.onStroke)
@@ -137,9 +136,6 @@ struct MapView: UIViewRepresentable {
         private var phase = "", benchStarted = false
         private var pinch: PinchBench?, reload: ReloadBench?
         var puck: VehicleMarkerView?
-        /// The puck's lateral offset from the route line (its estimated lane), eased from `from` to `to` since `start`.
-        private var laneShift = (from: 0.0, to: 0.0, start: 0.0)
-        static let freeMaxZoom = 19.0, followMaxZoom = 21.0  // the lane camera needs more than 19
         private var lastFix = 0.0
         /// LB-097: follow or free camera. The lane stage camera (LB-068) is part of `follow(_:_:)`, so it stops with it;
         /// anything else that moves the camera on a fix must also ask `camera.follows`.
@@ -293,13 +289,12 @@ struct MapView: UIViewRepresentable {
                 map.addSubview(v)
                 puck = v
                 map.userTrackingMode = .none
-                map.maximumZoomLevel = Self.followMaxZoom
                 if let style = map.style { setRouteWidth(style, Self.guidingWidth) }
                 map.setContentInset(UIEdgeInsets(top: map.bounds.height * 0.35, left: 0, bottom: 0, right: 0), animated: false, completionHandler: nil)
             }
             guard camera.follows else { puck?.isHidden = true; return }  // free mode: the map stays where the driver put it
             puck?.isHidden = false
-            placePuck(map)
+            puck?.center = CGPoint(x: map.bounds.midX, y: map.bounds.height * 0.35 + map.bounds.height * 0.65 / 2)
             let (across, pitch) = lanes.camera(dt: dt * 1.05)  // LB-068: toward the low lane camera in the lane stage (only while following, LB-097)
             let cam = MLNMapCamera(lookingAtCenter: p.snapped, acrossDistance: across, pitch: pitch, heading: p.bearing)
             if let ease {  // Recenter: ease back to the follow camera
@@ -307,35 +302,6 @@ struct MapView: UIViewRepresentable {
             } else {
                 map.setCamera(cam, withDuration: dt * 1.05, animationTimingFunction: CAMediaTimingFunction(name: .linear))
             }
-        }
-
-        /// The puck moves into its lane (or back to the route line) over about a second. The camera stays on the route.
-        func movePuck(_ map: MLNMapView, toLane_m m: Double) {
-            guard m != laneShift.to else { return }
-            let now = CACurrentMediaTime()
-            laneShift = (laneShift_m(at: now), m, now)
-            placePuck(map)
-        }
-
-        private func laneShift_m(at now: Double) -> Double {
-            let t = min(max(now - laneShift.start, 0), 1)
-            return laneShift.from + (laneShift.to - laneShift.from) * t * t * (3 - 2 * t)
-        }
-
-        /// The only place the puck is positioned: the camera's centre point, moved sideways by the lane offset at the map's
-        /// scale of this frame (the scale changes several times over while the camera goes into the lane view).
-        private func placePuck(_ map: MLNMapView) {
-            guard let puck else { return }
-            let anchor = CGPoint(x: map.bounds.midX, y: map.bounds.height * 0.35 + map.bounds.height * 0.65 / 2)
-            let m = laneShift_m(at: CACurrentMediaTime())
-            var x = anchor.x
-            if m != 0 {
-                let c = map.convert(anchor, toCoordinateFrom: map), right = (map.direction + 90) * .pi / 180
-                let side = CLLocationCoordinate2D(latitude: c.latitude + m * cos(right) / 111_195,
-                                                  longitude: c.longitude + m * sin(right) / (111_195 * cos(c.latitude * .pi / 180)))
-                x += map.convert(side, toPointTo: map).x - anchor.x
-            }
-            puck.center = CGPoint(x: x, y: anchor.y)
         }
 
         /// While navigating the route line is wider than on the free map (`w(k)` in Looks.swift, times `scale`).
@@ -396,8 +362,6 @@ struct MapView: UIViewRepresentable {
             if !camera.follows { setFree(false) }
             camera.reset(); lastProgress = nil; lastSnapped = nil
             puck?.removeFromSuperview(); puck = nil
-            laneShift = (0, 0, 0)
-            map.maximumZoomLevel = Self.freeMaxZoom
             if let style = map.style { setRouteWidth(style, 1) }
             map.setContentInset(.zero, animated: false, completionHandler: nil)
             let cam = map.camera; cam.pitch = 0; cam.heading = 0
@@ -428,7 +392,6 @@ struct MapView: UIViewRepresentable {
 
         func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
             let now = CACurrentMediaTime()
-            placePuck(mapView)
             pinch?.frame(now)
             if StreamBench.enabled { StreamBench.shared.frame(now) }
             bench?.mapFrames += 1

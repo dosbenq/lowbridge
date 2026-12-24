@@ -14,14 +14,12 @@ struct LaneStageOverlay: Equatable {
     var markers: [Marker] = []
     /// The dotted amber path from the car into the lane to be in; empty when there is no move to make or the lane is unknown.
     var path: [CLLocationCoordinate2D] = []
-    /// How far right of the route line the car is drawn, in its estimated lane; 0 (on the line) when the lane is unknown.
-    var carOffset_m = 0.0
     struct Marker: Equatable {
         var id: String, kind: RoadWarning.Kind, at: CLLocationCoordinate2D, bearing: Double
         static func == (a: Self, b: Self) -> Bool { a.id == b.id }
     }
     static func == (a: Self, b: Self) -> Bool {
-        a.id == b.id && a.showLanes == b.showLanes && a.carOffset_m == b.carOffset_m && a.markers == b.markers && a.path.count == b.path.count
+        a.id == b.id && a.showLanes == b.showLanes && a.markers == b.markers && a.path.count == b.path.count
             && zip(a.path, b.path).allSatisfy { $0.latitude == $1.latitude && $0.longitude == $1.longitude }
     }
 }
@@ -42,14 +40,8 @@ extension RouteModel {
         guard navigating, let s = laneStage, let cs = route?.lane_corridors, cs.indices.contains(s.corridorIndex) else { return nil }
         var o = LaneStageOverlay(id: "\(routeID)-\(s.maneuverIndex)", corridor: cs[s.corridorIndex], showLanes: s.showLanes)
         if s.showLanes { o.markers = laneStageMarkers.map { .init(id: $0.id, kind: $0.kind, at: .init(latitude: $0.location.latitude, longitude: $0.location.longitude), bearing: bearing(at: $0.location)) } }
-        var car: (point: GeoPoint, right_m: Double)?
-        if s.showLanes, let e = laneEstimate, let p = progress {
-            let targets = route?.lane_moments?.first(where: { $0.maneuver_index == s.maneuverIndex })?.target_lanes ?? []
-            car = LaneMove.carPosition(corridor: cs[s.corridorIndex], estimate: e, targetLanes: targets, snapped: p.snappedPoint, bearing: p.bearing)
-        }
-        o.carOffset_m = car?.right_m ?? 0
         if s.showLanes, let n = lanesToMove, let lane = laneEstimate?.lane, let p = progress {
-            o.path = LaneMove.path(corridor: cs[s.corridorIndex], from: car?.point ?? p.snappedPoint, move: n, current: lane).map { .init(latitude: $0.latitude, longitude: $0.longitude) }
+            o.path = LaneMove.path(corridor: cs[s.corridorIndex], from: p.snappedPoint, move: n, current: lane).map { .init(latitude: $0.latitude, longitude: $0.longitude) }
         }
         return o
     }
@@ -118,10 +110,9 @@ final class LaneStageDriver {
     }
 
     /// The lane camera. The prototype's chase camera (8 m up, 19 m behind, looking 34 m ahead) is about 81° of pitch;
-    /// MapLibre Native 7.1 stops at 60°, so the lane camera is 60°, about 22 m across at the car (about zoom 20; `MapView`
-    /// raises the zoom limit while following), where three lanes fill about half the width there and more below.
+    /// MapLibre Native 7.1 stops at 60°, so the lane camera is 60°, about 45 m across at the car (zoom 19).
     static let lanePitch = 60.0
-    static let laneAcross_m = 22.0
+    static let laneAcross_m = 45.0
 }
 
 /// MapLibre layers for a lane corridor (route.md "Lane corridors", LB-066): lane strips, target lanes in blue with
