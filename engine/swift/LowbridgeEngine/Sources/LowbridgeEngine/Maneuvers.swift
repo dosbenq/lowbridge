@@ -70,7 +70,7 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
                 let minor = close.allSatisfy { (g.flags($0.0) & EdgeFlag.link != 0 || g.roadClass($0.0) > g.roadClass(e)) && abs(turn) <= abs($0.1) }
                 // Both ways round a tram island or a traffic island meet again at once: nothing to choose.
                 let island = { sameRoad && close.allSatisfy { x in
-                    (g.label(x.0).name.isEmpty || g.label(x.0).name == lb.name) && g.flags(x.0) & EdgeFlag.link == 0 && rejoins(g, x.0, from: v, pieces[i...].map(\.e)) } }
+                    (g.label(x.0).name.isEmpty || g.label(x.0).name == lb.name) && g.flags(x.0) & EdgeFlag.link == 0 && rejoins(g, x.0, from: v, after: a, pieces[i...].map(\.e)) } }
                 type = lkA ? "fork" : (sameRoad && ((abs(turn) < 20 && onlyRamps) || minor) || island() ? nil : "keep")
             } else if lkA {
                 type = nil
@@ -174,22 +174,27 @@ func roadEnds(_ g: Graph, _ a: Int, partly: PartlyLoaded? = nil) -> Bool {
     return left && right
 }
 
-/// Does the road starting on edge `x` at node `from` come back to the route (`ahead`, its edges from the same node) within
-/// `islandM`? Both ways are then measured: the route's own way to the meeting point must be as short.
-func rejoins(_ g: Graph, _ x: Int, from: Int, _ ahead: [Int]) -> Bool {
-    var on: Set<Int> = [], run = 0.0
-    for e in ahead {
+/// Does the road starting on edge `x` at node `from`, reached over `after`, come back to the route (`ahead`, its edges from
+/// the same node) within `islandM`, by turns a car may make? Restrictions with a time or vehicle condition count as banned
+/// here: the side is then still said.
+func rejoins(_ g: Graph, _ x: Int, from: Int, after: Int, _ ahead: [Int]) -> Bool {
+    var on: [Int: Int?] = [:], run = 0.0  // node of the route -> the route's next edge from it
+    for (k, e) in ahead.enumerated() {
         run += g.lengthM(e)
         if run > islandM { break }
-        on.insert(g.target(e))
+        on.updateValue(k + 1 < ahead.count ? ahead[k + 1] : nil, forKey: g.target(e))
     }
-    var todo = [(e: x, d: g.lengthM(x))], seen: Set<Int> = [from]
-    while let (e, d) = todo.popLast() {
-        let n = g.target(e)
+    func legal(_ path: [Int], _ next: Int) -> Bool {
+        !g.bansTurn(path[path.count - 1], next, before: { k in k < path.count ? path[path.count - 1 - k] : nil })
+    }
+    guard legal([after], x) else { return false }
+    var todo = [(path: [after, x], d: g.lengthM(x))], seen: Set<Int> = [from]
+    while let (path, d) = todo.popLast() {
+        let e = path[path.count - 1], n = g.target(e)
         if d > islandM { continue }
-        if on.contains(n) { return true }
+        if let next = on[n] { if next.map({ legal(path, $0) }) ?? true { return true } }
         guard seen.insert(n).inserted else { continue }
-        todo += g.outEdges(n).filter { g.target($0) != g.source(e) }.map { (e: $0, d: d + g.lengthM($0)) }
+        todo += g.outEdges(n).filter { g.target($0) != g.source(e) && legal(path, $0) }.map { (path: path + [$0], d: d + g.lengthM($0)) }
     }
     return false
 }
