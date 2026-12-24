@@ -46,6 +46,13 @@ class LowbridgeUITestCase: XCTestCase {
         XCTAssertTrue(ok, "status never reached \(parts): last value \(status.exists ? "\(status.value ?? "")" : "(no status element)")", file: file, line: line)
     }
 
+    /// The route sheet's second view: tolls, costs, stops and the turns.
+    func openRouteDetails() {
+        let t = app.buttons["route-details-toggle"]
+        XCTAssertTrue(t.waitForExistence(timeout: 240), "the trip details button")
+        if t.label.hasPrefix("Trip details") { t.tap() }
+    }
+
     var whereTo: XCUIElement { app.buttons["where-to"] }
 
     func tapAboutInMenu() {
@@ -142,6 +149,7 @@ final class CoreFlowTests: LowbridgeUITestCase {
     func testTurnList() {
         launch(["-route", Self.drive])
         waitStatus(["route=1"], timeout: 120)
+        openRouteDetails()
         let turns = app.buttons["Turn by turn"].exists ? app.buttons["Turn by turn"] : app.staticTexts["Turn by turn"]
         XCTAssertTrue(turns.waitForExistence(timeout: 10), "turn list disclosure")
         turns.tap()
@@ -198,7 +206,7 @@ final class DriveTests: LowbridgeUITestCase {
         XCTAssertTrue(status.value is String && (status.value as! String).contains("parked=0"))
         app.buttons["arrival-park-here"].tap()
         waitStatus(["parked=1"], timeout: 10)
-        app.buttons["End"].tap()
+        app.buttons["arrival-done"].tap()
         waitStatus(["navigating=0", "route=0"], timeout: 15)
         let row = app.descendants(matching: .any)["parked-car-row"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), "the saved spot is offered with no route")
@@ -302,6 +310,7 @@ final class TollsUITests: LowbridgeUITestCase {
         app = XCUIApplication()
         app.launchArguments = ["-uiTest", "YES", "-voiceMuted", "YES", "-route", "41.8781,-87.6298,43.0389,-87.9065", "-camera", "42.4,-87.8,8"]
         app.launch()
+        openRouteDetails()
         let headline = app.staticTexts["toll-headline"]
         XCTAssertTrue(headline.waitForExistence(timeout: 240), "the toll card never appeared (cells fetch needs the network)")
         XCTAssertEqual(headline.label, "Tolls on this route")
@@ -498,6 +507,7 @@ final class AlongRouteUITests: LowbridgeUITestCase {
 
     func openSheet() {
         waitStatus(["route=1"], timeout: 120)
+        openRouteDetails()
         let b = app.buttons["along-route-button"].firstMatch
         XCTAssertTrue(b.waitForExistence(timeout: 20), "the along-route button")
         b.tap()
@@ -568,6 +578,7 @@ final class TripStopsUITests: LowbridgeUITestCase {
     /// Adds the first row of `chip` from the along-route sheet.
     func addStop(chip: String) {
         let before = (status.value as? String ?? "")
+        openRouteDetails()
         app.buttons["along-route-button"].firstMatch.tap()
         XCTAssertTrue(any("along-sheet").waitForExistence(timeout: 20))
         if chip != "fuel" { any("along-chip-\(chip)").tap() }
@@ -580,6 +591,7 @@ final class TripStopsUITests: LowbridgeUITestCase {
     }
 
     func openTrip() {
+        openRouteDetails()
         let b = app.buttons["trip-stops-button"]
         XCTAssertTrue(b.waitForExistence(timeout: 30), "the trip summary row")
         b.tap()

@@ -44,6 +44,35 @@ public enum Coaching {
         }
     }
 
+    /// The "Look for" card at a turn, for a coached driver to read at a glance: what to look for and check, a little more
+    /// than the spoken line. It never says that it is safe or clear to go; the driver decides. Nil: nothing to add.
+    public static func lookFor(type: String, modifier: String?, signal: Bool, stop: Bool, giveWay: Bool, inNYC: Bool) -> String? {
+        let side = modifier ?? ""
+        let right = side == "right" || side == "sharp right" || side == "slight right"
+        let left = side == "left" || side == "sharp left" || side == "slight left"
+        let first = stop ? "Stop fully at the line. " : giveWay ? "Slow down and yield. " : ""
+        switch type {
+        case "roundabout", "rotary": return "Yield to cars already in the circle. Look for people crossing."
+        case "merge": return "Signal. Match the traffic speed and check over your shoulder."
+        case "off ramp", "fork": return "Signal early and check the lane beside you."
+        case "turn", "end of road", "continue":
+            if side == "uturn" { return "Look for a No U-Turn sign. Yield to all traffic." }
+            if right && side != "slight right" {
+                if signal && inNYC { return "No right on red in New York City. On green, check for people crossing." }
+                if signal { return "If the light is red, stop. Look for a No Turn on Red sign. Check for people crossing, then cars from the left." }
+                return first + "Check for people crossing, then cars from the left."
+            }
+            if left && side != "slight left" {
+                if signal { return "Check the light. Yield to cars coming toward you and people crossing." }
+                return first + "Yield to cross traffic, oncoming cars and people crossing."
+            }
+            if signal && first.isEmpty { return "Check the light. Look for people crossing." }  // a bear at a signal
+            return first.isEmpty ? nil : first + "Look both ways for traffic and people."
+        default:
+            return first.isEmpty ? nil : first + "Look both ways for traffic and people."
+        }
+    }
+
     /// The line for a warning (script situations 4, 5, 6, 11, 13, 14), or nil when it needs no coaching.
     public static func warningLine(_ w: RoadWarning) -> String? {
         switch w.kind {
