@@ -9,6 +9,35 @@ final class ManeuverTests: XCTestCase {
         return try XCTUnwrap(r.route, "\(String(describing: r.error))")
     }
 
+    // OSM node 110227767. The last and first segments are just 3–4 m long and nearly tangent.
+    func testRoundedLeftOntoWissahickon() throws {
+        var f = Fixture()
+        f.nodes = [(40.0474099, -75.2066487), (40.0470925, -75.2069462),
+                   (40.0468155, -75.2067005), (40.0468650, -75.2073214)]
+        f.road(0, 1, 440, name: "West Allens Lane", shape: [(40.0471485, -75.2069173), (40.0471227, -75.2069369)])
+        f.road(1, 2, 385, name: "Wissahickon Avenue", shape: [(40.0470572, -75.2069494), (40.0470251, -75.2069380), (40.0469935, -75.2069124)])
+        // No other arm, no choice to make.
+        XCTAssertEqual(try route(f, f.nodes[0], f.nodes[2], "roundedBend").maneuvers[1].type, "continue")
+        f.road(1, 3, 410, name: "West Allens Lane", shape: [(40.0470850, -75.2069850), (40.0470703, -75.2070177),
+                                                          (40.0470480, -75.2070582), (40.0470125, -75.2071092)])
+        let m = try route(f, f.nodes[0], f.nodes[2]).maneuvers[1]
+        XCTAssertEqual(m.type, "turn")
+        XCTAssertEqual(m.modifier, "left")
+        XCTAssertEqual(m.instruction, "Turn left onto Wissahickon Avenue")
+        XCTAssertEqual(m.bearing_before_deg, 216, accuracy: 1)
+        XCTAssertEqual(m.bearing_after_deg, 146, accuracy: 1)
+        XCTAssertEqual(m.geometry_index, 3)
+    }
+
+    func testGentleBendAtNameChangeStaysStraight() throws {
+        var f = Fixture()
+        f.nodes = [(36, -79.001), (36, -79), (36.0004, -78.999), (35.9998, -78.999)]
+        f.road(0, 1, 900, name: "Main Street")
+        f.road(1, 2, 950, name: "Oak Street", shape: [(36, -78.99995)])
+        f.road(1, 3, 950, name: "Main Street", shape: [(35.99995, -78.99998)])
+        XCTAssertEqual(try route(f, f.nodes[0], f.nodes[2]).maneuvers[1].type, "continue")
+    }
+
     func testRefFormatting() {
         XCTAssertEqual(formatRef("I 40"), "I-40")
         XCTAssertEqual(formatRef(" US 70 Business West"), "US-70 Business W")

@@ -31,6 +31,7 @@ extension RouteError {
 
 /// What one request carries through `compute`: its cost model (reported in `meta.cost_model`) and its token. Local to the request.
 final class RequestContext {
+    var tollUnavoidable = false  // the ordinary route is being taken because avoiding its tolls would not save them (Engine.swift)
     var model = "base"
     var intersections = false  // turn and intersection costs applied (meta.intersection_costs)
     var calmScale: Double?  // ND-6: set while a calm search runs (CalmRoutes.swift)

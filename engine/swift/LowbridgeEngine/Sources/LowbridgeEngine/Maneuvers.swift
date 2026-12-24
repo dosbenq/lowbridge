@@ -27,7 +27,7 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
         if i > 0 {
             let a = pieces[i - 1].e, fa = g.flags(a), fb = g.flags(e)
             if i < startIdx.count { came[startIdx[i]] = a }
-            let before = lastBearing(pieces[i - 1].pts), after = firstBearing(pieces[i].pts)
+            var before = lastBearing(pieces[i - 1].pts), after = firstBearing(pieces[i].pts)
             let turn = angle(after - before)
             let v = g.target(a)
             // Other ways out of the junction (not the one taken, not straight back).
@@ -39,7 +39,7 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
             let refsA = Set(la.ref.split(separator: ";")), refsB = Set(lb.ref.split(separator: ";"))
             let sameRoad = (!la.name.isEmpty && la.name == lb.name) || !refsA.isDisjoint(with: refsB)
                 || (la.name + la.ref + lb.name + lb.ref).isEmpty
-            let mod = modifier(turn)
+            var mod = modifier(turn)
             var type: String? = nil
             if rbA && rbB {
                 if let k = inRoundabout { mans[k].roundabout_exit! += alts.filter { g.flags($0) & EdgeFlag.roundabout == 0 }.count }
@@ -78,6 +78,19 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
                 type = alts.isEmpty || abs(turn) < 45 ? nil : "turn"
             } else {
                 type = abs(turn) < 20 ? "continue" : "turn"
+                // A rounded corner can look straight over its last/first few metres. Only reconsider
+                // a name change when the street we came on actually goes on ahead as another arm.
+                if type == "continue", !alts.isEmpty, !la.name.isEmpty, !lb.name.isEmpty {
+                    let approach = (heading(pieces[i - 1].pts.reversed(), 20) + 180).truncatingRemainder(dividingBy: 360)
+                    let departure = heading(pieces[i].pts, 20)
+                    let bend = angle(departure - approach)
+                    if (45..<140).contains(abs(bend)), alts.contains(where: {
+                        g.label($0).name == la.name && abs(angle(heading(g.shape($0), 20) - approach)) < 30
+                    }) {
+                        type = "turn"; mod = modifier(bend)
+                        before = approach; after = departure
+                    }
+                }
             }
             if let t = type {
                 var m = mk(t, mod, i, before, after, e)
@@ -139,16 +152,17 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
     return mans
 }
 
+/// Direction of a polyline from its first point, `reach` metres out (its first segment at least).
+private func heading(_ pts: [LL], _ reach: Double) -> Double {
+    bearing(pts[0], pts.dropFirst().first { dist(pts[0], $0) >= reach } ?? pts[pts.count - 1])
+}
+
 /// Does the road driven on edge `a` stop in a T: a road leaving to the left and to the right, and none going on ahead?
 /// Every road at the junction counts, whichever way it may be driven: a one-way street ahead that flows towards the car is
 /// missing from the edges out, but the driver sees it. So does a crossroad piece under 40 m followed by a road going on
 /// (a staggered junction). In a graph joined from cells, false wherever a road may not be loaded. Roads the graph never
 /// holds (private, no access, tracks) are roads the driver cannot go on along.
 func roadEnds(_ g: Graph, _ a: Int, partly: PartlyLoaded? = nil) -> Bool {
-    /// Direction of a polyline from its first point, `reach` metres out (its first segment at least).
-    func heading(_ pts: [LL], _ reach: Double) -> Double {
-        bearing(pts[0], pts.dropFirst().first { dist(pts[0], $0) >= reach } ?? pts[pts.count - 1])
-    }
     /// The roads at node u, each as a polyline leaving u.
     func roads(_ u: Int) -> [(e: Int, other: Int, pts: [LL])] {
         g.outEdges(u).map { ($0, g.target($0), g.shape($0)) }
