@@ -59,11 +59,19 @@ TEST_PARKING = [
 ]
 
 
+# The Walk tile lists parks by `detail`, and the only one in the fixture (Duke Gardens) is past walking range of the test point.
+# One made-up park ~160 m from it, so the list has a park in it. Test data only.
+TEST_PARKS = [
+    {"id": 1999003, "kind": 3, "name": "UI test park", "context": "Durham 27701", "detail": "leisure=park",
+     "lat": 35.99500, "lon": -78.90350, "rank": 25, "osm": "w9990003"},
+]
+
+
 def main(out):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT / "tests/regression/durham.graph", out / "durham-ui.graph")
-    places = json.loads((ROOT / "app/TripPlanner/Tests/LowbridgeTripPlannerTests/Fixtures/durham_places.json").read_text())["places"] + TEST_PARKING
+    places = json.loads((ROOT / "app/TripPlanner/Tests/LowbridgeTripPlannerTests/Fixtures/durham_places.json").read_text())["places"] + TEST_PARKING + TEST_PARKS
     build_search(places, out / "durham-ui.search.sqlite")
     print(f"fixture in {out}: graph {(out / 'durham-ui.graph').stat().st_size} bytes, {len(places)} places")
 
