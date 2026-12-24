@@ -426,6 +426,19 @@ final class VoiceDriveAuditTests: XCTestCase {
         XCTAssertEqual(p.guide(route: 1, maneuvers: ms, step: 2, toStep_m: 5, speed_mps: 8, at: nil, arrivalSide: nil)?.text, "Turn left")
     }
 
+    func testLeavingAStopTheWayItWasReachedIsSaidOnce() {
+        var stop = man("arrive_waypoint", "Stop 1 ahead", dist: 0, secs: 0), leave = man("depart", "Head south", dist: 600, secs: 60)
+        stop.bearing_before_deg = 0; leave.bearing_after_deg = 178
+        let ms = [man("depart", "Head north", dist: 500, secs: 50), stop, leave, man("turn", "Turn left onto Main Street", dist: 300, secs: 30), man("arrive", "Destination ahead", dist: 0, secs: 0)]
+        var p = VoicePrompter()
+        XCTAssertEqual(p.guide(route: 1, maneuvers: ms, step: 3, toStep_m: 598, speed_mps: 4, at: nil, arrivalSide: nil)?.text, "Head back the way you came")
+        XCTAssertNil(p.guide(route: 1, maneuvers: ms, step: 3, toStep_m: 595, speed_mps: 4, at: nil, arrivalSide: nil))
+        var straight = ms
+        straight[2].bearing_after_deg = 10  // on the same way: nothing to say
+        p.stop()
+        XCTAssertNil(p.guide(route: 1, maneuvers: straight, step: 3, toStep_m: 598, speed_mps: 4, at: nil, arrivalSide: nil))
+    }
+
     func testAFarPromptThatWouldRunIntoTheTurnOneIsSkipped() {  // "In 350 feet, turn right onto Pickett Road", then the same at once
         func first(_ d: Double) -> String? {
             var p = VoicePrompter()

@@ -320,7 +320,22 @@ public struct VoicePrompter {
         let ahead = VoicePrompt.stages(type: m.type, legSpeed: legSpeed, speed: speed_mps, talk_s: Double(full.split(separator: " ").count) / 2.7,
                                        lanes: VoicePrompt.hasLanes(m)).first { $0.distance_m < d }
         let room_s = v > 0 ? max(d - (ahead?.distance_m ?? d), 0) / v : .infinity
-        return departing(ms[0], upcoming: upcoming, driven_m: before.distance_m - toStep_m, room_s: room_s, then: turn ?? long)  // one prompt a fix: a second would cut the first off
+        let out = departing(ms[0], upcoming: upcoming, driven_m: before.distance_m - toStep_m, room_s: room_s, then: turn ?? long)  // one prompt a fix: a second would cut the first off
+        return turningBack(ms, upcoming: upcoming, driven_m: before.distance_m - toStep_m, room_s: room_s, then: out)
+    }
+
+    private var turnedBack: Set<Int> = []
+    /// Leaving a stop against the way it was reached: "Head back the way you came", once, ahead of the first turn after the stop.
+    private mutating func turningBack(_ ms: [Maneuver], upcoming: Int, driven_m: Double, room_s: Double, then next: SpokenPrompt?) -> SpokenPrompt? {
+        guard !halted, upcoming >= 2, ms[upcoming - 1].type == "depart", ms[upcoming - 2].type == "arrive_waypoint",
+              driven_m < Self.departWithin_m, turnedBack.insert(upcoming - 2).inserted else { return next }
+        let change = abs((ms[upcoming - 1].bearing_after_deg - ms[upcoming - 2].bearing_before_deg).truncatingRemainder(dividingBy: 360))
+        guard min(change, 360 - change) >= 150 else { return next }
+        let head = "Head back the way you came"
+        let alone = SpokenPrompt(text: head, audible: !muted && !alertsOnly)
+        guard let next else { return alone }
+        guard next.text.hasPrefix("In ") || next.text.hasPrefix("Continue on ") else { return next }  // a turn that is due now comes first
+        return Double((head + " " + next.text).split(separator: " ").count) / 2.7 <= room_s ? SpokenPrompt(text: head + ". " + next.text, audible: next.audible) : alone
     }
 
     private var departed = false  // the way to start was said, or its moment passed; a reroute does not bring it back
@@ -344,7 +359,7 @@ public struct VoicePrompter {
     }
 
     /// Starts over for `route` (a reroute, or the first route): nothing spoken yet, and prompts are allowed again.
-    public mutating func reset(for route: Int = -1) { self.route = route; spoken = [:]; reassured = []; halted = false }
+    public mutating func reset(for route: Int = -1) { self.route = route; spoken = [:]; reassured = []; turnedBack = []; halted = false }
 
     /// Navigation ended: forget everything, what was said too.
     public mutating func stop() { reset(); said = [:]; departed = false }
