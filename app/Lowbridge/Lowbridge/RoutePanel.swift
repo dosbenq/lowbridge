@@ -55,17 +55,17 @@ struct RoutePanel: View {
                 if model.addingStop { Text("Search or long-press the map for a stop.").font(Theme.Text.secondary) }
                 if !model.searching {  // NAV-22: the details scroll in a short window, so the map keeps the route in view while choosing
                     ScrollView { VStack(alignment: .leading, spacing: 8) {
+                        if model.stretch == nil { TollCostCard(model: model, route: r) }  // NAV-12
                         CoachBriefing(model: model)  // ND-4: Beginner: what is on the route, with the rule cards
                         stopList(r)
                         if model.stretch == nil { SaveTripRow(model: model) }  // NAV-5
-                        if model.stretch == nil { TollCostCard(model: model, route: r) }  // NAV-12
                         ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
                             Label(w.message, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum).foregroundStyle(Theme.act.color)
                         }
                         RouteWarningSummary(model: model)  // LB-041: signs, crossings and vehicle limits on this route
                         sheetList(r)
                         VehicleChip(model: model)
-                    } }.frame(maxHeight: 110).accessibilityIdentifier("route-details")
+                    } }.frame(maxHeight: 140).accessibilityIdentifier("route-details")
                 }
             }
             if model.navigating, let n = model.stretchNote {  // NAV-1b: this is not the whole trip yet
@@ -77,7 +77,7 @@ struct RoutePanel: View {
             if let e = model.error { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.stop.color).font(Theme.Text.secondary) }
             if model.isPreparing { PreparingMap(model: model) }
             else if model.route == nil && !model.busy && model.error == nil { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
-            if let t = model.timing { Text(t).font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
+            if let t = model.timing, ProcessInfo.processInfo.arguments.contains("-fps") { Text(t).font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
