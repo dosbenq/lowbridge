@@ -74,6 +74,13 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
             }
             if let t = type {
                 var m = mk(t, mod, i, before, after, e)
+                // The exit number is the junction's, so both arms of a fork carry it. It names this arm only when this one is
+                // signed and the other arm with that number is not; otherwise "keep left to take exit 176A" may be the way past it.
+                if t == "fork" && !m.exit_ref.isEmpty {
+                    let twins = alts.filter { firstExitRef(g.label($0).exitRef) == m.exit_ref }
+                    let signed = { (x: Int) in !(g.label(x).destination + g.signs(x).ref + g.signs(x).street).isEmpty }
+                    if !twins.isEmpty && (!signed(e) || twins.contains(where: signed)) { m.exit_ref = "" }
+                }
                 if t == "keep" || t == "fork" || (t == "off_ramp" && abs(turn) < 45) {  // side relative to the nearest other branch
                     let other = altTurns.filter { abs($0) < 45 }.min { abs($0 - turn) < abs($1 - turn) } ?? 0
                     m.modifier = turn < other ? "slight_left" : "slight_right"
@@ -97,7 +104,7 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
     }
     var k = 1  // continuing straight onto an unnamed road or the road already driven says nothing: fold it back
     while k < mans.count - 1 {
-        guard mans[k].type == "continue", mans[k].road.isEmpty || mans[k].road == mans[k - 1].road else { k += 1; continue }
+        guard mans[k].type == "continue", mans[k].road.isEmpty || sameButDirection(mans[k].road, mans[k - 1].road) else { k += 1; continue }
         mans[k - 1].distance_m += mans[k].distance_m; mans[k - 1].duration_s += mans[k].duration_s
         mans.remove(at: k)
     }
@@ -152,6 +159,16 @@ func roadEnds(_ g: Graph, _ a: Int, partly: PartlyLoaded? = nil) -> Bool {
         }
     }
     return left && right
+}
+
+/// The same street name, but for a leading compass word: "West Carver Street" runs on as "East Carver Street". At least two
+/// words must be left, so "North Street" and "South Street" stay two streets.
+func sameButDirection(_ a: String, _ b: String) -> Bool {
+    func bare(_ s: String) -> String {
+        let w = s.split(separator: " ")
+        return w.count > 2 && ["North", "South", "East", "West"].contains(String(w[0])) ? w.dropFirst().joined(separator: " ") : s
+    }
+    return bare(a) == bare(b)
 }
 
 /// Signed turn angle in (-180, 180].

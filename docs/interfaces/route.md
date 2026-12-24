@@ -134,6 +134,10 @@ sharp left and right are `turn` with that modifier; fork keep left/right is `for
 | `roundabout` | `At the roundabout, take the <n>th exit[ onto <road>]` |
 | `arrive` | `Destination ahead` (shown while approaching; on arrival the app says `You have arrived`) |
 
+- **Exit number on a `fork`:** the number is the junction's, so both arms carry it. It is kept (in `exit_ref` and the
+  text) only when the arm taken is signed and the other arm with that number is not.
+- **Direction words:** a `continue` onto the same street with only the leading North / South / East / West changed is
+  folded into the maneuver before.
 - **End of road:** a left or right `turn` off a named street (road class 1-7, not a ramp) that stops in a T starts
   `At the end of the road, turn …`. Every road at the junction counts, one-way streets flowing towards the car too, and a
   staggered junction (under 40 m) does not count as an end. Private and no-access roads are not in the graph. In a graph

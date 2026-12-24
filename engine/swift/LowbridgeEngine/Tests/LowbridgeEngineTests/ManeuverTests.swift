@@ -68,6 +68,34 @@ final class ManeuverTests: XCTestCase {
         XCTAssertTrue(p.mayMiss(1, at))
     }
 
+    /// Both arms of a fork carry the junction's exit number: it is said only for the arm whose sign tells them apart.
+    func testForkExitNumberOnlyWhereItNamesTheArm() throws {
+        func fork(taken: String, other: String, otherExit: String = "7") throws -> String {
+            var f = Fixture(); f.signs = true
+            f.nodes = [(35.900, -78.900), (35.900, -78.895), (35.900, -78.890), (35.901, -78.885), (35.899, -78.885)]
+            f.edges.append(FxEdge(u: 0, v: 1, w: 30_000, lenDm: 4_500, flags: 1 << 10, roadClass: 0, ref: "I 40"))
+            f.edges.append(FxEdge(u: 1, v: 2, w: 20_000, lenDm: 4_500, flags: EdgeFlag.link | 1 << 10, roadClass: 0, exitRef: "6"))
+            f.edges.append(FxEdge(u: 2, v: 3, w: 20_000, lenDm: 4_600, flags: EdgeFlag.link | 1 << 10, roadClass: 0, dest: taken, exitRef: "7"))
+            f.edges.append(FxEdge(u: 2, v: 4, w: 20_000, lenDm: 4_600, flags: EdgeFlag.link | 1 << 10, roadClass: 0, dest: other, exitRef: otherExit))
+            f.edges.append(FxEdge(u: 0, v: 2, w: 900_000, lenDm: 9_000, flags: 1 << 10, roadClass: 0, ref: "I 40"))  // not used; keeps the ramps a fork
+            let r = try route(f, (35.900, -78.899), (35.90095, -78.88525), "fork\(taken)\(other)\(otherExit)")
+            return try XCTUnwrap(r.maneuvers.first { $0.type == "fork" }).instruction
+        }
+        XCTAssertEqual(try fork(taken: "", other: ""), "Keep left at the fork")
+        XCTAssertEqual(try fork(taken: "Raleigh", other: ""), "Keep left at the fork to take exit 7 toward Raleigh")
+        XCTAssertEqual(try fork(taken: "", other: "Cary"), "Keep left at the fork")
+        XCTAssertEqual(try fork(taken: "Raleigh", other: "Cary"), "Keep left at the fork toward Raleigh")
+        XCTAssertEqual(try fork(taken: "", other: "", otherExit: ""), "Keep left at the fork to take exit 7")
+    }
+
+    func testSameButDirection() {
+        XCTAssertTrue(sameButDirection("West Carver Street", "East Carver Street"))
+        XCTAssertTrue(sameButDirection("North Main Street", "Main Street"))
+        XCTAssertFalse(sameButDirection("North Street", "South Street"))
+        XCTAssertFalse(sameButDirection("Carver Street", "Main Street"))
+        XCTAssertFalse(sameButDirection("NC-147 N", "NC-147 S"))
+    }
+
     /// An unsigned ramp is "the <road> ramp"; a signed one keeps "for … toward …".
     func testRampWording() {
         XCTAssertEqual(instruction(man("on_ramp", "right"), ahead: "NC-147"), "Turn right onto the NC-147 ramp")
