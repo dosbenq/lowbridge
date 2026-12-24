@@ -1,17 +1,22 @@
 import MapLibre
 import SwiftUI
 
-/// The driver's own marker on the map: an arrow or a generic sedan / SUV seen from above, in a colour they pick, instead of a dot.
-/// No make or model is drawn: the shapes are generic on purpose (no maker's name, badge or trade dress).
+/// The driver's own marker on the map: an arrow or a generic sedan / SUV, in a colour they pick, instead of a dot.
+/// The cars are pictures rendered from our own 3D models (Artwork/car). No make or model is drawn: the shapes are generic on purpose (no
+/// maker's name, badge or trade dress).
 enum VehicleMarkerKind: String, CaseIterable, Identifiable {
     case arrow, sedan, suv
     var id: String { rawValue }
     var title: String { switch self { case .arrow: "Arrow"; case .sedan: "Sedan"; case .suv: "SUV" } }
-    var shape: CarPainter.Shape { switch self { case .arrow: .arrow; case .sedan: .sedan; case .suv: .suv } }
-    /// Points the picture takes on the screen: the shape and the room round it for the wheels and the shadow.
-    var size: CGSize { let s = CarPainter.size(shape); return CGSize(width: s.width + CarPainter.pad * 2, height: s.height + CarPainter.pad * 2) }
+    /// Points the marker takes on the screen. The car pictures have room round the car for its shadow.
+    func size(_ view: VehicleMarkerAngle) -> CGSize {
+        guard self != .arrow else { return CGSize(width: 30, height: 34) }
+        return view == .behind ? CGSize(width: 88, height: 88) : CGSize(width: 80, height: 80)
+    }
 }
-}
+
+/// Where the car is seen from: from behind, at the tilt of the guidance camera (55 to 60 degrees), or straight down, for a flat map.
+enum VehicleMarkerAngle: String { case behind = "chase", above = "top" }
 
 struct VehicleMarkerColor: Identifiable, Equatable {
     let name: String, hex: UInt32
@@ -30,20 +35,44 @@ enum VehicleMarkerSettings {
     static var key: String { "\(kind.rawValue)-\(color.name)" }
 }
 
-/// The marker as a picture, drawn pointing up (the nose at the top) so a rotation by the heading turns it onto the road (CarPainter.swift).
-/// `estimated`: the position is dead-reckoned, so it is orange and dashed, as the old estimate dot was orange.
+/// The marker as a picture pointing up (the nose at the top), so a rotation by the heading turns it onto the road.
+/// `estimated`: the position is dead-reckoned, so the marker is orange, see-through and has a dashed line round it.
 enum VehicleGlyph {
-    static func image(kind: VehicleMarkerKind, color: UIColor, ring: UIColor, estimated: Bool) -> UIImage {
-        UIGraphicsImageRenderer(size: kind.size).image { r in
-            let ctx = r.cgContext
-            CarPainter.paint(ctx, shape: kind.shape, color: rgb(color), rim: rgb(ring), estimated: estimated)
+    static func image(kind: VehicleMarkerKind, color: VehicleMarkerColor, angle: VehicleMarkerAngle, ring: UIColor, estimated: Bool) -> UIImage {
+        kind == .arrow ? arrow(color: color.ui, ring: ring, estimated: estimated) : car(kind, color, angle, estimated)
+    }
+
+    private static func car(_ kind: VehicleMarkerKind, _ color: VehicleMarkerColor, _ angle: VehicleMarkerAngle, _ estimated: Bool) -> UIImage {
+        guard let img = UIImage(named: "\(kind.rawValue)-\(angle.rawValue)-\(estimated ? "Orange" : color.name)") else { return UIImage() }
+        guard estimated else { return img }
+        let r = CGRect(origin: .zero, size: kind.size(angle))
+        return UIGraphicsImageRenderer(size: r.size).image { _ in
+            let around = UIBezierPath(ovalIn: r.insetBy(dx: angle == .behind ? 8 : 14, dy: angle == .behind ? 12 : 3))
+            UIColor.systemOrange.withAlphaComponent(0.18).setFill(); around.fill()
+            img.draw(in: r, blendMode: .normal, alpha: 0.6)
+            around.lineWidth = 2.5; around.setLineDash([6, 4], count: 2, phase: 0)
+            UIColor.systemOrange.setStroke(); around.stroke()
         }
     }
 
-    private static func rgb(_ c: UIColor) -> CarPainter.RGB {
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
-        c.getRed(&r, green: &g, blue: &b, alpha: nil)
-        return CarPainter.RGB(r, g, b)
+    /// The arrow, with room round it for its shadow.
+    private static func arrow(color: UIColor, ring: UIColor, estimated: Bool) -> UIImage {
+        let pad: CGFloat = 6, s = VehicleMarkerKind.arrow.size(.above)
+        let body = CAShapeLayer()
+        body.frame = CGRect(origin: .zero, size: s)
+        let p = UIBezierPath(), w = s.width, h = s.height
+        p.move(to: CGPoint(x: w / 2, y: 0)); p.addLine(to: CGPoint(x: w, y: h)); p.addLine(to: CGPoint(x: w / 2, y: h * 0.74)); p.addLine(to: CGPoint(x: 0, y: h))
+        p.close()
+        body.path = p.cgPath
+        body.fillColor = (estimated ? UIColor.systemOrange.withAlphaComponent(0.75) : color).cgColor
+        body.strokeColor = ring.cgColor
+        body.lineWidth = 2.5
+        body.lineDashPattern = estimated ? [4, 3] : nil
+        body.shadowColor = UIColor.black.cgColor; body.shadowOpacity = 0.35; body.shadowRadius = 3; body.shadowOffset = CGSize(width: 0, height: 1)
+        return UIGraphicsImageRenderer(size: CGSize(width: w + pad * 2, height: h + pad * 2)).image { ctx in
+            ctx.cgContext.translateBy(x: pad, y: pad)
+            body.render(in: ctx.cgContext)
+        }
     }
 }
 
@@ -54,10 +83,15 @@ final class VehicleMarkerView: UIView {
     private var shown = 0.0
     /// Set while not driving: a plain arrow, whatever marker the driver picked for the road.
     var idle = false { didSet { if idle != oldValue { settingsChanged() } } }
+    /// Seen from behind on the tilted guidance map, from above on the flat one.
+    var angle = VehicleMarkerAngle.above { didSet { if angle != oldValue { settingsChanged() } } }
+    private let picture = UIImageView()
     private var kind: VehicleMarkerKind { idle ? .arrow : VehicleMarkerSettings.kind }
 
     override init(frame: CGRect) {
-        super.init(frame: CGRect(origin: .zero, size: VehicleMarkerSettings.kind.size))
+        super.init(frame: CGRect(origin: .zero, size: VehicleMarkerSettings.kind.size(.above)))
+        picture.contentMode = .center
+        addSubview(picture)
         isUserInteractionEnabled = false
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: VehicleMarkerView, _) in v.rebuild() }
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged), name: VehicleMarkerSettings.changed, object: nil)
@@ -67,19 +101,16 @@ final class VehicleMarkerView: UIView {
 
     @objc private func settingsChanged() {
         let c = center
-        bounds = CGRect(origin: .zero, size: kind.size)
+        bounds = CGRect(origin: .zero, size: kind.size(angle))
         center = c
         rebuild()
     }
 
     private func rebuild() {
-        subviews.forEach { $0.removeFromSuperview() }
         let ring = Theme.puckRing.ui.resolvedColor(with: traitCollection)
-        let img = VehicleGlyph.image(kind: VehicleMarkerSettings.kind, color: VehicleMarkerSettings.color.ui, ring: ring, estimated: estimated)
-        let v = UIImageView(image: img)
-        v.frame = bounds
-        addSubview(v)
-        isAccessibilityElement = true
+        picture.image = VehicleGlyph.image(kind: kind, color: VehicleMarkerSettings.color, angle: angle, ring: ring, estimated: estimated)
+        picture.sizeToFit()
+        picture.center = CGPoint(x: bounds.midX, y: bounds.midY)
         accessibilityLabel = estimated ? "Your approximate position" : "Your position"
     }
 
@@ -155,7 +186,7 @@ struct VehicleMarkerPicker: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            Preview(key: "\(kind)-\(color)").frame(maxWidth: .infinity, minHeight: 64)
+            Preview(key: "\(kind)-\(color)").frame(maxWidth: .infinity, minHeight: 92)
         } header: { Text("Your marker on the map") } footer: { Text("Generic shapes: they point the way you are heading.") }
         .onChange(of: kind) { NotificationCenter.default.post(name: VehicleMarkerSettings.changed, object: nil) }
         .onChange(of: color) { NotificationCenter.default.post(name: VehicleMarkerSettings.changed, object: nil) }
@@ -165,7 +196,7 @@ struct VehicleMarkerPicker: View {
         let key: String  // changes with the choice, so the view is asked to update
         final class Holder: UIView {
             let marker = VehicleMarkerView(frame: .zero)
-            override init(frame: CGRect) { super.init(frame: frame); addSubview(marker) }
+            override init(frame: CGRect) { super.init(frame: frame); marker.angle = .behind; addSubview(marker) }
             required init?(coder: NSCoder) { fatalError() }
             override func layoutSubviews() { super.layoutSubviews(); marker.center = CGPoint(x: bounds.midX, y: bounds.midY) }
         }
