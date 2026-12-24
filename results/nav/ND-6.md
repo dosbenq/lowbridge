@@ -26,6 +26,8 @@ What was built: [docs/interfaces/calm.md](../../docs/interfaces/calm.md). Values
 - Most calm routes come from avoiding highway merges, then left turns across traffic. A city trip rarely has one: either the fastest has none, or every other way is slower than the cap.
 - 24 of 48 national and 67 of 107 NC trips stay on the fastest. Whether that is too few calm routes for a Beginner is for the test drive: the knobs are `CalmParams`.
 
+Note: the 107 + 49 runs above were made before the 5-hour limit below was added, so any of them whose fastest route is over 5 hours would now return the fastest with `too_long`.
+
 ## Cost: a long trip on graph cells
 
 On a whole-country join the second and third searches are expensive. Two 670 km to 1,150 km trips, release build on the Mac, plain against `--calm`:
