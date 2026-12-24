@@ -373,7 +373,7 @@ case "calibrate":
         if n % 10 == 9 { print("\(n + 1)/\(trips.count)"); fflush(stdout) }
     }
 case "batch":
-    // lowbridge-cells batch <cells dir> <trips.json> [--config c] [--maxkm n]: NAV-7. Routes every trip of the file and prints one JSON line each
+    // lowbridge-cells batch <cells dir> <trips.json> [--config c] [--maxkm n] [--calm]: NAV-7 (--calm: ND-6, ask for the Beginner route). Routes every trip of the file and prints one JSON line each
     // (status, error, distance, time, snapped ends, warnings, maneuver kinds, the route's edges as [way id, source osm id, target osm id,
     // road class, metres, flags], cell stats, seconds, peak RSS), for scripts/nav/us_sanity.py, which runs one trip per process.
     let store = try CellStore(root: URL(fileURLWithPath: a[2]))
@@ -385,6 +385,7 @@ case "batch":
             let o = t["origin"] as! [String: Double], d = t["destination"] as! [String: Double]
             var req = RouteRequest(origin: Coordinate(lat: o["lat"]!, lon: o["lon"]!), destination: Coordinate(lat: d["lat"]!, lon: d["lon"]!))
             req.departure_time = DEPART; req.options = RouteOptions(cost_model: "base")
+            if a.contains("--calm") { req.options?.calm = true }  // ND-6: the Beginner route; the row then carries `tradeoff`
             if t["mode"] as? String == "truck" { req.vehicle = truck }
             var row: [String: Any] = ["id": t["id"] as? String ?? "?", "config": config.description]
             let t0 = Date()
@@ -399,6 +400,7 @@ case "batch":
                 }
                 if let route = resp.route, let g = r.lastGraph {
                     row["distance_m"] = route.distance_m; row["duration_s"] = route.duration_s
+                    if let t = route.tradeoff, let d = try? JSONEncoder().encode(t), let o = try? JSONSerialization.jsonObject(with: d) { row["tradeoff"] = o }
                     row["snap_o"] = [route.snapped_origin.lat, route.snapped_origin.lon]; row["snap_d"] = [route.snapped_destination.lat, route.snapped_destination.lon]
                     row["geometry"] = route.geometry.coordinates
                     row["warnings"] = route.warnings.map { ["code": $0.code, "way": $0.osm_way_id.map { Int($0) } ?? 0, "msg": $0.message] as [String: Any] }

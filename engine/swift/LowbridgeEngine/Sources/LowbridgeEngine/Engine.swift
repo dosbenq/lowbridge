@@ -104,6 +104,8 @@ public final class Engine {
     /// Constants of the turn and intersection model (TurnCosts.swift); setting them rebuilds the model on next use.
     public var intersectionParams: IntersectionParams { didSet { intersectionModel = nil } }
     var intersectionModel: IntersectionModel?
+    /// Values of the calm profile (`options.calm`, CalmRoutes.swift).
+    public var calmParams = CalmParams() { didSet { intersectionModel?.calmVariants = [:]; intersectionModel?.calmCostCache = [] } }
     /// The turn and intersection model for `intersectionParams`: built by `prepare()`, else on first use (about 1 s on the NC graph).
     public var intersections: IntersectionModel {
         if let m = intersectionModel { return m }
@@ -202,7 +204,7 @@ public final class Engine {
         let t0 = DispatchTime.now().uptimeNanoseconds
         var resp: RouteResponse
         let ctx = RequestContext(cancel: cancel)
-        do { let c = try compute(req, ctx); resp = RouteResponse(status: "ok", route: c.route, meta: Meta(graph: info, compute_ms: 0)); resp.routes = c.routes }
+        do { let c = try (wantsCalm(req) ? computeCalm(req, ctx) : compute(req, ctx)); resp = RouteResponse(status: "ok", route: c.route, meta: Meta(graph: info, compute_ms: 0)); resp.routes = c.routes }
         catch let e as RouteError { resp = RouteResponse(status: "error", error: e, meta: Meta(graph: info, compute_ms: 0)) }
         catch { resp = RouteResponse(status: "error", error: RouteError(code: "internal", message: "\(error)"), meta: Meta(graph: info, compute_ms: 0)) }
         resp.meta.cost_model = ctx.model
@@ -260,6 +262,11 @@ public final class Engine {
         if avoid.any { o.searchCosts = avoidCosts(avoid, base: o.choice ?? o.costs) }  // Avoid.swift
         if !o.hgv, let t = o.turns, let base = o.searchCosts ?? o.costs, let p = t.preferenceCosts(base) { o.searchCosts = p }  // NAV-3: minor roads, route choice only
         if let t = req.traffic { applyTraffic(t, req, &o, ctx) }  // LB-199: live speeds and closures on top (Traffic.swift)
+        if let s = ctx.calmScale, let t = o.turns, !o.hgv, let base = o.searchCosts ?? o.costs {  // ND-6: heavier costs on hard turns, for choosing only (CalmRoutes.swift)
+            let v = t.calmVariant(calmParams, strength: s)
+            o.searchCosts = v.calmCosts(base, calmParams, strength: s)
+            o.turns = v
+        }
         var vf = VehicleFilter(graph, req.vehicle, at: departure)
         vf.partlyLoaded = partlyLoaded
         let vehBlocks = vf.blocks(req.vehicle == nil ? condEdges : limitEdges)
@@ -290,6 +297,7 @@ public final class Engine {
         var o = setup.o
         let (fallback, avoid, vf, vehBlocks) = (setup.fallback, setup.avoid, setup.vf, setup.vehBlocks)
         let chosenBy = o.choice ?? o.costs  // the times the search compares
+        let reportTurns = ctx.calmScale != nil ? intersections : o.turns  // times and hard turns are the ordinary model's, also for a calm search (ND-6)
         func ex(_ e: Int) -> Int64 { o.searchCosts.map { Int64($0.wt[e]) - Int64(chosenBy?.wt[e] ?? graph.weightMs(e)) } ?? 0 }  // penalty on edge e
         // `o` closes what this vehicle may not use at the departure time; `free` ignores that, for the detour comparison.
         guard let so = snap(req.origin, o), let sd = snap(req.destination, o) else {
@@ -382,15 +390,15 @@ public final class Engine {
             var found = r
             if o.searchCosts != nil { found.costMs -= r.edges.reduce(0) { $0 + ex($1) } }  // avoid penalties are not travel time
             if let e = r.edges.first, let p = pen[e] { found.costMs -= p }  // a U-turn start was chosen: report the real time
-            if o.choice != nil, let c = o.costs {  // chosen by other times: read the time of this path from the reported ones
-                let turns = o.turns?.pathTurns(r.edges) ?? [], last = r.edges.count - 1
+            if o.choice != nil || ctx.calmScale != nil, let c = o.costs {  // chosen by other times: read the time of this path from the reported ones
+                let turns = reportTurns?.pathTurns(r.edges) ?? [], last = r.edges.count - 1
                 found.costMs = r.edges.enumerated().reduce(0) { sum, x in
                     let a = x.offset == 0 ? startFrac[x.element] ?? 0 : 0, b = x.offset == last ? endFrac[x.element] ?? 1 : 1
                     return sum + c.partMs(x.element, a, max(a, b)) + (x.offset < turns.count ? turns[x.offset] : 0)
                 }
             }
             var route = build(found, startFrac, endFrac, so, sd, units: opt?.units ?? "imperial", costs: ctx.traffic?.typical ?? o.costs,  // LB-199: maneuvers at typical speeds
-                               turns: o.turns, vf: vf)
+                               turns: reportTurns, vf: vf)
             if addTripConstant, let c = o.costs { route.duration_s = ((route.duration_s + c.tripConstantS) * 1000).rounded() / 1000 }  // per-trip constant, see speeds.md
             if opt?.lane_corridors == true { route.lane_corridors = laneCorridors(graph, route) }  // LaneCorridor.swift (LB-066)
             var extra: [Warning] = warn + dest
@@ -460,7 +468,8 @@ public final class Engine {
             for (k, pt) in p.pts.enumerated() where !(k == 0 && !coords.isEmpty) { coords.append(pt) }
         }
         func C(_ p: LL) -> Coordinate { Coordinate(lat: (p.lat * 1e6).rounded() / 1e6, lon: (p.lon * 1e6).rounded() / 1e6) }
-        let mans = maneuvers(g, pieces, startIdx, coords, costs: costs, turnMs: turnMs)
+        var mans = maneuvers(g, pieces, startIdx, coords, costs: costs, turnMs: turnMs)
+        let hard = turns.map { hardTurns($0, edges: pieces.map(\.e), startIdx: startIdx, coords: coords, &mans) }  // ND-5
         var warnings: [Warning] = []
         for (s, what) in [(so, "Origin"), (sd, "Destination")] where s.dist > 100 {
             warnings.append(Warning(code: "far_snap", message: "\(what) snapped \(Int(s.dist)) m away to the nearest road",
@@ -473,6 +482,6 @@ public final class Engine {
                      geometry: LineString(coordinates: coords.map { [($0.lon * 1e6).rounded() / 1e6, ($0.lat * 1e6).rounded() / 1e6] }),
                      snapped_origin: C(so.point), snapped_destination: C(sd.point), maneuvers: mans, warnings: warnings,
                      speed_limits: limits, road_features: feats, edge_ids: pieces.map(\.e), start_offset_m: (a0 * g.lengthM(pieces[0].e) * 100).rounded() / 100,
-                     lane_moments: laneMoments(mans, reach: laneReach(g, mans, pieces, startIdx)), tolls: tollInfo(pieces))
+                     lane_moments: laneMoments(mans, reach: laneReach(g, mans, pieces, startIdx)), tolls: tollInfo(pieces), hard_turns: hard)
     }
 }

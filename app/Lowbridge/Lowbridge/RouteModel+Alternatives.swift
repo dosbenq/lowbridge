@@ -27,9 +27,9 @@ extension RouteModel {
     func routeOnCurrent(_ o: CLLocationCoordinate2D, _ d: CLLocationCoordinate2D, heading: Double? = nil, via: [Coordinate], alternatives: Int = 0,
                         traffic: TrafficOverlay?, cancel: RouteService.Cancel) async -> RouteResponse? {
         if cellEngine == nil {
-            return await service.route(o, d, vehicle: vehicle.request, options: avoid.request, heading: heading, via: via, alternatives: alternatives, traffic: traffic, cancel: cancel).0
+            return await service.route(o, d, vehicle: vehicle.request, options: planOptions, heading: heading, via: via, alternatives: alternatives, traffic: traffic, cancel: cancel).0
         }
-        var req = service.request(o, d, vehicle: vehicle.request, options: avoid.request, heading: heading, via: via)
+        var req = service.request(o, d, vehicle: vehicle.request, options: planOptions, heading: heading, via: via)
         req.traffic = traffic
         if alternatives > 0 { req.options?.alternatives = alternatives }
         return await CellDirections.shared.routeLoaded(req, on: cellEngine, cancel: cancel)?.0
@@ -45,14 +45,14 @@ extension RouteModel {
         let t0 = CACurrentMediaTime()
         var wide: (engine: Engine, matcher: MapMatcher?, traffic: (overlay: TrafficOverlay, observed: Double)?)?
         if let old = cellEngine {
-            var req = service.request(o, d, vehicle: vehicle.request, options: avoid.request, heading: nil, via: [])
+            var req = service.request(o, d, vehicle: vehicle.request, options: planOptions, heading: nil, via: [])
             req.options?.alternatives = 3
             guard let (_, w) = await CellDirections.shared.alternatives(req, cancel: cancel), mine == seq, !cancel.isCancelled, !navigating else { await CellDirections.shared.discardWide(); return }
             let moved = traffic.map { (w.translate($0.overlay, from: old), $0.observed) }  // edge ids of the wider graph
             let m = await Task.detached(priority: .userInitiated) { w.makeMatcher() }.value
             wide = (w, m, moved)
         }
-        var rq = service.request(o, d, vehicle: vehicle.request, options: avoid.request, heading: nil, via: [])
+        var rq = service.request(o, d, vehicle: vehicle.request, options: planOptions, heading: nil, via: [])
         rq.options?.alternatives = 3
         if let w = wide {
             rq.traffic = w.traffic.flatMap { TrafficExpiry.current($0.overlay, observed: $0.observed, expires: trafficExpires, now: Date().timeIntervalSince1970) }
@@ -60,7 +60,7 @@ extension RouteModel {
         let resp: RouteResponse?
         if let w = wide { resp = await CellDirections.shared.routeLoaded(rq, on: w.engine, cancel: cancel)?.0 }
         else if cellEngine != nil { resp = await CellDirections.shared.routeLoaded(rq, on: cellEngine, cancel: cancel)?.0 }
-        else { resp = await service.route(o, d, vehicle: vehicle.request, options: avoid.request, alternatives: 3, traffic: currentTraffic, cancel: cancel).0 }
+        else { resp = await service.route(o, d, vehicle: vehicle.request, options: planOptions, alternatives: 3, traffic: currentTraffic, cancel: cancel).0 }
         if let w = wide {
             guard mine == seq, !cancel.isCancelled, !navigating, let rs = resp?.routes ?? resp?.route.map({ [$0] }) else { await CellDirections.shared.discardWide(); return }
             matcher = w.matcher; matcher?.vehicle = vehicle.request; ahead = nil

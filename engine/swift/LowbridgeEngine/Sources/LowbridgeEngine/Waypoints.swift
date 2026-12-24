@@ -37,7 +37,7 @@ extension Engine {
 
     static func join(_ legs: [Route], stops: [Coordinate]) -> Route {
         var out = legs[0]
-        out.maneuvers = []; out.warnings = []; out.speed_limits = nil; out.road_features = nil; out.lane_moments = []; out.edge_ids = legs.allSatisfy { $0.edge_ids != nil } ? [] : nil
+        out.maneuvers = []; out.warnings = []; out.speed_limits = nil; out.road_features = nil; out.lane_moments = []; out.hard_turns = legs.allSatisfy { $0.hard_turns != nil } ? [] : nil; out.tradeoff = nil; out.edge_ids = legs.allSatisfy { $0.edge_ids != nil } ? [] : nil
         out.lane_corridors = legs[0].lane_corridors == nil ? nil : []  // LB-066: per leg, re-indexed below
         out.tolls = legs.allSatisfy { $0.tolls != nil } ? RouteTolls(has_toll: false, length_m: 0, segments: []) : nil  // NAV-12: legs' stretches, offset below
         var before = 0.0  // metres driven before this leg: limits and features are measured from the route start
@@ -60,6 +60,7 @@ extension Engine {
                 .map { var w = $0; w.maneuver_index = w.maneuver_index.map { $0 + out.maneuvers.count }; return w }
             out.lane_moments! += (l.lane_moments ?? []).map { var x = $0; x.maneuver_index += out.maneuvers.count; return x }
             if let lc = l.lane_corridors { out.lane_corridors = (out.lane_corridors ?? []) + lc.map { var x = $0; x.maneuver_index += out.maneuvers.count; return x } }
+            if let h = l.hard_turns, out.hard_turns != nil { out.hard_turns! += h.map { var x = $0; x.geometry_index += shift; x.maneuver_index = x.maneuver_index.map { $0 + out.maneuvers.count }; return x } }
             out.maneuvers += ms
             if let sl = l.speed_limits { out.speed_limits = (out.speed_limits ?? []) + sl.map { var x = $0; x.from_m += before; x.to_m += before; return x } }
             if let rf = l.road_features { out.road_features = (out.road_features ?? []) + rf.map { var x = $0; x.distance_m += before; return x } }
