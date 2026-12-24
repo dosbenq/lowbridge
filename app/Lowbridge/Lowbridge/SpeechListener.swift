@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import LowbridgeMic
 import Speech
 
 /// LB-065: one spoken sentence, recognized on the device (SFSpeechRecognizer with requiresOnDeviceRecognition; audio never goes
@@ -25,7 +26,8 @@ final class SpeechListener {
     static let silence_s = 1.6, maxSeconds = 20.0
 
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
-    private let engine = AVAudioEngine()
+    /// The microphone while listening, made anew each time (`MicCapture`).
+    private var capture: MicCapture?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var silenceTimer: Timer?
@@ -49,21 +51,14 @@ final class SpeechListener {
     func start(partial: @escaping (String) -> Void, end: @escaping (String) -> Void) throws {
         guard let recognizer, recognizer.isAvailable else { throw Failure.unavailable }
         guard recognizer.supportsOnDeviceRecognition else { throw Failure.notOnDevice }
-        stopEngine()
+        stopCapture()
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.requiresOnDeviceRecognition = true
         req.shouldReportPartialResults = true
         req.taskHint = .dictation
         do {
-            let s = AVAudioSession.sharedInstance()
-            try s.setCategory(.record, mode: .measurement, options: [.duckOthers])
-            try s.setActive(true)
-            let input = engine.inputNode
-            input.removeTap(onBus: 0)
-            input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { [weak req] buf, _ in req?.append(buf) }
-            engine.prepare()
-            try engine.start()
-        } catch { stopEngine(); throw Failure.audio("\(error.localizedDescription)") }
+            capture = try MicCapture(tap: Self.tap(into: req), lost: { [weak self] in self?.finish() })
+        } catch { throw Failure.audio("\(error.localizedDescription)") }
         request = req; heard = ""; finished = false; onPartial = partial; onEnd = end
         task = recognizer.recognitionTask(with: req) { [weak self] result, error in
             Task { @MainActor in
@@ -94,16 +89,18 @@ final class SpeechListener {
         finished = true
         silenceTimer?.invalidate(); limitTimer?.invalidate()
         request?.endAudio(); task?.cancel(); task = nil; request = nil
-        stopEngine()
+        stopCapture()
         let text = heard.trimmingCharacters(in: .whitespacesAndNewlines), end = onEnd
         onEnd = nil; onPartial = nil
         end?(text)
     }
 
-    /// Stops the microphone and gives the audio session back, so the spoken read-back and the guidance prompts start from a clean session.
-    private func stopEngine() {
-        if engine.isRunning { engine.stop() }
-        engine.inputNode.removeTap(onBus: 0)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    private func stopCapture() {
+        capture?.stop(); capture = nil
+    }
+
+    /// Built outside the main actor: the block runs on the audio thread.
+    private nonisolated static func tap(into req: SFSpeechAudioBufferRecognitionRequest) -> AVAudioNodeTapBlock {
+        { [weak req] buf, _ in req?.append(buf) }
     }
 }
