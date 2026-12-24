@@ -1,9 +1,20 @@
 {
   "images": [
     {
-      "filename": "sedan-chase-Purple@3x.png",
+      "filename": "sedan-chase-Purple-day@3x.png",
       "idiom": "universal",
       "scale": "3x"
+    },
+    {
+      "filename": "sedan-chase-Purple-night@3x.png",
+      "idiom": "universal",
+      "scale": "3x",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ]
     }
   ],
   "info": {

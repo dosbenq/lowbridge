@@ -1,7 +1,9 @@
-"""The car markers (NAV-26): a generic sedan and SUV, modelled here as smooth surfaces and rendered with Blender. No third-party model or
-texture and no maker's badge, so the pictures are the project's own.
+"""The markers on the map (NAV-26), rendered with Blender: an arrow, a generic sedan and a generic SUV modelled here, and a sports car from
+"Car Concept" (Eric Chadwick, (c) 2024 Darmstadt Graphics Group GmbH, CC BY 4.0, after a public domain model by Unity Fan), which is not kept in
+this repository: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept (CarConcept.glb, for `--model`).
+No car maker's badge or design is shown, and the model's own logos are left out.
 
-  Blender --background --factory-startup --python cars.py -- OUT_DIR [--size PX] [--samples N] [--kinds sedan,suv] [--views chase,top] [--colors Blue,Red] [--modes day,night]
+  Blender --background --factory-startup --python cars.py -- OUT_DIR --model CarConcept.glb [--size PX] [--samples N] [--kinds arrow,sport,sedan,suv] [--views chase,top] [--colors Blue,Red] [--modes day,night]
 
 The body is one surface: a cross-section (roof, roof edge, shoulder, flank, sill) swept along the car, each of its points following a smooth
 curve, so there are no flat facets or joins. Windows, lamps and shut lines are painted where a signed distance on that surface is positive.
@@ -248,20 +250,21 @@ def build(kind, night):
             for b, (yy, zz) in zip(sp.bezier_points, pts): b.co = (sx * .60, yy, zz); b.handle_left_type = b.handle_right_type = "AUTO"
             o = bpy.data.objects.new("rail", c); bpy.context.collection.objects.link(o); c.materials.append(mat("rail", (.25, .26, .28, 1), .3, 1.))
 
-def concept(night):
+def sport(night):
     """The Khronos "Car Concept" model (CC BY 4.0), without its logos, plate and interior, in this script's own materials."""
     bpy.ops.import_scene.gltf(filepath=opt("--model", ""))
     paint = mat("paint", (.5, 0, .25, 1), .28, .30, 1.)
     PAINT.append(next(n for n in paint.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"])
     black = mat("black", (.010, .011, .014, 1), .22, 0, 1.)
     trim, dark = mat("trim", (.010, .010, .012, 1), .5), mat("dark", (.004, .004, .005, 1), .8)
-    use = {"Paint 1": paint, "Paint 2": black, "Glass": mat("glass", (.006, .009, .014, 1), .04, 0, 1.), "Rim1": mat("rim", (.50, .52, .55, 1), .22, 1.),
+    use = {"Paint 1": paint, "Paint 2": black, "Glass": mat("glass", (.004, .006, .010, 1), .10, 0, .35), "Rim1": mat("rim", (.50, .52, .55, 1), .22, 1.),
            "Rim2": trim, "Tireside": trim, "Tiretread": dark, "Brakelight": mat("lamp", (.8, .004, .010, 1), .2, 0, 1., 7. if night else 1.6, (1, .015, .02, 1)),
            "Headlight": mat("head", (.9, .93, 1, 1), .1, 0, 1., 5. if night else .8), "Signallight": mat("signal", (.8, .004, .010, 1), .2, 0, 1., 4. if night else 1., (1, .015, .02, 1)), "Mirror": trim, "Disc": dark, "Brake": dark}
     turn = bpy.data.objects.new("turn", None); bpy.context.collection.objects.link(turn)
     for o in list(bpy.data.objects):
         if o.type == "MESH" and (o.name.startswith("Interior") or o.name in ("License Plate", "Engine")): bpy.data.objects.remove(o); continue
         if o.type == "MESH":
+            if o.name == "BodyTaillightsPanels": o.material_slots[0].material = use["Signallight"]; continue
             if o.name == "BodyRoofPanel": o.material_slots[0].material = paint; continue
             for sl in o.material_slots: sl.material = next((m for k, m in use.items() if sl.material and sl.material.name.startswith(k)), trim)
     bpy.context.view_layer.update()
@@ -281,7 +284,7 @@ def arrow(night):
     paint = mat("paint", (.5, 0, .25, 1), .26, .15, 1.); PAINT.append(next(n for n in paint.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"])
     white = mat("base", (.92, .94, .97, 1), .35, 0, .5, .25)
     def solid(k, z0, z1, ridge, m, bevel):
-        tip, side, notch = (0, 2.15 * k + .0), (1.62 * k, -1.75 * k), (0, -.95 * k)
+        tip, side, notch = (0, 2.55 * k), (1.38 * k, -1.95 * k), (0, -1.10 * k)
         o2 = [tip, side, notch, (-side[0], side[1])]
         v = [(x, y, z0) for x, y in o2] + [(tip[0], tip[1], z1), (side[0], side[1], z1), (notch[0], notch[1], z1 + ridge), (-side[0], side[1], z1)]
         f = [(0, 1, 2), (0, 2, 3), (4, 6, 5), (4, 7, 6)] + [(i, (i + 1) % 4, 4 + (i + 1) % 4, 4 + i) for i in range(4)]
@@ -290,7 +293,7 @@ def arrow(night):
         b = o.modifiers.new("b", "BEVEL"); b.width = bevel; b.segments = 6; b.limit_method = "ANGLE"; b.angle_limit = math.radians(12)
         for q in me.polygons: q.use_smooth = True
         o.modifiers.new("n", "WEIGHTED_NORMAL")
-    solid(1.0, .25, .42, 0, white, .10); solid(.80, .42, .55, .62, paint, .07)
+    solid(.70, .25, .38, 0, white, .07); solid(.56, .38, .47, .44, paint, .05)
 
 def scene(night):
     sc = bpy.context.scene; sc.render.engine = "CYCLES"
@@ -299,7 +302,7 @@ def scene(night):
         for d in pr.devices: d.use = d.type == "METAL"
         sc.cycles.device = "GPU"
     except Exception as e: print("CPU:", e)
-    sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = True; sc.cycles.transparent_max_bounces = 12
+    sc.cycles.samples = SAMPLES; sc.cycles.max_bounces = 5; sc.cycles.adaptive_threshold = .03; sc.cycles.use_denoising = True; sc.cycles.transparent_max_bounces = 12
     sc.render.film_transparent = True; sc.render.use_persistent_data = True
     sc.render.image_settings.file_format = "PNG"; sc.render.image_settings.color_mode = "RGBA"
     sc.view_settings.view_transform = "Standard"
@@ -317,9 +320,9 @@ def scene(night):
             if isinstance(v, (int, float)): q.default_value = v
             else: t.links.new(v, q)
         return n.outputs[0]
-    window = m2("MULTIPLY", m2("MULTIPLY", step("X", -.02, -.30), step("Z", .15, .55)), 1.9)
-    ahead = m2("MULTIPLY", m2("MULTIPLY", step("Y", .1, .7), step("Z", .30, .75)), .55)
-    edge = m2("MULTIPLY", m2("MULTIPLY", step("X", .45, .8), step("Z", .1, .4)), .8)
+    window = m2("MULTIPLY", m2("MULTIPLY", step("X", -.02, -.30), step("Z", .15, .55)), 5.5)
+    ahead = m2("MULTIPLY", m2("MULTIPLY", step("Y", .1, .7), step("Z", .30, .75)), 1.3)
+    edge = m2("MULTIPLY", m2("MULTIPLY", step("X", .45, .8), step("Z", .1, .4)), 2.2)
     total = m2("ADD", m2("ADD", window, ahead), m2("ADD", edge, .07))
     col = t.nodes.new("ShaderNodeVectorMath"); col.operation = "SCALE"; col.inputs[0].default_value = (.94, .97, 1.04); t.links.new(total, col.inputs["Scale"])
     t.links.new(col.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = .75 if night else 1.
@@ -340,12 +343,15 @@ def camera(view):
 
 def main():
     for mode in opt("--modes", "day").split(","):
-        for kind in opt("--kinds", "sedan,suv").split(","):
+        for kind in opt("--kinds", "arrow,sport,sedan,suv").split(","):
             bpy.ops.wm.read_factory_settings(use_empty=True); PAINT.clear()
-            scene(mode == "night"); {"concept": concept, "arrow": arrow}[kind](mode == "night") if kind in ("concept", "arrow") else build(kind, mode == "night")
+            scene(mode == "night"); {"sport": sport, "arrow": arrow}[kind](mode == "night") if kind in ("sport", "arrow") else build(kind, mode == "night")
             sc = bpy.context.scene
             for v in opt("--views", "chase,top").split(","):
                 camera(v); sc.render.resolution_x = sc.render.resolution_y = SIZE or {"chase": 480, "top": 264}[v]
+                ground = bpy.data.objects["ground"]; ground.hide_render = True; sc.cycles.samples = 8  # the marker alone, to tell it from its shadow (pack_cars.py)
+                sc.render.filepath = f"{OUT}/{kind}-{v}-mask.png"; bpy.ops.render.render(write_still=True)
+                ground.hide_render = False; sc.cycles.samples = SAMPLES
                 for name in opt("--colors", ",".join(COLORS)).split(","):
                     for c in PAINT: c.default_value = lin(COLORS[name])
                     sc.render.filepath = f"{OUT}/{kind}-{v}-{name}-{mode}.png"; bpy.ops.render.render(write_still=True)

@@ -33,9 +33,8 @@ enum ApproxPositionLayer {
 
     /// The marker the driver chose, as the two images the layer picks from (a fix, an estimate).
     static func registerImages(_ map: MLNMapView, _ style: MLNStyle) {
-        let ring = Theme.puckRing.ui.resolvedColor(with: map.traitCollection)
         for (name, est) in [(sure, false), (estimate, true)] {
-            style.setImage(VehicleGlyph.image(kind: VehicleMarkerSettings.kind, color: VehicleMarkerSettings.color, angle: .above, ring: ring, estimated: est), forName: name)
+            style.setImage(VehicleGlyph.image(kind: VehicleMarkerSettings.kind, color: VehicleMarkerSettings.color, angle: .above, traits: map.traitCollection, estimated: est), forName: name)
         }
     }
 

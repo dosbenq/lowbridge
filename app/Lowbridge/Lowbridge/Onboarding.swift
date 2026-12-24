@@ -167,6 +167,12 @@ struct LegalView: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 Link("TomTom", destination: URL(string: "https://www.tomtom.com")!)
             }
+            Section("Car on the map") {
+                Text("The sports car is rendered from \u{201C}Car Concept\u{201D} by Eric Chadwick, \u{00A9} 2024 Darmstadt Graphics Group GmbH, which is based on a public domain model by Unity Fan. We removed its logos, number plate and interior, changed its materials and rendered it as pictures. The other markers are our own.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Link("Car Concept (CC BY 4.0)", destination: URL(string: "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept")!)
+                Link("Creative Commons Attribution 4.0", destination: URL(string: "https://creativecommons.org/licenses/by/4.0/")!)
+            }
             Section("Software and fonts") {
                 NavigationLink("MapLibre Native (BSD 2-Clause)") { text("MapLibre Native", Self.maplibre) }
                 NavigationLink("Noto Sans (SIL OFL 1.1)") { text("Noto Sans", Self.notoOFL) }

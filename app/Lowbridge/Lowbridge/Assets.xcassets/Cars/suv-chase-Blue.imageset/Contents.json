@@ -1,9 +1,20 @@
 {
   "images": [
     {
-      "filename": "suv-chase-Blue@3x.png",
+      "filename": "suv-chase-Blue-day@3x.png",
       "idiom": "universal",
       "scale": "3x"
+    },
+    {
+      "filename": "suv-chase-Blue-night@3x.png",
+      "idiom": "universal",
+      "scale": "3x",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ]
     }
   ],
   "info": {
