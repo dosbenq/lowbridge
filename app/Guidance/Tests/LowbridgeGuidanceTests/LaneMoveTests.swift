@@ -44,6 +44,37 @@ final class LaneMoveTests: XCTestCase {
         XCTAssertTrue(LaneMove.path(corridor: c, from: GeoPoint(latitude: 36, longitude: -79), move: 1, current: 0).isEmpty)
     }
 
+    /// The car is drawn in its estimated lane on exit 4A: two lanes after the acceleration lane ends, three once the exit
+    /// lane starts (the middle one is on the route line), none when the lane is unknown or the lane counts disagree.
+    func testCarPositionInTheEstimatedLane() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/lb091-nc147-exit4a.route.json")
+        let route = try JSONDecoder().decode(Route.self, from: try Data(contentsOf: url))
+        let c = try XCTUnwrap(route.lane_corridors?.first { $0.kind == "exit" })
+        let line = route.geometry.coordinates.map { GeoPoint(latitude: $0[1], longitude: $0[0]) }
+        let exit = route.maneuvers[c.maneuver_index].geometry_index
+        func position(_ before_m: Double, _ p: [Double]) -> (right_m: Double, along_m: Double)? {
+            var i = exit, left = before_m
+            while left > RouteTracker.meters(line[i - 1], line[i]) { left -= RouteTracker.meters(line[i - 1], line[i]); i -= 1 }
+            let a = line[i], b = line[i - 1], t = left / RouteTracker.meters(a, b)
+            let at = GeoPoint(latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t)
+            let bearing = atan2((a.longitude - b.longitude) * cos(at.latitude * .pi / 180), a.latitude - b.latitude) * 180 / .pi
+            return LaneMove.carPosition(corridor: c, estimate: LaneEstimate(probabilities: p), targetLanes: [2], snapped: at, bearing: bearing)
+                .map { r in
+                    let north: Double = (r.point.latitude - at.latitude) * 111_195
+                    let east: Double = (r.point.longitude - at.longitude) * 111_195 * cos(at.latitude * .pi / 180)
+                    let h: Double = bearing * .pi / 180
+                    return (r.right_m, north * cos(h) + east * sin(h))
+                }
+        }
+        XCTAssertEqual(try XCTUnwrap(position(300, [0.05, 0.95])).right_m, 1.8, accuracy: 0.6)
+        XCTAssertEqual(try XCTUnwrap(position(300, [0.95, 0.05])).right_m, -1.8, accuracy: 0.6)
+        XCTAssertEqual(try XCTUnwrap(position(300, [0.05, 0.95])).along_m, 0, accuracy: 1)
+        XCTAssertEqual(try XCTUnwrap(position(30, [0, 0.95, 0.05])).right_m, 0, accuracy: 0.6)
+        XCTAssertEqual(try XCTUnwrap(position(30, [0, 0.05, 0.95])).right_m, 3.6, accuracy: 0.6)
+        XCTAssertNil(position(30, [0, 0.4, 0.6]))  // under 80%
+        XCTAssertNil(position(30, [0.05, 0.95]))   // three lanes here, not two
+    }
+
     /// Exit 4A's neighbour in the fixtures: a merge lane (ends 405 m before the exit) and the exit lane (starts 330 m
     /// before it) both carry lane number 2. Only the second may be highlighted or pointed at.
     func testTheEndingMergeLaneIsNeverATarget() throws {

@@ -1,4 +1,4 @@
-// Geometry for the lane view (which lane to move into, and the dotted path). No wording or timing of directions lives here
+// Geometry for the lane view (which lane to move into, the dotted path, and where the car is drawn). No wording or timing of directions lives here
 // beyond the lane pill.
 import Foundation
 import LowbridgeEngine
@@ -31,6 +31,46 @@ public enum LaneMove {
     }
 
     public static func phrase(_ n: Int) -> String { "Move \(abs(n)) \(abs(n) == 1 ? "lane" : "lanes") \(n > 0 ? "right" : "left")" }
+
+    /// Where to draw the car when the lane estimate knows the lane (80% rule): the point of that lane's centre line abreast of
+    /// `snapped` (the fix on the route line), and how far it is right of the route line. Nil when the lane is unknown or the
+    /// corridor cannot tell which lane it is here: then the car stays on the route line.
+    /// The estimator numbers the lanes that are there now, left to right, while corridor indices are the junction's (a merge
+    /// lane and the exit lane share one), so the lane is counted among those alongside and the counts must agree.
+    public static func carPosition(corridor: LaneCorridor, estimate: LaneEstimate, targetLanes: [Int], snapped: GeoPoint,
+                                   bearing: Double) -> (point: GeoPoint, right_m: Double)? {
+        guard let lane = estimate.lane, estimate.confidence >= LaneEstimator.Params().displayThreshold else { return nil }
+        func alongside(_ branch: String) -> [(point: GeoPoint, right_m: Double)] {
+            corridor.lanes.filter { $0.branch == branch && $0.index >= 0 }
+                .compactMap { abreast($0.centerline, of: snapped) }
+                .map { ($0, LaneEstimator.lateralOffset(fix: $0, snapped: snapped, bearing: bearing)) }
+                .sorted { $0.1 < $1.1 }
+        }
+        let approach = alongside("approach")
+        if approach.count == estimate.probabilities.count, approach.indices.contains(lane) { return approach[lane] }
+        // past the junction the approach lanes have ended: a car that was in a lane to the exit is on the exit's one lane
+        let branch = alongside("route")
+        return approach.isEmpty && targetLanes.contains(lane) && branch.count == 1 ? branch[0] : nil
+    }
+
+    /// The point of `line` ([lon, lat]) nearest `p`; nil when the line has not started or has already ended there, or is
+    /// more than 15 m away.
+    private static func abreast(_ line: [[Double]], of p: GeoPoint) -> GeoPoint? {
+        guard line.count > 1 else { return nil }
+        let k = cos(p.latitude * .pi / 180) * 111_195
+        let xy = line.map { (x: ($0[0] - p.longitude) * k, y: ($0[1] - p.latitude) * 111_195) }
+        var best: (d: Double, x: Double, y: Double, over_m: Double)?
+        for i in 0..<(xy.count - 1) {
+            let a = xy[i], dx = xy[i + 1].x - a.x, dy = xy[i + 1].y - a.y, l2 = dx * dx + dy * dy
+            guard l2 > 0 else { continue }
+            let t = -(a.x * dx + a.y * dy) / l2, c = min(max(t, 0), 1), x = a.x + c * dx, y = a.y + c * dy, d = hypot(x, y)
+            // how far `p` lies before the line's first point or past its last, along the line
+            let over = (i == 0 && t < 0 ? -t : i == xy.count - 2 && t > 1 ? t - 1 : 0) * l2.squareRoot()
+            if d < (best?.d ?? .infinity) { best = (d, x, y, over) }
+        }
+        guard let b = best, b.d < 15, b.over_m <= 1 else { return nil }
+        return GeoPoint(latitude: p.latitude + b.y / 111_195, longitude: p.longitude + b.x / k)
+    }
 
     /// An S-curve from the car to the centre of the lane to be in, `ahead_m` further on. Empty when the corridor has no such
     /// lane near the car.
