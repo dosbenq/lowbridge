@@ -240,6 +240,9 @@ public struct VoicePrompter {
     private var route = -1                      // the route `spoken` belongs to
     private var spoken: [Int: Set<VoicePrompt.Stage>] = [:]  // stages used, by maneuver (the snap can step back across a corner)
     private var said: [String: (route: Int, at: GeoPoint)] = [:]  // each sentence used up, by text: the route and where it was said (LB-077)
+    private var toldAt_m: [Int: Double] = [:]   // how far ahead each maneuver was when it was last told
+    /// Told within this long, a maneuver is told again only close to it: a fork just after an exit otherwise gets two long sentences in a row.
+    static let again_s = 10.0
     /// A reroute that says a sentence again within this distance of where it was said is a stationary reroute loop
     /// (a parked phone drifts tens of meters, and each reroute starts from a different drifted fix).
     public static let repeatRadius_m = 150.0
@@ -254,6 +257,8 @@ public struct VoicePrompter {
                                 talk_s: Double = 0, lanes: Bool = false, toStep_m d: Double, at: GeoPoint? = nil) -> SpokenPrompt? {
         if self.route != route { reset(for: route) }
         if halted { return nil }
+        let v = max(speed_mps ?? legSpeed, 3)
+        if let told = toldAt_m[step], told - d < v * Self.again_s, d > min(max(v * 7, 60), VoicePrompt.bareWithin_m) { return nil }
         let stages = VoicePrompt.stages(type: type, legSpeed: legSpeed, speed: speed_mps, talk_s: talk_s, lanes: lanes)
         guard let stage = VoicePrompt.due(stages: stages, spoken: &spoken[step, default: []], d: d, talking_m: (speed_mps ?? legSpeed) * (talk_s + (lanes ? 0 : Self.leadIn_s))),
               let t = stages.first(where: { $0.stage == stage })?.distance_m else { return nil }
@@ -268,6 +273,7 @@ public struct VoicePrompter {
             if let l = said[text], l.route != route, RouteTracker.meters(l.at, at) < Self.repeatRadius_m { return nil }
             said[text] = (route, at)
         }
+        toldAt_m[step] = d
         return SpokenPrompt(text: text, audible: !muted && (!alertsOnly || type == "arrive" || type == "arrive_waypoint"))
     }
 
@@ -305,6 +311,13 @@ public struct VoicePrompter {
         }
         var turn = update(route: route, step: step, type: m.type, instruction: said, legSpeed: legSpeed, speed_mps: speed_mps,
                           talk_s: Double(full.split(separator: " ").count) / 2.7, lanes: VoicePrompt.hasLanes(m), toStep_m: d, at: at)
+        // At the ramp itself, a short word when the last prompt was far back: "Take exit 284 now".
+        let pace = max(speed_mps ?? legSpeed, 3)
+        if turn == nil, !halted, m.type == "off_ramp", spoken[step]?.contains(.now) == true, let told = toldAt_m[step],
+           d > 0, d <= min(max(pace * 3, 40), 90), told - d >= max(pace * 8, 150) {
+            toldAt_m[step] = d
+            turn = SpokenPrompt(text: VoicePrompt.speakable(m.exit_ref.isEmpty ? "Take the exit now" : "Take exit \(m.exit_ref) now"), audible: !muted && !alertsOnly)
+        }
         // Just named after "then": not told again on its own a few seconds later, only where it is due.
         if turn?.text.contains(", then ") == true, m.distance_m <= Self.namedWithin_m { spoken[step + 1, default: []].formUnion([.twoMiles, .oneMile, .ahead]) }
         // A turn that comes up right after the one before (or a route that starts on top of one): if the car is there before the
@@ -362,7 +375,7 @@ public struct VoicePrompter {
     }
 
     /// Starts over for `route` (a reroute, or the first route): nothing spoken yet, and prompts are allowed again.
-    public mutating func reset(for route: Int = -1) { self.route = route; spoken = [:]; reassured = []; turnedBack = []; halted = false }
+    public mutating func reset(for route: Int = -1) { self.route = route; spoken = [:]; toldAt_m = [:]; reassured = []; turnedBack = []; halted = false }
 
     /// Navigation ended: forget everything, what was said too.
     public mutating func stop() { reset(); said = [:]; departed = false }

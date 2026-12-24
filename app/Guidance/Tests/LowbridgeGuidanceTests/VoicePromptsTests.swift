@@ -439,6 +439,29 @@ final class VoiceDriveAuditTests: XCTestCase {
         XCTAssertNil(p.guide(route: 1, maneuvers: straight, step: 3, toStep_m: 598, speed_mps: 4, at: nil, arrivalSide: nil))
     }
 
+    func testAShortWordAtTheRampWhenTheLastPromptWasFarBack() {
+        var exit = man("off_ramp", "Take exit 284 toward Airport Boulevard", dist: 400, secs: 20)
+        exit.exit_ref = "284"
+        let ms = [man("depart", "Head north", dist: 3000, secs: 100), exit, man("arrive", "Destination ahead", dist: 0, secs: 0)]
+        var p = VoicePrompter()
+        func say(_ d: Double) -> String? { p.guide(route: 1, maneuvers: ms, step: 1, toStep_m: d, speed_mps: 30, at: nil, arrivalSide: nil)?.text }
+        XCTAssertNotNil(say(360))
+        XCTAssertNil(say(200))
+        XCTAssertEqual(say(85), "Take exit 284 now")
+        XCTAssertNil(say(55))
+    }
+
+    func testAForkJustToldIsNotToldAgainUntilTheCarIsCloseToIt() {
+        let ms = [man("depart", "Head north", dist: 320, secs: 23), man("fork", "Keep left at the fork toward the airport", dist: 900, secs: 60),
+                  man("arrive", "Destination ahead", dist: 0, secs: 0)]
+        var p = VoicePrompter()
+        func say(_ d: Double) -> String? { p.guide(route: 1, maneuvers: ms, step: 1, toStep_m: d, speed_mps: 14, at: nil, arrivalSide: nil)?.text }
+        XCTAssertNotNil(say(318))
+        XCTAssertNil(say(220))
+        XCTAssertNil(say(150))
+        XCTAssertNotNil(say(95))
+    }
+
     func testATurnNamedAfterThenIsNotToldAgainUntilItIsDue() {
         let ms = [man("depart", "Head north", dist: 800, secs: 80), man("turn", "Turn right onto A Street", dist: 110, secs: 11),
                   man("turn", "Turn left onto B Street", dist: 900, secs: 90), man("arrive", "Destination ahead", dist: 0, secs: 0)]
