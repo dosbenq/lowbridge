@@ -151,6 +151,18 @@ public final class PlaceFinder: @unchecked Sendable {
         }
     }
 
+    /// The town a whole spoken or typed name means: "memphis", "cleveland ohio", "78701". Nil for anything else, and for a village named
+    /// without its state that too few people know to mean it over something near them. A state is not a place to drive to.
+    public func town(named text: String, focus: Coordinate?) -> Gazetteer.Town? {
+        guard StopCategories.resolve(text) == nil, let gazetteer else { return nil }
+        let words = SearchIndex.queryWords(SearchIndex.cleanText(text, states: [])).words.map(SearchIndex.strip)
+        guard !words.isEmpty else { return nil }
+        let (whole, exactly, _) = gazetteer.parse(words, focus: focus)
+        return whole.first { t in
+            t.kind != .state && (exactly || ([.city, .town, .village].contains(t.kind) && t.size >= Gazetteer.wellKnown))
+        }
+    }
+
     // MARK: plan (on the queue)
 
     struct Plan {

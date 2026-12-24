@@ -154,6 +154,8 @@ final class VoicePlanner {
     private func solve(_ request: TripRequest, heard: String) async {
         let route = RouteModel.shared
         for _ in 0..<600 where route.isPreparing { try? await Task.sleep(for: .milliseconds(100)) }  // the engine is still loading
+        // Right after opening the app the first location may not have arrived.
+        for _ in 0..<50 where request.origin == nil && route.origin == nil && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
         if Task.isCancelled { return }
         let region: Engine? = if case .ready = route.engineState { route.regionEngine } else { nil }
         // Without an installed region, trips are routed on graph cells fetched for them.

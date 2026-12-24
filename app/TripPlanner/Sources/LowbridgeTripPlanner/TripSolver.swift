@@ -21,6 +21,12 @@ public struct SavedPlace: Codable, Equatable {
     public init(name: String, lat: Double, lon: Double) { self.name = name; self.lat = lat; self.lon = lon }
 }
 
+/// A town the app's bundled place list knows by the words spoken.
+public struct KnownTown: Equatable {
+    public var name: String, state: String, lat: Double, lon: Double
+    public init(name: String, state: String, lat: Double, lon: Double) { self.name = name; self.state = state; self.lat = lat; self.lon = lon }
+}
+
 /// What the app knows that the spoken request does not. Everything time-dependent comes from here, so a solve is reproducible.
 public struct SolveContext {
     public var now: Date
@@ -28,6 +34,9 @@ public struct SolveContext {
     public var currentLocation: EngineCoordinate?
     /// Saved places by lowercase word ("home", "work").
     public var savedPlaces: [String: SavedPlace]
+    /// Towns by lowercase query. A named town is that town wherever it is: the search data around the start would only offer a local
+    /// street or shop with its name ("Memphis" from Nashville).
+    public var towns: [String: KnownTown]
     /// The app's confirmed vehicle profile; when set it is used instead of the request's spoken vehicle.
     public var vehicle: Vehicle?
     /// Whether the app's profile agrees that the spoken truck or RV is an HGV (trip_request.md "vehicle").
@@ -35,9 +44,10 @@ public struct SolveContext {
     /// Passed to route requests as options.cost_model (nil: the engine default).
     public var costModel: String?
     public init(now: Date, timeZone: TimeZone, currentLocation: EngineCoordinate?, savedPlaces: [String: SavedPlace] = [:],
-                vehicle: Vehicle? = nil, profileIsHGV: Bool = false, costModel: String? = nil) {
+                vehicle: Vehicle? = nil, profileIsHGV: Bool = false, costModel: String? = nil, towns: [String: KnownTown] = [:]) {
         self.now = now; self.timeZone = timeZone; self.currentLocation = currentLocation; self.savedPlaces = savedPlaces
         self.vehicle = vehicle; self.profileIsHGV = profileIsHGV; self.costModel = costModel
+        self.towns = towns
     }
 }
 
@@ -467,6 +477,9 @@ public final class TripSolver {
         }
         if ["home", "work"].contains(key) {
             run.conflict(.saved_place_missing, "\"\(p.query)\" is not a saved place"); return nil
+        }
+        if p.kind == .place, let t = ctx.towns[key] {
+            return ResolvedPlace(query: p.query, kind: p.kind, match: .exact, name: t.name, context: t.state, lat: t.lat, lon: t.lon, osm: nil, similarity: 1, category: nil)
         }
         if p.kind != .place {
             // a category or brand origin: the nearest one

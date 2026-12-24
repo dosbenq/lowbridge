@@ -76,14 +76,24 @@ final class PlaceSearch: @unchecked Sendable {
         let here = context.currentLocation.map { LowbridgeSearch.Coordinate(lat: $0.lat, lon: $0.lon) }
         let queries = [request.origin, request.destination].compactMap { $0?.query } + request.stops.map(\.query)
         var named = finder.places(in: queries, focus: here)
-        // A named place beyond the ground around the start ("the Biltmore Estate"): the search bar's own search finds where it is.
-        let places = [request.destination].compactMap { $0 }.filter { $0.kind == .place }.map(\.query)
+        // A town is taken from the bundled place list. Another place beyond the ground around the start ("the Biltmore Estate") is
+        // found by the search bar's own search.
+        let places = [request.origin, request.destination].compactMap { $0 }.filter { $0.kind == .place }.map(\.query)
             + request.stops.filter { $0.kind == .place }.map(\.query)
-        for q in places where context.savedPlaces[q.lowercased()] == nil {
-            let found = try? await finder.search(SearchQuery(text: q, focus: here, limit: 3))
-            named += found?.results.map(\.location) ?? []
+        var context = context
+        for q in places {
+            let key = q.lowercased().trimmingCharacters(in: .whitespaces)
+            if context.savedPlaces[key] != nil { continue }
+            if let t = finder.town(named: q, focus: here) {
+                context.towns[key] = KnownTown(name: t.name, state: t.state, lat: t.location.lat, lon: t.location.lon)
+                named.append(t.location)
+            } else {
+                let found = try? await finder.search(SearchQuery(text: q, focus: here, limit: 3))
+                named += found?.results.map(\.location) ?? []
+            }
         }
         named += queries.compactMap { context.savedPlaces[$0.lowercased()] }.map { LowbridgeSearch.Coordinate(lat: $0.lat, lon: $0.lon) }
+        let known = context
         guard let index = try? await finder.index(around: (here.map { [$0] } ?? []) + named, km: PlaceFinder.homeKm), !index.parts.isEmpty else { return nil }
         let cells: ((RouteRequest) -> TripAnswer)? = CellDirections.enabled ? { CellDirections.shared.tripAnswer($0, cancel: cancel) } : nil
         let box = (region?.graph.metadata["bbox"] as? [NSNumber])?.map(\.doubleValue)
@@ -94,7 +104,7 @@ final class PlaceSearch: @unchecked Sendable {
         return await withCheckedContinuation { c in
             queue.async { [self] in
                 let solver = TripSolver(roads: roads, index: index, indexAlong: { self.indexAlong($0) })
-                c.resume(returning: Result { try solver.solve(request, context: context) })
+                c.resume(returning: Result { try solver.solve(request, context: known) })
             }
         }
     }

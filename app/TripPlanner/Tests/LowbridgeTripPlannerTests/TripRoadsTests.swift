@@ -34,6 +34,14 @@ final class TripRoadsTests: XCTestCase {
         XCTAssertEqual(asked, 1)
     }
 
+    func testANamedTownIsThatTownNotAPlaceNearbyWithItsName() throws {
+        var ctx = Fixture.context()
+        ctx.towns["memphis"] = KnownTown(name: "Memphis", state: "TN", lat: Fixture.home.lat, lon: Fixture.home.lon)
+        let plan = try Fixture.solver().solve(TripRequest(destination: TripPlace(query: "Memphis")), context: ctx)
+        XCTAssertEqual(plan.destination?.name, "Memphis", "\(plan.conflicts)")
+        XCTAssertEqual(plan.destination?.context, "TN")
+    }
+
     func testNoRoadsSaysWhyOnThePlan() throws {
         let offline = RegionOrCellRoads(region: nil, inRegion: { _ in false },
                                         cells: { _ in .none(code: "offline", message: "the roads for this trip could not be downloaded") })
