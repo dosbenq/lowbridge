@@ -386,7 +386,8 @@ def build_block(block_dir, out, drop=False):
     return block_dir.name, info
 
 
-def pack(work, out):
+def pack(work, out, drop=False):
+    """All tiles -> <out>/walk.pmtiles. `drop` deletes each tile once the writer holds its bytes (short of disk)."""
     from pmtiles.tile import Compression, TileType, zxy_to_tileid
     from pmtiles.writer import Writer
 
@@ -401,6 +402,8 @@ def pack(work, out):
         w = Writer(f)
         for x, y, p in files:
             w.write_tile(zxy_to_tileid(ZOOM, x, y), p.read_bytes())
+            if drop:
+                p.unlink()
         w.finalize({"tile_type": TileType.UNKNOWN, "tile_compression": Compression.NONE, "min_zoom": ZOOM, "max_zoom": ZOOM,
                     "min_lon_e7": -1800000000, "min_lat_e7": -850000000, "max_lon_e7": 1800000000, "max_lat_e7": 850000000,
                     "center_zoom": ZOOM, "center_lon_e7": 0, "center_lat_e7": 0},
@@ -415,7 +418,7 @@ def main(argv=None):
     ap.add_argument("--work", required=True)
     ap.add_argument("--out")
     ap.add_argument("--jobs", type=int, default=2)
-    ap.add_argument("--drop", action="store_true", help="tiles: delete each block's inputs when its tiles are written (short of disk)")
+    ap.add_argument("--drop", action="store_true", help="tiles, pack: delete inputs as soon as they are used (short of disk)")
     a = ap.parse_args(argv)
     work = Path(a.work)
     if a.cmd == "extract":
@@ -431,7 +434,7 @@ def main(argv=None):
                 total.update({k: v for k, v in info.items() if k != "borrowed"})
         log("all blocks", dict(total), f"free disk {shutil.disk_usage(work).free / 1e9:.0f} GB")
     else:
-        n, size = pack(work, a.out or work / "pack")
+        n, size = pack(work, a.out or work / "pack", a.drop)
         log(f"walk.pmtiles: {n} tiles, {size / 1e6:.1f} MB")
 
 

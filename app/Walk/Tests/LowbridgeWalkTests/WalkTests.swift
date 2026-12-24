@@ -141,6 +141,15 @@ final class WalkTests: XCTestCase {
         XCTAssertEqual(Set(r.notes.map(\.kind)), [.stairs, .unlit])
     }
 
+    func testAWalkThatBeginsOnStairsSaysSo() async throws {
+        var t = Town()
+        let a = t.node(0, 0), b = t.node(0, 30), c = t.node(0, 90)
+        t.way(.steps, "", [a, b])
+        t.way(.footway, "", [b, c])
+        let r = try await t.route((0, 0), (0, 90))
+        XCTAssertEqual(r.steps.first?.instruction, "Take the stairs, heading north")
+    }
+
     func testBlockedGateIsNotWalkedThrough() async throws {
         var t = Town()
         let a = t.node(0, 0), gate = t.node(0, 50, .blocked), b = t.node(0, 100), c = t.node(60, 0), d = t.node(60, 100)
