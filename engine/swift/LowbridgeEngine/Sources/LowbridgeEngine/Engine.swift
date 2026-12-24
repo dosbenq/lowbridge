@@ -281,7 +281,7 @@ public final class Engine {
     /// `computeNearest`, and when the nearest road leads nowhere (a one-way aisle in a parking lot behind a turn ban), the
     /// next roads within 120 m of that end. A driver leaving the lot they were routed into must not be told there is no route.
     func compute(_ req: RouteRequest, _ ctx: RequestContext, at override: Date? = nil, addTripConstant: Bool = true) throws -> Computed {
-        do { return try computeNearest(req, ctx, at: override, addTripConstant: addTripConstant) }
+        do { return try payingToll(req, computeNearest(req, ctx, at: override, addTripConstant: addTripConstant), ctx, at: override, addTripConstant: addTripConstant) }
         catch let e as RouteError where e.code == "no_route" && (req.waypoints ?? []).isEmpty {
             for atOrigin in [true, false] {
                 for c in nextRoads(atOrigin ? req.origin : req.destination) {
@@ -293,6 +293,20 @@ public final class Engine {
             }
             throw e
         }
+    }
+
+    /// Avoid tolls prices each toll road on its own, so where a toll cannot be avoided the search can leave a toll bridge and come
+    /// back on to skip part of it. The driver pays just the same. So unless avoiding saves at least half the tolled distance,
+    /// take the ordinary route and say the toll could not be avoided. Legs of a trip with stops are each handled by `compute`.
+    private func payingToll(_ req: RouteRequest, _ avoided: Computed, _ ctx: RequestContext, at override: Date?, addTripConstant: Bool) throws -> Computed {
+        guard req.options?.avoid_tolls == true, (req.waypoints ?? []).isEmpty, let kept = avoided.route.tolls, kept.has_toll else { return avoided }
+        var plain = req
+        plain.options?.avoid_tolls = false
+        ctx.tollUnavoidable = true  // its warnings say the toll could not be avoided
+        defer { ctx.tollUnavoidable = false }
+        let ordinary = try computeNearest(plain, ctx, at: override, addTripConstant: addTripConstant)
+        guard let paid = ordinary.route.tolls, kept.length_m >= 0.5 * paid.length_m else { return avoided }
+        return ordinary
     }
 
     /// Points on the next few roads near `c` after the nearest one (which already failed).
@@ -437,8 +451,10 @@ public final class Engine {
             extra += openedWarnings(r.edges)
             extra += vf.windowWarnings(r.edges, departure: departure, durationS: route.duration_s)
             if let fb = fallback { extra.append(fb) }
-            extra += avoidWarnings(avoid, r.edges)
-            extra += tollWarnings(avoid, r.edges)
+            var shown = avoid
+            if ctx.tollUnavoidable { shown.tolls = true }
+            extra += avoidWarnings(shown, r.edges)
+            extra += tollWarnings(shown, r.edges)
             route.warnings += extra
             return route
         }

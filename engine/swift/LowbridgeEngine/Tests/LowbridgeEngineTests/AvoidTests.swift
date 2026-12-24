@@ -40,6 +40,26 @@ final class AvoidTests: XCTestCase {
         }
     }
 
+    // Leaving the bridge for the island only skips part of the tolled stretch: the driver pays anyway, so stay on the bridge.
+    func testStaysOnTheBridgeWhenTheTollCannotBeAvoided() throws {
+        var f = Fixture()
+        f.nodes = [(36, -79.00), (36, -78.98), (36, -78.975), (36, -78.965), (36.001, -78.9775)]
+        f.edge(0, 1, 80_000, name: "Bridge", flags: EdgeFlag.toll)
+        f.edge(1, 2, 20_000, name: "Bridge", flags: EdgeFlag.toll)
+        f.edge(2, 3, 30_000, name: "Bridge")
+        f.edge(1, 4, 45_000, name: "Island"); f.edge(4, 2, 45_000, name: "Island")
+        let path = tmpPath("island"); try f.write(path)
+        let e = try Engine(graphPath: path, intersectionParams: .atTheLimit)
+        var req = RouteRequest(origin: Coordinate(lat: 36, lon: -79), destination: Coordinate(lat: 36, lon: -78.965))
+        let ordinary = try XCTUnwrap(e.route(req).route)
+        req.options = RouteOptions(avoid_tolls: true)
+        let avoided = try XCTUnwrap(e.route(req).route)
+        XCTAssertEqual(avoided.edge_ids, ordinary.edge_ids)
+        XCTAssertEqual(avoided.duration_s, ordinary.duration_s)
+        XCTAssertEqual(avoided.warnings.map(\.code), ["toll_not_avoided"])
+        XCTAssertEqual(avoided.warnings.first?.message, "Could not avoid the toll road Bridge")
+    }
+
     func testPenaltyIsFiniteAndComposesWithHeading() throws {
         // A 10x detour is still taken (penalty = 10x + 1 min), a 100x one is not.
         var f = Fixture()
