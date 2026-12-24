@@ -45,3 +45,5 @@ The calm run of 128 also loaded 91 cells instead of 79 (one more fetch round). S
 - Trips with stops, and trucks, get the ordinary route.
 - Changing the Driving help level while a trip is on screen does not re-plan it; the next plan uses the new level.
 - With calm on, the app's usual three alternatives are replaced by the one other route (the fastest).
+
+**Tech lead change before merge:** the limit is now **2 hours** (`max_fastest_s` 7,200), not the 5 hours the builder guessed. On the 671 km trip the calm search took about twice the memory of the plain one, which on a phone could end the app; Beginner trips are mostly short, and the limit can be raised once the memory of a calm search is measured on an iPhone. The 107 + 49 results above were made with the earlier limits.
