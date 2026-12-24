@@ -134,6 +134,11 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertEqual(VoicePrompt.brief("Take the NC-147 / US-15 ramp on the right"), "Take the NC-147 ramp on the right")
     }
 
+    func testStayOnWithLanes() {
+        XCTAssertEqual(VoicePrompt.sentence(exit("Keep right to stay on 9th Avenue", "..**", type: "keep"), next: nil, legSpeed: 15, d: 100), "Use the right 2 lanes to stay on 9th Avenue")
+        XCTAssertEqual(VoicePrompt.brief("Keep left to stay on I-40 E / I-85 S"), "Keep left to stay on I-40 E")
+    }
+
     func testSignListsAreShortenedForSpeech() {
         XCTAssertEqual(VoicePrompt.brief("Take exit 8A for VA-27 toward Pentagon South Parking / Washington Boulevard / South Arlington Ridge Road"),
                        "Take exit 8A for VA-27 toward Pentagon South Parking and Washington Boulevard")
@@ -345,6 +350,28 @@ final class VoicePromptsTests: XCTestCase {
         let m = exit("Keep right for I-5 N", ".*.", type: "fork")  // lanes mapped 100 m back
         XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 29, d: 700), "Keep right for I-5 N")
         XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 29, d: 200), "Use the middle lane to keep right for I-5 N")
+    }
+
+    func testSaysWhichWayToStart() {
+        var start = man("depart", "Head north on State Street", dist: 500), turn = man("turn", "Turn left onto Main Street", dist: 400)
+        start.road = "State Street"; start.duration_s = 50
+        turn.duration_s = 40
+        let ms = [start, turn, man("arrive", "Destination ahead", dist: 0)]
+        var p = VoicePrompter()
+        XCTAssertEqual(p.guide(route: 1, maneuvers: ms, step: 1, toStep_m: 495, speed_mps: 0, at: nil, arrivalSide: nil)?.text, "Head north on State Street")
+        XCTAssertEqual(p.guide(route: 1, maneuvers: ms, step: 1, toStep_m: 240, speed_mps: 8, at: nil, arrivalSide: nil)?.text, "In 800 feet, turn left onto Main Street")
+        // not again after a reroute, and again on the next drive
+        XCTAssertNil(p.guide(route: 2, maneuvers: ms, step: 1, toStep_m: 495, speed_mps: 8, at: nil, arrivalSide: nil))
+        p.stop()
+        XCTAssertNotNil(p.guide(route: 3, maneuvers: ms, step: 1, toStep_m: 495, speed_mps: 0, at: nil, arrivalSide: nil))
+    }
+
+    func testTheFirstTurnAlreadyDueIsSaidAlone() {
+        var start = man("depart", "Head north on State Street", dist: 50)
+        start.road = "State Street"; start.duration_s = 8
+        let ms = [start, man("turn", "Turn left", dist: 400), man("arrive", "Destination ahead", dist: 0)]
+        var p = VoicePrompter()
+        XCTAssertEqual(p.guide(route: 1, maneuvers: ms, step: 1, toStep_m: 48, speed_mps: 3, at: nil, arrivalSide: nil)?.text, "Turn left")
     }
 
     private func say(_ p: inout VoicePrompter, route: Int = 1, step: Int = 1, d: Double, speed: Double) -> SpokenPrompt? {

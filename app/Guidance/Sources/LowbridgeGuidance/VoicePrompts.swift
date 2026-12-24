@@ -136,14 +136,14 @@ public enum VoicePrompt {
     public static func brief(_ instruction: String) -> String {
         // "the I-85 / US-15 ramp" is the I-85 ramp.
         let line = instruction.replacingOccurrences(of: #"( the [^/,]+?)(?: / [^/,]+?)+ ramp\b"#, with: "$1 ramp", options: .regularExpression)
-        let markers = [" onto ", " for ", " toward "]
+        let markers = [" onto ", " stay on ", " for ", " toward "]
         let cuts = markers.compactMap { line.range(of: $0) }.sorted { $0.lowerBound < $1.lowerBound }
         guard let first = cuts.first else { return line }
         var out = String(line[..<first.lowerBound])
         for (i, m) in cuts.enumerated() {
             let end = i + 1 < cuts.count ? max(cuts[i + 1].lowerBound, m.upperBound) : line.endIndex
             let parts = line[m.upperBound..<end].components(separatedBy: " / ")
-            out += line[m] + (line[m] == " onto " ? parts[0] : parts.prefix(2).joined(separator: " and "))
+            out += line[m] + (line[m] == " onto " || line[m] == " stay on " ? parts[0] : parts.prefix(2).joined(separator: " and "))
         }
         return out
     }
@@ -178,8 +178,8 @@ public enum VoicePrompt {
         guard laneTypes.contains(m.type), let l = lanes(m.lane_guidance) else { return body }
         let tee = "At the end of the road, "
         if body.hasPrefix(tee) { return tee + "use \(l) to " + body.dropFirst(tee.count) }
-        // "Keep right at the fork to take exit 5": the lane says which side already.
-        let action = body.range(of: #"^Keep (left|right)( at the fork)? to (?=take )"#, options: .regularExpression).map { String(body[$0.upperBound...]) } ?? body
+        // "Keep right to stay on 9th Avenue" and "Keep right at the fork to take exit 5": the lane says which side already.
+        let action = body.range(of: #"^(Keep|Bear) (left|right)( at the fork)? to (?=take |stay on )"#, options: .regularExpression).map { String(body[$0.upperBound...]) } ?? body
         return "Use \(l) to " + lowered(action)
     }
 
@@ -285,14 +285,29 @@ public struct VoicePrompter {
         }
         let turn = update(route: route, step: step, type: m.type, instruction: said, legSpeed: legSpeed, speed_mps: speed_mps,
                           talk_s: Double(full.split(separator: " ").count) / 2.7, lanes: VoicePrompt.hasLanes(m), toStep_m: d, at: at)
-        return turn ?? long  // one prompt a fix: a second would cut the first off
+        return departing(ms[0], upcoming: upcoming, driven_m: before.distance_m - toStep_m, then: turn ?? long)  // one prompt a fix: a second would cut the first off
+    }
+
+    private var departed = false  // the way to start was said, or its moment passed; a reroute does not bring it back
+    static let departWithin_m = 40.0
+
+    /// "Head north on State Street" as the drive starts, ahead of what there is to say about the first turn. Nothing when that
+    /// turn is already due: it is the direction then.
+    private mutating func departing(_ start: Maneuver, upcoming: Int, driven_m: Double, then next: SpokenPrompt?) -> SpokenPrompt? {
+        guard !departed else { return next }
+        departed = true
+        guard !halted, upcoming == 1, driven_m < Self.departWithin_m, start.type == "depart", !start.road.isEmpty else { return next }
+        let head = VoicePrompt.speakable(VoicePrompt.brief(start.instruction))
+        guard let next else { return SpokenPrompt(text: head, audible: !muted && !alertsOnly) }
+        guard next.text.hasPrefix("In ") || next.text.hasPrefix("Continue on ") else { return next }
+        return SpokenPrompt(text: head + ". " + next.text, audible: next.audible)
     }
 
     /// Starts over for `route` (a reroute, or the first route): nothing spoken yet, and prompts are allowed again.
     public mutating func reset(for route: Int = -1) { self.route = route; spoken = [:]; reassured = []; halted = false }
 
     /// Navigation ended: forget everything, what was said too.
-    public mutating func stop() { reset(); said = [:] }
+    public mutating func stop() { reset(); said = [:]; departed = false }
 
     /// Off-route detected (LB-036): no more prompts for the old route, so none is stale when the reroute lands.
     /// The first prompt after `reset(for: newRoute)` (or an update with a new route id) is for the new route.

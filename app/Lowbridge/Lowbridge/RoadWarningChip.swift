@@ -69,7 +69,7 @@ extension RouteModel {
         let coaching: NewDriverCoach.Step? = voice.settings.level.coaches
             ? NewDriverCoach.Step(route: routeID, step: p.step, type: m.type, modifier: m.modifier, roundaboutExit: m.roundabout_exit, at_m: traveled + p.toStep_m,
                                   inNYC: Coaching.inNewYorkCity(latitude: m.location.lat, longitude: m.location.lon)) : nil  // ND-2
-        voice.announce(s, traveled_m: traveled, route: routeID, step: p.step, type: m.type, instruction: m.instruction, toStep_m: p.toStep_m,
+        voice.announce(s, traveled_m: traveled, route: routeID, step: p.step, maneuvers: ms, features: route?.road_features, toStep_m: p.toStep_m,
                        legSpeed: legSpeed, speed_mps: speed_mps >= 0 ? speed_mps : legSpeed,
                        enabled: RoadWarningSettings.spoken, metric: voice.settings.metric(imperialCountry: RoadWarningSettings.imperial(country)),
                        coaching: coaching, warnings: coaching == nil ? [] : roadWarningList)

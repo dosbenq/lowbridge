@@ -147,12 +147,12 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     @ObservationIgnored private var coach = NewDriverCoach()
 
     /// Once per fix, before the turn prompt of the same fix. `route`...`instruction`: the upcoming maneuver, as given to `update`.
-    func announce(_ sel: RoadWarnings.Selection, traveled_m t: Double, route: Int, step: Int, type: String, instruction: String, toStep_m d: Double,
+    func announce(_ sel: RoadWarnings.Selection, traveled_m t: Double, route: Int, step: Int, maneuvers: [Maneuver], features: [RoadFeature]?, toStep_m d: Double,
                   legSpeed: Double, speed_mps: Double, enabled: Bool, metric: Bool, coaching cs: NewDriverCoach.Step? = nil, warnings: [RoadWarning] = []) {
         // Is a turn prompt due on this fix (a copy of the turn prompter, so nothing is used up)? A new step's first prompt is
         // due at once, which the thresholds alone cannot tell. Then hold for `clearAfter_s`, even while muted.
         var peek = prompter
-        if peek.update(route: route, step: step, type: type, instruction: instruction, legSpeed: legSpeed, speed_mps: speed_mps, toStep_m: d) != nil { lastTurnDue = Date() }
+        if peek.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: nil, features: features, arrivalSide: nil) != nil { lastTurnDue = Date() }
         let busy = synth.isSpeaking || Date().timeIntervalSince(lastTurnDue) < RoadWarningAnnouncer.clearAfter_s
         warner.enabled = enabled; warner.muted = muted
         guard let p = warner.update(sel, traveled_m: t, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: busy, metric: metric) else {
