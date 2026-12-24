@@ -1,7 +1,9 @@
+import AVFoundation
 import CoreLocation
 import Foundation
 import LowbridgeEngine
 import LowbridgeTripPlanner
+import os
 import LowbridgeVoice
 import Observation
 import QuartzCore
@@ -225,6 +227,28 @@ final class VoicePlanner {
         task = Task { await plan(request: request, heard: "Typed trip") }
     }
 
+    /// `-micCheck N`: opens and closes the microphone N times without the recognizer or the model (the simulator has neither on the
+    /// device), every second time over a spoken prompt, and logs the buffers heard or the error.
+    private func micCheck(_ runs: Int) async {
+        guard await AVAudioApplication.requestRecordPermission() else { return NSLog("MIC_CHECK no permission") }
+        for i in 1...runs {
+            if i.isMultiple(of: 2) { RouteModel.shared.voice.preview(); try? await Task.sleep(for: .milliseconds(500)) }
+            let buffers = OSAllocatedUnfairLock(initialState: 0)
+            do {
+                let mic = try MicCapture(tap: Self.counter(buffers), lost: {})
+                try? await Task.sleep(for: .seconds(1))
+                mic.stop()
+                NSLog("MIC_CHECK run=%d ok buffers=%d", i, buffers.withLock { $0 })
+            } catch { NSLog("MIC_CHECK run=%d error %@", i, error.localizedDescription) }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        NSLog("MIC_CHECK done")
+    }
+
+    private nonisolated static func counter(_ n: OSAllocatedUnfairLock<Int>) -> AVAudioNodeTapBlock {
+        { _, _ in n.withLock { $0 += 1 } }
+    }
+
     // MARK: launch arguments (simulator checks and device measurement)
 
     /// `-voiceText "<sentence>"`: plan a typed sentence as if it had just been said. `-voiceModelAnswer '<json>'`: use this model
@@ -233,6 +257,7 @@ final class VoicePlanner {
     /// (on an iPhone without `-voiceModelAnswer` this measures the real model). `-voiceDemo listening|manual`: show that state.
     func launchArguments() async {
         let d = UserDefaults.standard
+        if d.integer(forKey: "micCheck") > 0 { return await micCheck(d.integer(forKey: "micCheck")) }
         // read from the raw arguments: UserDefaults would parse a value that starts with "{" as a dictionary
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-voiceModelAnswer"), i + 1 < args.count, let j = Optional(args[i + 1]) { scripted = ScriptedTripModel(json: j) }
