@@ -4,10 +4,10 @@ import SwiftUI
 /// views take colors from here, each with a Light and a Dark value.
 extension Theme {
     /// Cards on the map: the route sheet, the maneuver card and the ETA bar. Solid, so the map never shows through the text.
-    static let panel = Token(light: "#FFFFFF", dark: "#121722")
-    static let panelStroke = Token(light: "#D5DAE3", dark: "#283044")
+    static let panel = Token(light: "#FFFFFF", dark: "#0F1833")
+    static let panelStroke = Token(light: "#D6DCEB", dark: "#2A3763")
     /// A tinted strip inside a card (the heads-up line, a moment row).
-    static let panelInset = Token(light: "#EEF1F6", dark: "#171D2A")
+    static let panelInset = Token(light: "#EDF1FB", dark: "#1B2749")
     /// The number in an amber moment pin (the pin itself is `act`).
     static let pinText = Token(light: "#FFFFFF", dark: "#1A1206")
     /// The lane ruler: one cell per lane, the lanes to be in filled blue.
@@ -23,6 +23,20 @@ extension View {
         background(Theme.panel.color, in: .rect(cornerRadius: radius))
             .overlay(RoundedRectangle(cornerRadius: radius).stroke(Theme.panelStroke.color, lineWidth: 1))
             .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
+    }
+}
+
+extension View {
+    /// The bottom sheet: a material blur under a mostly solid panel colour, so text keeps its contrast over any map.
+    func sheetSurface() -> some View {
+        background {
+            let shape = UnevenRoundedRectangle(topLeadingRadius: Theme.Size.sheetRadius, topTrailingRadius: Theme.Size.sheetRadius, style: .continuous)
+            shape.fill(.regularMaterial)
+                .overlay(shape.fill(Theme.panel.color.opacity(0.92)))
+                .overlay(shape.stroke(Theme.panelStroke.color, lineWidth: 1))
+                .shadow(color: .black.opacity(0.28), radius: 18, y: -4)
+                .ignoresSafeArea(edges: .bottom)
+        }
     }
 }
 

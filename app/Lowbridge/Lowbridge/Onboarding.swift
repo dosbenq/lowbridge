@@ -17,15 +17,28 @@ enum Onboarding {
         return d.integer(forKey: key) < current
     }
     static func finish() { UserDefaults.standard.set(current, forKey: key) }
-    static func reset() { UserDefaults.standard.set(0, forKey: key) }
+    static func reset() { UserDefaults.standard.set(0, forKey: key); UserDefaults.standard.set(false, forKey: helpAskedKey) }
+
+    /// The one-time "How much help do you want while driving?" question. Asked by itself, so someone who has already seen
+    /// the walk-through gets it too. Same rule as above: never on a launch with arguments, unless `-askDriveHelp 1`.
+    static let helpAskedKey = "driveHelpAsked"
+    static var helpNeeded: Bool {
+        let d = UserDefaults.standard
+        if d.bool(forKey: "askDriveHelp") { return true }
+        if CommandLine.arguments.count > 1 { return false }
+        return !d.bool(forKey: helpAskedKey)
+    }
 }
 
 /// The app's root: the walk-through once, then the map.
 struct RootView: View {
     @State private var onboarding = Onboarding.needed
+    @State private var askHelp = Onboarding.helpNeeded
     var body: some View {
         if onboarding {
             OnboardingView { Onboarding.finish(); onboarding = false }
+        } else if askHelp {
+            DrivingHelpChoice(button: "Continue") { UserDefaults.standard.set(true, forKey: Onboarding.helpAskedKey); askHelp = false }
         } else {
             MapScreen()
         }

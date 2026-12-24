@@ -1,26 +1,13 @@
 import SwiftUI
 
-/// NAV-23: the traffic toggle in the map's controls (next to the look picker) and, while the layer is on, its legend. Both exist only
+/// NAV-23: the legend of the traffic layer; its toggle is in the map's menu (`MapMenuButton`). Both exist only
 /// when a TomTom key is saved and live traffic is on in About (`TrafficMapDriver.available`); without one the map is exactly as before.
 struct TrafficMapControls: View {
     var driver: TrafficMapDriver
 
     var body: some View {
         if driver.available {
-            VStack(alignment: .trailing, spacing: 6) {
-                Button { driver.enabled.toggle() } label: {
-                    Image(systemName: "car.2.fill")
-                        .font(.title3)
-                        .frame(width: Theme.Size.minTap, height: Theme.Size.minTap)
-                        .foregroundStyle(driver.enabled ? Theme.go.color : Color.primary)
-                        .background(.ultraThinMaterial, in: .circle)
-                }
-                .accessibilityIdentifier("traffic-map-button")
-                .accessibilityLabel("Traffic")
-                .accessibilityValue(driver.enabled ? "On" : "Off")
-                .accessibilityHint("Shows or hides live traffic on the map")
-                if driver.enabled { TrafficLegend(driver: driver) }
-            }
+            if driver.enabled { TrafficLegend(driver: driver) }
         }
     }
 }

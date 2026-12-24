@@ -38,18 +38,6 @@ final class TripScreenState {
     }
 }
 
-struct TripButton: View {
-    var state: TripScreenState
-    var body: some View {
-        Button { state.open() } label: {
-            Image(systemName: "list.bullet.rectangle.portrait").font(.title3).foregroundStyle(Theme.go.color).minTap()
-                .background(.ultraThinMaterial, in: .circle)
-        }
-        .accessibilityIdentifier("trip-button")
-        .accessibilityLabel("Open trip")
-    }
-}
-
 struct TripScreenView: View {
     var state: TripScreenState
     @Environment(\.colorScheme) private var scheme

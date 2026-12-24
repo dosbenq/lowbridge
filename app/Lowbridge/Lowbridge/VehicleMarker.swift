@@ -97,6 +97,9 @@ enum VehicleGlyph {
 final class VehicleMarkerView: UIView {
     var estimated = false { didSet { if estimated != oldValue { rebuild() } } }
     private var shown = 0.0
+    /// Set while not driving: a plain arrow, whatever marker the driver picked for the road.
+    var idle = false { didSet { if idle != oldValue { settingsChanged() } } }
+    private var kind: VehicleMarkerKind { idle ? .arrow : VehicleMarkerSettings.kind }
 
     override init(frame: CGRect) {
         super.init(frame: CGRect(origin: .zero, size: VehicleMarkerSettings.kind.size))
@@ -109,7 +112,7 @@ final class VehicleMarkerView: UIView {
 
     @objc private func settingsChanged() {
         let c = center
-        bounds = CGRect(origin: .zero, size: VehicleMarkerSettings.kind.size)
+        bounds = CGRect(origin: .zero, size: kind.size)
         center = c
         rebuild()
     }
@@ -117,7 +120,7 @@ final class VehicleMarkerView: UIView {
     private func rebuild() {
         layer.sublayers?.forEach { $0.removeFromSuperlayer() }
         let ring = Theme.puckRing.ui.resolvedColor(with: traitCollection)
-        for l in VehicleGlyph.layers(kind: VehicleMarkerSettings.kind, color: VehicleMarkerSettings.color.ui, ring: ring, estimated: estimated) { layer.addSublayer(l) }
+        for l in VehicleGlyph.layers(kind: kind, color: VehicleMarkerSettings.color.ui, ring: ring, estimated: estimated) { layer.addSublayer(l) }
         accessibilityLabel = estimated ? "Your approximate position" : "Your position"
     }
 
@@ -140,12 +143,19 @@ final class VehicleUserLocationView: MLNUserLocationAnnotationView {
         guiding = on
         NotificationCenter.default.post(name: VehicleMarkerSettings.changed, object: nil)
     }
+    private(set) static var driving = false
+    static func setDriving(_ on: Bool) {
+        guard on != driving else { return }
+        driving = on
+        NotificationCenter.default.post(name: VehicleMarkerSettings.changed, object: nil)
+    }
     private let car = VehicleMarkerView(frame: .zero)
     private let dot = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 12))
 
     override init(reuseIdentifier: String?) {
         super.init(reuseIdentifier: reuseIdentifier)
         frame = CGRect(x: 0, y: 0, width: 56, height: 56)
+        car.idle = !Self.driving
         car.center = CGPoint(x: 28, y: 28)
         dot.center = CGPoint(x: 28, y: 28)
         dot.backgroundColor = Theme.puck.ui; dot.layer.cornerRadius = 6; dot.layer.borderWidth = 2; dot.layer.borderColor = UIColor.white.cgColor
@@ -156,6 +166,7 @@ final class VehicleUserLocationView: MLNUserLocationAnnotationView {
 
     override func update() {
         car.isHidden = Self.guiding; dot.isHidden = !(Self.guiding && UserDefaults.standard.bool(forKey: "debugRawFix"))  // the raw-fix dot only for the debug tools
+        car.idle = !Self.driving
         car.center = CGPoint(x: bounds.midX, y: bounds.midY); dot.center = car.center
         guard !Self.guiding else { return }
         let course = userLocation?.location?.course ?? -1

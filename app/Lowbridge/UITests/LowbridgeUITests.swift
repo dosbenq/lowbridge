@@ -46,9 +46,16 @@ class LowbridgeUITestCase: XCTestCase {
         XCTAssertTrue(ok, "status never reached \(parts): last value \(status.exists ? "\(status.value ?? "")" : "(no status element)")", file: file, line: line)
     }
 
-    /// Opens About (the info button) and returns the navigation bar.
+    var whereTo: XCUIElement { app.buttons["where-to"] }
+
+    func tapAboutInMenu() {
+        app.buttons["map-menu"].firstMatch.tap()
+        app.buttons["Settings and about"].firstMatch.tap()
+    }
+
+    /// Opens About (from the map's menu) and returns the navigation bar.
     func openAbout() {
-        app.buttons["info.circle"].firstMatch.tap()
+        tapAboutInMenu()
         XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 10), "About did not open")
     }
 }
@@ -70,8 +77,10 @@ final class CoreFlowTests: LowbridgeUITestCase {
     func testOpenMap() {
         launch()
         waitStatus(["engine=ready", "navigating=0", "voiceMuted=1"], timeout: 120)
-        XCTAssertTrue(app.textFields["Search destination"].exists, "search field")
-        XCTAssertTrue(app.buttons["info.circle"].firstMatch.exists, "About button")
+        XCTAssertTrue(whereTo.exists, "Where to?")
+        XCTAssertTrue(app.buttons["map-menu"].firstMatch.exists, "menu button")
+        XCTAssertTrue(app.buttons["driving-help"].exists, "driving help button")
+        XCTAssertTrue(app.buttons["tile-fuel"].exists, "category tiles")
         XCTAssertTrue(app.buttons["Start"].exists == false, "no route yet, so no Start")
     }
 
@@ -79,7 +88,9 @@ final class CoreFlowTests: LowbridgeUITestCase {
     func testSearchAndPlanRoute() {
         launch()
         waitStatus(["engine=ready"], timeout: 120)
+        whereTo.tap()
         let field = app.textFields["Search destination"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "search field")
         field.tap()
         field.typeText("Durham Bulls")
         let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Durham Bulls Athletic Park'")).firstMatch
@@ -103,7 +114,7 @@ final class CoreFlowTests: LowbridgeUITestCase {
         XCTAssertTrue(app.buttons["End"].exists)
         app.buttons["End"].tap()
         waitStatus(["navigating=0"], timeout: 15)
-        XCTAssertTrue(app.textFields["Search destination"].waitForExistence(timeout: 10), "back to the map")
+        XCTAssertTrue(app.textFields["Search destination"].waitForExistence(timeout: 10) || whereTo.exists, "back to the map")
     }
 
     /// 4. Turn list: planning shows the turns, tapping the disclosure lists them.
@@ -226,7 +237,7 @@ final class ResumeAndVoiceTests: LowbridgeUITestCase {
 
     /// `openAbout` with a long wait: the About list builds slowly on a loaded Mac (60 s seen).
     func openAboutSlowly() {
-        app.buttons["info.circle"].firstMatch.tap()
+        tapAboutInMenu()
         XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 180), "About did not open")
     }
 
@@ -243,7 +254,7 @@ final class ResumeAndVoiceTests: LowbridgeUITestCase {
     /// 9. About > Voice: "Alerts only" is switched on, saved, and still on after a relaunch (then put back).
     func testVoiceSettingPersistsAfterRelaunch() {
         launch()
-        XCTAssertTrue(app.buttons["info.circle"].firstMatch.waitForExistence(timeout: 60), "map up")
+        XCTAssertTrue(app.buttons["map-menu"].firstMatch.waitForExistence(timeout: 60), "map up")
         openAboutSlowly()
         let toggle = app.switches["Alerts only"]
         var tries = 0
@@ -253,7 +264,7 @@ final class ResumeAndVoiceTests: LowbridgeUITestCase {
         flip(toggle, to: "1")
         app.terminate()
         launch()
-        XCTAssertTrue(app.buttons["info.circle"].firstMatch.waitForExistence(timeout: 60), "map up")
+        XCTAssertTrue(app.buttons["map-menu"].firstMatch.waitForExistence(timeout: 60), "map up")
         openAboutSlowly()
         let again = app.switches["Alerts only"]
         tries = 0
@@ -313,7 +324,7 @@ final class PlaceCardTests: LowbridgeUITestCase {
 
     /// Tapping a place opens its card with Directions as the main button; Directions plans a route to it and closes the card.
     func testTapPlaceOpensCardAndDirectionsRoutes() {
-        launch(["-camera", Self.park])
+        launch(["-camera", Self.park, "-homeSheet", "small"])
         waitStatus(["engine=ready", "card=none"], timeout: 120)
         center().tap()
         waitStatus(["card=poi"], timeout: 30)
@@ -330,7 +341,7 @@ final class PlaceCardTests: LowbridgeUITestCase {
 
     /// Tapping a road opens a card with the road's name; tapping empty ground closes it.
     func testTapRoadOpensCard() {
-        launch(["-camera", Self.onRoad])
+        launch(["-camera", Self.onRoad, "-homeSheet", "small"])
         waitStatus(["engine=ready"], timeout: 120)
         center().tap()
         waitStatus(["card=road"], timeout: 30)
@@ -343,7 +354,7 @@ final class PlaceCardTests: LowbridgeUITestCase {
     /// A long-press drops a pin with an address (the nearest street of the graph here; the nearest door where the address layers have one),
     /// with the town and state. "From here" sets the start.
     func testLongPressDropsPinWithAddress() {
-        launch(["-camera", Self.onRoad])
+        launch(["-camera", Self.onRoad, "-homeSheet", "small"])
         waitStatus(["engine=ready", "start=0"], timeout: 120)
         center().press(forDuration: 1.2)
         waitStatus(["card=pin"], timeout: 30)
@@ -359,7 +370,7 @@ final class PlaceCardTests: LowbridgeUITestCase {
 
     /// Save turns into Saved on the card.
     func testSaveFromTheCard() {
-        launch(["-camera", Self.park])
+        launch(["-camera", Self.park, "-homeSheet", "small"])
         waitStatus(["engine=ready"], timeout: 120)
         center().tap()
         waitStatus(["card=poi"], timeout: 30)

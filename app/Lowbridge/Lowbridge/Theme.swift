@@ -4,8 +4,9 @@ import SwiftUI
 /// Each color has a Light and a Dark value and follows the iPhone's appearance live (SwiftUI and UIKit resolve
 /// it from the trait collection; the map style gets the matching hex from `Token.hex(dark:)`).
 ///
-/// Color means one thing (concept doc): blue is where to go, amber is act now, red is stop or danger,
-/// green appears only on road signs. Every cue also carries text or an arrow, never color alone.
+/// Color means one thing: blue is where to go, amber is act now or look for, red is stop or danger. On the
+/// driving screens green appears only on road signs; the Home tiles and result pins give each kind of place its own
+/// badge color, always with its name and a symbol. Every cue also carries text or an arrow, never color alone.
 /// Views never write a color literal: add a token here instead.
 enum Theme {
     // MARK: colors
@@ -26,9 +27,9 @@ enum Theme {
     }
 
     /// Where to go: the route, the selected choice, primary buttons.
-    static let go = Token(light: "#1D6FE0", dark: "#4C8DFF")
+    static let go = Token(light: "#1250E6", dark: "#6FA2FF")
     /// Fills for driving buttons with white text: same in both appearances so the text keeps 4.5:1.
-    static let goFill = Token(light: "#1D6FE0", dark: "#1D6FE0")
+    static let goFill = Token(light: "#1457F0", dark: "#1F63FF")
     static let stopFill = Token(light: "#D93A40", dark: "#D93A40")
     /// Act now: lane changes, warnings, stops on the route.
     static let act = Token(light: "#B45F06", dark: "#FFB347")
@@ -58,6 +59,13 @@ enum Theme {
     static let laneChevron = Token(light: "#FFFFFF", dark: "#BFD6FF")
     static let laneSignArrow = Token(light: "#FFFFFF", dark: "#E8EEF5")
     static let laneGore = Token(light: "#C9CED6", dark: "#151A24")
+
+    /// Badges for the kinds of place (Home tiles, result pins, list rows): a solid fill under a white symbol (4.5:1).
+    static let catFood = Token(light: "#C2480A", dark: "#C2480A")
+    static let catGrocery = Token(light: "#0F7A39", dark: "#0F7A39")
+    static let catFuel = Token(light: "#CC2532", dark: "#CC2532")
+    static let catThings = Token(light: "#6D32D9", dark: "#7741E8")
+    static let catTrip = Token(light: "#1457F0", dark: "#1F63FF")
 
     /// The position puck and its ring.
     static let puck = go
@@ -103,6 +111,12 @@ enum Theme {
     // MARK: type scale (concept doc: "never under 13 pt while driving")
 
     enum Text {
+        /// Sheet headings ("What do you need?").
+        static let heading = Font.system(size: 22, weight: .heavy, design: .rounded)
+        /// The Where to? field.
+        static let field = Font.system(size: 19, weight: .semibold)
+        /// Names under the Home tiles and on chips.
+        static let tile = Font.system(size: 15, weight: .semibold)
         /// Distance to the maneuver.
         static let distance = Font.system(size: 34, weight: .bold).monospacedDigit()
         /// The instruction line.
@@ -126,6 +140,8 @@ enum Theme {
         /// Space between neighboring controls.
         static let controlGap: CGFloat = 12
         static let cardRadius: CGFloat = 16
+        /// The top corners of a bottom sheet.
+        static let sheetRadius: CGFloat = 30
         static let laneCell = CGSize(width: 30, height: 30)
     }
 }
