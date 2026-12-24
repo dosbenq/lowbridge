@@ -88,6 +88,10 @@ extension CellRouter {
         let away = Avoid(tolls: avoid.tolls, highways: avoid.highways, ferries: avoid.ferries)
         /// The longest time (ms, avoided roads at the search's price) of each leg that `filter.possible` was made for.
         var bounded = trips.map { _ in UInt64(0) }, tightened = false
+        // The rounds plan the normal route. An easier one (Beginner, ND-6) is looked for once, on the roads the last round loaded: it can use no more
+        // roads than the normal route needed, so it adds only its searches to the memory a plain request takes (results/nav/ND-6b.md).
+        var plain = req
+        if req.options?.calm == true { plain.options?.calm = nil; plain.options?.alternatives = nil }
         for it in 0..<config.maxIterations {
             stats.iterations = it + 1
             if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
@@ -104,7 +108,7 @@ extension CellRouter {
             let r0 = DispatchTime.now().uptimeNanoseconds
             var engine: Engine? = Engine(graph: g!, intersectionParams: intersectionParams)
             engine!.partlyLoaded = js.partlyLoaded; engine!.towns = sk.towns
-            var resp = engine!.route(req, cancel: cancel)
+            var resp = engine!.route(plain, cancel: cancel)
             stats.routeSeconds += Double(DispatchTime.now().uptimeNanoseconds - r0) / 1e9
             trace?("round \(it + 1): \(resp.route.map { "\($0.duration_s) s" } ?? resp.error?.code ?? "")")
             if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
@@ -112,18 +116,16 @@ extension CellRouter {
             if resp.status == "ok", let route = resp.route {
                 // all roads around the route, and every cell that ground or a side road of the route's junctions lies in
                 var band = TileSet(zoom: filter.full.zoom)
-                // a calm answer carries the fastest route too: the roads around it are loaded as well, as a plain request would load them
-                let shown = [route] + (route.tradeoff?.chosen == "calm" ? Array((resp.routes ?? []).dropFirst()) : [])
-                for r in shown { Self.surround(r, on: g!, with: &band) }
-                let tiles = filter.full.tiles.count, ids = shown.flatMap { $0.edge_ids ?? [] }, on = Set(ids.map { UInt32(g!.source($0)) } + ids.map { UInt32(g!.target($0)) })
+                Self.surround(route, on: g!, with: &band)
+                let tiles = filter.full.tiles.count, ids = route.edge_ids ?? [], on = Set(ids.map { UInt32(g!.source($0)) } + ids.map { UInt32(g!.target($0)) })
                 filter.full.tiles.formUnion(band.tiles)
                 let around = band.tiles.map { CellTile($0.x >> (band.zoom - zl), $0.y >> (band.zoom - zl)) } + js.frontier.filter { on.contains($0.node) }.map(\.tile)
                 let new = Set(around).filter { exists("local", $0) }.subtracting(local)
                 // what the search paid for each leg: its time, and what the search charges beyond the clock (SearchFloor.swift)
                 let legs = route.legs?.map(\.duration_s) ?? [route.duration_s]
-                let price = engine!.searchPriceMs(route, req), known = legs.count == trips.count && price.count == trips.count
+                let price = engine!.searchPriceMs(route, plain), known = legs.count == trips.count && price.count == trips.count
                 let paid = trips.indices.map { UInt64(max(0, Int64(((known ? legs[$0] : route.duration_s) * 1000).rounded(.up)) + (known ? price[$0] : price.map { max($0, 0) }.reduce(0, +)))) }
-                let floor = engine!.searchFloor(route, req)
+                let floor = engine!.searchFloor(route, plain)
                 let holds = filter.possible != nil && zip(paid, bounded).allSatisfy { $0 <= $1 }
                 done = holds && new.isEmpty && filter.full.tiles.count == tiles
                 trace?("round \(it + 1): \(new.count) new cells, \(filter.full.tiles.count - tiles) new full tiles, bound \(holds ? "holds" : "grows")")
@@ -153,11 +155,23 @@ extension CellRouter {
                 }
             }
             if !done { continue }
+            lastGraph = g; lastEngine = engine
+            if resp.status == "ok" { routedLocal = local; routedFull = filter.full; routedMs = bounded; routedFloor = resp.route.map { engine!.searchFloor($0, plain) } }
+            if resp.status == "ok", engine!.wantsCalm(req) {
+                let c0 = DispatchTime.now().uptimeNanoseconds
+                // the calm search copies the road costs and searches again: room for that is asked of the phone first
+                if let free = availableMemory?(), free < Self.calmRoom(roads: js.edges) {
+                    engine!.calmSkipped(&resp, reason: "low_memory")
+                } else {
+                    let easier = engine!.route(req, cancel: cancel)
+                    if easier.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
+                    if easier.status == "ok" { resp = easier }
+                }
+                stats.routeSeconds += Double(DispatchTime.now().uptimeNanoseconds - c0) / 1e9
+            }
             if let c = leftOut, resp.route != nil {
                 resp.route!.warnings.append(Warning(code: "roads_left_out", message: "This trip has too many possible roads to compare them all. In the middle of it only \(c <= 3 ? "highways and other primary" : c == 4 ? "main" : "through") roads were compared, so a quicker way on smaller roads may exist."))
             }
-            lastGraph = g; lastEngine = engine
-            if resp.status == "ok" { routedLocal = local; routedFull = filter.full; routedMs = bounded; routedFloor = resp.route.map { engine!.searchFloor($0, req) } }
             stats.localCells = local.count; stats.hwCells = hw.count
             stats.fetchedBytes = store.fetchedBytes; stats.fetchedFiles = store.fetchedFiles; stats.decodedBytes = store.decodedBytes
             stats.fetchSeconds = store.fetchSeconds; stats.decodeSeconds = store.decodeSeconds
@@ -167,6 +181,9 @@ extension CellRouter {
         }
         throw RouteError(code: "not_converged", message: "the route kept needing more cells after \(config.maxIterations) rounds")
     }
+
+    /// Free memory asked for before the easier-road search of a long trip: 100 bytes a road and 200 MB for the map and the rest of the app.
+    static func calmRoom(roads: Int) -> Int { 200_000_000 + roads * 100 }
 
     /// Leaves out the alternatives that take more than `alternativeStretch` times as long as the best route: they were looked for on roads for that much time.
     func dropSlow(_ r: inout RouteResponse) -> Int {

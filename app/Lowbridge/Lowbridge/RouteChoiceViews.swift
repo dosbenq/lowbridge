@@ -54,6 +54,7 @@ struct RouteChoiceBlock: View {
         case "no_calmer_route": return "Fastest. No route with fewer hard turns was found."
         case "over_cap": return "Fastest. Routes with fewer hard turns take much longer."
         case "too_long": return "Fastest. Easier roads are not worked out for a trip this long."
+        case "low_memory": return "Fastest. Not enough free memory to look for easier roads on this trip."
         default: return nil
         }
     }

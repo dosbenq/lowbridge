@@ -50,7 +50,7 @@ public struct HardCounts: Codable, Equatable {
 public struct CalmTradeoff: Codable, Equatable {
     /// `calm`: `routes[0]` is the calmer route and `routes[1]` the fastest. `fastest`: only the fastest came back, and `reason` says why.
     public var chosen: String
-    /// For `chosen == "fastest"`: `already_calm` (it has no hard turn), `no_calmer_route` (nothing has fewer), `over_cap` (every calmer route takes more than the cap longer), or `too_long` (the trip is over `max_fastest_s`, no calm search was made).
+    /// For `chosen == "fastest"`: `already_calm` (it has no hard turn), `no_calmer_route` (nothing has fewer), `over_cap` (every calmer route takes more than the cap longer), `too_long` (the trip is over `max_fastest_s`) or `low_memory` (a long trip on a phone with too little memory free): no calm search was made in the last two.
     public var reason: String?
     /// Seconds the chosen route takes over the fastest (0 when it is the fastest) and the most a calm route may take over it.
     public var extra_s: Double, cap_s: Double
@@ -145,6 +145,15 @@ extension Engine {
 
     func wantsCalm(_ req: RouteRequest) -> Bool {
         req.options?.calm == true && (req.waypoints ?? []).isEmpty && req.vehicle?.hgv != true && req.options?.intersection_costs != false
+    }
+
+    /// Marks an answer to a calm request whose easier route was not looked for: the fastest route stands, and `reason` says why.
+    func calmSkipped(_ resp: inout RouteResponse, reason: String) {
+        guard var f = resp.route else { return }
+        let counts = HardCounts(f.hard_turns), cap = min(calmParams.max_extra_fraction * f.duration_s, calmParams.max_extra_s)
+        f.tradeoff = CalmTradeoff(chosen: "fastest", reason: reason, extra_s: 0, cap_s: cap, fastest_duration_s: f.duration_s, fastest: counts, route: counts,
+                                  fewer: HardCounts(), strength: nil, summary: "A calmer route was not looked for: the phone is short of memory.")
+        resp.route = f; resp.routes = [f]
     }
 
     /// The fastest route and, if there is one inside the cap with fewer hard turns, a calmer one (ND-6). Runs under the request lock.
