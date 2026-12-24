@@ -176,7 +176,7 @@
       "roundabout/slight_right | At the roundabout, take the 1st exit for I-885 N / US-70 W toward Greensboro | 243 m",
       "merge/straight | Merge onto I-885 N / US-70 W | 6848 m",
       "off_ramp/slight_right | Take exit 176 for US-501 N toward Roxboro | 498 m",
-      "merge/right | Merge onto North Duke Street | 2044 m",
+      "turn/right | Turn right onto North Duke Street | 2044 m",
       "turn/right | Turn right onto West Carver Street | 620 m",
       "arrive | Destination ahead | 0 m"
     ]}},
