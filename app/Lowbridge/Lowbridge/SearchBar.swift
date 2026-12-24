@@ -82,10 +82,10 @@ final class PlaceSearch: @unchecked Sendable {
 
     /// With `along` and a typed phrase such as "coffee on my route": the stops that add the fewest minutes to that route instead.
     /// `update` gets what is on the phone already while the rest is fetched.
-    func search(_ text: String, near: CLLocationCoordinate2D?, along: Along? = nil, update: @escaping @Sendable (Hits) -> Void = { _ in }) async -> Hits {
+    func search(_ text: String, near: CLLocationCoordinate2D?, limit: Int = 6, along: Along? = nil, update: @escaping @Sendable (Hits) -> Void = { _ in }) async -> Hits {
         await opened()
         if let a = along, let q = AlongRouteQuery.parse(text) { return await alongRoute(a, q) }
-        let q = SearchQuery(text: text, focus: near.map { LowbridgeSearch.Coordinate(lat: $0.latitude, lon: $0.longitude) }, limit: 6)
+        let q = SearchQuery(text: text, focus: near.map { LowbridgeSearch.Coordinate(lat: $0.latitude, lon: $0.longitude) }, limit: limit)
         do {
             let r = try await finder.search(q) { update(Hits(hits: Self.hits($0.results), isComplete: false)) }
             return Hits(hits: Self.hits(r.results), isComplete: r.isComplete, isLayerMissing: r.isLayerMissing)
@@ -167,6 +167,8 @@ struct SearchBar: View {
     /// Set Home or Work: the pick goes here and no route is made.
     var choose: ((Place) -> Void)?
     var prompt = "Search destination"
+    /// Show what was found as pins and a list (the typed text, the hits, the one tapped).
+    var results: ((String, [PlaceSearch.Hit], Int?) -> Void)?
     @State private var text = ""
     @State private var hits: [PlaceSearch.Hit] = []
     @State private var note: String?
@@ -193,6 +195,10 @@ struct SearchBar: View {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField(model.addingStop ? "Search for a stop" : prompt, text: $text)
+                    .onSubmit {  // the keyboard's Search key: every hit on the map and in the list
+                        guard let results, choose == nil, !model.addingStop, !hits.isEmpty, !hits.contains(where: \.onRoute) else { return }
+                        results(text, hits, nil); onDone?()
+                    }
                     .focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
                 if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary) }
                 if onDone != nil || (focused && model.addingStop) {  // the card is folded while searching, so its Add stop / cancel button is hidden
@@ -206,7 +212,12 @@ struct SearchBar: View {
             if focused, !hits.isEmpty {
                 Divider()
                 ForEach(hits) { h in
-                    Button { pick(h.name, h.coord, onRoute: h.onRoute, credit: h.credit) } label: {
+                    Button {
+                        if let results, choose == nil, !h.onRoute, !model.addingStop, let i = hits.firstIndex(where: { $0.id == h.id }) {
+                            let typed = text, found = hits
+                            focused = false; results(typed, found, i); onDone?()
+                        } else { pick(h.name, h.coord, onRoute: h.onRoute, credit: h.credit) }
+                    } label: {
                         VStack(alignment: .leading) {
                             Text(h.name).foregroundStyle(.primary)
                             HStack {
