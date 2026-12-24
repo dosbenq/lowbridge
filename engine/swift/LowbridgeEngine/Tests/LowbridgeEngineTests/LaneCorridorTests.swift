@@ -225,7 +225,7 @@ final class LaneCorridorTests: XCTestCase {
             ("exit 287", (35.834297, -78.769471), (35.8326145, -78.7662166), "exit", [3], true),
             ("O'Kelly", (35.8446752, -78.8897733), (35.845841, -78.887984), "turn", [4], false),
             ("NC-86", (35.9688015, -79.061476), (35.969203, -79.0611497), "turn", [0, 1], false),
-            ("for I-85", (36.085, -79.215), (36.02, -78.93), "fork", [0, 1, 2], true),
+            ("Keep left for I-85", (36.085, -79.215), (36.02, -78.93), "fork", [0, 1, 2], true),
         ]
         for (needle, o, d, kind, target, gore) in cases {
             var req = RouteRequest(origin: Coordinate(lat: o.0, lon: o.1), destination: Coordinate(lat: d.0, lon: d.1))
