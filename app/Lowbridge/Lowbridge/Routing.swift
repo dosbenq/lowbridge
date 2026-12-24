@@ -7,6 +7,7 @@ import LowbridgeRegions
 import LowbridgeTripPlanner
 import Observation
 import QuartzCore
+import UIKit
 
 @MainActor @Observable
 final class RouteModel {
@@ -69,6 +70,8 @@ final class RouteModel {
     /// Edge ids belong to one graph: the matcher, guidance and along-route search all follow this.
     @ObservationIgnored var cellEngine: Engine?
     var busyNote: String?
+    /// The stops and destination of the route on screen (set with it): what a failed replan while driving goes back to.
+    @ObservationIgnored private var planned: (stops: [Stop], destination: CLLocationCoordinate2D?, name: String?)?
     /// NAV-1b: set while the route shown is only the first stretch of a long trip whose rest is being planned (RouteModel+FirstStretch.swift).
     var stretch: StretchInfo?
     @ObservationIgnored var pendingWhole: PendingWhole?
@@ -225,8 +228,11 @@ final class RouteModel {
     /// Location updates: keep only notable moves, so a stream of updates does not redraw SwiftUI.
     func setHere(_ c: CLLocationCoordinate2D) {
         if let h = here, !LocationService.isNotableMove(from: h, to: c) { return }
+        let first = here == nil
         here = c
         if start == nil && !navigating { overlayVersion += 1 }
+        // A destination chosen before the first fix failed with "No start yet": plan it now that there is a start.
+        if first && start == nil && !navigating && destination != nil && route == nil && error != nil && !busy { Task { await compute() } }
     }
 
     /// Every fix: while navigating, match it to a road and snap it to the route (LB-049), publish progress, and reroute
@@ -300,6 +306,7 @@ final class RouteModel {
         altsCancel?.cancel(); altsCancel = nil  // #155: no alternatives are wanted from here on, and a reroute may follow soon
         start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); arrivalSession.begin(); overlayVersion += 1
         freeTrigger.update(speed_mps: nil, now: Date.now.timeIntervalSinceReferenceDate, routeActive: true); endFreeDrive(routeStarted: true)  // LB-046
+        UIApplication.shared.isIdleTimerDisabled = true  // the map stays lit for the whole drive
         tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
         laneFeed?.reset(); laneEstimate = nil
         if cellEngine != nil { CorridorPrefetcher.shared.start(along: line) }  // NAV-5 / WW-9
@@ -315,6 +322,7 @@ final class RouteModel {
         CorridorPrefetcher.shared.stop()
         DrivingHistoryStore.shared.endTrip()
         arrivalSession.reset()
+        UIApplication.shared.isIdleTimerDisabled = freeDrive
         navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); overlayVersion += 1
         restTask?.cancel()
         if pendingWhole != nil { Task { await switchToWhole() } }  // NAV-1b: nothing to wait for any more
@@ -329,6 +337,7 @@ final class RouteModel {
         route = r
         estimator.traffic = TrafficDelay(route: r, requestedAt: Date().timeIntervalSince1970, expiresAt: trafficExpires)?.hook()  // LB-053 hook: the live delay still ahead, until its max-age ends (NAV-23b)
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
+        planned = (stops, destination, destinationName)
         routeID += 1; overlayVersion += 1
         lanePlanner = LaneStagePlanner(route: r); laneStage = nil
         rebuildLaneFeed(hasMotion: SimDrive.shared.active ? SimDrive.shared.laneMotion : laneMotion.available)  // LB-091: a new route is a new estimate
@@ -337,7 +346,7 @@ final class RouteModel {
 
 
     func clearRoute() {
-        seq += 1; altsCancel?.cancel(); cellCancel?.cancel(); busyNote = nil; overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false; traffic = nil; stretch = nil; stretchWanted = nil; forgetRest(); routeWaiting = false
+        seq += 1; routeWaiting = false; altsCancel?.cancel(); cellCancel?.cancel(); busyNote = nil; overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false; traffic = nil; stretch = nil; stretchWanted = nil; forgetRest()
         if navigating { stopNavigation() }
         if cellEngine != nil {  // back to the region graph for free drive, search and the voice planner; the joined roads are let go
             cellEngine = nil; matcher = nil; ahead = nil; CellDirections.shared.release()
@@ -359,7 +368,9 @@ final class RouteModel {
         }
         // WW-19: the road data and search cover the manifest's coverage only; say so instead of failing with a vague error.
         if ([o, d] + stops.map(\.coord)).contains(where: { !WorldCoverage.shared.contains($0) }) {
-            seq += 1; busy = false; route = nil; line = []; routes = []; overlayVersion += 1
+            seq += 1
+            if keepDriving(OutsideCoverage.route) { return }
+            busy = false; route = nil; line = []; routes = []; overlayVersion += 1
             error = OutsideCoverage.route
             return
         }
@@ -373,7 +384,9 @@ final class RouteModel {
             regionReady = false
         }
         if !vehicle.missing.isEmpty {
-            seq += 1; route = nil; line = []; routes = []; overlayVersion += 1
+            seq += 1
+            if keepDriving("Vehicle profile needs its \(vehicle.missing.joined(separator: " and ")) before routing.") { return }
+            route = nil; line = []; routes = []; overlayVersion += 1
             error = "Vehicle profile needs its \(vehicle.missing.joined(separator: " and ")) before routing."
             return
         }
@@ -413,6 +426,7 @@ final class RouteModel {
                 if stretch != nil, navigating { busy = false; restFailed(.noConnection); return }  // already on the first stretch
                 stretch = nil
                 if regional == nil {
+                    if keepDriving(CellDirections.offlineMessage) { return }
                     busy = false; route = nil; line = []; routes = []; overlayVersion += 1
                     error = CellDirections.offlineMessage
                     return
@@ -421,6 +435,7 @@ final class RouteModel {
                 if stretch != nil, navigating { busy = false; restFailed(.refused); return }
                 stretch = nil
                 if regional == nil || code == "trip_too_long" {
+                    if keepDriving(CellDirections.message(code: code, message, from: (o.latitude, o.longitude), to: (d.latitude, d.longitude))) { return }
                     busy = false; route = nil; line = []; routes = []; overlayVersion += 1
                     error = CellDirections.message(code: code, message, from: (o.latitude, o.longitude), to: (d.latitude, d.longitude))
                     return
@@ -446,7 +461,8 @@ final class RouteModel {
         timing = String(format: "route %.0f ms (engine %.0f ms)", wallMs, resp.meta.compute_ms)
         print("ROUTE_FIRST", timing!)
         if let r = resp.route {
-            routes = [r]; selected = 0
+            // Beginner: the calmer route and the fastest are both in this first answer, so nothing has to be searched twice.
+            routes = (r.tradeoff != nil ? resp.routes : nil) ?? [r]; selected = 0
             StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)  // reached stops are not routed again
             setRoute(r)
             stretchDone()
@@ -457,14 +473,27 @@ final class RouteModel {
                 Task {
                     let r = await refineArriveBy(mine, gen, r, o, d)  // NAV-22: arrive-by finds its departure first
                     await applyLiveTraffic(mine, r, o, d)  // LB-199: then the same request again with live speeds, when there is a key
-                    if stops.isEmpty { await addAlternatives(mine, o, d) }  // LB-050: none with stops
+                    // LB-050: none with stops. A calm request has no other alternatives, and asking joins every road again for nothing.
+                    if stops.isEmpty && (planOptions?.calm != true || (traffic != nil && routes.count == 1)) { await addAlternatives(mine, o, d) }
+                    else if routes.count > 1 && mine == seq { fitChoices() }
                 }
             }
         } else {
+            if keepDriving(Self.message(resp.error)) { return }
             route = nil; line = []; routes = []
             error = Self.message(resp.error)
         }
         overlayVersion += 1
+    }
+
+    /// A replan that fails while driving (a stop added with no signal, say) must not take away the road being driven: keep the
+    /// route, put the stops and destination back as that route has them, and say why for a while.
+    private func keepDriving(_ why: String) -> Bool {
+        guard navigating, route != nil else { return false }
+        busy = false; busyNote = nil; error = why; overlayVersion += 1
+        if let p = planned { stops = p.stops; destination = p.destination; destinationName = p.name }
+        Task { try? await Task.sleep(for: .seconds(20)); if error == why { error = nil } }
+        return true
     }
 
 

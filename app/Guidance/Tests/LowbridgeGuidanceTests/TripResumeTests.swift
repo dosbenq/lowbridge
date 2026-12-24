@@ -28,6 +28,21 @@ final class TripResumeTests: XCTestCase {
         XCTAssertEqual(back.stops, t.stops); XCTAssertEqual(back.stopsReached, 1); XCTAssertEqual(back.destinationName, "Wade Ave")
     }
 
+    func testStopsPassedIsSavedAndOldFilesStillDecode() throws {
+        var t = try trip()
+        let old = try JSONEncoder().encode(t)
+        XCTAssertFalse(String(decoding: old, as: UTF8.self).contains("stopsPassed"))  // as a file from before the field
+        XCTAssertNil(try JSONDecoder().decode(SavedTrip.self, from: old).stopsPassed)
+        t.stopsPassed = 1
+        let f = TripFiles(folder: tmp()); defer { f.clear() }
+        try f.save(t)
+        let back = try XCTUnwrap(f.loadTrip())
+        XCTAssertEqual(back.stopsPassed, 1)
+        var stops = back.stops, reached = back.stopsReached  // what a recalculation on resume does
+        StopNumbering.commit(passed: back.stopsPassed ?? 0, stops: &stops, reached: &reached)
+        XCTAssertEqual(stops, []); XCTAssertEqual(reached, 2)
+    }
+
     func testPositionFileAndClear() throws {
         let f = TripFiles(folder: tmp())
         try f.save(try trip()); try f.save(SavedPosition(lat: 36, lon: -78.9, at: 1_100, remaining_m: 5_000))

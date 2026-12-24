@@ -232,6 +232,12 @@ final class RoadWarningsTests: XCTestCase {
         XCTAssertNotNil(a.update(sel(.railCrossing, 120), traveled_m: 0, toStep_m: 170, legSpeed: 7, speed_mps: 7, busy: false))
     }
 
+    /// An exit with lanes is told at half a mile on a freeway: a warning must not start just before that and be cut off.
+    func testWarningKeepsClearOfTheHalfMileLanePrompt() {
+        XCTAssertFalse(RoadWarningAnnouncer.turnQuiet(toStep_m: 900, legSpeed: 29, speed_mps: 29))
+        XCTAssertTrue(RoadWarningAnnouncer.turnQuiet(toStep_m: 1200, legSpeed: 29, speed_mps: 29))
+    }
+
     func testHeldAlertIsDroppedWhenTooLate() {
         var a = RoadWarningAnnouncer()
         XCTAssertNil(a.update(sel(.railCrossing, 20), traveled_m: 0, toStep_m: 2000, legSpeed: 13, speed_mps: 13, busy: false))  // 1.5 s away

@@ -15,6 +15,17 @@ struct RoutePanel: View {
             if !model.navigating && model.route == nil && (model.destination != nil || model.busy || model.error != nil) { pendingHeader }
             if model.navigating { if model.arrivalSession.latched { ArrivalPanel(model: model) } else { guidance } }
             else if model.route == nil { VehicleChip(model: model) }
+            // A request that is slow or has failed always has a way out: try it again, or clear it and go back to Home.
+            if !model.navigating && model.route == nil && (model.destination != nil || model.busy || model.error != nil) {
+                HStack(spacing: 8) {
+                    Text(model.destinationName.map { "To \($0)" } ?? "Route").font(Theme.Text.heading).lineLimit(1)
+                    Spacer(minLength: 4)
+                    if model.error != nil && model.destination != nil {
+                        Button("Try again") { Task { await model.compute() } }.font(Theme.Text.secondary.weight(.semibold)).accessibilityIdentifier("route-retry")
+                    }
+                    Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").font(.title2).minTap() }.foregroundStyle(.secondary).accessibilityLabel("Clear route")
+                }
+            }
             if !model.navigating && model.route == nil { ParkedCarRow(model: model) }  // NAV-24: where the car is
             if model.navigating, model.route?.traffic != nil { TrafficCredit(delay_s: nil) }
             if model.navigating, !model.arrivalSession.latched, model.stretch == nil, let m = roadsProblem {  // NAV-5: roads for the rest of the trip

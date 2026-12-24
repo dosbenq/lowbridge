@@ -31,7 +31,14 @@ public struct RouteTracker {
     private var seg = 0          // segment (line[seg] to line[seg + 1]) of the last snap
     private var lastAt = 0.0, lastT = 0.0  // distance along the line of the last snap, and the fraction of its segment
     static let window_m = 600.0, nearAhead_m = 150.0, nearAccept_m = 40.0, tie_m = 0.1, jitter_m = 15.0
-
+    // Stops. A leg that leaves a stop can run back along the leg into it (a dead end, a side street), so nothing past the next stop is
+    // searched until the car has reached it. `visit_m`: near enough that driving away again counts the stop as made.
+    static let visit_m = 30.0, reach_m = 5.0, leaveBack_m = 8.0, leaveSide_m = 8.0
+    private let stops: [Int]     // `arrive_waypoint` maneuvers, in order
+    private var nextStop = 0     // index into `stops` of the one still ahead
+    private var passedStop = -1  // the last stop's maneuver behind the car: `step` never goes back to it
+    private var reached = false  // the snap got to the next stop: the legs after it may be searched
+    private var closest_m = Double.infinity  // raw fix to the next stop's point, the least seen once near it
 
     public init(route: Route, line: [GeoPoint]) {
         self.route = route
@@ -39,7 +46,10 @@ public struct RouteTracker {
         var d = [0.0]
         for i in line.indices.dropFirst() { d.append(d[i - 1] + Self.meters(line[i - 1], line[i])) }
         along = d
+        stops = route.maneuvers.indices.filter { route.maneuvers[$0].type == "arrive_waypoint" }
     }
+
+    private func vertex_m(_ i: Int) -> Double { along[min(route.maneuvers[i].geometry_index, along.count - 1)] }
 
     /// NAV-14 (US-28): puts the search at the segment nearest `fix` anywhere on the line, for a trip resumed mid-route (a new
     /// tracker starts at the route's beginning and only looks 600 m ahead). Not for use while driving: that is what the window is for.
@@ -56,6 +66,9 @@ public struct RouteTracker {
             if d < best.d { best = (d, i) }
         }
         seg = best.i
+        nextStop = stops.prefix { vertex_m($0) <= along[seg] }.count  // stops behind the car are made
+        passedStop = nextStop > 0 ? stops[nextStop - 1] : -1
+        reached = false; closest_m = .infinity
     }
 
     public mutating func update(_ fix: GeoPoint) -> GuidanceProgress? {
@@ -67,10 +80,10 @@ public struct RouteTracker {
         // there skips the car ahead onto the ramp. So the segments within `nearAhead_m` of the last snap win whenever one
         // of them is within `nearAccept_m` (the off-route threshold); only a fix farther than that from all of them,
         // which is off the route there anyway, looks on to the full window.
-        func nearest(_ limit: Double) -> (d: Double, i: Int, t: Double) {
+        func nearest(_ limit: Double, before cap: Double) -> (d: Double, i: Int, t: Double) {
             var best = (d: Double.infinity, i: seg, t: 0.0)
             var i = max(seg - 2, 0)
-            while i < line.count - 1 && (i <= seg + 1 || along[i] - along[seg] < limit) {
+            while i < line.count - 1 && (i <= seg + 1 || along[i] - along[seg] < limit) && (i <= seg || along[i] < cap) {
                 let (ax, ay) = xy(line[i]), (bx, by) = xy(line[i + 1])
                 let (dx, dy) = (bx - ax, by - ay), len2 = dx * dx + dy * dy
                 let t = len2 > 0 ? min(max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
@@ -81,8 +94,26 @@ public struct RouteTracker {
             }
             return best
         }
-        var best = nearest(Self.nearAhead_m)
-        if best.d > Self.nearAccept_m { best = nearest(Self.window_m) }
+        func search(before cap: Double) -> (d: Double, i: Int, t: Double) {
+            let near = nearest(Self.nearAhead_m, before: cap)
+            return near.d > Self.nearAccept_m ? nearest(Self.window_m, before: cap) : near
+        }
+        func distance(_ s: (d: Double, i: Int, t: Double)) -> Double { along[s.i] + s.t * (along[s.i + 1] - along[s.i]) }
+        let ms = route.maneuvers
+        let stop = nextStop < stops.count ? stops[nextStop] : nil
+        var best = search(before: stop.map { reached ? .infinity : vertex_m($0) } ?? .infinity)
+        if let m = stop {
+            let end = vertex_m(m), at = distance(best)
+            var left = false  // came near the stop and drove away: turned round short of it, or into the car park beside it
+            if closest_m.isFinite || (end - at <= Self.visit_m && (m == 0 || vertex_m(m - 1) <= at + 1)) {  // no turn still to make before it
+                let d = Self.meters(fix, line[min(ms[m].geometry_index, line.count - 1)])
+                left = d >= closest_m + Self.leaveBack_m || best.d > Self.leaveSide_m
+                closest_m = min(closest_m, d)
+            }
+            if !reached && (left || at >= end - 0.5) { reached = true; best = search(before: .infinity) }  // at or past it: this fix already
+            else if at >= end - Self.reach_m { reached = true }
+            if left || distance(best) > end + 1 { passedStop = m; nextStop += 1; reached = false; closest_m = .infinity }
+        }
         // NAV-6: GPS jitter must not step the car back over a maneuver it has just passed (found at U-turns and close junctions: one fix back, the next forward)
         if best.i < seg || (best.i == seg && best.t < lastT) {
             let back = lastAt - (along[best.i] + best.t * (along[best.i + 1] - along[best.i]))
@@ -95,8 +126,8 @@ public struct RouteTracker {
         let snapped = GeoPoint(latitude: a.latitude + best.t * (b.latitude - a.latitude),
                                longitude: a.longitude + best.t * (b.longitude - a.longitude))
         // Upcoming maneuver: the first whose point lies ahead of the snap (the last one, `arrive`, at worst).
-        let ms = route.maneuvers
-        let step = ms.indices.first { along[min(ms[$0].geometry_index, along.count - 1)] > at + 1 } ?? ms.count - 1
+        let from = passedStop < 0 ? at : max(at, vertex_m(passedStop))  // the next leg's depart sits on the stop: passed too
+        let step = ms.indices.first { $0 > passedStop && vertex_m($0) > from + 1 } ?? ms.count - 1
         let toStep = along[min(ms[step].geometry_index, along.count - 1)] - at
         // Time: the current step's duration scaled by what is left of it, plus every later step.
         let cur = max(step - 1, 0)
@@ -118,6 +149,24 @@ public struct RouteTracker {
         let d = atan2((b.longitude - a.longitude) * cos(a.latitude * .pi / 180), b.latitude - a.latitude) * 180 / .pi
         return (d + 360).truncatingRemainder(dividingBy: 360)
     }
+}
+
+/// Arrival short of the route's end: a car park entered before the route point, where `GuidanceProgress.arrived` never comes true.
+/// Feed every fix; true after two in a row that are on the last leg, near its end, close to the pin, slow and off the route line.
+/// A car still on the road (a queue, a red light) or driving past does not count.
+public struct NearArrival: Equatable, Sendable {
+    public static let remaining_m = 100.0, pin_m = 60.0, offLine_m = 15.0, slow_mps = 5.0
+    private var streak = 0
+    public init() {}
+
+    /// `speed_mps` and `accuracy_m` are negative when unknown (or the position is only estimated): such a fix never counts.
+    public mutating func latches(lastLeg: Bool, remaining_m: Double, offset_m: Double, pin_m: Double, speed_mps: Double, accuracy_m: Double) -> Bool {
+        let near = lastLeg && remaining_m <= Self.remaining_m && pin_m <= Self.pin_m && offset_m >= Self.offLine_m
+            && (0...Self.slow_mps).contains(speed_mps) && (0...ArrivalLatch.good_m).contains(accuracy_m)
+        streak = near ? streak + 1 : 0
+        return streak >= 2
+    }
+    public mutating func reset() { streak = 0 }
 }
 
 /// Reroute trigger: `fixes` fixes in a row more than `threshold_m` from the route line.

@@ -140,6 +140,30 @@ final class ManeuverTests: XCTestCase {
                          "branch\(before)\(road)\(Int(bend))\(straight)\(ref)").maneuvers[1].instruction
     }
 
+    /// Main Street runs east and splits round an island; the two ways meet again 100 m on, or (`rejoin` false) do not.
+    func testIslandSplitIsSilent() throws {
+        func kinds(rejoin: Bool) throws -> [String] {
+            var f = Fixture()
+            f.nodes = [(35.900, -78.902), (35.900, -78.900), (35.900, -78.8989), (35.900, -78.897), (35.90012, -78.89945), (35.9012, -78.897)]
+            f.road(0, 1, 1800, name: "Main Street"); f.road(1, 2, 990, name: "Main Street"); f.road(2, 3, 1710, name: "Main Street")
+            f.road(1, 4, 520, name: "Main Street")
+            if rejoin { f.road(4, 2, 520, name: "Main Street") } else { f.road(4, 5, 2500, name: "Main Street") }
+            return try route(f, (35.900, -78.9015), (35.900, -78.8975), "island\(rejoin)").maneuvers.map(\.type)
+        }
+        XCTAssertEqual(try kinds(rejoin: true), ["depart", "arrive"])
+        XCTAssertEqual(try kinds(rejoin: false), ["depart", "keep", "arrive"])
+    }
+
+    func testSignListingBothWaysGivesNoDirection() {
+        func man(_ ref: String) -> Maneuver {
+            Maneuver(type: "merge", modifier: "slight_left", location: Coordinate(lat: 0, lon: 0), geometry_index: 0, bearing_before_deg: 0, bearing_after_deg: 0,
+                     distance_m: 0, duration_s: 0, street_name: "", ref: ref, destination: "", destination_ref: "", exit_ref: "", roundabout_exit: nil,
+                     instruction: "", road: "", distance_before_m: 0, lane_guidance: nil)
+        }
+        XCTAssertEqual(roadName(man("I 90"), motorway: true, hints: ["I-90 E", "I-90 W"]), "I-90")
+        XCTAssertEqual(roadName(man("I 90"), motorway: true, hints: ["I-90 W", "I-90 W"]), "I-90 W")
+    }
+
     func testStayingOnTheRoadSaysSo() throws {
         XCTAssertEqual(try branch(before: "9th Avenue", road: "9th Avenue", bend: 30, straight: true), "Keep right to stay on 9th Avenue")
         XCTAssertEqual(try branch(before: "Arlington Boulevard", road: "Arlington Boulevard", bend: 52, straight: false),
