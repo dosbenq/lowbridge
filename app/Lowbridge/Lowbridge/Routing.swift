@@ -276,16 +276,11 @@ final class RouteModel {
         return Date(timeIntervalSinceReferenceDate: estimator.arrival ?? now)
     }
 
-    /// Hands the upcoming maneuver to the voice. Leg speed: the previous maneuver's distance over its duration.
+    /// Hands the upcoming maneuver to the voice; what is said and when is `VoicePrompter.guide`.
     func speak(_ p: GuidanceProgress) {
-        guard let ms = route?.maneuvers, p.step > 0, p.step < ms.count, !p.arrived else { return }
-        let m = ms[p.step], prev = ms[p.step - 1]
-        let legSpeed = prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0
-        voice.reassure(route: routeID, step: p.step, road: VoicePrompt.legRoad(prev), toStep_m: p.toStep_m, legLength_m: prev.distance_m)
-        var said = VoicePrompt.chained(m, next: p.step + 1 < ms.count ? ms[p.step + 1] : nil, legSpeed: legSpeed)
-        if m.type == "arrive", stretch == nil { said = ArrivalSide.spoken(instruction: said, side: arrivalSession.sideOfStreet(model: self)?.side) }  // NAV-24: "…Your destination is on the right"
-        voice.update(route: routeID, step: p.step, type: m.type, instruction: said,
-                     legSpeed: legSpeed, toStep_m: p.toStep_m, at: p.snappedPoint)
+        guard let ms = route?.maneuvers, p.step < ms.count, !p.arrived else { return }
+        let side = ms[p.step].type == "arrive" && stretch == nil ? arrivalSession.sideOfStreet(model: self)?.side : nil  // NAV-24
+        voice.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: driveSpeed > 0 ? driveSpeed : nil, at: p.snappedPoint, arrivalSide: side)
     }
 
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.

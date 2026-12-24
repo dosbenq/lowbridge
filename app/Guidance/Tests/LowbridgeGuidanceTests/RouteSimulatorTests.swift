@@ -58,7 +58,10 @@ final class RouteSimulatorTests: XCTestCase {
         XCTAssertTrue(sim.events.contains { $0.contains("route 2 of 2 loaded") })
         XCTAssertTrue(sim.events.last!.hasSuffix(" arrived"))
         // The same prompts are spoken, in the same order.
-        func said(_ e: [String]) -> [String] { e.filter { $0.contains(" say: ") }.map { String($0.drop { $0 != " " }) } }
+        func said(_ e: [String]) -> [String] {  // lanes are said within 805 m: a first prompt near that mark may or may not have them
+            e.filter { $0.contains(" say: ") }.map { String($0.drop { $0 != " " })
+                .replacingOccurrences(of: #"[Uu]se the .*?lanes? to "#, with: "", options: .regularExpression).lowercased() }
+        }
         XCTAssertEqual(said(sim.events), said(gpx))
     }
 

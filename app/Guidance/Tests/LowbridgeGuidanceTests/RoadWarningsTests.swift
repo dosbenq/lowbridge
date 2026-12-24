@@ -130,8 +130,7 @@ final class RoadWarningsTests: XCTestCase {
     func testLaneStageAlertNeverTalksOverATurn() {
         let h = limit(.height, 500, .tight)
         func sel(_ t: Double, _ d: Double) -> RoadWarnings.Selection { RoadWarnings.select([h], traveled_m: t, speed_mps: 13, laneStage: true, toStep_m: d) }
-        let ts = VoicePrompt.thresholds(legSpeed: 29)
-        let near = ts.first { $0 < 805 && $0 > 200 } ?? 800  // a prompt threshold inside the lane stage
+        let near = VoicePrompt.thresholds(legSpeed: 29, speed: 13).last!  // the prompt inside the lane stage, at the car's speed
         var a = RoadWarningAnnouncer()
         // 3 s before that prompt: held. Just after it: held. Something speaking: held.
         XCTAssertNil(a.update(sel(0, near + 3 * 13), traveled_m: 0, toStep_m: near + 3 * 13, legSpeed: 29, speed_mps: 13, busy: false))

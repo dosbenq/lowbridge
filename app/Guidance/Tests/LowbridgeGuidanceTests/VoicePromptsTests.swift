@@ -66,15 +66,86 @@ final class VoicePromptsTests: XCTestCase {
     }
 
     func testThresholdsBySpeed() {
-        XCTAssertEqual(VoicePrompt.thresholds(legSpeed: 27), [3219, 805, 200])  // highway
-        XCTAssertEqual(VoicePrompt.thresholds(legSpeed: 15), [805, 120])        // arterial
-        XCTAssertEqual(VoicePrompt.thresholds(legSpeed: 7), [250, 60])          // city
+        XCTAssertEqual(VoicePrompt.thresholds(legSpeed: 27), [3219, 1609, 324])  // highway
+        XCTAssertEqual(VoicePrompt.thresholds(legSpeed: 15), [805, 135])          // arterial
+        XCTAssertEqual(VoicePrompt.thresholds(legSpeed: 7), [250, 60])            // city
+    }
+
+    /// The last prompt is the same number of seconds ahead at any speed, within limits, and earlier for a long sentence.
+    func testLastPromptFollowsTheCarsSpeed() {
+        func near(_ leg: Double, _ v: Double?, talk: Double = 0) -> Double { VoicePrompt.stages(legSpeed: leg, speed: v, talk_s: talk).last!.distance_m }
+        XCTAssertEqual(near(29, 31), 372)           // 70 mph: 12 s
+        XCTAssertEqual(near(29, 31, talk: 6), 465)  // three seconds more to say it
+        XCTAssertEqual(near(29, 4), 200)            // jammed: not left to the last moment
+        XCTAssertEqual(near(15, 20), 180)           // main road at 45 mph
+        XCTAssertEqual(near(8, 0), 60)              // stopped at a light
+        XCTAssertEqual(near(8, nil), 60)
+        XCTAssertEqual(near(8, 31), 372)            // far over the planned speed: as a freeway
+    }
+
+    func testContinueIsSilentAndMergeIsSaidOnce() {
+        XCTAssertTrue(VoicePrompt.stages(type: "continue", legSpeed: 15).isEmpty)
+        XCTAssertEqual(VoicePrompt.stages(type: "merge", legSpeed: 27).map(\.stage), [.now])
+    }
+
+    private func guidance(_ pattern: String) -> LaneGuidance {  // "*" preferred, "." not
+        let lanes: [[String: Any]] = pattern.map { ["indications": ["through"], "valid": $0 == "*", "preferred": $0 == "*"] }
+        let j: [String: Any] = ["lanes": lanes, "starts_at_m": 100, "source": "osm_turn_lanes"]
+        return try! JSONDecoder().decode(LaneGuidance.self, from: JSONSerialization.data(withJSONObject: j))
+    }
+
+    func testLaneWords() {
+        func say(_ p: String) -> String? { VoicePrompt.lanes(guidance(p)) }
+        XCTAssertEqual(say("..**"), "the right 2 lanes")
+        XCTAssertEqual(say("*..."), "the left lane")
+        XCTAssertEqual(say(".*."), "the middle lane")
+        XCTAssertEqual(say("..*."), "the second lane from the right")
+        XCTAssertEqual(say(".**."), "the middle 2 lanes")
+        XCTAssertNil(say("***"))   // any lane will do
+        XCTAssertNil(say("*.*"))   // not side by side: nothing simple to say
+        XCTAssertNil(say("..."))
+        XCTAssertNil(say("*"))
+    }
+
+    private func exit(_ text: String, _ pattern: String, type: String = "off_ramp") -> Maneuver {
+        var m = man(type, text, dist: 900)
+        m.lane_guidance = guidance(pattern)
+        return m
+    }
+
+    func testLanesAreSpokenWithTheExit() {
+        func say(_ m: Maneuver, _ d: Double) -> String { VoicePrompt.sentence(m, next: nil, legSpeed: 29, d: d) }
+        let m = exit("Take exit 4A toward Raleigh", "..**")
+        XCTAssertEqual(say(m, 800), "Use the right 2 lanes to take exit 4A toward Raleigh")
+        XCTAssertEqual(say(m, 3219), "Take exit 4A toward Raleigh")  // too far out for lanes
+        XCTAssertEqual(say(exit("Keep right to take exit 5 for I-40 E", ".*", type: "keep"), 300), "Use the right lane to take exit 5 for I-40 E")
+        XCTAssertEqual(say(exit("Keep left for I-5 N", "**..", type: "fork"), 300), "Use the left 2 lanes to keep left for I-5 N")
+        XCTAssertEqual(say(exit("Turn left onto Main Street", "*.", type: "turn"), 100), "Use the left lane to turn left onto Main Street")
+        XCTAssertEqual(say(exit("Merge onto I-40", "*.", type: "merge"), 100), "Merge onto I-40")
+    }
+
+    func testSignListsAreShortenedForSpeech() {
+        XCTAssertEqual(VoicePrompt.brief("Take exit 8A for VA-27 toward Pentagon South Parking / Washington Boulevard / South Arlington Ridge Road"),
+                       "Take exit 8A for VA-27 toward Pentagon South Parking and Washington Boulevard")
+        XCTAssertEqual(VoicePrompt.brief("Merge onto I-395 S / US-1"), "Merge onto I-395 S")
+        XCTAssertEqual(VoicePrompt.brief("Keep left for I-35E / US-77"), "Keep left for I-35E and US-77")
+        XCTAssertEqual(VoicePrompt.brief("Turn left"), "Turn left")
+    }
+
+    func testThenIsLeftOutOfTheFarPromptsAndShortWhenTheFirstIsLong() {
+        let a = man("turn", "Turn right onto North Martin Luther King Junior Boulevard", dist: 100), b = man("turn", "Turn left onto 2nd Avenue", dist: 900)
+        XCTAssertEqual(VoicePrompt.sentence(a, next: b, legSpeed: 8, d: 100), "Turn right onto North Martin Luther King Junior Boulevard, then turn left")
+        XCTAssertEqual(VoicePrompt.sentence(a, next: b, legSpeed: 8, d: 1600), "Turn right onto North Martin Luther King Junior Boulevard")
+        XCTAssertEqual(VoicePrompt.chained(man("off_ramp", "Take exit 5", dist: 100), next: man("merge", "Merge onto I-40", dist: 900), legSpeed: 29), "Take exit 5")
+        XCTAssertEqual(VoicePrompt.chained(man("roundabout", "At the roundabout, take the 1st exit", dist: 100),
+                                           next: man("roundabout", "At the roundabout, take the 2nd exit", dist: 90), legSpeed: 8),
+                       "At the roundabout, take the 1st exit, then at the next roundabout, take the 2nd exit")
     }
 
     func testHighwayPromptDistances() {
         var p = VoicePrompter()
-        let said = [4000.0, 3300, 3100, 2000, 900, 700, 400, 190, 100].map { say(&p, d: $0, speed: 27)?.text }
-        XCTAssertEqual(said, [nil, nil, "In 2 miles, take exit 4A", nil, nil, "In half a mile, take exit 4A", nil, "Take exit 4A", nil])
+        let said = [4000.0, 3300, 3100, 2000, 1600, 900, 700, 320, 100].map { say(&p, d: $0, speed: 27)?.text }
+        XCTAssertEqual(said, [nil, nil, "In 2 miles, take exit 4A", nil, "In 1 mile, take exit 4A", nil, nil, "Take exit 4A", nil])
     }
 
     func testCityPromptDistances() {
@@ -84,12 +155,23 @@ final class VoicePromptsTests: XCTestCase {
     }
 
     func testFirstSightMidLeg() {
-        var s = Set<Double>(); let hw = VoicePrompt.thresholds(legSpeed: 27)
-        XCTAssertEqual(VoicePrompt.due(thresholds: hw, spoken: &s, d: 500), 805)  // 2 mi skipped, half mile spoken
-        XCTAssertNil(VoicePrompt.due(thresholds: hw, spoken: &s, d: 400))
+        var s = Set<VoicePrompt.Stage>(); let hw = VoicePrompt.stages(legSpeed: 27)
+        XCTAssertEqual(VoicePrompt.due(stages: hw, spoken: &s, d: 500), .oneMile)  // 2 mi skipped, the next one spoken with the real distance
+        XCTAssertNil(VoicePrompt.due(stages: hw, spoken: &s, d: 400))
+        XCTAssertEqual(VoicePrompt.due(stages: hw, spoken: &s, d: 320), .now)
+        XCTAssertNil(VoicePrompt.due(stages: hw, spoken: &s, d: 100))
         s = []
-        XCTAssertNil(VoicePrompt.due(thresholds: hw, spoken: &s, d: 806))  // just above the half mile: spoken next fix
-        XCTAssertEqual(VoicePrompt.due(thresholds: hw, spoken: &s, d: 790), 805)
+        XCTAssertNil(VoicePrompt.due(stages: hw, spoken: &s, d: 1610))  // just above the mile: spoken next fix
+        XCTAssertEqual(VoicePrompt.due(stages: hw, spoken: &s, d: 1590), .oneMile)
+    }
+
+    /// The last prompt's distance moves with the speed; once said, nothing from farther out follows it.
+    func testNothingFartherFollowsTheLastPrompt() {
+        var p = VoicePrompter()
+        let say = { (d: Double, v: Double) in p.update(route: 1, step: 1, type: "turn", instruction: "Turn left", legSpeed: 8, speed_mps: v, toStep_m: d)?.text }
+        XCTAssertEqual(say(55, 8), "Turn left")
+        XCTAssertNil(say(54, 25))  // the road now reads as a faster kind: its far prompts are not owed
+        XCTAssertNil(say(50, 0))
     }
 
     /// LB-028: the snap steps back across a corner, so an earlier maneuver is current again; it must not repeat.
