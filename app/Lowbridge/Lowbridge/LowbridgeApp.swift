@@ -63,6 +63,7 @@ struct MapScreen: View {
     @State private var world = WorldCoverage.shared  // WW-19: is the map looking somewhere search and routing do not cover
     @State private var picker = PlacePick.shared  // NAV-21: the place card
     @State private var results = PlaceResults.shared  // pins on the map and the list under it
+    @State private var homeTick = 0
     @State private var search: HomeSearch?  // the search opened from Home
     @State private var showHelp = false
     @State private var homeHeight: CGFloat = 0  // the map opens with your position above the sheet
@@ -85,7 +86,8 @@ struct MapScreen: View {
                 .overlay(alignment: .bottom) { bottomControls }
                                 .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
-                .onChange(of: model.route != nil) { _, has in if has { results.close() } }  // a route: the results are done
+                .onChange(of: model.route != nil) { _, has in if has { results.close() } else { homeTick += 1 } }  // a route: the results are done
+                .onChange(of: results.active) { _, on in if !on && model.route == nil { homeTick += 1 } }
                 .onChange(of: model.navigating) { if model.navigating { pen.active = false } }  // PL-1: the map is the driver's again
                 .task { pen.launchDemo() }  // PL-1
                 .task { if TripScreenState.launchOpen { trip.open() } }  // PL-8
@@ -220,7 +222,7 @@ extension MapScreen {
               marker: model.positionMarker,
               pen: pen.overlay, bottomCover: homeHeight,
               results: .init(coords: results.hits.map(\.coord), selected: results.selected, tint: results.kind?.tint ?? Theme.catTrip, version: results.version),
-              onResult: { picker.clear(); results.select($0) })
+              onResult: { picker.clear(); results.select($0) }, homeTick: homeTick)
     }
 }
 

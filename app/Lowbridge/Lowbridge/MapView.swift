@@ -34,6 +34,7 @@ struct MapView: UIViewRepresentable {
         var bottomCover: CGFloat = 0  // the Home sheet's height: the first position fix is centred above it
         var results = ResultPins.Overlay()  // what a search found, as numbered pins
         var onResult: (Int) -> Void = { _ in }
+        var homeTick = 0  // bumped when Home comes back from a route or a result list: centre on you again
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -105,6 +106,7 @@ struct MapView: UIViewRepresentable {
         if old.pen.version != route.pen.version, let style = map.style { c.penLayer.draw(style, route.pen) }
         if route.signs.map(\.id) != old.signs.map(\.id), let style = map.style { RoadSignLayer.update(style, signs: route.signs) }
         if route.marker != old.marker { ApproxPositionLayer.update(map, route.marker) }  // NAV-17
+        if route.homeTick != old.homeTick { c.centred = false }
         c.centreOnUser(map)
         VehicleUserLocationView.setDriving(route.followUser)  // the car only while driving; an arrow when idle
         VehicleUserLocationView.setGuiding(route.follow != nil || route.marker != nil)  // then the system dot is the small raw-fix dot
@@ -249,7 +251,7 @@ struct MapView: UIViewRepresentable {
 
         /// Once, at launch: the map comes to where you are, in the part the Home sheet leaves free. Not with `-camera` (tests,
         /// screenshots), not once you have moved the map, and not while a route is on it.
-        private var centred = false
+        var centred = false
         func centreOnUser(_ map: MLNMapView) {
             guard !centred, route.bottomCover > 0, map.bounds.height > 0, route.follow == nil, !route.followUser, route.line.isEmpty,
                   UserDefaults.standard.string(forKey: "camera") == nil, let here = map.userLocation?.location?.coordinate,

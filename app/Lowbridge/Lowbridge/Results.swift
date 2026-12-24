@@ -75,7 +75,7 @@ final class PlaceResults {
     }
 
     private func command(_ c: [CLLocationCoordinate2D]) -> CameraCommand {
-        CameraCommand(id: (model.camera?.id ?? 0) + 1, coords: c, bottom: sheetHeight)
+        CameraCommand(id: (model.camera?.id ?? 0) + 1, coords: c, bottom: sheetHeight + 60)  // the safe area and a pin's own size
     }
 
     private static func metres(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
