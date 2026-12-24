@@ -15,8 +15,8 @@ struct RoutePanel: View {
             else if model.route == nil { VehicleChip(model: model) }
             if !model.navigating && model.route == nil { ParkedCarRow(model: model) }  // NAV-24: where the car is
             if model.navigating, model.route?.traffic != nil { TrafficCredit(delay_s: nil) }
-            if model.navigating, model.stretch == nil, let m = CorridorPrefetcher.shared.message {  // NAV-5: roads for the rest of the trip
-                Label(m, systemImage: "arrow.down.circle").font(Theme.Text.minimum).foregroundStyle(.secondary).accessibilityIdentifier("roads-state")
+            if model.navigating, !model.arrivalSession.latched, model.stretch == nil, let m = roadsProblem {  // NAV-5: roads for the rest of the trip
+                Label(m, systemImage: "arrow.down.circle").font(Theme.Text.minimum).foregroundStyle(Theme.inkSoft.color).accessibilityIdentifier("roads-state")
             }
             if model.navigating, let n = model.trafficNote { Label(n, systemImage: "arrow.triangle.turn.up.right.diamond.fill").font(Theme.Text.secondary) }
             if let r = model.route, !model.navigating {
@@ -122,25 +122,40 @@ struct RoutePanel: View {
         }
     }
 
-    /// While navigating: a round button for the same sheet (add a gas or coffee stop without leaving the drive).
-    private var alongButton: some View {
-        Button { alongOpen = true } label: { Image(systemName: "fuelpump.fill").font(.title3).minTap() }
-            .buttonStyle(.plain).accessibilityLabel("Stops along the route").accessibilityIdentifier("along-route-button")
+    /// The roads ahead are not all on the phone and will not be without a change (short of signal or Wi-Fi). Progress
+    /// and "all loaded" say nothing the driver has to act on.
+    private var roadsProblem: String? {
+        switch CorridorPrefetcher.shared.state {
+        case .partly, .waitingForWiFi, .noSignal: CorridorPrefetcher.shared.message
+        case .idle, .loading, .ready: nil
+        }
     }
 
-    /// While navigating: time and distance left, arrival time, and End.
+    /// While navigating: a round button for the same sheet (add a gas or coffee stop without leaving the drive).
+    private var alongButton: some View {
+        Button { alongOpen = true } label: {
+            Image(systemName: "fuelpump.fill").font(.title2).foregroundStyle(Theme.go.color)
+                .frame(width: Theme.Size.driveButton, height: Theme.Size.driveButton)
+                .background(Theme.panelInset.color, in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain).accessibilityLabel("Stops along the route").accessibilityIdentifier("along-route-button")
+    }
+
+    /// While navigating: time left large, distance left and arrival time under it, the fuel button and End.
     @ViewBuilder private var guidance: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: Theme.Size.controlGap) {
             if let p = model.progress, let arrival = model.arrival {
                 VStack(alignment: .leading, spacing: 0) {
                     TimelineView(.periodic(from: .now, by: 10)) { c in  // ticks between fixes too (LB-053: at least every 30 s)
-                        Text((model.stretch == nil ? "" : "About ") + Self.duration(max(arrival.timeIntervalSince(c.date), 0))).font(Theme.Text.sheetTitle)
+                        Text((model.stretch == nil ? "" : "About ") + Self.duration(max(arrival.timeIntervalSince(c.date), 0)))
+                            .font(Theme.Text.timeLeft).lineLimit(1).minimumScaleFactor(0.6)
                     }
                     Text("\(Self.distance(p.remaining_m + (model.stretch?.rest_m ?? 0))) · \(model.stretch == nil ? "" : "about ")\(arrival.formatted(date: .omitted, time: .shortened))")
-                        .font(Theme.Text.secondary).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.system(size: 17, weight: .medium).monospacedDigit()).foregroundStyle(Theme.inkSoft.color).lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
-            Spacer()
+            Spacer(minLength: 0)
             alongButton
             Button("End") { model.stopNavigation() }.buttonStyle(DriveButtonStyle(fill: Theme.stopFill))
         }

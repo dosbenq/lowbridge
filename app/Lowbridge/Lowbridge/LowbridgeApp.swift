@@ -168,7 +168,9 @@ extension MapScreen {
             if search == nil {
                 Credits.link(terrain: look.usesTerrain)
                 HStack(alignment: .bottom) {
-                    SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12)  // LB-040: bottom-left, just above the ETA/End bar, in every mode
+                    if !(model.navigating && model.arrivalSession.latched) {  // LB-040: bottom-left, just above the ETA/End bar; gone once parked at the end
+                        SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12)
+                    }
                     Spacer(minLength: 8)
                     if model.navigating && freeCamera {  // LB-097: bottom-right, in the same row, clear of the card and the warning chip
                         RecenterButton { recenterTick += 1; freeCamera = false }.padding(.trailing, 12)
