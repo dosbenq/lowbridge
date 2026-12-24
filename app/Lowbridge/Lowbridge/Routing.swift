@@ -264,7 +264,7 @@ final class RouteModel {
         }
         let confirmed = !arrivalSession.latched && offRoute.record(offset_m: m.offRouteOffset_m, at: GeoPoint(loc.coordinate), speed_mps: loc.speed,
                                         accuracy_m: loc.horizontalAccuracy)  // LB-049: on another road, or far off the line; LB-081: only while moving
-        if confirmed { voice.offRoute() }  // LB-036: silence the old route for good, the reroute starts fresh
+        if confirmed { voice.offRoute(route: routeID, at: GeoPoint(loc.coordinate)) }  // LB-036: silence the old route for good, the reroute starts fresh
         if m.offRouteOffset_m <= offRoute.threshold_m { speak(p) }  // no new prompt on a fix that may be the first off-route one
         if confirmed && !rerouting && CACurrentMediaTime() >= rerouteRetryAt { Task { await reroute(from: loc, road: m.road, since: t0) } }
     }
@@ -284,8 +284,13 @@ final class RouteModel {
         voice.reassure(route: routeID, step: p.step, road: VoicePrompt.legRoad(prev), toStep_m: p.toStep_m, legLength_m: prev.distance_m)
         var said = VoicePrompt.chained(m, next: p.step + 1 < ms.count ? ms[p.step + 1] : nil, legSpeed: legSpeed)
         if m.type == "arrive", stretch == nil { said = ArrivalSide.spoken(instruction: said, side: arrivalSession.sideOfStreet(model: self)?.side) }  // NAV-24: "…Your destination is on the right"
+        said = JunctionCue.phrase(said, maneuvers: ms, step: p.step, features: route?.road_features, toStep_m: p.toStep_m)  // "At the light, …"
         voice.update(route: routeID, step: p.step, type: m.type, instruction: said,
                      legSpeed: legSpeed, toStep_m: p.toStep_m, at: p.snappedPoint)
+        if m.type == "arrive", stretch == nil {  // "In a quarter mile, your destination will be on the right"
+            voice.arrivalAhead(route: routeID, side: arrivalSession.sideOfStreet(model: self)?.side, toStep_m: p.toStep_m,
+                               legLength_m: prev.distance_m, legSpeed: legSpeed, speed_mps: driveSpeed, at: p.snappedPoint)
+        }
     }
 
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.

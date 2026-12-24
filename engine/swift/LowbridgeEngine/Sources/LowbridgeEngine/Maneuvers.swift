@@ -14,17 +14,19 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
         cls.append(e.map { g.roadClass($0) } ?? 255)
         return Maneuver(type: type, modifier: mod, location: Coordinate(lat: (coords[idx].lat * 1e6).rounded() / 1e6, lon: (coords[idx].lon * 1e6).rounded() / 1e6),
                         geometry_index: idx, bearing_before_deg: before, bearing_after_deg: after, distance_m: 0, duration_s: 0,
-                        street_name: l.name, ref: l.ref, destination: l.destination.isEmpty ? s.street : l.destination, destination_ref: s.ref,
+                        street_name: l.name, ref: withoutHistoric(l.ref), destination: l.destination.isEmpty ? s.street : l.destination, destination_ref: withoutHistoric(s.ref),
                         exit_ref: ["off_ramp", "fork", "keep"].contains(type) ? firstExitRef(l.exitRef) : "", roundabout_exit: nil, instruction: "", road: "",
                         distance_before_m: 0, lane_guidance: nil)
     }
     var mans = [mk("depart", nil, 0, 0, firstBearing(pieces[0].pts), pieces[0].e)]
     var inRoundabout: Int? = nil  // index of the open roundabout maneuver
     var tees: [Int: Double] = [:]  // turns at the end of a road: geometry_index -> bearing after (a turn merged away no longer matches)
+    var came: [Int: Int] = [:]  // geometry_index -> the edge driven up to it
     for i in 0..<pieces.count {
         let e = pieces[i].e
         if i > 0 {
             let a = pieces[i - 1].e, fa = g.flags(a), fb = g.flags(e)
+            if i < startIdx.count { came[startIdx[i]] = a }
             let before = lastBearing(pieces[i - 1].pts), after = firstBearing(pieces[i].pts)
             let turn = angle(after - before)
             let v = g.target(a)
@@ -46,7 +48,7 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
                     mans[k].roundabout_exit! += 1
                     let s = g.signs(e)
                     (mans[k].street_name, mans[k].ref, mans[k].destination, mans[k].destination_ref) =
-                        (lb.name, lb.ref, lb.destination.isEmpty ? s.street : lb.destination, s.ref)
+                        (lb.name, withoutHistoric(lb.ref), lb.destination.isEmpty ? s.street : lb.destination, withoutHistoric(s.ref))
                     cls[k] = g.roadClass(e)
                 }
                 inRoundabout = nil
@@ -114,9 +116,15 @@ func maneuvers(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double)], _ star
         mans[k].distance_before_m = k > 0 ? mans[k - 1].distance_m : 0
     }
     for k in mans.indices {  // an unsigned on-ramp is named by the road it merges into
-        let next = k + 1 < mans.count && mans[k + 1].type == "merge" ? mans[k + 1].road : ""
+        let next = mans[k].type == "on_ramp" ? mergeAhead(mans, k) : ""
         let prefer = mans[(k + 1)...].prefix(2).flatMap { [$0.road] + signRefs($0.destination_ref) }  // the road the ramp joins says which direction is meant
-        mans[k].instruction = instruction(mans[k], ahead: next, prefer: prefer)
+        // "Stay on" only for the road the last instruction named and the car is still on (not a ramp of it).
+        let stays = k > 0 && came[mans[k].geometry_index].map { a in
+            let l = g.label(a)
+            return g.flags(a) & EdgeFlag.link == 0 && carries(l.name, signRefs(l.ref), mans[k].road)
+                && carries(mans[k - 1].road, mans[k - 1].road.components(separatedBy: " / "), mans[k].road)
+        } == true
+        mans[k].instruction = instruction(mans[k], ahead: next, prefer: prefer, stays: stays)
         if mans[k].type == "turn" && tees[mans[k].geometry_index] == mans[k].bearing_after_deg {
             mans[k].instruction = "At the end of the road, " + mans[k].instruction.prefix(1).lowercased() + mans[k].instruction.dropFirst()
         }
@@ -161,14 +169,49 @@ func roadEnds(_ g: Graph, _ a: Int, partly: PartlyLoaded? = nil) -> Bool {
     return left && right
 }
 
-/// The same street name, but for a leading compass word: "West Carver Street" runs on as "East Carver Street". At least two
-/// words must be left, so "North Street" and "South Street" stay two streets.
+/// The same street name, but for a leading compass word: "West Carver Street" runs on as "East Carver Street", "Broadway"
+/// as "North Broadway". Where only one of the two words is left without it, the word must be added or dropped and the rest
+/// must be a name: "North Street" and "South Street" stay two streets, and so do "North Street" and "Street".
 func sameButDirection(_ a: String, _ b: String) -> Bool {
+    let compass = ["North", "South", "East", "West"]
     func bare(_ s: String) -> String {
         let w = s.split(separator: " ")
-        return w.count > 2 && ["North", "South", "East", "West"].contains(String(w[0])) ? w.dropFirst().joined(separator: " ") : s
+        return w.count > 2 && compass.contains(String(w[0])) ? w.dropFirst().joined(separator: " ") : s
     }
-    return bare(a) == bare(b)
+    if bare(a) == bare(b) { return true }
+    let (short, long) = a.count < b.count ? (a, b) : (b, a)
+    let generic: Set<String> = ["Avenue", "Boulevard", "Circle", "Court", "Drive", "End", "Highway", "Lane", "Loop", "Parkway", "Path",
+                                "Pike", "Place", "Road", "Run", "Side", "Square", "Street", "Terrace", "Trail", "Way"]
+    return !generic.contains(short) && compass.contains { long == $0 + " " + short }
+}
+
+/// Is a road with this name and these refs the one read as `road`: the same name, or every ref in `road` is among them.
+func carries(_ name: String, _ refs: [String], _ road: String) -> Bool {
+    func bare(_ r: String) -> String { r.replacingOccurrences(of: " [NSEW]$", with: "", options: .regularExpression) }
+    guard !road.isEmpty else { return false }
+    let has = Set(refs.map(bare))
+    return sameButDirection(name, road) || road.components(separatedBy: " / ").allSatisfy { has.contains(bare($0)) }
+}
+
+/// The road the on-ramp at `k` leads to: that of the merge it ends in, over ramp splits and unnamed pieces, within 1.5 km.
+/// "" when it reaches a named road another way, or no merge.
+func mergeAhead(_ mans: [Maneuver], _ k: Int) -> String {
+    var run = 0.0
+    for j in mans.indices.dropFirst(k + 1) {
+        run += mans[j - 1].distance_m
+        let m = mans[j]
+        if run > 1500 { break }
+        if m.type == "merge" { return m.road }
+        guard m.type == "fork" || (m.road.isEmpty && ["turn", "keep", "continue"].contains(m.type)) else { break }
+    }
+    return ""
+}
+
+/// The tagged ref list without historic routes ("US 99 Hist", "Historic US 66"): no sign a driver follows, so never read or shown.
+func withoutHistoric(_ refs: String) -> String {
+    let all = refs.split(separator: ";")
+    let kept = all.filter { $0.range(of: #"\bhist(oric|orical|\.)?(?![a-z])"#, options: [.regularExpression, .caseInsensitive]) == nil }
+    return kept.count == all.count ? refs : kept.joined(separator: ";").trimmingCharacters(in: .whitespaces)
 }
 
 /// Signed turn angle in (-180, 180].
@@ -247,8 +290,9 @@ func firstExitRef(_ s: String) -> String {
     s.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
 }
 
-func instruction(_ m: Maneuver, ahead: String = "", prefer: [String] = []) -> String {
+func instruction(_ m: Maneuver, ahead: String = "", prefer: [String] = [], stays: Bool = false) -> String {
     let onto = m.road.isEmpty ? "" : " onto \(m.road)"
+    let along = stays ? " to stay on \(m.road)" : onto  // a turn or keep that leaves the driver on the same road
     let refs = chooseDirections(signRefs(m.destination_ref), prefer: prefer).joined(separator: " / "), dest = signList(m.destination)
     let sign = (refs.isEmpty ? "" : " for \(refs)") + (dest.isEmpty ? "" : " toward \(dest)")
     let mod = m.modifier ?? "straight", side = mod.hasSuffix("left") ? "left" : "right"
@@ -259,11 +303,11 @@ func instruction(_ m: Maneuver, ahead: String = "", prefer: [String] = []) -> St
     case "arrive": return "Destination ahead"  // shown while still driving to it; the voice says "You have arrived" (VoicePrompt.arrivalLine)
     case "u_turn": return "Make a U-turn" + onto
     case "turn":  // "bear" for a slight turn, as drivers in the US say it
-        if mod.hasPrefix("slight") { return "Bear \(side)" + onto }
-        if mod.hasPrefix("sharp") { return "Make a sharp \(side)" + onto }
-        return "Turn \(mod.replacingOccurrences(of: "_", with: " "))" + onto
+        if mod.hasPrefix("slight") { return "Bear \(side)" + along }
+        if mod.hasPrefix("sharp") { return "Make a sharp \(side)" + along }
+        return "Turn \(mod.replacingOccurrences(of: "_", with: " "))" + along
     case "keep", "fork":
-        return "Keep \(side)" + (m.type == "fork" ? " at the fork" : "") + (m.exit_ref.isEmpty ? "" : " to take exit \(m.exit_ref)") + (sign.isEmpty ? onto : sign)
+        return "Keep \(side)" + (m.type == "fork" ? " at the fork" : "") + (m.exit_ref.isEmpty ? "" : " to take exit \(m.exit_ref)") + (sign.isEmpty ? (m.type == "keep" && m.exit_ref.isEmpty ? along : onto) : sign)
     case "merge": return "Merge" + onto
     case "on_ramp":
         // A signed ramp is named by its sign; an unsigned one by the road it leads to: "the NC-147 ramp".
@@ -275,7 +319,9 @@ func instruction(_ m: Maneuver, ahead: String = "", prefer: [String] = []) -> St
     case "off_ramp": return (m.exit_ref.isEmpty ? "Take the exit" : "Take exit \(m.exit_ref)") + (sign.isEmpty ? onto : sign)
     case "roundabout":
         let n = m.roundabout_exit ?? 1, sfx = n % 10 == 1 && n != 11 ? "st" : n % 10 == 2 && n != 12 ? "nd" : n % 10 == 3 && n != 13 ? "rd" : "th"
-        return "At the roundabout, take the \(n)\(sfx) exit" + onto
+        // The exit's sign as at a fork; a sign with no route number keeps the road's name before it.
+        let exit = sign.isEmpty || (refs.isEmpty && dest == m.road) ? onto : (refs.isEmpty ? onto : "") + sign
+        return "At the roundabout, take the \(n)\(sfx) exit" + exit
     default: return "Continue" + onto
     }
 }
