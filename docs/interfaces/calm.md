@@ -38,7 +38,7 @@ Extra cost, steering the choice only (never part of a reported time; every durat
 | motorway and trunk | +3 s per km | `big_road_s_per_km` |
 
 If the full-strength route is over the cap, the engine tries half and then a quarter of those costs (`strengths`), and the first route inside the cap
-with fewer hard turns wins. If none is, or the fastest route has no hard turn at all, the fastest comes back and `route.tradeoff` says why. A trip whose fastest route takes over 2 hours (`max_fastest_s`) gets no calm search (`too_long`): on a whole-country join the second and third searches took up to twice the memory and time of the plain route.
+with fewer hard turns wins. If none is, or the fastest route has no hard turn at all, the fastest comes back and `route.tradeoff` says why. A trip whose fastest route takes over 72 hours (`max_fastest_s`, longer than any drive in the contiguous US) gets no calm search (`too_long`). On a long trip the calm searches run inside each planning round on the thinned roads, and cost some extra time but little memory (results/nav/ND-6b.md).
 
 Response: `routes[0]` is the route to take (also `route`), `routes[1]` the fastest when that is a different route. `route.tradeoff` has the numbers
 for the route card: `extra_s`, the counts on both routes, `fewer`, and a plain `summary` ("2 min longer, 3 fewer left turns across traffic"). Measured

@@ -73,9 +73,10 @@ public struct CalmParams: Codable, Equatable {
     public var ramp_s_per_km = 30.0, big_road_s_per_km = 3.0
     /// A calm route may take at most min(`max_extra_fraction` x the fastest time, `max_extra_s`) longer (a first guess, to be tuned).
     public var max_extra_fraction = 0.2, max_extra_s = 480.0
-    /// No calm search for a trip whose fastest route takes longer than this (2 hours, lowered from the first guess of 5 until the memory is measured on a phone): a second and third search over a whole-country join took up to twice the memory
-    /// and time of the plain route (results/nav/ND-6.md), and on a long trip the extra choices are mostly the same highway.
-    public var max_fastest_s = 7_200.0
+    /// No calm search for a trip whose fastest route takes longer than this (72 hours, so every drive in the contiguous US gets one). It was 2 hours,
+    /// from a measurement on a whole-country join with no long-trip thinning (results/nav/ND-6.md). With the app's settings, where long trips are
+    /// planned on thinned roads mapped from files, the calm search adds little memory (results/nav/ND-6b.md).
+    public var max_fastest_s = 259_200.0
     /// Strengths tried in order, strongest first; the first route that fits the cap and has fewer hard turns wins.
     public var strengths: [Double] = [1, 0.5, 0.25]
     public init() {}
