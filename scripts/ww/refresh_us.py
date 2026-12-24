@@ -49,7 +49,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "ww"))
 
-STAGES = ("osm", "scc", "cells", "index", "components", "highways", "towns", "pack", "basemap", "manifest")  # core only; layers have their own commands
+STAGES = ("osm", "timed", "scc", "cells", "index", "components", "highways", "towns", "pack", "basemap", "manifest")  # core only; layers have their own commands
 TERRITORIES = ("puerto-rico", "us-virgin-islands")
 STATES = """alabama alaska arizona arkansas california colorado connecticut delaware district-of-columbia florida georgia hawaii idaho
 illinois indiana iowa kansas kentucky louisiana maine maryland massachusetts michigan minnesota mississippi missouri montana nebraska
@@ -82,6 +82,12 @@ def version_for(date, existing=()):
     day = "20" + date if len(date) == 6 else date
     n = 1 + max([int(v.rsplit("-v", 1)[1]) for v in existing if v.startswith(f"us-{day}-v")] or [0])
     return f"us-{day}-v{n}"
+
+
+def iso_date(date):
+    """Geofabrik's yymmdd (or yyyymmdd) as yyyy-mm-dd."""
+    d = "20" + date if len(date) == 6 else date
+    return f"{d[:4]}-{d[4:6]}-{d[6:]}"
 
 
 def plan_upload(objects, remote):
@@ -229,6 +235,8 @@ class Ctx:
         st = ",".join(self.states)
         return {
             "osm": ["uv", "run", "python", uc, "fetch", "--work", w, "--states", st, "--jobs", self.jobs],
+            "timed": ["uv", "run", "python", "scripts/ww/timed_roads.py", f"{t}/filt", "--date", iso_date(self.a.date),
+                      "--note", f"Geofabrik extracts of {iso_date(self.a.date)}, ODbL", "--out", f"{r}/timed_roads.txt"],
             "scc": ["uv", "run", "python", uc, "scc", "--work", w, "--states", st, "--jobs", self.jobs],
             "cells": ["uv", "run", "--with", "timezonefinder", "python", uc, "cells", "--work", w, "--jobs", self.jobs],
             "index": ["uv", "run", "python", uc, "index", "--work", w],

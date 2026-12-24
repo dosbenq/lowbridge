@@ -43,10 +43,11 @@ def test_dated_rules_that_are_over_are_dropped():
     assert closed("Nov 15-Jan 15")
 
 
-def test_a_one_lane_road_taken_in_turns_stays_in_the_graph():
-    # `alternating` is a signal or a gate letting each direction through in turn, not an hourly direction: two-way.
+def test_the_graph_keeps_reversible_and_alternating_roads():
+    # Some are the only way in (ferry terminal lanes, one-lane roads taken in turns). The engine's list is what keeps off reversible ones.
     assert R.O.classify(road(oneway="alternating"))[3] == 0
-    assert R.O.classify(road(oneway="reversible")) is None
+    assert R.O.classify(road(oneway="reversible"))[3] == 0
+    assert R.O.classify({"highway": "motorway", "oneway": "reversible"})[3] == 1
 
 
 def test_only_ways_the_graph_keeps():
@@ -66,3 +67,11 @@ def test_writes_the_list(tmp_path):
     out = tmp_path / "list.txt"
     R.main([str(osm), "--out", str(out), "--note", "test data"])
     assert out.read_text().splitlines()[1:] == ["# test data", "20 r"]
+
+
+def test_reads_every_extract_in_a_folder(tmp_path):
+    import osmium
+
+    with osmium.SimpleWriter(str(tmp_path / "a.osm.pbf")) as w:
+        w.add_way(osmium.osm.mutable.Way(id=20, nodes=[1, 2], tags={"highway": "primary", "oneway": "reversible"}))
+    assert R.scan([tmp_path]) == {20: "r"}
