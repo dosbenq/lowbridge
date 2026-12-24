@@ -20,10 +20,19 @@ public enum VoicePrompt {
 
     /// "In half a mile, take exit 4A toward Chapel Hill Street"; at the turn (the last threshold) just the instruction.
     public static func text(instruction: String, type: String, threshold t: Double, last: Bool, d: Double, metric: Bool = false) -> String {
-        let body = speakable(instruction)
-        if last || type == "arrive" || type == "arrive_waypoint" { return body }  // "You have arrived at stop 1, Name" (LB-051)
+        let arrival = type == "arrive" || type == "arrive_waypoint"
+        let body = speakable(arrival ? arrivalLine(instruction) : instruction)
+        if last || arrival { return body }  // "You have arrived at stop 1, Name" (LB-051)
         let dist = d >= t * 0.8 ? t : d
         return "In \(metric ? MetricSpeech.distance(dist) : distance(dist)), " + body.prefix(1).lowercased() + body.dropFirst()
+    }
+
+    /// The engine's arrival instruction is written for the approach ("Destination ahead", "Stop 1 ahead: Name"); once there it reads
+    /// "You have arrived", "You have arrived at stop 1, Name". Anything after it (the side of the street) is kept.
+    public static func arrivalLine(_ instruction: String) -> String {
+        instruction.replacingOccurrences(of: "^Destination ahead", with: "You have arrived", options: .regularExpression)
+            .replacingOccurrences(of: #"^Stop (\d+) ahead: "#, with: "You have arrived at stop $1, ", options: .regularExpression)
+            .replacingOccurrences(of: #"^Stop (\d+) ahead"#, with: "You have arrived at stop $1", options: .regularExpression)
     }
 
     /// Spoken distance: "2 miles", "half a mile", "a quarter mile", "800 feet".

@@ -468,7 +468,7 @@ public final class Engine {
             for (k, pt) in p.pts.enumerated() where !(k == 0 && !coords.isEmpty) { coords.append(pt) }
         }
         func C(_ p: LL) -> Coordinate { Coordinate(lat: (p.lat * 1e6).rounded() / 1e6, lon: (p.lon * 1e6).rounded() / 1e6) }
-        var mans = maneuvers(g, pieces, startIdx, coords, costs: costs, turnMs: turnMs)
+        var mans = maneuvers(g, pieces, startIdx, coords, costs: costs, turnMs: turnMs, partly: partlyLoaded)
         let hard = turns.map { hardTurns($0, edges: pieces.map(\.e), startIdx: startIdx, coords: coords, &mans) }  // ND-5
         var warnings: [Warning] = []
         for (s, what) in [(so, "Origin"), (sd, "Destination")] where s.dist > 100 {

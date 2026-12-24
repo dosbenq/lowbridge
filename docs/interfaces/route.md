@@ -94,7 +94,7 @@ A preference, not a ban. In the search an avoided edge costs 10 times its time p
 
 | Field | Type | Notes |
 |---|---|---|
-| `type` | string | `depart`, `arrive`, `arrive_waypoint` (the end of a leg before the last, with `instruction` "You have arrived at stop <number>, <name>" and the structured fields below; the next leg then starts with a `depart` at the same `geometry_index`), `turn`, `continue` (road changes name, no turn), `merge`, `on_ramp`, `off_ramp`, `fork` (split of a ramp), `keep` (split of a road), `roundabout`, `u_turn`. Continuing on the same road (same name, a shared `ref`, or both unnamed) gives no maneuver. |
+| `type` | string | `depart`, `arrive`, `arrive_waypoint` (the end of a leg before the last, with `instruction` "Stop <number> ahead: <name>" (on arrival the app says "You have arrived at stop <number>, <name>") and the structured fields below; the next leg then starts with a `depart` at the same `geometry_index`), `turn`, `continue` (road changes name, no turn), `merge`, `on_ramp`, `off_ramp`, `fork` (split of a ramp), `keep` (split of a road), `roundabout`, `u_turn`. Continuing on the same road (same name, a shared `ref`, or both unnamed) gives no maneuver. |
 | `waypoint_index`, `waypoint_number`, `waypoint_label` | int, int, string | only on `arrive_waypoint` (#121; absent elsewhere): the stop's 0-based position in the request's `waypoints`, its trip number (the request's `number`, default index + 1) and its `name` (null when unnamed). Callers should show and speak from these, not parse `instruction`, which is English only. |
 | `modifier` | string | `sharp_left`, `left`, `slight_left`, `straight`, `slight_right`, `right`, `sharp_right`, `uturn`; `null` for `depart` / `arrive` |
 | `location` | coordinate | where the maneuver happens |
@@ -128,12 +128,20 @@ sharp left and right are `turn` with that modifier; fork keep left/right is `for
 | `continue` | `Continue[ onto <road>]` |
 | `u_turn` | `Make a U-turn[ onto <road>]` |
 | `off_ramp` | `Take exit <exit_ref>` (or `Take the exit`) + sign, else `[ onto <road>]` |
-| `on_ramp` | `Turn left onto the ramp` / `Take the ramp on the right` / `Take the ramp` + sign, else `[ onto <road of the merge that follows>]` |
-| `fork`, `keep` | `Keep <left or right>[ to take exit <exit_ref>]` + sign, else `[ onto <road>]` |
+| `on_ramp` | `Turn left onto the ramp` / `Take the ramp on the right` / `Take the ramp` + sign; with no sign, the ramp is named by the road of the merge that follows (else its own): `Turn right onto the NC-147 ramp`, `Take the NC-147 ramp on the left` |
+| `fork`, `keep` | `Keep <left or right>[ to take exit <exit_ref>]` + sign, else `[ onto <road>]`; a `fork` says `Keep <left or right> at the fork …` |
 | `merge` | `Merge[ onto <road>]` |
 | `roundabout` | `At the roundabout, take the <n>th exit[ onto <road>]` |
-| `arrive` | `You have arrived` |
+| `arrive` | `Destination ahead` (shown while approaching; on arrival the app says `You have arrived`) |
 
+- **Exit number on a `fork`:** the number is the junction's, so both arms carry it. It is kept (in `exit_ref` and the
+  text) only when the arm taken is signed and the other arm with that number is not.
+- **Direction words:** a `continue` onto the same street with only the leading North / South / East / West changed is
+  folded into the maneuver before.
+- **End of road:** a left or right `turn` off a named street (road class 1-7, not a ramp) that stops in a T starts
+  `At the end of the road, turn …`. Every road at the junction counts, one-way streets flowing towards the car too, and a
+  staggered junction (under 40 m) does not count as an end. Private and no-access roads are not in the graph. In a graph
+  joined from cells it is left out wherever a road may not be loaded.
 - **Sign:** `[ for <destination_ref>][ toward <destination>]`, each `;` list joined with ` / `.
 - **Refs:** `I 40` becomes `I-40` (one to three capitals, a space, a digit), and a trailing `North` / `South` / `East` / `West` becomes `N` / `S` / `E` / `W`.
 - **Direction on a road ref** comes only from a sign, never from the bearing. It is taken from `destination_ref` of this
@@ -473,7 +481,7 @@ Response:
         "distance_m": 0, "duration_s": 0,
         "street_name": "", "ref": "", "road": "", "destination": "", "destination_ref": "", "exit_ref": "",
         "distance_before_m": 330.2,
-        "instruction": "You have arrived",
+        "instruction": "Destination ahead",
         "lane_guidance": null
       }
     ],

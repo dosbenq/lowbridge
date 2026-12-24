@@ -16,7 +16,7 @@ final class WaypointTests: XCTestCase {
         XCTAssertEqual(r.legs?.map { $0.distance_m }.reduce(0, +) ?? 0, r.distance_m, accuracy: 0.2)
         let i = try XCTUnwrap(r.legs?[0].arrive_maneuver_index)
         XCTAssertEqual(r.maneuvers[i].type, "arrive_waypoint")
-        XCTAssertEqual(r.maneuvers[i].instruction, "You have arrived at stop 1, Duke Chapel")
+        XCTAssertEqual(r.maneuvers[i].instruction, "Stop 1 ahead: Duke Chapel")
         XCTAssertEqual(r.maneuvers.last?.type, "arrive")
         XCTAssertEqual(r.legs?[1].arrive_maneuver_index, r.maneuvers.count - 1)
         // The stop is on the line, at the arrive_waypoint's geometry index; the line is one piece.
@@ -47,7 +47,7 @@ final class WaypointTests: XCTestCase {
         let r = try XCTUnwrap(try engine().route(req).route)
         XCTAssertEqual(r.legs?.count, 3)
         XCTAssertEqual(r.maneuvers.filter { $0.type == "arrive_waypoint" }.map { $0.instruction },
-                       ["You have arrived at stop 1, Duke Chapel", "You have arrived at stop 2"])
+                       ["Stop 1 ahead: Duke Chapel", "Stop 2 ahead"])
     }
 
     /// #121: the stop's number and label are echoed as structured fields, so callers need not parse the English instruction.
@@ -65,7 +65,7 @@ final class WaypointTests: XCTestCase {
         req.waypoints = [Coordinate(lat: 35.992, lon: -78.900, name: "Duke Chapel", number: 2)]
         r = try XCTUnwrap(try engine().route(req).route)
         m = r.maneuvers[try XCTUnwrap(r.legs?[0].arrive_maneuver_index)]
-        XCTAssertEqual(m.instruction, "You have arrived at stop 2, Duke Chapel")
+        XCTAssertEqual(m.instruction, "Stop 2 ahead: Duke Chapel")
         XCTAssertEqual([m.waypoint_index, m.waypoint_number], [0, 2])
         XCTAssertEqual([r.legs?[0].waypoint_index, r.legs?[0].waypoint_number], [0, 2])
         XCTAssertEqual(r.legs?[0].waypoint_label, "Duke Chapel")
@@ -73,7 +73,7 @@ final class WaypointTests: XCTestCase {
         // An unnamed stop has no label; two stops keep their own numbers; JSON carries the fields only on stops.
         req.waypoints = [Coordinate(lat: 35.992, lon: -78.900, number: 3), Coordinate(lat: 35.992, lon: -78.898, number: 4)]
         r = try XCTUnwrap(try engine().route(req).route)
-        XCTAssertEqual(r.maneuvers.filter { $0.type == "arrive_waypoint" }.map { $0.instruction }, ["You have arrived at stop 3", "You have arrived at stop 4"])
+        XCTAssertEqual(r.maneuvers.filter { $0.type == "arrive_waypoint" }.map { $0.instruction }, ["Stop 3 ahead", "Stop 4 ahead"])
         XCTAssertEqual(r.maneuvers.compactMap { $0.waypoint_number }, [3, 4])
         let json = String(decoding: try engine().route(json: Data(#"{"origin":{"lat":35.99,"lon":-78.9},"destination":{"lat":35.99,"lon":-78.898},"waypoints":[{"lat":35.992,"lon":-78.9,"name":"X","number":5}]}"#.utf8)), as: UTF8.self)
         XCTAssertTrue(json.contains(#""waypoint_number":5"#) && json.contains(#""waypoint_label":"X""#))
