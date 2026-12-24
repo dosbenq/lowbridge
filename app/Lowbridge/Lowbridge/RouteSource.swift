@@ -1,7 +1,7 @@
 import MapLibre
 
 /// Fills the looks' signature route source (`route` in Looks.swift, `lineMetrics: true`) with the live route:
-/// features by `role`: `route` (whole line), `maneuver` (stretch around the upcoming turn), `arrow` (its head,
+/// features by `role`: `route` (whole line), `maneuver` (the short arrow through the upcoming turn), `arrow` (its head,
 /// with `bearing`), `start`, `end`, `alt` (an alternative route, with its `index`; LB-050), `moment` (a lane moment pin, with its number `n`; LB-072). Call again after every
 /// style load: a look switch reloads the source.
 enum RouteSource {
@@ -21,12 +21,14 @@ enum RouteSource {
         for a in alts where a.line.count > 1 { polyline(a.line, "alt", a.index) }
         if line.count > 1 {
             polyline(line, "route")
-            if let i = next, i > 0, i < line.count - 1 {  // 150 m before the turn to 220 m after, as in LB-021's sample
-                var lo = i, hi = i
-                while lo > 0 && meters(line[lo], line[i]) < 150 { lo -= 1 }
-                while hi < line.count - 1 && meters(line[hi], line[i]) < 220 { hi += 1 }
-                polyline(Array(line[lo...hi]), "maneuver")
-                point(line[hi], ["role": "arrow", "bearing": bearing(line[hi - 1], line[hi])])
+            if let i = next, i > 0, i < line.count - 1 {  // a short arrow: 35 m before the turn to 45 m after; the line stays blue
+                let back = reach(Array(line[...i].reversed()), 35), ahead = reach(Array(line[i...]), 45)
+                var arrow: [CLLocationCoordinate2D] = Array(back.reversed())
+                arrow.append(contentsOf: ahead.dropFirst())
+                if arrow.count > 1 {
+                    polyline(arrow, "maneuver")
+                    point(arrow[arrow.count - 1], ["role": "arrow", "bearing": bearing(arrow[arrow.count - 2], arrow[arrow.count - 1])])
+                }
             }
         }
         if let start { point(start, ["role": "start"]) }
@@ -35,6 +37,21 @@ enum RouteSource {
         if let end { point(end, ["role": "end"]) }
         if let pin { point(pin, ["role": "pin"]) }  // NAV-21: the place on the card
         src.shape = MLNShapeCollectionFeature(shapes: features)
+    }
+
+    /// `line` from its first point, cut `m` metres along it (between two vertices where need be).
+    private static func reach(_ line: [CLLocationCoordinate2D], _ m: Double) -> [CLLocationCoordinate2D] {
+        var out = Array(line.prefix(1)), left = m
+        for b in line.dropFirst() {
+            let a = out[out.count - 1], d = meters(a, b)
+            if d >= left {
+                let t = left / d
+                out.append(.init(latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t))
+                return out
+            }
+            if d > 0 { out.append(b); left -= d }
+        }
+        return out
     }
 
     private static func meters(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {

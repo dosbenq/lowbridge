@@ -5,12 +5,14 @@ import SwiftUI
 /// Bottom panel: engine state, errors, route summary and the turn list (tap a turn to zoom to it).
 struct RoutePanel: View {
     var model: RouteModel
+    var screenHeight: CGFloat = 844  // caps the middle of the route sheet, so its close button stays on screen
     @State private var expanded = false  // the turn list; the lane moments (when there are any) come first
     @State private var alongOpen = false  // NAV-25: the "Along your route" sheet
     @State private var details = false    // tolls, costs, what is on the route and the turns: one tap below the first view
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if !model.navigating && model.route == nil && (model.destination != nil || model.busy || model.error != nil) { pendingHeader }
             if model.navigating { if model.arrivalSession.latched { ArrivalPanel(model: model) } else { guidance } }
             else if model.route == nil { VehicleChip(model: model) }
             // A request that is slow or has failed always has a way out: try it again, or clear it and go back to Home.
@@ -26,8 +28,8 @@ struct RoutePanel: View {
             }
             if !model.navigating && model.route == nil { ParkedCarRow(model: model) }  // NAV-24: where the car is
             if model.navigating, model.route?.traffic != nil { TrafficCredit(delay_s: nil) }
-            if model.navigating, model.stretch == nil, let m = CorridorPrefetcher.shared.message {  // NAV-5: roads for the rest of the trip
-                Label(m, systemImage: "arrow.down.circle").font(Theme.Text.minimum).foregroundStyle(.secondary).accessibilityIdentifier("roads-state")
+            if model.navigating, !model.arrivalSession.latched, model.stretch == nil, let m = roadsProblem {  // NAV-5: roads for the rest of the trip
+                Label(m, systemImage: "arrow.down.circle").font(Theme.Text.minimum).foregroundStyle(Theme.inkSoft.color).accessibilityIdentifier("roads-state")
             }
             if model.navigating, let n = model.trafficNote { Label(n, systemImage: "arrow.triangle.turn.up.right.diamond.fill").font(Theme.Text.secondary) }
             if let r = model.route, !model.navigating {
@@ -45,6 +47,7 @@ struct RoutePanel: View {
                     Spacer(minLength: 4)
                     Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").font(.title2).minTap() }.foregroundStyle(.secondary).accessibilityLabel("Clear route")
                 }
+                CappedScroll(maxHeight: max(100, screenHeight - 440 - (details ? 200 : 0))) { VStack(alignment: .leading, spacing: 8) {
                 if let c = model.destinationCredit { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084
                 if let t = r.traffic { TrafficCredit(delay_s: t.delay_s) }  // LB-199: TomTom attribution whenever live traffic was used
                 if !model.searching && model.stretch == nil { RouteChoiceBlock(model: model) }  // NAV-22: depart/arrive, cards, tags, why
@@ -54,6 +57,7 @@ struct RoutePanel: View {
                         .font(Theme.Text.secondary.weight(.semibold)).foregroundStyle(Theme.act.color).fixedSize(horizontal: false, vertical: true)
                 }
                 if model.stretch != nil { Text("You can set off now: the first \(Self.distance(r.distance_m)) are ready.").font(Theme.Text.secondary).accessibilityIdentifier("first-stretch") }
+                } }
                 HStack(spacing: 10) {
                     Button { model.startNavigation() } label: { Label("Start driving", systemImage: "location.north.fill").frame(maxWidth: .infinity) }
                         .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("start-driving")
@@ -93,7 +97,11 @@ struct RoutePanel: View {
                 }
                 .font(Theme.Text.secondary).accessibilityIdentifier("trip-provisional")
             } else if model.busy { HStack { ProgressView(); Text(model.busyNote ?? "Routing…") } }
-            if let e = model.error { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.stop.color).font(Theme.Text.secondary) }
+            if let e = model.error { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.stop.color).font(Theme.Text.secondary).fixedSize(horizontal: false, vertical: true) }
+            if !model.navigating && model.route == nil && model.error != nil && model.destination != nil {
+                Button { Task { await model.compute() } } label: { Label("Try again", systemImage: "arrow.clockwise") }
+                    .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("route-retry")
+            }
             if model.isPreparing { PreparingMap(model: model) }
             else if model.route == nil && !model.busy && model.error == nil { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
             if let t = model.timing, ProcessInfo.processInfo.arguments.contains("-fps") { Text(t).font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
@@ -104,6 +112,16 @@ struct RoutePanel: View {
         .sheet(isPresented: $alongOpen) { AlongRouteSheet(model: model, first: UserDefaults.standard.string(forKey: "alongSheet")) }
         .onChange(of: model.route != nil) { _, has in if has, UserDefaults.standard.string(forKey: "alongSheet") != nil { alongOpen = true } }  // -alongSheet gas|coffee|...: screenshots and tests
         .background(GeometryReader { g in Color.clear.onAppear { model.panelHeightChanged(g.size.height) }.onChange(of: g.size.height) { _, h in model.panelHeightChanged(h) } })  // NAV-22: the map fits the route above the panel
+    }
+
+    /// No route yet (working, waiting for the map, or failed): what was asked for, and the way back.
+    private var pendingHeader: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(model.destinationName.map { "To \($0)" } ?? "Directions").font(Theme.Text.heading).lineLimit(1)
+            Spacer(minLength: 4)
+            Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").font(.title2).minTap() }
+                .foregroundStyle(.secondary).accessibilityLabel("Cancel directions").accessibilityIdentifier("route-cancel")
+        }
     }
 
     /// The lane moments and, folded away by default, the turn list.
@@ -133,25 +151,40 @@ struct RoutePanel: View {
         }
     }
 
-    /// While navigating: a round button for the same sheet (add a gas or coffee stop without leaving the drive).
-    private var alongButton: some View {
-        Button { alongOpen = true } label: { Image(systemName: "fuelpump.fill").font(.title3).minTap() }
-            .buttonStyle(.plain).accessibilityLabel("Stops along the route").accessibilityIdentifier("along-route-button")
+    /// The roads ahead are not all on the phone and will not be without a change (short of signal or Wi-Fi). Progress
+    /// and "all loaded" say nothing the driver has to act on.
+    private var roadsProblem: String? {
+        switch CorridorPrefetcher.shared.state {
+        case .partly, .waitingForWiFi, .noSignal: CorridorPrefetcher.shared.message
+        case .idle, .loading, .ready: nil
+        }
     }
 
-    /// While navigating: time and distance left, arrival time, and End.
+    /// While navigating: a round button for the same sheet (add a gas or coffee stop without leaving the drive).
+    private var alongButton: some View {
+        Button { alongOpen = true } label: {
+            Image(systemName: "fuelpump.fill").font(.title2).foregroundStyle(Theme.go.color)
+                .frame(width: Theme.Size.driveButton, height: Theme.Size.driveButton)
+                .background(Theme.panelInset.color, in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain).accessibilityLabel("Stops along the route").accessibilityIdentifier("along-route-button")
+    }
+
+    /// While navigating: time left large, distance left and arrival time under it, the fuel button and End.
     @ViewBuilder private var guidance: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: Theme.Size.controlGap) {
             if let p = model.progress, let arrival = model.arrival {
                 VStack(alignment: .leading, spacing: 0) {
                     TimelineView(.periodic(from: .now, by: 10)) { c in  // ticks between fixes too (LB-053: at least every 30 s)
-                        Text((model.stretch == nil ? "" : "About ") + Self.duration(max(arrival.timeIntervalSince(c.date), 0))).font(Theme.Text.sheetTitle)
+                        Text((model.stretch == nil ? "" : "About ") + Self.duration(max(arrival.timeIntervalSince(c.date), 0)))
+                            .font(Theme.Text.timeLeft).lineLimit(1).minimumScaleFactor(0.6)
                     }
                     Text("\(Self.distance(p.remaining_m + (model.stretch?.rest_m ?? 0))) · \(model.stretch == nil ? "" : "about ")\(arrival.formatted(date: .omitted, time: .shortened))")
-                        .font(Theme.Text.secondary).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.system(size: 17, weight: .medium).monospacedDigit()).foregroundStyle(Theme.inkSoft.color).lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
-            Spacer()
+            Spacer(minLength: 0)
             alongButton
             Button("End") { model.stopNavigation() }.buttonStyle(DriveButtonStyle(fill: Theme.stopFill))
         }
@@ -164,10 +197,10 @@ struct RoutePanel: View {
         case .missing where CellDirections.enabled: return "Search for a place, or long-press the map to set a start and a destination."
         case .missing: return "No road graph: copy north-carolina.graph into Documents (app/scripts/sim_data.sh)."
         case .failed(let m): return "Road graph failed to load: \(m)"
-        case .ready(let t):
+        case .ready:
             let from = model.start != nil ? "Long-press again to set the destination." :
                 "Long-press to set a start, again for the destination, or search (start: \(model.here == nil ? "none yet" : "your location"))."
-            return "\(from)\nEngine ready: \(t)"
+            return from
         }
     }
 
@@ -212,6 +245,22 @@ struct TripWarnings: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("trip-warnings")
         }
+    }
+}
+
+/// As tall as its content up to `maxHeight`, scrolling beyond that.
+private struct CappedScroll<Content: View>: View {
+    var maxHeight: CGFloat
+    @ViewBuilder var content: Content
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            content.frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(height, maxHeight))
     }
 }
 

@@ -64,4 +64,23 @@ final class LaneMoveTests: XCTestCase {
             XCTAssertTrue(LaneMove.path(corridor: c, from: GeoPoint(latitude: mid[1], longitude: mid[0]), move: 1, current: 1).isEmpty, name)
         }
     }
+
+    /// The hint comes as soon as the map says the exit lane exists, not at a fixed distance: about 330 m before exit 3 and
+    /// 100 m before exit 4A. Before that there is no lane to move into.
+    func testThePathAppearsWhereTheExitLaneStarts() throws {
+        for (name, shows, hidden) in [("lb091-nc147-exit3", [300.0, 200, 80], [500.0, 380]), ("lb091-nc147-exit4a", [90.0, 60], [400.0, 200, 130])] {
+            let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/\(name).route.json")
+            let route = try JSONDecoder().decode(Route.self, from: try Data(contentsOf: url))
+            let c = try XCTUnwrap(route.lane_corridors?.first { $0.kind == "exit" })
+            let line = route.geometry.coordinates.map { GeoPoint(latitude: $0[1], longitude: $0[0]) }
+            func car(_ before_m: Double) -> GeoPoint {
+                var i = route.maneuvers[c.maneuver_index].geometry_index, left = before_m
+                while left > RouteTracker.meters(line[i - 1], line[i]) { left -= RouteTracker.meters(line[i - 1], line[i]); i -= 1 }
+                let a = line[i], b = line[i - 1], t = left / RouteTracker.meters(a, b)
+                return GeoPoint(latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t)
+            }
+            for d in shows { XCTAssertFalse(LaneMove.path(corridor: c, from: car(d), move: 1, current: 1).isEmpty, "\(name) \(d)") }
+            for d in hidden { XCTAssertTrue(LaneMove.path(corridor: c, from: car(d), move: 1, current: 1).isEmpty, "\(name) \(d)") }
+        }
+    }
 }

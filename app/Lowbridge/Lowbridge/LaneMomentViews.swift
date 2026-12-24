@@ -133,7 +133,7 @@ struct LaneHeadsUpRow: View {
                 .font(Theme.Text.secondary).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
+        .padding(.horizontal, 10).padding(.vertical, 6)
         .background(Theme.panelInset.color, in: .rect(cornerRadius: 12))
         .accessibilityElement(children: .combine)
     }
@@ -151,12 +151,22 @@ struct LaneNowRow: View {
     }
     var body: some View {
         if case .spokenOnly(let phrase) = laneDisplay(heads.moment, confidence: nil) {
-            Label {
-                Text(Self.sentence(heads.moment, phrase)).font(Theme.Text.cue).fixedSize(horizontal: false, vertical: true)
-            } icon: { Image(systemName: "arrow.left.arrow.right") }
-                .foregroundStyle(Theme.act.color)
-                .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.panelInset.color, in: .rect(cornerRadius: 12))
+            HStack(spacing: 6) {
+                if let arrow { Image(systemName: arrow).accessibilityHidden(true) }
+                Text(Self.sentence(heads.moment, phrase)).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(Theme.Text.cue).foregroundStyle(Theme.lookInk.color)
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .background(Theme.lookFill.color, in: .capsule)
+            .accessibilityElement(children: .combine)
+        }
+    }
+    /// Points to the side to be on; none for the middle lanes.
+    private var arrow: String? {
+        switch heads.moment.side {
+        case "left": "arrow.up.left"
+        case "right": "arrow.up.right"
+        default: nil
         }
     }
 }

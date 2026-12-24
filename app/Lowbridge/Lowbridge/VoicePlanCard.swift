@@ -52,6 +52,7 @@ struct VoicePlanCard: View {
         panel {
             HStack { ProgressView(); Text("Planning your trip").font(Theme.Text.cue) }
             if !t.isEmpty { Text("\u{201C}\(t)\u{201D}").font(Theme.Text.secondary).foregroundStyle(.secondary) }
+            Button("Cancel") { planner.dismiss() }.font(Theme.Text.cue).minTap().foregroundStyle(.secondary)
         }
     }
 

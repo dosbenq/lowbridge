@@ -15,6 +15,10 @@ extension Theme {
     static let rulerCellStroke = Token(light: "#D5DAE3", dark: "#2A3244")
     static let rulerArrow = Token(light: "#5B6578", dark: "#9AA6B8")
     static let rulerTargetStroke = Token(light: "#1D6FE0", dark: "#7DB2FF")
+    /// Secondary text on the driving panels: 4.5:1 or better on `panel`, unlike the system's secondary grey.
+    static let inkSoft = Token(light: "#4B5563", dark: "#B4BECF")
+    /// The "Then" capsule on the blue maneuver card, under white text.
+    static let thenFill = Token(light: "#0A2F86", dark: "#0A2F86")
 }
 
 extension View {

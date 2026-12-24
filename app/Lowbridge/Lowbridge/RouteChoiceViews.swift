@@ -27,9 +27,22 @@ struct RouteChoiceBlock: View {
                 // "No tolls" is said once, on the toll line in the details; "Fastest" is already on the card or in the sentence
                 let t = (tags[safe: i] ?? []).filter { $0 != "No tolls" && !($0 == "Fastest" && (model.routes.count > 1 || model.calmTradeoff != nil)) }
                 if !t.isEmpty { FlowTags(tags: t).accessibilityIdentifier("route-tags") }
-                Text(Self.why(model.calmTradeoff, i) ?? RouteChoice.why(facts, i)).font(.subheadline).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("route-why")
+                // the sentence must agree with the minutes on the cards: the calm one compares with the other card, the rest with the fastest
+                let other = i == 0 && model.calmTradeoff?.chosen == "calm" ? 1 : fastest
+                let sentence = Self.why(model.calmTradeoff, i) ?? RouteChoice.why(facts, i)
+                Text(Self.matching(sentence, facts.indices.contains(other) ? Self.minutes(facts[i].duration_s) - Self.minutes(facts[other].duration_s) : nil)).font(.subheadline).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("route-why")
             }
         }
+    }
+
+    /// Whole minutes, rounded as `RoutePanel.duration` shows them.
+    static func minutes(_ s: Double) -> Int { Int((s / 60).rounded()) }
+
+    /// The engine rounds the difference, the cards round each time: say the difference of what the cards show.
+    static func matching(_ sentence: String, _ diff: Int?) -> String {
+        guard let diff, let r = sentence.range(of: "About the same time|[0-9]+ min (slower|longer)", options: .regularExpression) else { return sentence }
+        let word = sentence[r].hasSuffix("longer") || sentence.hasPrefix("Easier roads") ? "longer" : "slower"
+        return sentence.replacingCharacters(in: r, with: diff <= 0 ? "About the same time" : "\(diff) min \(word)")
     }
 
     /// Beginner (#385): what the calmer route costs and saves, in measured numbers only, or why there is no calmer one.
@@ -54,7 +67,7 @@ private struct RouteCard: View {
     let fastest: Int
     var body: some View {
         let on = index == model.selected
-        let extra = Int(((route.duration_s - (model.routes[safe: fastest]?.duration_s ?? route.duration_s)) / 60).rounded())
+        let extra = RouteChoiceBlock.minutes(route.duration_s) - RouteChoiceBlock.minutes(model.routes[safe: fastest]?.duration_s ?? route.duration_s)
         Button { model.choose(index); model.fitChoices() } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(RoutePanel.duration(route.duration_s)).font(.subheadline.bold())
