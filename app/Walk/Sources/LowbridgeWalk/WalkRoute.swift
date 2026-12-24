@@ -208,7 +208,8 @@ extension WalkRoute {
             }
             runs.append((i, i, l, s.way.name, s.way.kind, s.length_m))
         }
-        var drafts = [Draft(step: WalkStep(kind: .depart, instruction: "Head \(compass(heading(segments, from: 0))) on \(label(first.way))",
+        let setOff = compass(heading(segments, from: 0))
+        var drafts = [Draft(step: WalkStep(kind: .depart, instruction: first.way.kind == .steps ? "Take the stairs, heading \(setOff)" : "Head \(setOff) on \(label(first.way))",
                                            at_m: 0, length_m: 0, point: first.a))]
         var used = Set<Int>()
         var walkingName = first.way.kind == .crossing || first.way.kind == .steps ? "" : first.way.name  // the street or path last walked
