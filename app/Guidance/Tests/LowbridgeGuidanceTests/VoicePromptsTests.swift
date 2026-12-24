@@ -124,6 +124,16 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertEqual(say(exit("Merge onto I-40", "*.", type: "merge"), 100), "Merge onto I-40")
     }
 
+    /// The engine's newer wording (#396) with lanes and ramps.
+    func testLanesAtTheEndOfTheRoadAndAtAFork() {
+        func say(_ m: Maneuver) -> String { VoicePrompt.sentence(m, next: nil, legSpeed: 15, d: 100) }
+        XCTAssertEqual(say(exit("At the end of the road, turn left onto Main Street", "*.", type: "turn")), "At the end of the road, use the left lane to turn left onto Main Street")
+        XCTAssertEqual(say(exit("Keep right at the fork to take exit 5 for I-40 E", ".*", type: "fork")), "Use the right lane to take exit 5 for I-40 E")
+        XCTAssertEqual(say(exit("Keep left at the fork for I-5 N", "**..", type: "fork")), "Use the left 2 lanes to keep left at the fork for I-5 N")
+        XCTAssertEqual(VoicePrompt.brief("Turn right onto the I-85 / US-15 ramp"), "Turn right onto the I-85 ramp")
+        XCTAssertEqual(VoicePrompt.brief("Take the NC-147 / US-15 ramp on the right"), "Take the NC-147 ramp on the right")
+    }
+
     func testSignListsAreShortenedForSpeech() {
         XCTAssertEqual(VoicePrompt.brief("Take exit 8A for VA-27 toward Pentagon South Parking / Washington Boulevard / South Arlington Ridge Road"),
                        "Take exit 8A for VA-27 toward Pentagon South Parking and Washington Boulevard")
@@ -191,6 +201,19 @@ final class VoicePromptsTests: XCTestCase {
             p.update(route: 1, step: step, type: "arrive_waypoint", instruction: "You have arrived at stop 1, Duke Chapel", legSpeed: 7, toStep_m: d)?.text }
         let spoken = [(1, 80.0), (1, 58), (1, 62), (1, 45), (1, 3), (1, 15), (1, 58), (1, 9), (1, 30)].compactMap { say($0.0, $0.1) }
         XCTAssertEqual(spoken, ["You have arrived at stop 1, Duke Chapel"])
+    }
+
+    /// The engine writes the arrival for the approach ("Destination ahead"); the spoken line on arrival stays "You have arrived".
+    func testArrivalIsSpokenAsArrived() {
+        func said(_ instruction: String, _ type: String) -> String {
+            VoicePrompt.text(instruction: instruction, type: type, threshold: 60, last: true, d: 40)
+        }
+        XCTAssertEqual(said("Destination ahead", "arrive"), "You have arrived")
+        XCTAssertEqual(said(ArrivalSide.spoken(instruction: "Destination ahead", side: .left), "arrive"),
+                       "You have arrived. Your destination is on the left")
+        XCTAssertEqual(said("Stop 1 ahead: Duke Chapel", "arrive_waypoint"), "You have arrived at stop 1, Duke Chapel")
+        XCTAssertEqual(said("Stop 12 ahead", "arrive_waypoint"), "You have arrived at stop 12")
+        XCTAssertEqual(VoicePrompt.arrivalLine("You have arrived"), "You have arrived")  // a route from an older engine
     }
 
     /// LB-058: "You have arrived" was spoken at every threshold (2 mi, half a mile, 200 m) and again as GPS jittered near the end.

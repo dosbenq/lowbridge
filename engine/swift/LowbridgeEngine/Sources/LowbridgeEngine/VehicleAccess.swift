@@ -15,7 +15,12 @@ import Foundation
 /// where a road leaves the loaded local cells, or was left out of a thinned join (`cut`, one flag per node; empty when nothing was).
 struct PartlyLoaded {
     var localNodes: Int, frontier: Set<Int>, cut: [Bool] = []
+    var tiles: Set<CellTile> = [], zoom = 0  // the loaded local cells
     func contains(_ n: Int) -> Bool { n >= localNodes || (n < cut.count && cut[n]) || frontier.contains(n) }
+    /// `contains`, or a cell within about 500 m of node n is not loaded: a one-way road coming in from it is not known here.
+    func mayMiss(_ n: Int, _ at: (lat: Double, lon: Double)) -> Bool {
+        contains(n) || [-0.005, 0.005].contains { d in [-0.005, 0.005].contains { !tiles.contains(cellTile(lat: at.lat + d, lon: at.lon + $0, zoom: zoom)) } }
+    }
 }
 
 extension VehicleFilter {

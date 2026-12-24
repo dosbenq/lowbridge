@@ -49,10 +49,19 @@ public enum VoicePrompt {
 
     /// "In half a mile, take exit 4A toward Chapel Hill Street"; at the turn (the last threshold) just the instruction.
     public static func text(instruction: String, type: String, threshold t: Double, last: Bool, d: Double, metric: Bool = false) -> String {
-        let body = speakable(instruction)
-        if last || type == "arrive" || type == "arrive_waypoint" { return body }  // "You have arrived at stop 1, Name" (LB-051)
+        let arrival = type == "arrive" || type == "arrive_waypoint"
+        let body = speakable(arrival ? arrivalLine(instruction) : instruction)
+        if last || arrival { return body }  // "You have arrived at stop 1, Name" (LB-051)
         let dist = d >= t * 0.8 ? t : d
         return "In \(metric ? MetricSpeech.distance(dist) : distance(dist)), " + body.prefix(1).lowercased() + body.dropFirst()
+    }
+
+    /// The engine's arrival instruction is written for the approach ("Destination ahead", "Stop 1 ahead: Name"); once there it reads
+    /// "You have arrived", "You have arrived at stop 1, Name". Anything after it (the side of the street) is kept.
+    public static func arrivalLine(_ instruction: String) -> String {
+        instruction.replacingOccurrences(of: "^Destination ahead", with: "You have arrived", options: .regularExpression)
+            .replacingOccurrences(of: #"^Stop (\d+) ahead: "#, with: "You have arrived at stop $1, ", options: .regularExpression)
+            .replacingOccurrences(of: #"^Stop (\d+) ahead"#, with: "You have arrived at stop $1", options: .regularExpression)
     }
 
     /// Spoken distance: "2 miles", "half a mile", "a quarter mile", "800 feet".
@@ -125,14 +134,16 @@ public enum VoicePrompt {
     /// A sign can list four names; a driver can take in two, and "slash" is not a word on the road: "toward Santa Monica and
     /// Sacramento", "onto I-395 S". For speech only; the card keeps the whole list.
     public static func brief(_ instruction: String) -> String {
+        // "the I-85 / US-15 ramp" is the I-85 ramp.
+        let line = instruction.replacingOccurrences(of: #"( the [^/,]+?)(?: / [^/,]+?)+ ramp\b"#, with: "$1 ramp", options: .regularExpression)
         let markers = [" onto ", " for ", " toward "]
-        let cuts = markers.compactMap { instruction.range(of: $0) }.sorted { $0.lowerBound < $1.lowerBound }
-        guard let first = cuts.first else { return instruction }
-        var out = String(instruction[..<first.lowerBound])
+        let cuts = markers.compactMap { line.range(of: $0) }.sorted { $0.lowerBound < $1.lowerBound }
+        guard let first = cuts.first else { return line }
+        var out = String(line[..<first.lowerBound])
         for (i, m) in cuts.enumerated() {
-            let end = i + 1 < cuts.count ? max(cuts[i + 1].lowerBound, m.upperBound) : instruction.endIndex
-            let parts = instruction[m.upperBound..<end].components(separatedBy: " / ")
-            out += instruction[m] + (instruction[m] == " onto " ? parts[0] : parts.prefix(2).joined(separator: " and "))
+            let end = i + 1 < cuts.count ? max(cuts[i + 1].lowerBound, m.upperBound) : line.endIndex
+            let parts = line[m.upperBound..<end].components(separatedBy: " / ")
+            out += line[m] + (line[m] == " onto " ? parts[0] : parts.prefix(2).joined(separator: " and "))
         }
         return out
     }
@@ -165,8 +176,10 @@ public enum VoicePrompt {
     static func withLanes(_ m: Maneuver) -> String {
         let body = brief(m.instruction)
         guard laneTypes.contains(m.type), let l = lanes(m.lane_guidance) else { return body }
-        // "Keep right to take exit 5": the lane says which side already.
-        let action = body.range(of: #"^Keep (left|right) to (?=take )"#, options: .regularExpression).map { String(body[$0.upperBound...]) } ?? body
+        let tee = "At the end of the road, "
+        if body.hasPrefix(tee) { return tee + "use \(l) to " + body.dropFirst(tee.count) }
+        // "Keep right at the fork to take exit 5": the lane says which side already.
+        let action = body.range(of: #"^Keep (left|right)( at the fork)? to (?=take )"#, options: .regularExpression).map { String(body[$0.upperBound...]) } ?? body
         return "Use \(l) to " + lowered(action)
     }
 

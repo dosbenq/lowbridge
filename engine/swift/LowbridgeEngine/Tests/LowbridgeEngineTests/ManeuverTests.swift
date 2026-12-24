@@ -26,6 +26,101 @@ final class ManeuverTests: XCTestCase {
         XCTAssertEqual(firstExitRef("22A-E"), "22A-E")
     }
 
+    /// North up Oak Avenue into Cross Street, left (west). `ahead`: what else there is north of the junction.
+    enum Ahead { case nothing, road, oneWayTowardsUs, staggered }
+    func leftTurn(_ ahead: Ahead, right: Bool = true, cls: UInt8 = 6, name: String = "Oak Avenue") throws -> String {
+        var f = Fixture()
+        f.nodes = [(35.899, -78.900), (35.900, -78.900), (35.900, -78.901), (35.900, -78.899), (35.901, -78.900), (35.900, -78.8998), (35.901, -78.8998)]
+        f.edge(0, 1, 1110, name: name, roadClass: cls); f.edge(1, 0, 1110, name: name, roadClass: cls)
+        f.road(1, 2, 900, name: "Cross Street")
+        if right && ahead != .staggered { f.road(1, 3, 900, name: "Cross Street") }
+        switch ahead {
+        case .nothing: break
+        case .road: f.road(1, 4, 1110, name: "Oak Avenue")
+        case .oneWayTowardsUs: f.edge(4, 1, 1110, name: "Oak Avenue", flags: 1 << 10)
+        case .staggered:  // the crossroad goes 18 m east, then Oak Avenue carries on north
+            f.road(1, 5, 180, name: "Cross Street"); f.road(5, 3, 720, name: "Cross Street"); f.road(5, 6, 1110, name: "Oak Avenue")
+        }
+        let r = try route(f, (35.8995, -78.900), (35.900, -78.9006), "tee\(ahead)\(right)\(cls)\(name.count)")
+        return r.maneuvers[1].instruction
+    }
+
+    func testEndOfRoad() throws {
+        XCTAssertEqual(try leftTurn(.nothing), "At the end of the road, turn left onto Cross Street")
+        XCTAssertEqual(try leftTurn(.road), "Turn left onto Cross Street")
+        XCTAssertEqual(try leftTurn(.oneWayTowardsUs), "Turn left onto Cross Street")  // no edge goes on, but the road does
+        XCTAssertEqual(try leftTurn(.staggered), "Turn left onto Cross Street")
+        XCTAssertEqual(try leftTurn(.nothing, right: false), "Turn left onto Cross Street")  // a bend, not a T
+        XCTAssertEqual(try leftTurn(.nothing, cls: 8), "Turn left onto Cross Street")  // a service road
+        XCTAssertEqual(try leftTurn(.nothing, name: ""), "Turn left onto Cross Street")  // an unnamed road
+    }
+
+    /// In a graph joined from cells a road may be missing: at a node marked so, and near a cell that is not loaded.
+    func testPartlyLoadedMayMiss() {
+        let at = (lat: 35.9, lon: -78.9), z = 10, home = cellTile(lat: at.lat, lon: at.lon, zoom: z)
+        var tiles: Set<CellTile> = []
+        for x in -1...1 { for y in -1...1 { tiles.insert(CellTile(home.x + x, home.y + y)) } }
+        var p = PartlyLoaded(localNodes: 10, frontier: [3], cut: [], tiles: tiles, zoom: z)
+        XCTAssertFalse(p.mayMiss(1, at))
+        XCTAssertTrue(p.mayMiss(3, at))   // a road leaves towards a cell that is not loaded
+        XCTAssertTrue(p.mayMiss(11, at))  // known from the highway level only
+        p.tiles = []
+        XCTAssertTrue(p.mayMiss(1, at))
+    }
+
+    /// Both arms of a fork carry the junction's exit number: it is said only for the arm whose sign tells them apart.
+    func testForkExitNumberOnlyWhereItNamesTheArm() throws {
+        func fork(taken: String, other: String, otherExit: String = "7") throws -> String {
+            var f = Fixture(); f.signs = true
+            f.nodes = [(35.900, -78.900), (35.900, -78.895), (35.900, -78.890), (35.901, -78.885), (35.899, -78.885)]
+            f.edges.append(FxEdge(u: 0, v: 1, w: 30_000, lenDm: 4_500, flags: 1 << 10, roadClass: 0, ref: "I 40"))
+            f.edges.append(FxEdge(u: 1, v: 2, w: 20_000, lenDm: 4_500, flags: EdgeFlag.link | 1 << 10, roadClass: 0, exitRef: "6"))
+            f.edges.append(FxEdge(u: 2, v: 3, w: 20_000, lenDm: 4_600, flags: EdgeFlag.link | 1 << 10, roadClass: 0, dest: taken, exitRef: "7"))
+            f.edges.append(FxEdge(u: 2, v: 4, w: 20_000, lenDm: 4_600, flags: EdgeFlag.link | 1 << 10, roadClass: 0, dest: other, exitRef: otherExit))
+            f.edges.append(FxEdge(u: 0, v: 2, w: 900_000, lenDm: 9_000, flags: 1 << 10, roadClass: 0, ref: "I 40"))  // not used; keeps the ramps a fork
+            let r = try route(f, (35.900, -78.899), (35.90095, -78.88525), "fork\(taken)\(other)\(otherExit)")
+            return try XCTUnwrap(r.maneuvers.first { $0.type == "fork" }).instruction
+        }
+        XCTAssertEqual(try fork(taken: "", other: ""), "Keep left at the fork")
+        XCTAssertEqual(try fork(taken: "Raleigh", other: ""), "Keep left at the fork to take exit 7 toward Raleigh")
+        XCTAssertEqual(try fork(taken: "", other: "Cary"), "Keep left at the fork")
+        XCTAssertEqual(try fork(taken: "Raleigh", other: "Cary"), "Keep left at the fork toward Raleigh")
+        XCTAssertEqual(try fork(taken: "", other: "", otherExit: ""), "Keep left at the fork to take exit 7")
+    }
+
+    func testSameButDirection() {
+        XCTAssertTrue(sameButDirection("West Carver Street", "East Carver Street"))
+        XCTAssertTrue(sameButDirection("North Main Street", "Main Street"))
+        XCTAssertFalse(sameButDirection("North Street", "South Street"))
+        XCTAssertFalse(sameButDirection("Carver Street", "Main Street"))
+        XCTAssertFalse(sameButDirection("NC-147 N", "NC-147 S"))
+    }
+
+    /// An unsigned ramp is "the <road> ramp"; a signed one keeps "for … toward …".
+    func testRampWording() {
+        XCTAssertEqual(instruction(man("on_ramp", "right"), ahead: "NC-147"), "Turn right onto the NC-147 ramp")
+        XCTAssertEqual(instruction(man("on_ramp", "straight", road: "The Parkway")), "Take the Parkway ramp")
+        XCTAssertEqual(instruction(man("on_ramp", "slight_left"), ahead: "I-40 W"), "Take the I-40 W ramp on the left")
+        XCTAssertEqual(instruction(man("on_ramp", "left")), "Turn left onto the ramp")
+        XCTAssertEqual(instruction(man("on_ramp", "right", destinationRef: "I 40 West", destination: "Chapel Hill"), ahead: "I-40 W"),
+                       "Turn right onto the ramp for I-40 W toward Chapel Hill")
+    }
+
+    /// A fork (a ramp that splits) says it is one; a keep on a road does not.
+    func testForkWording() {
+        XCTAssertEqual(instruction(man("fork", "slight_left", destinationRef: "I 40 East", destination: "Raleigh")), "Keep left at the fork for I-40 E toward Raleigh")
+        XCTAssertEqual(instruction(man("fork", "slight_right", destination: "Raleigh", exit: "4A")), "Keep right at the fork to take exit 4A toward Raleigh")
+        XCTAssertEqual(instruction(man("fork", "slight_right", road: "NC-147")), "Keep right at the fork onto NC-147")
+        XCTAssertEqual(instruction(man("keep", "slight_left", road: "I-85")), "Keep left onto I-85")
+    }
+
+    /// A maneuver with only what the instruction text reads.
+    func man(_ type: String, _ mod: String?, road: String = "", destinationRef: String = "", destination: String = "", exit: String = "") -> Maneuver {
+        Maneuver(type: type, modifier: mod, location: Coordinate(lat: 0, lon: 0), geometry_index: 0, bearing_before_deg: 0, bearing_after_deg: 0,
+                 distance_m: 0, duration_s: 0, street_name: road, ref: "", destination: destination, destination_ref: destinationRef, exit_ref: exit,
+                 roundabout_exit: nil, instruction: "", road: road, distance_before_m: 0, lane_guidance: nil)
+    }
+
     /// NAV-6: a route over a toll road says so once, by the road's ref, and says nothing when there is none.
     func testTollRoadWarning() throws {
         var f = Fixture(); f.signs = true
@@ -53,7 +148,7 @@ final class ManeuverTests: XCTestCase {
         f.edges.append(FxEdge(u: 4, v: 5, w: 30_000, lenDm: 4_000, flags: 1 << 10, roadClass: 0, name: "Durham Freeway", ref: "I 885"))
         let r = try route(f, (35.90, -78.895), (35.8955, -78.8805))
         XCTAssertEqual(r.maneuvers.map(\.instruction), ["Head east on I-40", "Take exit 279B for I-885 N toward Durham Freeway",
-                                                        "Merge onto I-885 N", "You have arrived"])
+                                                        "Merge onto I-885 N", "Destination ahead"])
         let exit = r.maneuvers[1]
         XCTAssertEqual([exit.destination_ref, exit.exit_ref, exit.road], ["I 885 North", "279B", ""])
         XCTAssertEqual(exit.distance_before_m, r.maneuvers[0].distance_m)
@@ -91,7 +186,7 @@ final class ManeuverTests: XCTestCase {
             ("273B", (35.9068129, -78.9751439), (35.9081734, -78.9922058),  // extra: the route the first #4 took
              ["Take exit 273B for NC-54 E toward Durham", "Turn left onto Raleigh Road"]),
             ("283", (35.880758, -78.838548), (35.8793612, -78.8250361),
-             ["Take exit 283 for I-540 E / NC-540 W", "Keep left for I-540 E toward Raleigh North"]),
+             ["Take exit 283 for I-540 E / NC-540 W", "Keep left at the fork for I-540 E toward Raleigh North"]),
             ("on-ramp", (35.9124394, -78.9830887), (35.9094434, -78.9788324),
              ["Turn left onto the ramp for I-40 E toward Raleigh", "Merge onto I-40 E"]),
             ("roundabout", (35.7863436, -78.6613183), (35.7865628, -78.6618494), ["At the roundabout, take the 2nd exit onto Pullen Road"]),

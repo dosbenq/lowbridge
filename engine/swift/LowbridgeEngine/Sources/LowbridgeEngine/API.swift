@@ -4,7 +4,7 @@ import Foundation
 public struct Coordinate: Codable, Equatable {
     public var lat: Double, lon: Double
     public var heading_deg: Double?
-    public var name: String?  // waypoints only: shown in "You have arrived at stop 1, <name>" (LB-051); echoed as waypoint_label
+    public var name: String?  // waypoints only: shown in "Stop 1 ahead: <name>" (LB-051); echoed as waypoint_label
     public var number: Int?   // waypoints only: the stop's number in the whole trip (>= 1), default its 1-based position here; a reroute sends the original one (#121)
     public init(lat: Double, lon: Double, heading_deg: Double? = nil, name: String? = nil, number: Int? = nil) {
         self.lat = lat; self.lon = lon; self.heading_deg = heading_deg; self.name = name; self.number = number
