@@ -79,10 +79,10 @@ enum Theme {
     static let puckRing = Token(light: "#FFFFFF", dark: "#0B1220")
 
     /// Route line on the map (gradient start, middle, end; casing; glow), handed to the style JSON.
-    static let routeStart = Token(light: "#22D3EE", dark: "#22D3EE")
-    static let routeMid = Token(light: "#3B82F6", dark: "#3B82F6")
-    static let routeEnd = Token(light: "#6366F1", dark: "#6366F1")
-    static let routeCasing = Token(light: "#1E3A8A", dark: "#020617")
+    static let routeStart = Token(light: "#1E88FF", dark: "#3D9BFF")
+    static let routeMid = Token(light: "#1A73F0", dark: "#3A8BFF")
+    static let routeEnd = Token(light: "#2F5BE8", dark: "#4F7BFF")
+    static let routeCasing = Token(light: "#0F4DB0", dark: "#06122E")
     static let routeGlow = Token(light: "#60A5FA", dark: "#38BDF8")
     static let routeAlt = Token(light: "#CBD5E1", dark: "#64748B")
     static let routeAltCasing = Token(light: "#64748B", dark: "#0F172A")

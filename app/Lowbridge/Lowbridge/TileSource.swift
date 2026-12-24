@@ -216,7 +216,7 @@ final class TileURLProtocol: URLProtocol {
             }
             guard let self, !Task.isCancelled else { return }
             switch a {
-            case .tile(let d, let src): TileSource.shared.served(src.rawValue); self.finish(status: 200, body: d)
+            case .tile(let d, let src): TileSource.shared.served(src.rawValue); self.finish(status: 200, body: d, z: z, y: y)
             case .empty: TileSource.shared.served("empty"); self.finish(status: 404, body: nil)
             case .unavailable: TileSource.shared.served("failed"); self.client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             }
@@ -225,11 +225,13 @@ final class TileURLProtocol: URLProtocol {
 
     override func stopLoading() { loading?.cancel() }
 
-    private func finish(status: Int, body: Data?) {
+    private func finish(status: Int, body: Data?, z: Int = 0, y: Int = 0) {
         let headers = ["Content-Type": "application/vnd.mapbox-vector-tile", "Cache-Control": "max-age=300"]
         // Stored gzip; MapLibre gets plain protobuf (a custom URLProtocol's Content-Encoding is not undone by URLSession).
         var body = body
         if let b = body, b.starts(with: [0x1f, 0x8b]) { body = try? PMTiles.gunzip(b) }
+        // Rounded road bends for the overzoomed z13/z14 tiles. Here on the loading task, not the main thread; the cache keeps the tile as it came.
+        if let b = body { body = RoadSmoothing.smooth(tile: b, z: z, y: y) }
         let r = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
         client?.urlProtocol(self, didReceive: r, cacheStoragePolicy: .notAllowed)
         if let body { client?.urlProtocol(self, didLoad: body) }

@@ -99,15 +99,17 @@ enum Look: String, CaseIterable, Identifiable {
         insert([
             line("route_alt_casing", "alt", ["line-color": Theme.routeAltCasing.hex(dark: dark), "line-width": w(1.2)]),  // LB-050: alternatives, muted
             line("route_alt", "alt", ["line-color": Theme.routeAlt.hex(dark: dark), "line-width": w(0.8)]),
-            line("route_glow", "route", ["line-color": Theme.routeGlow.hex(dark: dark), "line-width": w(3.2),
-                                         "line-blur": w(1.6), "line-opacity": dark ? 0.35 : 0.3]),
-            line("route_casing", "route", ["line-color": Theme.routeCasing.hex(dark: dark), "line-width": w(1.45)]),
+            line("route_glow", "route", ["line-color": Theme.routeGlow.hex(dark: dark), "line-width": w(2.4),
+                                         "line-blur": w(1.4), "line-opacity": dark ? 0.28 : 0.16]),
+            line("route_casing", "route", ["line-color": Theme.routeCasing.hex(dark: dark), "line-width": w(1.3)]),
             line("route_line", "route", ["line-width": w(1), "line-gradient":
                 ["interpolate", ["linear"], ["line-progress"], 0, Theme.routeStart.hex(dark: dark), 0.5, Theme.routeMid.hex(dark: dark), 1, Theme.routeEnd.hex(dark: dark)]]),
-            line("route_core", "route", ["line-color": "#ffffff", "line-width": w(0.25), "line-opacity": 0.35]),
+            line("route_core", "route", ["line-color": "#ffffff", "line-width": w(0.25), "line-opacity": 0]),  // one solid colour reads best
+        ], before: "water_label")
+        insert([  // the turn arrow stays above the street names: a name must not hide which way to go
             line("maneuver_casing", "maneuver", ["line-color": Theme.maneuverCasing.hex(dark: dark), "line-width": w(0.6)]),
             line("maneuver", "maneuver", ["line-color": Theme.maneuverLine.hex(dark: dark), "line-width": w(0.45)]),
-        ], before: "water_label")
+        ], before: "shields")
         layers += [
             ["id": "maneuver_arrow", "type": "symbol", "source": "route", "filter": role("arrow"),
              "layout": ["icon-image": "route-arrow", "icon-rotate": ["get", "bearing"], "icon-rotation-alignment": "map",

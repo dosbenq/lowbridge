@@ -44,7 +44,7 @@ enum TrafficMapLayer {
             layer("traffic_map_closed", .closed, color(Theme.trafficClosed), width: 1.3),
             layer("traffic_map_closed_dash", .closed, color(Theme.trafficClosedDash), width: 0.7, dash: [1.5, 1.5]),
         ]
-        let anchor = style.layer(withIdentifier: "maneuver_casing") ?? style.layer(withIdentifier: "maneuver_arrow")
+        let anchor = style.layer(withIdentifier: "water_label") ?? style.layer(withIdentifier: "maneuver_arrow")
         for l in ls { if let anchor { style.insertLayer(l, below: anchor) } else { style.addLayer(l) } }
     }
 

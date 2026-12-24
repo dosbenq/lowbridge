@@ -191,7 +191,8 @@ struct MapView: UIViewRepresentable {
             runScriptedGesture(map)
             reportView(map)
             drawRoute(style)
-            if puck != nil { setRouteWidth(style, Self.guidingWidth) }
+            freeMap = [:]  // a new style starts as the free map
+            if puck != nil { setRouteWidth(style, Self.guidingWidth); setDrivingMap(style, !route.onFoot) }
             ResultPins.draw(style, route.results)
             lanes.reapply(style)  // LB-068
             PenMapLayer.install(style)  // PL-1
@@ -293,7 +294,7 @@ struct MapView: UIViewRepresentable {
                 puck = v
                 map.userTrackingMode = .none
                 map.maximumZoomLevel = Self.guidanceMaxZoom
-                if let style = map.style { setRouteWidth(style, Self.guidingWidth) }
+                if let style = map.style { setRouteWidth(style, Self.guidingWidth); setDrivingMap(style, !route.onFoot) }
                 map.setContentInset(UIEdgeInsets(top: map.bounds.height * 0.35, left: 0, bottom: 0, right: 0), animated: false, completionHandler: nil)
             }
             guard camera.follows else { puck?.isHidden = true; return }  // free mode: the map stays where the driver put it
@@ -311,10 +312,38 @@ struct MapView: UIViewRepresentable {
         /// While navigating the route line is wider than on the free map (`w(k)` in Looks.swift, times `scale`).
         private static let guidingWidth = 1.35
         private func setRouteWidth(_ style: MLNStyle, _ scale: Double) {
-            for (id, k) in [("route_casing", 1.45), ("route_line", 1.0), ("route_core", 0.25), ("maneuver_casing", 0.6), ("maneuver", 0.45)] {
+            for (id, k) in [("route_casing", 1.3), ("route_line", 1.0), ("route_core", 0.25), ("maneuver_casing", 0.6), ("maneuver", 0.45)] {
                 guard let l = style.layer(withIdentifier: id) as? MLNLineStyleLayer else { continue }
                 let a = k * scale
                 l.lineWidth = NSExpression(mglJSONObject: ["interpolate", ["exponential", 1.5], ["zoom"], 8, 4 * a, 13, 7 * a, 17, 16 * a])
+            }
+        }
+
+        /// What each layer looked like before the driving map (`MapStyle.driving`) changed it.
+        private var freeMap: [String: () -> Void] = [:]
+
+        /// Wider roads, bigger street names and fewer small places while a drive is guided.
+        private func setDrivingMap(_ style: MLNStyle, _ on: Bool) {
+            guard on else {
+                for undo in freeMap.values { undo() }
+                freeMap = [:]
+                return
+            }
+            for (id, change) in MapStyle.driving where freeMap[id] == nil {
+                guard let layer = style.layer(withIdentifier: id) else { continue }
+                if let l = layer as? MLNLineStyleLayer, let w = change["line-width"] {
+                    let old = l.lineWidth
+                    l.lineWidth = NSExpression(mglJSONObject: w)
+                    freeMap[id] = { l.lineWidth = old }
+                } else if let l = layer as? MLNSymbolStyleLayer, let size = change["text-size"] {
+                    let old = l.textFontSize
+                    l.textFontSize = NSExpression(mglJSONObject: size)
+                    freeMap[id] = { l.textFontSize = old }
+                } else if change["visibility"] as? String == "none" {
+                    let old = layer.isVisible
+                    layer.isVisible = false
+                    freeMap[id] = { layer.isVisible = old }
+                }
             }
         }
 
@@ -367,7 +396,7 @@ struct MapView: UIViewRepresentable {
             camera.reset(); lastProgress = nil; lastSnapped = nil
             puck?.removeFromSuperview(); puck = nil
             map.maximumZoomLevel = Self.freeMaxZoom
-            if let style = map.style { setRouteWidth(style, 1) }
+            if let style = map.style { setRouteWidth(style, 1); setDrivingMap(style, false) }
             map.setContentInset(.zero, animated: false, completionHandler: nil)
             let cam = map.camera; cam.pitch = 0; cam.heading = 0
             map.setCamera(cam, animated: false)

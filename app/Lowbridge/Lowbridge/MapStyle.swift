@@ -13,16 +13,16 @@ enum MapStyle {
     }
 
     static let day = Palette(
-        water: "#9ecbe6", land: "#efebe4", park: "#d6e6c6", wood: "#cddfc0", building: "#e0dbd3",
-        minor: "#ffffff", minorCase: "#d3ccc1", major: "#ffffff", majorCase: "#b8ad9c",
-        highway: "#ffc861", highwayCase: "#c07f1f", rail: "#aaa49c", boundary: "#8e7fa6",
-        label: "#1f1f1f", halo: "#ffffff", roadLabel: "#333333", waterLabel: "#2a6185")
+        water: "#a5d0ee", land: "#ebe9e4", park: "#cde6bd", wood: "#c4dfb4", building: "#dfdcd4",
+        minor: "#ffffff", minorCase: "#c9c4b9", major: "#fff2bd", majorCase: "#d6b758",
+        highway: "#ffd067", highwayCase: "#cf932f", rail: "#bab5ad", boundary: "#8e7fa6",
+        label: "#202124", halo: "#ffffff", roadLabel: "#4c4a46", waterLabel: "#2a6a94")
 
     static let night = Palette(
-        water: "#1b3d57", land: "#1a1d23", park: "#1b2820", wood: "#1a251d", building: "#272b33",
-        minor: "#3b414d", minorCase: "#1a1d23", major: "#5c6372", majorCase: "#1a1d23",
-        highway: "#a8752c", highwayCase: "#3d2a0f", rail: "#3a3f48", boundary: "#7d7396",
-        label: "#eceef2", halo: "#101216", roadLabel: "#d7dbe2", waterLabel: "#7fb0d0", dark: true)
+        water: "#16344d", land: "#1a1e26", park: "#192a22", wood: "#17261e", building: "#242933",
+        minor: "#464e5e", minorCase: "#12151a", major: "#6a7388", majorCase: "#12151a",
+        highway: "#96712f", highwayCase: "#2a1e0a", rail: "#3a3f48", boundary: "#8279a0",
+        label: "#eef0f4", halo: "#0d0f13", roadLabel: "#dfe3ea", waterLabel: "#7fb0d0", dark: true)
 
     static func json(_ p: Palette) -> [String: Any] {
         // Build file URLs by hand: URL.absoluteString would percent-encode the {fontstack}/{range} tokens.
@@ -69,30 +69,88 @@ enum MapStyle {
         return l
     }
 
-    /// Casing and fill for one road class. `w` are [zoom, width] pairs; casing adds `edge` px.
-    private static func road(_ id: String, _ filter: Any, _ w: [Double], fill: String, casing: String,
-                             edge: Double, minzoom: Double) -> [[String: Any]] {
-        var cased: [Double] = []
+    /// One road class: its [zoom, width] pairs on the free map and while driving (`driving`), and how its casing is drawn.
+    /// Driving widths stay under the real width of the road at the lane stage's zooms (19 to 21), so they never stick out
+    /// from under the lanes.
+    private struct RoadClass {
+        let id: String, kind: String
+        let map: [Double], drive: [Double]
+        let edge: Double, minzoom: Double
+    }
+    private static let roadClasses = [  // lowest first
+        RoadClass(id: "minor", kind: "minor_road", map: [11, 0.4, 14, 2.2, 16, 7, 18, 20],
+                  drive: [11, 0.4, 14, 2.8, 16, 11, 17, 19, 18, 30, 21, 80], edge: 1.6, minzoom: 11),
+        RoadClass(id: "major", kind: "major_road", map: [6, 0.4, 10, 1.4, 14, 4.6, 16, 11, 18, 27],
+                  drive: [6, 0.4, 10, 1.4, 14, 5.5, 16, 16, 17, 27, 18, 40, 21, 100], edge: 2, minzoom: 6),
+        RoadClass(id: "highway", kind: "highway", map: [4, 0.6, 8, 1.6, 12, 3.2, 15, 9, 18, 30],
+                  drive: [4, 0.6, 8, 1.6, 12, 3.4, 15, 11, 17, 28, 18, 42, 21, 110], edge: 2, minzoom: 4),
+    ]
+
+    /// A line width that follows the zoom: `add` points are added to every width (casings), and a `service` road
+    /// (driveways, parking aisles) is drawn at little over half, so streets stand out from them.
+    private static func width(_ w: [Double], minzoom: Double, add: Double, service: Bool) -> Any {
+        var stops: [Any] = []
         for i in stride(from: 0, to: w.count, by: 2) {
-            let fade: Double = min(1, max(0, w[i] - minzoom) / 2)  // no casing at the class's first zoom
-            cased += [w[i], w[i + 1] + edge * fade]
+            let extra = add * min(1, max(0, w[i] - minzoom) / 2)  // no casing at the class's first zoom
+            let full = w[i + 1] + extra
+            stops.append(w[i])
+            stops.append(service ? ["match", ["get", "kind_detail"], "service", w[i + 1] * 0.55 + extra, full] as [Any] : full)
         }
+        return ["interpolate", ["exponential", 1.6], ["zoom"]] + stops
+    }
+
+    /// Casing and fill for one road class.
+    private static func road(_ id: String, _ filter: Any, _ c: RoadClass, fill: Any, casing: Any, edge: Double) -> [[String: Any]] {
         let round: [String: Any] = ["line-cap": "round", "line-join": "round"]
+        let service = c.id == "minor"
         return [
-            layer(id + "_case", "line", "roads", filter: filter, minzoom: minzoom, layout: round,
-                  paint: ["line-color": casing, "line-width": zoom(cased)]),
-            layer(id, "line", "roads", filter: filter, minzoom: minzoom, layout: round,
-                  paint: ["line-color": fill, "line-width": zoom(w)]),
+            layer(id + "_case", "line", "roads", filter: filter, minzoom: c.minzoom, layout: round,
+                  paint: ["line-color": casing, "line-width": width(c.map, minzoom: c.minzoom, add: edge, service: service)]),
+            layer(id, "line", "roads", filter: filter, minzoom: c.minzoom, layout: round,
+                  paint: ["line-color": fill, "line-width": width(c.map, minzoom: c.minzoom, add: 0, service: service)]),
         ]
     }
 
+    /// Only the main roads get the major colour: tertiary streets, which fill a downtown, are drawn like any street.
+    private static func colors(_ c: RoadClass, _ p: Palette) -> (fill: Any, casing: Any) {
+        switch c.id {
+        case "highway": (p.highway, p.highwayCase)
+        case "major": (["match", ["get", "kind_detail"], ["tertiary", "tertiary_link"], p.minor, p.major] as [Any],
+                       ["match", ["get", "kind_detail"], ["tertiary", "tertiary_link"], p.minorCase, p.majorCase] as [Any])
+        default: (p.minor, p.minorCase)
+        }
+    }
+
+    /// What changes while the app guides a drive (MapView applies it and puts the free map back afterwards), by layer id:
+    /// `line-width`, `text-size`, or `visibility`. Roads are as wide as they are on the ground, street names are bigger,
+    /// and the small places that a driver does not look for are left out.
+    static var driving: [String: [String: Any]] {
+        var out: [String: [String: Any]] = [:]
+        for c in roadClasses {
+            let service = c.id == "minor"
+            for (prefix, edge) in [("", c.edge), ("bridge_", 3.5)] {
+                out[prefix + c.id] = ["line-width": width(c.drive, minzoom: c.minzoom, add: 0, service: service)]
+                out[prefix + c.id + "_case"] = ["line-width": width(c.drive, minzoom: c.minzoom, add: edge, service: service)]
+            }
+            out["tunnel_" + c.id] = ["line-width": width(c.drive, minzoom: 0, add: 2, service: service)]
+        }
+        out["road_label_minor"] = ["text-size": 15]
+        out["road_label_major"] = ["text-size": 16]
+        for id in ["pois_z17", "pois_z16", "places_subplace"] { out[id] = ["visibility": "none"] }
+        return out
+    }
+
+    /// Street names follow their road but stay upright to the eye on the tilted map, and repeat less often.
+    private static let roadText: [String: Any] = ["symbol-placement": "line", "text-max-angle": 30, "text-rotation-alignment": "map",
+                                                  "text-pitch-alignment": "viewport", "text-padding": 6, "symbol-spacing": 340]
+
     private static func label(_ id: String, _ src: String, filter: Any, minzoom: Double, maxzoom: Double? = nil,
                               font: String = "NotoSansRegular", size: Any, color: String, halo: String,
-                              extra: [String: Any] = [:]) -> [String: Any] {
+                              haloWidth: Double = 1.5, extra: [String: Any] = [:]) -> [String: Any] {
         let layout: [String: Any] = ["text-field": name, "text-font": [font], "text-size": size]
             .merging(extra) { $1 }
         return layer(id, "symbol", src, filter: filter, minzoom: minzoom, maxzoom: maxzoom, layout: layout,
-                     paint: ["text-color": color, "text-halo-color": halo, "text-halo-width": 1.5])
+                     paint: ["text-color": color, "text-halo-color": halo, "text-halo-width": haloWidth])
     }
 
     /// The skeleton's layers in three groups, because the regional or streamed tiles (source `pm`) also carry z0 to z5 tiles
@@ -168,22 +226,16 @@ enum MapStyle {
     /// US-20: bridges are redrawn on top of the other roads with a heavier casing, tunnels are veiled with a dashed land-coloured
     /// overlay so a road that runs underground reads as hidden. Class widths repeat `layers`'s `road` calls.
     private static func crossingLayers(_ p: Palette) -> [[String: Any]] {
-        let classes: [(String, Any, [Double], String, String, Double)] = [
-            ("minor", kind("minor_road"), [11, 0.4, 14, 1.8, 16, 5, 18, 14], p.minor, p.minorCase, 12),
-            ("major", kind("major_road"), [6, 0.4, 10, 1.4, 14, 4, 16, 8, 18, 18], p.major, p.majorCase, 11),
-            ("highway", kind("highway"), [4, 0.6, 8, 1.6, 12, 3, 15, 8, 18, 22], p.highway, p.highwayCase, 11),
-        ]
         var out: [[String: Any]] = []
-        for (id, k, w, fill, casing, mz) in classes {
-            let bridge: Any = ["all", k, ["==", ["get", "is_bridge"], true]]
-            out += road("bridge_" + id, bridge, w, fill: fill, casing: casing, edge: 3.5, minzoom: mz)
+        for c in roadClasses {
+            let bridge: Any = ["all", kind(c.kind), ["==", ["get", "is_bridge"], true]]
+            out += road("bridge_" + c.id, bridge, c, fill: colors(c, p).fill, casing: colors(c, p).casing, edge: 3.5)
         }
-        for (id, k, w, _, _, mz) in classes {
-            var widths: [Double] = []
-            for i in stride(from: 0, to: w.count, by: 2) { widths += [w[i], w[i + 1] + 2] }
-            out.append(layer("tunnel_" + id, "line", "roads", filter: ["all", k, ["==", ["get", "is_tunnel"], true]], minzoom: mz,
-                             layout: ["line-cap": "butt"],
-                             paint: ["line-color": p.land, "line-opacity": 0.6, "line-dasharray": [1.4, 1.4], "line-width": zoom(widths)]))
+        for c in roadClasses {
+            out.append(layer("tunnel_" + c.id, "line", "roads", filter: ["all", kind(c.kind), ["==", ["get", "is_tunnel"], true]],
+                             minzoom: c.minzoom, layout: ["line-cap": "butt"],
+                             paint: ["line-color": p.land, "line-opacity": 0.6, "line-dasharray": [1.4, 1.4],
+                                     "line-width": width(c.map, minzoom: 0, add: 2, service: c.id == "minor")]))
         }
         return out
     }
@@ -268,9 +320,6 @@ enum MapStyle {
     }()
 
     static func layers(_ p: Palette) -> [[String: Any]] {
-        let highway = kind("highway")
-        let major = kind("major_road")
-        let minor = kind("minor_road")
         let byRank: Any = ["step", ["get", "population_rank"], 11, 9, 13, 11, 15, 13, 18]
 
         var out: [[String: Any]] = [
@@ -292,25 +341,28 @@ enum MapStyle {
             layer("river", "line", "water", filter: kind("river", "canal"), minzoom: 9,
                   paint: ["line-color": p.water, "line-width": zoom([9, 0.5, 15, 3, 18, 8])]),
             layer("buildings", "fill", "buildings", filter: kind("building", "building_part"), minzoom: 14,
-                  paint: ["fill-color": p.building, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0, 15, 1]]),
+                  paint: ["fill-color": p.building, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0, 15.5, 1]]),
             layer("boundaries", "line", "boundaries", filter: kind("country", "region"),
                   paint: ["line-color": p.boundary, "line-width": 1.2, "line-dasharray": [3, 2]]),
             layer("rail", "line", "roads", filter: kind("rail"), minzoom: 11,
                   paint: ["line-color": p.rail, "line-width": zoom([11, 0.6, 18, 3]), "line-dasharray": [4, 3]]),
-            layer("other", "line", "roads", filter: kind("other", "path"), minzoom: 14,
-                  paint: ["line-color": p.minor, "line-width": zoom([14, 0.5, 18, 4]), "line-opacity": 0.8]),
+            // Sidewalks and crossings run beside every street and only blur its edges.
+            layer("other", "line", "roads",
+                  filter: ["all", kind("other", "path"), ["!", ["in", ["get", "kind_detail"], ["literal", ["sidewalk", "crossing"]]]]],
+                  minzoom: 15, layout: ["line-cap": "round", "line-join": "round"],
+                  paint: ["line-color": p.minor, "line-width": zoom([15, 0.6, 18, 2.5]), "line-opacity": 0.7]),
         ]
-        out += road("minor", minor, [11, 0.4, 14, 1.8, 16, 5, 18, 14], fill: p.minor, casing: p.minorCase, edge: 1.5, minzoom: 11)
-        out += road("major", major, [6, 0.4, 10, 1.4, 14, 4, 16, 8, 18, 18], fill: p.major, casing: p.majorCase, edge: 2, minzoom: 6)
-        out += road("highway", highway, [4, 0.6, 8, 1.6, 12, 3, 15, 8, 18, 22], fill: p.highway, casing: p.highwayCase, edge: 2, minzoom: 4)
+        for c in roadClasses { out += road(c.id, kind(c.kind), c, fill: colors(c, p).fill, casing: colors(c, p).casing, edge: c.edge) }
         out += crossingLayers(p)
         out += [
             label("water_label", "water", filter: ["all", kind("lake", "water", "river", "bay", "ocean", "sea", "strait")],
                   minzoom: 11, size: 12, color: p.waterLabel, halo: p.halo, extra: ["symbol-placement": "point"]),
-            label("road_label_minor", "roads", filter: kind("minor_road"), minzoom: 14, size: 12, color: p.roadLabel,
-                  halo: p.halo, extra: ["symbol-placement": "line", "text-max-angle": 30]),
-            label("road_label_major", "roads", filter: kind("highway", "major_road"), minzoom: 11, size: 13,
-                  color: p.roadLabel, halo: p.halo, extra: ["symbol-placement": "line", "text-max-angle": 30]),
+            label("road_label_minor", "roads", filter: kind("minor_road"), minzoom: 15,
+                  size: ["interpolate", ["linear"], ["zoom"], 15, 11.5, 17, 13], color: p.roadLabel, halo: p.halo, haloWidth: 2,
+                  extra: roadText),
+            label("road_label_major", "roads", filter: kind("highway", "major_road"), minzoom: 12, font: "NotoSansMedium",
+                  size: ["interpolate", ["linear"], ["zoom"], 12, 11, 17, 14], color: p.roadLabel, halo: p.halo, haloWidth: 2,
+                  extra: roadText),
             layer("shields", "symbol", "roads",
                   filter: ["all", kind("highway", "major_road"), ["has", "shield_text"],
                            ["<=", ["length", ["get", "shield_text"]], 5]],
@@ -320,9 +372,10 @@ enum MapStyle {
                            "symbol-placement": "line", "symbol-spacing": 400,
                            "icon-rotation-alignment": "viewport", "text-rotation-alignment": "viewport"],
                   paint: ["text-color": "#1f1f1f"]),
-            label("places_subplace", "places", filter: kind("neighbourhood", "macrohood"), minzoom: 12,
-                  size: 12, color: p.label, halo: p.halo, extra: ["text-transform": "uppercase", "text-letter-spacing": 0.08,
-                                                                  "text-max-width": 7]),
+            // Neighbourhood names are background: small, quiet, and gone once the streets carry their own names.
+            label("places_subplace", "places", filter: kind("neighbourhood", "macrohood"), minzoom: 13, maxzoom: 16.5,
+                  size: 10.5, color: p.dark ? "#98a1b2" : "#7b756b", halo: p.halo,
+                  extra: ["text-transform": "uppercase", "text-letter-spacing": 0.08, "text-max-width": 7, "text-padding": 8]),
             label("places_locality", "places", filter: kind("locality"), minzoom: 5, font: "NotoSansMedium",
                   size: ["interpolate", ["linear"], ["zoom"], 6, byRank, 12, ["+", byRank, 4]],
                   color: p.label, halo: p.halo,
