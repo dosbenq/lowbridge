@@ -174,7 +174,8 @@ struct ManeuverCard: View {
                         if let n = after { then(n) }
                     }
                 }
-                if let h = heads { if h.inStage { LaneNowRow(heads: h) } else { LaneHeadsUpRow(heads: h, isCardManeuver: h.moment.maneuver_index == p.step) } }
+                if let h = heads { if h.inStage { if model.lanesToMove == nil { LaneNowRow(heads: h) } }  // one lane prompt: the move pill replaces it
+                        else { LaneHeadsUpRow(heads: h, isCardManeuver: h.moment.maneuver_index == p.step) } }
                 if model.rerouting { Label("Rerouting…", systemImage: "arrow.triangle.2.circlepath").font(Theme.Text.cue).foregroundStyle(.white) }
             }
             .padding(.horizontal, 10).padding(.bottom, 8)
