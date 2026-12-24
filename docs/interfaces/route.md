@@ -358,6 +358,8 @@ Like conditional restrictions, the whole route is evaluated at `departure_time` 
 | `conditional_window` | the route uses a road with a time-conditional ban for this vehicle that starts (or ends) within the next 60 minutes or the trip's duration, whichever is longer, after `departure_time` (up to 24 h). The route itself ignores it: `departure_time` is fixed for the whole route. |
 | `destination_only` | origin or destination is on a destination-only road for this vehicle, or can only be left or reached over one (1.13; `osm_way_id` and `location` are that road's) |
 | `far_snap` | origin or destination snapped more than 100 m away |
+| `timed_road_avoided` | the route keeps off a road whose direction or access changes by the hour (reversible lanes, rush-hour one-way streets, streets closed at set times), and the unrestricted route would have used it. One warning per road name, e.g. `"Avoids Express Lanes: its direction changes by time of day"`. The list of such ways ships beside the engine (`Resources/timed_roads.txt`, made by `scripts/ww/timed_roads.py`); ways under the origin and destination stay open. |
+| `timed_road_used` | the route uses such a road because there is no other way, going round would add more than 20 minutes, or the trip starts or ends on it. The message says what to check before turning onto it, and never says it is safe. |
 | `unverified_limits` | an hgv request omitted a dimension, and the route avoids a road whose limit depends on it (see Missing dimensions). Message names the road and the field, e.g. `"Avoids Row 0: 12 ft 4 in clearance, vehicle height_m not given"`. |
 
 ### Alternatives (1.5)
