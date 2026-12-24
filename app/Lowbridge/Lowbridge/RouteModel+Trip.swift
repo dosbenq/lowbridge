@@ -44,7 +44,10 @@ extension RouteModel {
             StopNumbering.commit(passed: t.stopsPassed ?? 0, stops: &stops, reached: &stopsReached)  // not routed back to stops already made
             await compute()
         }
-        if route != nil, error == nil, !navigating { startNavigation(); tracker?.seekOnFirstFix = true }  // the car is somewhere along the saved route
+        if route != nil, error == nil, !navigating {
+            startNavigation(); tracker?.seekOnFirstFix = true  // the car is somewhere along the saved route
+            if restoreRoute && cellEngine == nil { tracker?.stopsMade = t.stopsPassed ?? 0 }
+        }
     }
 
     /// Stops already reached but not yet dropped from `stops` (the next accepted route does that, `StopNumbering.commit`). They stay the first

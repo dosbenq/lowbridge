@@ -47,9 +47,9 @@ final class ArrivalSession {
 
     /// Every fix's progress. The first one that has arrived latches; the side is read from the route as it ended.
     func progress(_ p: GuidanceProgress, model: RouteModel, at: Date, accuracy_m: Double) {
-        guard !latched, model.stretch == nil, let r = model.route, let d = model.destination else { return }
+        guard !latched, !model.routeIsPartial, let r = model.route, let d = model.destination else { return }
         let atEnd = gate.latches(arrived: p.arrived, accuracy_m: accuracy_m)
-        let inLot = lot.latches(lastLeg: p.step == r.maneuvers.count - 1, remaining_m: p.remaining_m, offset_m: p.offset_m,
+        let inLot = lot.latches(lastLeg: !r.maneuvers.dropFirst(p.step).contains { $0.type == "arrive_waypoint" }, remaining_m: p.remaining_m, offset_m: p.offset_m,
                                 pin_m: lastFix?.distance(from: CLLocation(latitude: d.latitude, longitude: d.longitude)) ?? .infinity,
                                 speed_mps: lastFix?.speed ?? -1, accuracy_m: accuracy_m)
         guard atEnd || inLot else { return }
