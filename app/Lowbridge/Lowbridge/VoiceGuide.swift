@@ -122,10 +122,10 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         let u = AVSpeechUtterance(string: text); u.voice = voice; u.volume = Float(settings.volume); return u
     }
     /// A call, Siri or an alarm has the audio: with "mute on calls" (the default) the prompt is dropped.
-    private var mayPlay: Bool { !settings.muteOnCalls || NavAudio.shared.mayPlay() }
+    private var mayPlay: Bool { !NavAudio.shared.micInUse && (!settings.muteOnCalls || NavAudio.shared.mayPlay()) }
     /// The sample sentence in Settings; honors the mute switch like every prompt. Returns whether it was spoken.
     @discardableResult func preview() -> Bool {
-        guard !muted else { return false }
+        guard !muted, !NavAudio.shared.micInUse else { return false }
         if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
         NavAudio.shared.activate()
         synth.speak(utterance("In half a mile, turn right onto Main Street."))
