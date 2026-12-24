@@ -36,6 +36,15 @@ final class AppWalkTiles: WalkTileSource, @unchecked Sendable {
     }
 }
 
+extension AppWalkTiles {
+    /// Whether there is walking data where `c` is: the published set answers for that tile (or it is kept on the phone, or
+    /// `-walkTiles` has it). Walking is offered on Home only then, so nothing is offered that cannot load.
+    func covers(_ c: CLLocationCoordinate2D) async -> Bool {
+        let tile = WalkTile.tile(of: WalkPoint(lat: c.latitude, lon: c.longitude))
+        return ((try? await self.tile(tile)) ?? nil) != nil
+    }
+}
+
 /// One walk: asked for, shown, walked. The engine is `LowbridgeWalk`; this is the state the views read.
 @MainActor @Observable
 final class WalkSession {

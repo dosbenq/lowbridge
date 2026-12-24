@@ -28,6 +28,9 @@ struct HomeSheet: View {
     var search: (HomeSearch) -> Void
     var browse: (HomeCategory) -> Void
     var planTrip: () -> Void
+    var walk: () -> Void
+    /// Walking data exists where you are (the tile is offered only then).
+    @State private var walkable = false
     @State private var small = UserDefaults.standard.string(forKey: "homeSheet") == "small"  // `-homeSheet small`: tests that tap the map
     private let store = PlacesStore.shared
 
@@ -62,6 +65,7 @@ struct HomeSheet: View {
                     ForEach(HomeCategory.all) { c in
                         tile(c.title, symbol: c.symbol, tint: c.tint, id: c.id) { browse(c) }
                     }
+                    if walkable { tile("Walk", symbol: "figure.walk", tint: Theme.catWalk, id: "walk", action: walk) }
                     tile("Plan a trip", symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", tint: Theme.catTrip, id: "trip", action: planTrip)
                 }
                 recents
@@ -72,6 +76,16 @@ struct HomeSheet: View {
         .sheetSurface()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home-sheet")
+        .task(id: walkKey) {
+            guard let c = model.origin else { walkable = false; return }
+            walkable = await AppWalkTiles.shared.covers(c)
+        }
+    }
+
+    /// Changes when you move to another walking tile (about 10 km), not with every fix.
+    private var walkKey: String {
+        guard let c = model.origin else { return "" }
+        return String(format: "%.1f,%.1f", c.latitude, c.longitude)
     }
 
     private var handle: some View {
