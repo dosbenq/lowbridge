@@ -31,6 +31,7 @@ struct RoutePanel: View {
                     Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").minTap() }.foregroundStyle(.secondary).accessibilityLabel("Clear route")
                 }
                 if let n = model.destinationName { Text("To \(n)").font(.subheadline).lineLimit(1) }
+                CoachBriefing(model: model)  // ND-4: Beginner: what is on the route, with the rule cards
                 if model.stretch != nil { Text("You can set off now: the first \(Self.distance(r.distance_m)) are ready.").font(Theme.Text.secondary).accessibilityIdentifier("first-stretch") }
                 if !model.searching && model.stretch == nil { SaveTripRow(model: model) }  // NAV-5
                 if let c = model.destinationCredit { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084

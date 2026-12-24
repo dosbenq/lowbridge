@@ -136,6 +136,7 @@ struct ArrivalPanel: View {
                 }
                 .accessibilityElement(children: .combine).accessibilityIdentifier("arrival-summary")
             }
+            CoachBriefing(model: model, after: true)  // ND-4: the recap
             HStack(spacing: 8) {
                 if let d = a.destination {
                     Button { ArrivalSession.walk(to: d, name: a.destinationName) } label: { Label("Walk", systemImage: "figure.walk") }
