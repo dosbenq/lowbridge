@@ -28,8 +28,8 @@ final class ParkTests: XCTestCase {
     func testFoundByKindNotByName() throws {
         let i = try index([("Duke Gardens", "leisure=garden", 0.010, "w"), ("Park Avenue Deli", "amenity=restaurant", 0.001, "n"),
                            ("Central Park", "leisure=park", 0.004, "w"), ("The Flats", "leisure=nature_reserve", 0.002, "w"),
-                           ("Research Business Park", "overture=park", 0.003, "o"), ("Far Park", "leisure=park", 0.050, "w")])
-        XCTAssertEqual(try i.parks(near: durham, withinM: 3000).map(\.name), ["The Flats", "Central Park", "Duke Gardens"])
+                           ("Research Business Park", "overture=park", 0.003, "o"), ("Eno Reserve", "overture=nature_reserve", 0.012, "o"), ("Far Park", "leisure=park", 0.050, "w")])
+        XCTAssertEqual(try i.parks(near: durham, withinM: 3000).map(\.name), ["The Flats", "Central Park", "Duke Gardens", "Eno Reserve"])
     }
 
     func testOneParkListedOnceAndTheMappedOneKept() throws {

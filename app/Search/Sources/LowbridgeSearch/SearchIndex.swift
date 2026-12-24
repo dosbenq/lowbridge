@@ -414,7 +414,7 @@ public final class SearchIndex {
     /// What the data calls a park: OSM `leisure` values, and Overture's basic categories (search.md, "Parks").
     static let parkDetails = ["leisure=park", "leisure=garden", "leisure=nature_reserve", "leisure=dog_park", "overture=park",
                               "overture=national_park", "overture=state_park", "overture=dog_park", "overture=garden", "overture=botanical_garden",
-                              "overture=nature_preserve"]
+                              "overture=nature_preserve", "overture=nature_reserve"]
     /// Names that say a "park" is not one to walk in.
     private static let notParks = ["parking", "park and ride", "park & ride", "rv park", "mobile home", "trailer", "business park", "office park",
                                    "industrial park", "apartments", "self storage"]
