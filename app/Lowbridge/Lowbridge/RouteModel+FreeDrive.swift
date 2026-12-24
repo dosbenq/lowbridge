@@ -24,6 +24,7 @@ extension RouteModel {
     /// Not navigating: decide whether free drive is on, and while it is, match the fix to a road (no route to follow),
     /// run the horizon on it with no route, and show the limit, the nearest warning or curve and say it once.
     func freeDriveFix(_ loc: CLLocation) {
+        guard !WalkSession.shared.walking else { return }  // a jumpy fix on foot is not a car
         let t0 = CACurrentMediaTime()
         defer { if freeDrive { logFreeCost((CACurrentMediaTime() - t0) * 1000) } }
         let now = Date.now.timeIntervalSinceReferenceDate, speed = loc.speed >= 0 ? loc.speed : location.derivedSpeed(loc, now: now)

@@ -7,8 +7,8 @@ import SwiftUI
 
 /// NAV-24 (US-27): what happens at the end of a drive. The first fix within 20 m of the end latches the arrival, as do slow fixes in a
 /// car park by the pin just short of it (`NearArrival`). It stays even if the car then creeps off the line, and no reroute starts from
-/// there. Then: which side of the street the destination is on, the trip summary, parking near it, "Park here", and a walking handoff
-/// to Apple Maps. The logic is in `LowbridgeGuidance` (Arrival.swift, RouteTracker.swift); this is the state the views read.
+/// there. Then: which side of the street the destination is on, the trip summary, parking near it, "Park here", and the walk from the
+/// car (WalkSession; Apple Maps is offered only when the walk cannot be planned here). The logic is in `LowbridgeGuidance` (Arrival.swift, RouteTracker.swift); this is the state the views read.
 @MainActor @Observable
 final class ArrivalSession {
     private(set) var latched = false
@@ -101,7 +101,7 @@ final class ArrivalSession {
     }
     func forgetParked() { ParkedSpotStore.standard.clear(); parked = nil }
 
-    // MARK: walking handoff
+    // MARK: walking handoff, for where there is no walking data
 
     /// Apple Maps, walking directions from where the phone is to `c`.
     static func walk(to c: CLLocationCoordinate2D, name: String?) {
@@ -152,8 +152,8 @@ struct ArrivalPanel: View {
             .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("arrival-park-here")
             HStack(spacing: 8) {
                 if let d = a.destination {
-                    Button { ArrivalSession.walk(to: d, name: a.destinationName) } label: { Label("Walk there", systemImage: "figure.walk") }
-                        .buttonStyle(ArrivalButtonStyle(fill: Theme.catTrip)).accessibilityLabel("Walk the last bit in Apple Maps").accessibilityIdentifier("arrival-walk")
+                    Button { let n = a.destinationName; model.stopNavigation(); WalkSession.shared.plan(to: d, name: n, fromHere: true) } label: { Label("Walk there", systemImage: "figure.walk") }
+                        .buttonStyle(ArrivalButtonStyle(fill: Theme.catTrip)).accessibilityLabel("Walk the last bit").accessibilityIdentifier("arrival-walk")
                 }
                 Button("Done") { model.stopNavigation(); model.reset() }  // the trip is over: the route and its pin go
                     .buttonStyle(ArrivalButtonStyle(fill: Theme.doneFill)).accessibilityIdentifier("arrival-done")
@@ -236,7 +236,7 @@ struct ParkedCarRow: View {
                     Text(p.note.isEmpty ? p.age(now: .now) : "\(p.age(now: .now)) · near \(p.note)").font(Theme.Text.minimum).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Button { ArrivalSession.walk(to: .init(latitude: p.latitude, longitude: p.longitude), name: "Your car") } label: { Image(systemName: "figure.walk").minTap() }
+                Button { WalkSession.shared.plan(to: .init(latitude: p.latitude, longitude: p.longitude), name: "Your car", fromHere: true) } label: { Image(systemName: "figure.walk").minTap() }
                     .accessibilityLabel("Walk to your car")
                 Button { model.arrivalSession.forgetParked() } label: { Image(systemName: "xmark.circle.fill").minTap() }
                     .foregroundStyle(.secondary).accessibilityLabel("Forget where the car is")

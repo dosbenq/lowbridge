@@ -21,6 +21,7 @@ struct MapView: UIViewRepresentable {
         var camera: CameraCommand?
         var follow: GuidanceProgress?  // navigating: the camera follows this snapped position, heading up
         var followUser = false  // free drive (LB-046): the map follows the car's location and heading until the driver pans
+        var onFoot = false  // walking: the map follows, but the marker stays a person's arrow, not the car
         var lanes: LaneStageOverlay?  // LB-068: the lane moment the car is in (LaneStageLayers.swift)
         var recenterTick = 0  // LB-097: bumped by the Recenter button; the camera eases back to follow mode
         var onFreeMode: (Bool) -> Void = { _ in }  // LB-097: the driver moved the map (true) or the camera follows again (false)
@@ -108,13 +109,14 @@ struct MapView: UIViewRepresentable {
         if route.marker != old.marker { ApproxPositionLayer.update(map, route.marker) }  // NAV-17
         if route.homeTick != old.homeTick { c.centred = false }
         c.centreOnUser(map)
-        VehicleUserLocationView.setDriving(route.followUser)  // the car only while driving; an arrow when idle
+        if route.onFoot != old.onFoot { map.compassViewMargins = CGPoint(x: 14, y: route.onFoot ? 120 : 68) }  // below the walk's step card
+        VehicleUserLocationView.setDriving(route.followUser && !route.onFoot)  // the car only while driving; an arrow when idle
         VehicleUserLocationView.setGuiding(route.follow != nil || route.marker != nil)  // then the system dot is the small raw-fix dot
         c.puck?.estimated = route.marker?.approximate == true || UserDefaults.standard.bool(forKey: "debugMarkerEstimated")  // the debug flag shows the estimated look without a real dropout  // an estimated position is drawn orange and dashed, not as sure as a fix
         ApproxPositionLayer.setHidden(map, c.puck.map { !$0.isHidden } ?? false)
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
         if route.followUser != old.followUser, route.follow == nil {
-            if route.followUser, let here = map.userLocation?.location?.coordinate { map.setCenter(here, zoomLevel: 15.5, animated: false) }
+            if route.followUser, let here = map.userLocation?.location?.coordinate { map.setCenter(here, zoomLevel: route.onFoot ? 17 : 15.5, animated: false) }
             map.userTrackingMode = route.followUser ? .followWithCourse : .none
         }
         if c.key != "\(look)\(dark)" {  // swap style only when the look or color scheme actually changes

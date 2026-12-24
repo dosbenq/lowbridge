@@ -63,6 +63,7 @@ struct MapScreen: View {
     @State private var world = WorldCoverage.shared  // WW-19: is the map looking somewhere search and routing do not cover
     @State private var picker = PlacePick.shared  // NAV-21: the place card
     @State private var results = PlaceResults.shared  // pins on the map and the list under it
+    @State private var walk = WalkSession.shared  // a walk being planned or walked
     @State private var homeTick = 0
     @State private var search: HomeSearch?  // the search opened from Home
     @State private var showHelp = false
@@ -91,7 +92,9 @@ struct MapScreen: View {
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
                 .onChange(of: model.route != nil) { _, has in if has { results.close() } else { homeTick += 1 } }  // a route: the results are done
                 .onChange(of: results.active) { _, on in if !on && model.route == nil { homeTick += 1 } }
-                .onChange(of: model.navigating) { if model.navigating { pen.active = false } }  // PL-1: the map is the driver's again
+                .onChange(of: model.navigating) { if model.navigating { pen.active = false; walk.end() } }  // PL-1: the map is the driver's again
+                .onChange(of: model.destination != nil) { _, has in if has { walk.end() } }  // a drive was chosen instead of the walk
+                .onChange(of: walk.active) { _, on in if !on && model.route == nil { homeTick += 1 } }
                 .task { pen.launchDemo() }  // PL-1
                 .task { if TripScreenState.launchOpen { trip.open() } }  // PL-8
                 .fullScreenCover(isPresented: $trip.show, onDismiss: { if trip.typeAfterClose { trip.typeAfterClose = false; voice.enterManually() } }) {  // the sheet waits for the cover to go
@@ -118,7 +121,7 @@ extension MapScreen {
     /// Nothing is chosen yet and nothing else has the bottom of the screen: the Home sheet's time.
     private var homeIdle: Bool {
         !model.navigating && model.route == nil && model.destination == nil && !model.busy && model.error == nil
-            && picker.current == nil && !pen.active && !voice.isActive && !model.addingStop && !results.active
+            && picker.current == nil && !pen.active && !voice.isActive && !model.addingStop && !results.active && !walk.active
     }
 
     private var mapMenu: some View {
@@ -132,6 +135,8 @@ extension MapScreen {
                 if showFPS { fpsButton }
             }
             .padding(.horizontal, 12)
+        } else if walk.walking {
+            WalkStepCard(walk: walk).padding(.horizontal, 12)
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 if let s = search {
@@ -193,6 +198,8 @@ extension MapScreen {
             }
             if search != nil || (!model.navigating && (model.searching || voice.isActive || pen.active)) {
                 EmptyView()  // searching, speaking or drawing has the screen; nothing under it but the map
+            } else if walk.active && !model.navigating && picker.current == nil && !results.active && model.destination == nil {
+                WalkPanel(walk: walk)
             } else if picker.current != nil && !model.navigating {
                 PlaceCard(pick: picker, model: model)  // NAV-21: replaces the route panel while a place is open
             } else if results.active && !model.navigating && model.route == nil && !model.busy && model.error == nil && !model.addingStop {
@@ -225,9 +232,9 @@ extension MapScreen {
     }
 
     private var overlay: MapView.RouteOverlay {
-        .init(line: model.line, start: model.navigating ? nil : model.origin, end: model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
-              signs: model.mapSigns, country: model.country, next: model.nextManeuverIndex, moments: model.momentPins, version: model.overlayVersion &* 31 &+ picker.version, camera: model.camera, follow: model.arrivalSession.latched ? nil : model.progress,  // NAV-24: at the arrival the camera frames the car and the pin
-              followUser: model.freeDrive && !model.navigating && !GPXDrive.shared.active,
+        .init(line: walk.active ? walk.line : model.line, start: model.navigating || walk.walking ? nil : model.origin, end: walk.destination ?? model.destination, stops: model.stops.map(\.coord), alts: model.altLines,
+              signs: model.mapSigns, country: model.country, next: model.nextManeuverIndex, moments: model.momentPins, version: (model.overlayVersion &* 31 &+ picker.version) &* 31 &+ walk.version, camera: model.camera, follow: model.arrivalSession.latched ? nil : model.progress,  // NAV-24: at the arrival the camera frames the car and the pin
+              followUser: (walk.walking || model.freeDrive) && !model.navigating && !GPXDrive.shared.active, onFoot: walk.walking,
               lanes: model.laneStageOverlay, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
               onLongPress: { model.longPress($0) }, onTap: { picker.tap($0) }, pin: picker.current.map(\.coord), onChoose: { model.choose($0) },
               onLocation: { NavBackground.shared.deliver($0, into: model) },  // LB-092: dropped while a simulated drive runs

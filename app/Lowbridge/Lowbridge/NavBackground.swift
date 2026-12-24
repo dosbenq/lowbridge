@@ -37,6 +37,9 @@ final class NavBackground: NSObject, CLLocationManagerDelegate {
 
     /// Called where guidance or free drive starts and stops.
     func sync(navigating: Bool, freeDrive: Bool) {
+        let walking = WalkSession.shared.walking  // a walk needs the same: fixes and speech with the screen locked
+        let navigating = navigating || walking
+        manager.activityType = walking ? .fitness : .automotiveNavigation
         if BackgroundLocationPolicy.shouldRequestWhenInUse(authorization), navigating || freeDrive { manager.requestWhenInUseAuthorization() }
         guard let c = BackgroundLocationPolicy.config(navigating: navigating, freeDrive: freeDrive, authorization: authorization) else {
             if running { manager.stopUpdatingLocation(); manager.allowsBackgroundLocationUpdates = false; manager.showsBackgroundLocationIndicator = false; running = false
@@ -65,6 +68,7 @@ final class NavBackground: NSObject, CLLocationManagerDelegate {
         guard dedupe.accept(time: loc.timestamp.timeIntervalSince1970) else { return }
         log.fix(at: loc.timestamp.timeIntervalSince1970, inBackground: UIApplication.shared.applicationState != .active)
         SimDrive.real(loc, into: model)
+        WalkSession.shared.fix(loc)
     }
 
     func noteReroute() { log.reroute() }
