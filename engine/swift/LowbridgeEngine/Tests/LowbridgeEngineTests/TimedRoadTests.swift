@@ -4,13 +4,13 @@ import XCTest
 /// Roads whose direction or access changes by the hour are kept off, with the reason, until the engine can follow the hours.
 final class TimedRoadTests: XCTestCase {
     // Express road 2 -> 3 (100 s, way 7) next to a slow way round 2 -> 0 -> 1 -> 3 (302 s); `detour: false` removes it.
-    func engine(detour: Bool = true, kind: TimedRoads.Kind = .reversible) throws -> Engine {
+    func engine(detour: Bool = true, kind: TimedRoads.Kind = .reversible, slow_ms: UInt32 = 300_000) throws -> Engine {
         var f = Fixture()
         f.nodes = [(35.90, -78.90), (35.945, -78.90), (35.90, -78.899), (35.945, -78.899)]
         f.edge(2, 3, 100_000, name: "Express Lanes")
         f.edges[0].way = 7
         f.road(2, 0, 1_000); f.road(3, 1, 1_000)
-        if detour { f.road(0, 1, 300_000, name: "Slow Road") }
+        if detour { f.road(0, 1, slow_ms, name: "Slow Road") }
         let p = tmpPath("timed"); try f.write(p)
         let e = try Engine(graphPath: p, intersectionParams: .atTheLimit)
         e.timedRoads = [7: kind]
@@ -44,6 +44,31 @@ final class TimedRoadTests: XCTestCase {
 
     func testATripThatStartsOnTheTimedRoadIsNotMovedOffIt() throws {
         let r = try XCTUnwrap(engine().route(RouteRequest(origin: Coordinate(lat: 35.91, lon: -78.899), destination: Coordinate(lat: 35.945, lon: -78.8995))).route)
+        XCTAssertLessThan(r.duration_s, 110)
+        XCTAssertEqual(r.warnings.map { $0.code }, ["timed_road_used"])
+    }
+
+    // Starting on an express road with no exit before its next piece: that piece opens, and another timed road later stays closed.
+    func testAStartThatNeedsOneMorePieceDoesNotOpenEveryTimedRoad() throws {
+        var f = Fixture()
+        f.nodes = [(35.90, -78.90), (35.91, -78.90), (35.92, -78.90), (35.93, -78.90), (35.93, -78.899), (37.10, -78.899)]
+        f.edge(0, 1, 60_000, name: "Express Lanes"); f.edges[0].way = 7
+        f.edge(1, 2, 60_000, name: "Express Lanes"); f.edges[1].way = 8
+        f.edge(2, 3, 60_000, name: "Bridge Lanes"); f.edges[2].way = 9
+        f.road(2, 4, 200_000, name: "Slow Road"); f.road(4, 3, 200_000, name: "Slow Road")
+        f.road(4, 5, 9_000_000, name: "Long Road")  // over 80 km: the area past the exit is not closed in
+        let p = tmpPath("timed-end"); try f.write(p)
+        let e = try Engine(graphPath: p, intersectionParams: .atTheLimit)
+        e.timedRoads = [7: .reversible, 8: .reversible, 9: .reversible]
+        let r = try XCTUnwrap(e.route(RouteRequest(origin: Coordinate(lat: 35.905, lon: -78.90), destination: Coordinate(lat: 35.93, lon: -78.8995))).route)
+        XCTAssertGreaterThan(r.duration_s, 350)  // round by the slow road, not over the bridge lanes
+        XCTAssertFalse(r.warnings.contains { $0.code == "timed_road_avoided" && $0.message.contains("Express Lanes") })  // used, so not "avoided" too
+        XCTAssertEqual(Set(r.warnings.map { $0.code }), ["timed_road_used", "timed_road_avoided"])
+        XCTAssertEqual(r.warnings.filter { $0.code == "timed_road_avoided" }.map { $0.osm_way_id }, [9])
+    }
+
+    func testAWayRoundOfMoreThanTwentyMinutesIsNotTaken() throws {
+        let r = try XCTUnwrap(engine(slow_ms: 1_500_000).route(trip).route)  // 25 min round against under 2 on the express road
         XCTAssertLessThan(r.duration_s, 110)
         XCTAssertEqual(r.warnings.map { $0.code }, ["timed_road_used"])
     }

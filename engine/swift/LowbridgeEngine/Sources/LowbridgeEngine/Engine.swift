@@ -326,6 +326,9 @@ public final class Engine {
         return out
     }
 
+    /// The most a route goes round to keep off roads that change by the hour.
+    static let timedDetourMs: Int64 = 20 * 60 * 1000
+
     /// `useTimed`: the search may use roads that change direction or close by the hour (set when there is no other way).
     private func computeNearest(_ req: RouteRequest, _ ctx: RequestContext, at override: Date?, addTripConstant: Bool, useTimed: Bool = false) throws -> Computed {
         if let w = req.waypoints, !w.isEmpty { return Computed(route: try computeVia(req, w, ctx)) }  // Waypoints.swift
@@ -394,9 +397,9 @@ public final class Engine {
         }
         // Search without the filter first. If its route avoids every closed edge it is also the vehicle's best route
         // (one search); else the closed edges it uses explain the detour, and the real search follows.
-        var r: SearchResult?, hit: [(Int, Block)] = []
+        var r: SearchResult?, hit: [(Int, Block)] = [], directMs: Int64? = nil  // directMs: the cost with nothing closed
         func search() {
-            r = vehBlocks.isEmpty ? run(o) : run(free); hit = []
+            r = vehBlocks.isEmpty ? run(o) : run(free); hit = []; directMs = r?.costMs
             guard !vehBlocks.isEmpty, let c = r else { return }
             var seen = Set<UInt64>()
             for e in c.edges { if let b = vehBlocks[UInt32(e)], seen.insert(graph.wayId(e)).inserted { hit.append((e, b)) } }
@@ -419,6 +422,31 @@ public final class Engine {
             if !(openOut.isEmpty && openIn.isEmpty) {
                 free.blocked = destClosed.subtracting(openOut).subtracting(openIn)
                 o.blocked = hard.union(free.blocked)
+                search()
+                if r == nil && ctx.cancelled { throw RouteError.cancelled }
+            }
+        }
+        // An end that can only be left (or reached) along a road that changes by the hour: open just as much of it as that takes,
+        // so a timed road further along the trip stays closed. `openedAtEnds` is the rule for destination-only roads (#341).
+        if r == nil && closedByTime {
+            let timed = Set(vehBlocks.filter { $0.value.timed != nil }.map { $0.key })
+            var open = vf.openedAtEnds(timed, hard: hard.subtracting(timed), nodes: outNodes, forward: true)
+            open.formUnion(vf.openedAtEnds(timed, hard: hard.subtracting(timed), nodes: inNodes, forward: false))
+            if !open.isEmpty {
+                for e in open { vehBlocks[e] = nil }
+                o.blocked.subtract(open)
+                search()
+                if r == nil && ctx.cancelled { throw RouteError.cancelled }
+            }
+        }
+        // Going round is only right while it is a reasonable way round: reversible lanes at a ferry terminal must not send a car
+        // 160 km round the water. Past the limit, the timed roads of the direct route open, and the warning says what to check.
+        if closedByTime, let got = r, let direct = directMs, got.costMs - direct > Self.timedDetourMs {
+            let ways = Set(hit.filter { $0.1.timed != nil }.map { graph.wayId($0.0) })
+            if !ways.isEmpty {
+                for e in vehBlocks.filter({ $0.value.timed != nil && ways.contains(graph.wayId(Int($0.key))) }).map({ $0.key }) {
+                    vehBlocks[e] = nil; o.blocked.remove(e)
+                }
                 search()
                 if r == nil && ctx.cancelled { throw RouteError.cancelled }
             }
@@ -473,6 +501,9 @@ public final class Engine {
             extra += avoidWarnings(shown, r.edges)
             extra += tollWarnings(shown, r.edges)
             extra += timedWarnings(r.edges)
+            // A road the route still uses in part is not also "avoided": one message a driver can act on.
+            let kept = Set(r.edges.filter { timedRoads[graph.wayId($0)] != nil }.map { roadName($0) ?? "an unnamed road" })
+            extra.removeAll { w in w.code == "timed_road_avoided" && kept.contains { w.message.hasPrefix("Avoids \($0):") } }
             route.warnings += extra
             return route
         }
