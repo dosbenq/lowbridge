@@ -43,7 +43,7 @@ public struct WalkRoute: Equatable, Sendable {
     /// The notes to read before setting out: many crossings with nothing on the map are said once, not one by one.
     public var overview: [WalkNote] {
         let plain = notes.filter { $0.kind == .crossing }
-        guard plain.count > 2, let first = notes.firstIndex(where: { $0.kind == .crossing }) else { return notes }
+        guard plain.count > 1, let first = notes.firstIndex(where: { $0.kind == .crossing }) else { return notes }
         var out = notes.filter { $0.kind != .crossing }
         out.insert(WalkNote(kind: .crossing, from_m: plain[0].from_m, to_m: plain[plain.count - 1].to_m,
                             text: "The map shows no crosswalk or signal at \(plain.count) of the streets you cross. Look for one at each, and check traffic both ways before you step out."),
