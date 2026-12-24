@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UITestHooks.install()  // US-44: only with -uiFixture
         RegionManager.shared.reconnect()
+        Task { @MainActor in WatchLink.shared.activate() }  // the next turn on an Apple Watch
         Task { @MainActor in Diagnostics.start() }  // US-43: MetricKit payloads and counters, on this device only
         StreamBench.setUp()  // WW-0: network meter when tiles stream or the bench runs
         Task { @MainActor in  // saves that only look complete; after the first map and network state

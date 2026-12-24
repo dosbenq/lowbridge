@@ -1,0 +1,237 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		WC0000000000000000000101 /* LowbridgeWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = WC0000000000000000000001 /* LowbridgeWatchApp.swift */; };
+		WC0000000000000000000102 /* TurnView.swift in Sources */ = {isa = PBXBuildFile; fileRef = WC0000000000000000000002 /* TurnView.swift */; };
+		WC0000000000000000000103 /* WatchCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = WC0000000000000000000003 /* WatchCard.swift */; };
+		WC0000000000000000000104 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = WC0000000000000000000004 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		WC0000000000000000000001 /* LowbridgeWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LowbridgeWatchApp.swift"; sourceTree = "<group>"; };
+		WC0000000000000000000002 /* TurnView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TurnView.swift"; sourceTree = "<group>"; };
+		WC0000000000000000000003 /* WatchCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchCard.swift; path = "../../Guidance/Sources/LowbridgeGuidance/WatchCard.swift"; sourceTree = SOURCE_ROOT; };
+		WC0000000000000000000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		WC0000000000000000000005 /* LowbridgeWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LowbridgeWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		WC0000000000000000000201 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		WC0000000000000000000301 = {
+			isa = PBXGroup;
+			children = (
+				WC0000000000000000000302 /* LowbridgeWatch */,
+				WC0000000000000000000303 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		WC0000000000000000000302 /* LowbridgeWatch */ = {
+			isa = PBXGroup;
+			children = (
+				WC0000000000000000000001 /* LowbridgeWatchApp.swift */,
+				WC0000000000000000000002 /* TurnView.swift */,
+				WC0000000000000000000003 /* WatchCard.swift */,
+				WC0000000000000000000004 /* Assets.xcassets */,
+			);
+			path = LowbridgeWatch;
+			sourceTree = "<group>";
+		};
+		WC0000000000000000000303 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				WC0000000000000000000005 /* LowbridgeWatch.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		WC0000000000000000000401 /* LowbridgeWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = WC0000000000000000000502 /* Build configuration list for PBXNativeTarget "LowbridgeWatch" */;
+			buildPhases = (
+				WC0000000000000000000202 /* Sources */,
+				WC0000000000000000000201 /* Frameworks */,
+				WC0000000000000000000203 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LowbridgeWatch;
+			productName = LowbridgeWatch;
+			productReference = WC0000000000000000000005 /* LowbridgeWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		WC0000000000000000000601 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+			};
+			buildConfigurationList = WC0000000000000000000501 /* Build configuration list for PBXProject "LowbridgeWatch" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = WC0000000000000000000301;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = WC0000000000000000000303 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				WC0000000000000000000401 /* LowbridgeWatch */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		WC0000000000000000000203 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				WC0000000000000000000104 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		WC0000000000000000000202 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				WC0000000000000000000101 /* LowbridgeWatchApp.swift in Sources */,
+				WC0000000000000000000102 /* TurnView.swift in Sources */,
+				WC0000000000000000000103 /* WatchCard.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		WC0000000000000000000511 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				SDKROOT = watchos;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		WC0000000000000000000512 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				SDKROOT = watchos;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		WC0000000000000000000521 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Lowbridge;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = app.lowbridge.Lowbridge;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.lowbridge.Lowbridge.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
+		};
+		WC0000000000000000000522 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Lowbridge;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = app.lowbridge.Lowbridge;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.lowbridge.Lowbridge.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		WC0000000000000000000501 /* Build configuration list for PBXProject "LowbridgeWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				WC0000000000000000000511 /* Debug */,
+				WC0000000000000000000512 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		WC0000000000000000000502 /* Build configuration list for PBXNativeTarget "LowbridgeWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				WC0000000000000000000521 /* Debug */,
+				WC0000000000000000000522 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = WC0000000000000000000601 /* Project object */;
+}

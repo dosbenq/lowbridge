@@ -267,6 +267,7 @@ final class RouteModel {
         feedLanes(loc, p)
         refreshLaneStage()
         onProgress?(p)
+        WatchLink.shared.update(self, p, speed_mps: loc.speed)
         TripResume.shared.note(self, loc: loc, cells: cellEngine != nil, stopsReached: stopsReached)  // NAV-14: saved for a kill or crash
         announceRoadWarning(speed_mps: loc.speed)  // LB-041: spoken road warnings, never over a turn prompt
         if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
@@ -329,6 +330,7 @@ final class RouteModel {
         CorridorPrefetcher.shared.stop()
         DrivingHistoryStore.shared.endTrip()
         arrivalSession.reset()
+        WatchLink.shared.end()
         UIApplication.shared.isIdleTimerDisabled = freeDrive
         navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); overlayVersion += 1
         restTask?.cancel()

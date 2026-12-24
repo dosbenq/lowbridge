@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		WA1000000000000000000101 /* WatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = WA1000000000000000000201 /* WatchLink.swift */; };
 		AB2200000000000000000021 /* RouteChoiceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2200000000000000000022 /* RouteChoiceViews.swift */; };
 		AB2200000000000000000011 /* RouteModel+Timing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2200000000000000000012 /* RouteModel+Timing.swift */; };
 		AB2200000000000000000001 /* TripTiming.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2200000000000000000002 /* TripTiming.swift */; };
@@ -131,6 +132,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		WA1000000000000000000201 /* WatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLink.swift; sourceTree = "<group>"; };
 		AB2200000000000000000022 /* RouteChoiceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteChoiceViews.swift"; sourceTree = "<group>"; };
 		AB2200000000000000000012 /* RouteModel+Timing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Timing.swift"; sourceTree = "<group>"; };
 		AB2200000000000000000002 /* TripTiming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TripTiming.swift"; sourceTree = "<group>"; };
@@ -372,6 +374,7 @@
 				NV12000000000000000000201 /* TollCostCard.swift */,
 				WK1000000000000000000201 /* WalkSession.swift */,
 				WK1000000000000000000202 /* WalkViews.swift */,
+				WA1000000000000000000201 /* WatchLink.swift */,
 				CB7000000000000000000202 /* MotionRecordingView.swift */,
 				NV1000000000000000000201 /* Onboarding.swift */,
 				NV1000000000000000000202 /* Assets.xcassets */,
@@ -645,6 +648,7 @@
 				NV12000000000000000000101 /* TollCostCard.swift in Sources */,
 				WK1000000000000000000101 /* WalkSession.swift in Sources */,
 				WK1000000000000000000102 /* WalkViews.swift in Sources */,
+				WA1000000000000000000101 /* WatchLink.swift in Sources */,
 				CB7000000000000000000102 /* MotionRecordingView.swift in Sources */,
 				NV1000000000000000000101 /* Onboarding.swift in Sources */,
 				AB0000000000000000000106 /* Looks.swift in Sources */,
