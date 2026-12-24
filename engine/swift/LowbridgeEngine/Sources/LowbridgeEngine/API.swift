@@ -28,6 +28,8 @@ public struct RouteOptions: Codable {
     /// Turn and intersection costs (route.md 1.9, LB-197): default true (#198); false gives the node-based speed-limit search.
     public var intersection_costs: Bool?
     public var lane_corridors: Bool? = nil  // route.md 1.10: fill route.lane_corridors (LB-066)
+    /// ND-6 (route.md 1.16): calmer route for a Beginner: `routes` holds the calm route first, then the fastest (CalmRoutes.swift). Ignored with waypoints and heavy trucks.
+    public var calm: Bool? = nil
     public init(avoid_tolls: Bool? = nil, avoid_highways: Bool? = nil, avoid_ferries: Bool? = nil, cost_model: String? = nil, units: String? = nil, language: String? = nil,
                 alternatives: Int? = nil, intersection_costs: Bool? = nil) {
         self.avoid_tolls = avoid_tolls; self.avoid_highways = avoid_highways; self.avoid_ferries = avoid_ferries
@@ -70,6 +72,8 @@ public struct Maneuver: Codable {
     public var waypoint_index: Int? = nil
     public var waypoint_number: Int? = nil
     public var waypoint_label: String? = nil
+    /// ND-5: what makes this maneuver hard for a new driver, from `left_across_traffic`, `merge`, `large_intersection` (CalmRoutes.swift). nil: none, or the route was made without turn costs.
+    public var hard: [String]? = nil
 }
 
 public struct Warning: Codable {
@@ -93,6 +97,8 @@ public struct Route: Codable {
     public var lane_moments: [LaneMoment]? = nil   // route.md 1.8: where to be in which lane before exits and forks (LB-067)
     public var lane_corridors: [LaneCorridor]? = nil  // route.md 1.10: lane geometry near lane moments, with options.lane_corridors (LB-066)
     public var tolls: RouteTolls? = nil               // route.md 1.13: toll stretches (NAV-12); [] segments = toll-free, nil = engine older than 1.13
+    public var hard_turns: [HardTurn]? = nil          // ND-5: left turns across traffic, merges and large intersections on the route (CalmRoutes.swift); nil: made without turn costs
+    public var tradeoff: CalmTradeoff? = nil          // ND-6: with options.calm, on the first route: what the calmer choice costs and saves
     public var traffic: RouteTraffic? = nil           // LB-199: the live-traffic delay in duration_s, only when request.traffic was applied
 }
 
