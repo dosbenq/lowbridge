@@ -37,6 +37,7 @@ struct RoutePanel: View {
                 if let c = model.destinationCredit { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084
                 if let t = r.traffic { TrafficCredit(delay_s: t.delay_s) }  // LB-199: TomTom attribution whenever live traffic was used
                 if !model.searching && model.stretch == nil { RouteChoiceBlock(model: model) }  // NAV-22: depart/arrive, cards, tags, why
+                TripWarnings(model: model, route: r)  // what changes the trip is read before Start, not behind Trip details
                 if model.voice.settings.level.coaches {
                     Label("Guided drive: I'll say what to look for at each turn.", systemImage: "graduationcap.fill")
                         .font(Theme.Text.secondary.weight(.semibold)).foregroundStyle(Theme.act.color).fixedSize(horizontal: false, vertical: true)
@@ -66,7 +67,7 @@ struct RoutePanel: View {
                         CoachBriefing(model: model)  // ND-4: Beginner: what is on the route, with the rule cards
                         stopList(r)
                         if model.stretch == nil { SaveTripRow(model: model) }  // NAV-5
-                        ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
+                        ForEach(Array(r.warnings.filter { !TripWarnings.codes.contains($0.code) }.enumerated()), id: \.offset) { _, w in
                             Label(w.message, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum).foregroundStyle(Theme.act.color)
                         }
                         RouteWarningSummary(model: model)  // LB-041: signs, crossings and vehicle limits on this route
@@ -167,6 +168,39 @@ struct RoutePanel: View {
     static func duration(_ s: Double) -> String {
         let min = Int((s / 60).rounded())
         return min < 1 ? "< 1 min" : min < 60 ? "\(min) min" : "\(min / 60) h \(min % 60) min"
+    }
+}
+
+/// The route warnings that change the trip, and the vehicle limits it only just fits under, above Start driving.
+struct TripWarnings: View {
+    var model: RouteModel
+    var route: Route
+    static let codes: Set<String> = ["toll_not_avoided", "highway_not_avoided", "ferry_not_avoided", "traffic_closure", "destination_only",
+                                     "conditional_window", "conditional_assumed", "unverified_limits", "roads_left_out"]
+    @State private var all = false
+
+    var body: some View {
+        let imperial = RoadWarningSettings.imperial(model.country)
+        let tight = model.roadWarningList.filter { $0.kind.isLimit && $0.emphasis == .tight }
+            .map { w in "Tight fit: " + RoadWarningText.title(w, imperial: imperial) + (RoadWarningText.spare(w, imperial: imperial).map { ", \($0) to spare" } ?? "") }
+        let lines = tight + route.warnings.filter { Self.codes.contains($0.code) }.map(\.message)
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(lines.prefix(all ? lines.count : 2).enumerated()), id: \.offset) { _, t in
+                    Label { Text(t).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+                        .font(Theme.Text.secondary.weight(.semibold))
+                }
+                if lines.count > 2 && !all {
+                    Button("\(lines.count - 2) more warnings") { all = true }.font(Theme.Text.tile).frame(minHeight: Theme.Size.minTap)
+                }
+            }
+            .foregroundStyle(Theme.lookInk.color)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.lookFill.color, in: .rect(cornerRadius: 14, style: .continuous))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("trip-warnings")
+        }
     }
 }
 

@@ -52,18 +52,18 @@ public enum Coaching {
         let left = side == "left" || side == "sharp left" || side == "slight left"
         let first = stop ? "Stop fully at the line. " : giveWay ? "Slow down and yield. " : ""
         switch type {
-        case "roundabout", "rotary": return "Yield to cars in the circle. Look for people crossing."
-        case "merge": return "Signal, match traffic speed, check over your shoulder."
+        case "roundabout", "rotary": return "Yield to cars already in the circle. Look for people crossing."
+        case "merge": return "Signal. Match the traffic speed and check over your shoulder."
         case "off ramp", "fork": return "Signal early and check the lane beside you."
         case "turn", "end of road", "continue":
             if side == "uturn" { return "Look for a No U-Turn sign. Yield to all traffic." }
             if right && side != "slight right" {
-                if signal && inNYC { return "No right on red in New York City. Check for people crossing." }
-                if signal { return "If red, stop. Look for a No Turn on Red sign, people crossing, cars from the left." }
-                return first + "Check people crossing, then cars from the left."
+                if signal && inNYC { return "No right on red in New York City. On green, check for people crossing." }
+                if signal { return "If the light is red, stop. Look for a No Turn on Red sign. Check for people crossing, then cars from the left." }
+                return first + "Check for people crossing, then cars from the left."
             }
             if left && side != "slight left" {
-                if signal { return "Check the light. Yield to oncoming cars and people crossing." }
+                if signal { return "Check the light. Yield to cars coming toward you and people crossing." }
                 return first + "Yield to cross traffic, oncoming cars and people crossing."
             }
             if signal && first.isEmpty { return "Check the light. Look for people crossing." }  // a bear at a signal
