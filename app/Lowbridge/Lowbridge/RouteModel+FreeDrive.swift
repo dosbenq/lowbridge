@@ -6,6 +6,7 @@ import LowbridgePlaces
 import LowbridgeRegions
 import Observation
 import QuartzCore
+import UIKit
 
 /// Free drive (LB-046): the horizon without a route, and the speed badge. Split out of Routing.swift (NAV-16); no behaviour change.
 extension RouteModel {
@@ -86,6 +87,7 @@ extension RouteModel {
 
     func beginFreeDrive() {
         freeDrive = true; NavBackground.shared.sync(navigating: false, freeDrive: true)
+        UIApplication.shared.isIdleTimerDisabled = true
         NSLog("FREE_DRIVE on%@", freeTrigger.manual ? " (button)" : "")
         freeTimer?.cancel()
         freeTimer = Task { [weak self] in  // the clock ends it when the car stops and no more fixes come
@@ -102,6 +104,7 @@ extension RouteModel {
     func endFreeDrive(routeStarted: Bool) {
         guard freeDrive else { return }
         freeTimer?.cancel(); freeTimer = nil
+        UIApplication.shared.isIdleTimerDisabled = navigating
         freeDrive = false; NavBackground.shared.sync(navigating: navigating, freeDrive: false); freeAlert = nil; freeSigns = []; freeSignal = nil; speedBadge = nil
         cellFree.release()  // NAV-17: the cell window's memory goes with free drive
         if !navigating { positioning.stop() }

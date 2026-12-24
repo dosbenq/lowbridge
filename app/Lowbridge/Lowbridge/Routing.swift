@@ -7,6 +7,7 @@ import LowbridgeRegions
 import LowbridgeTripPlanner
 import Observation
 import QuartzCore
+import UIKit
 
 @MainActor @Observable
 final class RouteModel {
@@ -69,6 +70,8 @@ final class RouteModel {
     /// Edge ids belong to one graph: the matcher, guidance and along-route search all follow this.
     @ObservationIgnored var cellEngine: Engine?
     var busyNote: String?
+    /// The stops and destination of the route on screen (set with it): what a failed replan while driving goes back to.
+    @ObservationIgnored private var planned: (stops: [Stop], destination: CLLocationCoordinate2D?, name: String?)?
     /// NAV-1b: set while the route shown is only the first stretch of a long trip whose rest is being planned (RouteModel+FirstStretch.swift).
     var stretch: StretchInfo?
     @ObservationIgnored var pendingWhole: PendingWhole?
@@ -297,6 +300,7 @@ final class RouteModel {
         altsCancel?.cancel(); altsCancel = nil  // #155: no alternatives are wanted from here on, and a reroute may follow soon
         start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); arrivalSession.begin(); overlayVersion += 1
         freeTrigger.update(speed_mps: nil, now: Date.now.timeIntervalSinceReferenceDate, routeActive: true); endFreeDrive(routeStarted: true)  // LB-046
+        UIApplication.shared.isIdleTimerDisabled = true  // the map stays lit for the whole drive
         tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
         laneFeed?.reset(); laneEstimate = nil
         if cellEngine != nil { CorridorPrefetcher.shared.start(along: line) }  // NAV-5 / WW-9
@@ -312,6 +316,7 @@ final class RouteModel {
         CorridorPrefetcher.shared.stop()
         DrivingHistoryStore.shared.endTrip()
         arrivalSession.reset()
+        UIApplication.shared.isIdleTimerDisabled = freeDrive
         navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); overlayVersion += 1
         restTask?.cancel()
         if pendingWhole != nil { Task { await switchToWhole() } }  // NAV-1b: nothing to wait for any more
@@ -326,6 +331,7 @@ final class RouteModel {
         route = r
         estimator.traffic = TrafficDelay(route: r, requestedAt: Date().timeIntervalSince1970, expiresAt: trafficExpires)?.hook()  // LB-053 hook: the live delay still ahead, until its max-age ends (NAV-23b)
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
+        planned = (stops, destination, destinationName)
         routeID += 1; overlayVersion += 1
         lanePlanner = LaneStagePlanner(route: r); laneStage = nil
         rebuildLaneFeed(hasMotion: SimDrive.shared.active ? SimDrive.shared.laneMotion : laneMotion.available)  // LB-091: a new route is a new estimate
@@ -356,7 +362,9 @@ final class RouteModel {
         }
         // WW-19: the road data and search cover the manifest's coverage only; say so instead of failing with a vague error.
         if ([o, d] + stops.map(\.coord)).contains(where: { !WorldCoverage.shared.contains($0) }) {
-            seq += 1; busy = false; route = nil; line = []; routes = []; overlayVersion += 1
+            seq += 1
+            if keepDriving(OutsideCoverage.route) { return }
+            busy = false; route = nil; line = []; routes = []; overlayVersion += 1
             error = OutsideCoverage.route
             return
         }
@@ -370,7 +378,9 @@ final class RouteModel {
             regionReady = false
         }
         if !vehicle.missing.isEmpty {
-            seq += 1; route = nil; line = []; routes = []; overlayVersion += 1
+            seq += 1
+            if keepDriving("Vehicle profile needs its \(vehicle.missing.joined(separator: " and ")) before routing.") { return }
+            route = nil; line = []; routes = []; overlayVersion += 1
             error = "Vehicle profile needs its \(vehicle.missing.joined(separator: " and ")) before routing."
             return
         }
@@ -410,6 +420,7 @@ final class RouteModel {
                 if stretch != nil, navigating { busy = false; restFailed(.noConnection); return }  // already on the first stretch
                 stretch = nil
                 if regional == nil {
+                    if keepDriving(CellDirections.offlineMessage) { return }
                     busy = false; route = nil; line = []; routes = []; overlayVersion += 1
                     error = CellDirections.offlineMessage
                     return
@@ -418,6 +429,7 @@ final class RouteModel {
                 if stretch != nil, navigating { busy = false; restFailed(.refused); return }
                 stretch = nil
                 if regional == nil || code == "trip_too_long" {
+                    if keepDriving(CellDirections.message(code: code, message, from: (o.latitude, o.longitude), to: (d.latitude, d.longitude))) { return }
                     busy = false; route = nil; line = []; routes = []; overlayVersion += 1
                     error = CellDirections.message(code: code, message, from: (o.latitude, o.longitude), to: (d.latitude, d.longitude))
                     return
@@ -458,10 +470,21 @@ final class RouteModel {
                 }
             }
         } else {
+            if keepDriving(Self.message(resp.error)) { return }
             route = nil; line = []; routes = []
             error = Self.message(resp.error)
         }
         overlayVersion += 1
+    }
+
+    /// A replan that fails while driving (a stop added with no signal, say) must not take away the road being driven: keep the
+    /// route, put the stops and destination back as that route has them, and say why for a while.
+    private func keepDriving(_ why: String) -> Bool {
+        guard navigating, route != nil else { return false }
+        busy = false; busyNote = nil; error = why; overlayVersion += 1
+        if let p = planned { stops = p.stops; destination = p.destination; destinationName = p.name }
+        Task { try? await Task.sleep(for: .seconds(20)); if error == why { error = nil } }
+        return true
     }
 
 
