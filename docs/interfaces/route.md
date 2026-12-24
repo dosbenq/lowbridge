@@ -94,7 +94,7 @@ A preference, not a ban. In the search an avoided edge costs 10 times its time p
 
 | Field | Type | Notes |
 |---|---|---|
-| `type` | string | `depart`, `arrive`, `arrive_waypoint` (the end of a leg before the last, with `instruction` "You have arrived at stop <number>, <name>" and the structured fields below; the next leg then starts with a `depart` at the same `geometry_index`), `turn`, `continue` (road changes name, no turn), `merge`, `on_ramp`, `off_ramp`, `fork` (split of a ramp), `keep` (split of a road), `roundabout`, `u_turn`. Continuing on the same road (same name, a shared `ref`, or both unnamed) gives no maneuver. |
+| `type` | string | `depart`, `arrive`, `arrive_waypoint` (the end of a leg before the last, with `instruction` "Stop <number> ahead: <name>" (on arrival the app says "You have arrived at stop <number>, <name>") and the structured fields below; the next leg then starts with a `depart` at the same `geometry_index`), `turn`, `continue` (road changes name, no turn), `merge`, `on_ramp`, `off_ramp`, `fork` (split of a ramp), `keep` (split of a road), `roundabout`, `u_turn`. Continuing on the same road (same name, a shared `ref`, or both unnamed) gives no maneuver. |
 | `waypoint_index`, `waypoint_number`, `waypoint_label` | int, int, string | only on `arrive_waypoint` (#121; absent elsewhere): the stop's 0-based position in the request's `waypoints`, its trip number (the request's `number`, default index + 1) and its `name` (null when unnamed). Callers should show and speak from these, not parse `instruction`, which is English only. |
 | `modifier` | string | `sharp_left`, `left`, `slight_left`, `straight`, `slight_right`, `right`, `sharp_right`, `uturn`; `null` for `depart` / `arrive` |
 | `location` | coordinate | where the maneuver happens |
@@ -132,7 +132,7 @@ sharp left and right are `turn` with that modifier; fork keep left/right is `for
 | `fork`, `keep` | `Keep <left or right>[ to take exit <exit_ref>]` + sign, else `[ onto <road>]`; a `fork` says `Keep <left or right> at the fork …` |
 | `merge` | `Merge[ onto <road>]` |
 | `roundabout` | `At the roundabout, take the <n>th exit[ onto <road>]` |
-| `arrive` | `You have arrived` |
+| `arrive` | `Destination ahead` (shown while approaching; on arrival the app says `You have arrived`) |
 
 - **Sign:** `[ for <destination_ref>][ toward <destination>]`, each `;` list joined with ` / `.
 - **Refs:** `I 40` becomes `I-40` (one to three capitals, a space, a digit), and a trailing `North` / `South` / `East` / `West` becomes `N` / `S` / `E` / `W`.
@@ -473,7 +473,7 @@ Response:
         "distance_m": 0, "duration_s": 0,
         "street_name": "", "ref": "", "road": "", "destination": "", "destination_ref": "", "exit_ref": "",
         "distance_before_m": 330.2,
-        "instruction": "You have arrived",
+        "instruction": "Destination ahead",
         "lane_guidance": null
       }
     ],

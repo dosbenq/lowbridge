@@ -197,7 +197,7 @@ func instruction(_ m: Maneuver, ahead: String = "", prefer: [String] = []) -> St
     case "depart":
         let names = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]
         return "Head \(names[Int((m.bearing_after_deg + 22.5) / 45) % 8])" + (m.road.isEmpty ? "" : " on \(m.road)")
-    case "arrive": return "You have arrived"
+    case "arrive": return "Destination ahead"  // shown while still driving to it; the voice says "You have arrived" (VoicePrompt.arrivalLine)
     case "u_turn": return "Make a U-turn" + onto
     case "turn":  // "bear" for a slight turn, as drivers in the US say it
         if mod.hasPrefix("slight") { return "Bear \(side)" + onto }

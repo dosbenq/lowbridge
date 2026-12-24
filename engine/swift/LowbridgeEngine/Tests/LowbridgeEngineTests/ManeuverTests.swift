@@ -78,7 +78,7 @@ final class ManeuverTests: XCTestCase {
         f.edges.append(FxEdge(u: 4, v: 5, w: 30_000, lenDm: 4_000, flags: 1 << 10, roadClass: 0, name: "Durham Freeway", ref: "I 885"))
         let r = try route(f, (35.90, -78.895), (35.8955, -78.8805))
         XCTAssertEqual(r.maneuvers.map(\.instruction), ["Head east on I-40", "Take exit 279B for I-885 N toward Durham Freeway",
-                                                        "Merge onto I-885 N", "You have arrived"])
+                                                        "Merge onto I-885 N", "Destination ahead"])
         let exit = r.maneuvers[1]
         XCTAssertEqual([exit.destination_ref, exit.exit_ref, exit.road], ["I 885 North", "279B", ""])
         XCTAssertEqual(exit.distance_before_m, r.maneuvers[0].distance_m)
