@@ -18,6 +18,8 @@ final class LaneMoveTests: XCTestCase {
         XCTAssertEqual(LaneMove.lanes(current: 0, laneCount: 3, moment: m), 2)
         XCTAssertEqual(LaneMove.phrase(2), "Move 2 lanes right")
         XCTAssertEqual(LaneMove.phrase(-1), "Move 1 lane left")
+        // more lanes here than at the junction: which side ends is unknown, so no hint
+        XCTAssertNil(LaneMove.lanes(current: 1, laneCount: 4, moment: m))
         // a lane on the left that has not started yet: the numbering is off, so no hint
         XCTAssertNil(LaneMove.lanes(current: 1, laneCount: 2, moment: try moment(targets: [0], count: 3, side: "left")))
     }

@@ -8,9 +8,10 @@ import LowbridgeEngine
 public enum LaneMove {
     /// Lanes to move: positive is right, negative left. Nil when the lane is unknown or already one to be in.
     /// `current` counts from the left among `laneCount` lanes. Before a lane on the left has started the numbering does not
-    /// match the junction's, so then there is no hint (lanes added on the right keep the numbering).
+    /// match the junction's, so then there is no hint (lanes added on the right keep the numbering). More lanes here than at the
+    /// junction means a lane ends on the way and the side is unknown: no hint either.
     public static func lanes(current: Int?, laneCount: Int, moment: LaneMoment) -> Int? {
-        guard let c = current, laneCount == moment.lane_count || moment.side == "right",
+        guard let c = current, laneCount == moment.lane_count || (moment.side == "right" && laneCount < moment.lane_count),
               let t = moment.target_lanes.min(by: { abs($0 - c) < abs($1 - c) }), t != c else { return nil }
         return t - c
     }
