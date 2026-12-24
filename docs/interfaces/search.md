@@ -184,7 +184,9 @@ Results from the place list have `kind` `place`, `osm` `"g<n>"`, an `id` with bi
 `PlaceFinder.parks(near:withinM:limit:)` lists named places of kind `poi` whose `place.detail` is `leisure=park`, `leisure=garden`,
 `leisure=nature_reserve`, `leisure=dog_park`, or an Overture park or garden category (`SearchIndex.parkDetails`), nearest first. No new
 data: it reads the installed region's index or the shards around the point. Parking, RV and business parks are left out by name, and one
-park listed twice (the same name within 600 m) is listed once, the OpenStreetMap entry first. It returns nil when no search data for the
+park listed twice (the same name within 600 m) is listed once, the OpenStreetMap entry first. When there
+are more than `limit`, names that say park, gardens, preserve, reserve, greenway, commons or forest are kept first, so the small
+beds and lawns inside a big park do not crowd out its neighbours. It returns nil when no search data for the
 point could be had. A park mapped in OpenStreetMap only as a relation is not in the index (the builder reads nodes and ways).
 
 ## Address layers (NAV-4)

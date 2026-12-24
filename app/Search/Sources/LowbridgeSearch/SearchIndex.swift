@@ -449,7 +449,17 @@ public final class SearchIndex {
             }) { continue }
             kept.append((r, name))
         }
-        return attachSource(Array(kept.map(\.r).sorted { ($0.distanceM!, $0.id) < ($1.distanceM!, $1.id) }.prefix(limit)))
+        // A big park holds many small named beds and lawns, all nearer than its neighbours: when there is more than fits,
+        // places whose name says park go first, so "North Garden" never pushes Grant Park off the list.
+        func nearestFirst(_ a: SearchResult, _ b: SearchResult) -> Bool { (a.distanceM!, a.id) < (b.distanceM!, b.id) }
+        let all = kept.map(\.r).sorted(by: nearestFirst)
+        let chosen = (all.filter { Self.saysPark($0.name) } + all.filter { !Self.saysPark($0.name) }).prefix(limit)
+        return attachSource(chosen.sorted(by: nearestFirst))
+    }
+
+    /// "Millennium Park", "Duke Gardens", "Eno River Preserve": a name that says a place to walk, not one bed or lawn inside it.
+    private static func saysPark(_ name: String) -> Bool {
+        !Set(tokens(name)).isDisjoint(with: ["park", "gardens", "preserve", "reserve", "greenway", "commons", "forest"])
     }
 
     /// Two entries with the same name this close are one park: its outline and its centre can be far apart.

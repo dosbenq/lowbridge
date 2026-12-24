@@ -40,6 +40,12 @@ final class ParkTests: XCTestCase {
         XCTAssertEqual(p.first?.osm, "w2")
     }
 
+    func testSmallGardensDoNotPushParksOffTheList() throws {
+        let i = try index([("North Garden", "leisure=garden", 0.001, "w"), ("South Garden", "leisure=garden", 0.002, "w"),
+                           ("Millennium Park", "leisure=park", 0.003, "w"), ("Grant Park", "overture=park", 0.012, "o")])
+        XCTAssertEqual(try i.parks(near: durham, withinM: 3000, limit: 3).map(\.name), ["North Garden", "Millennium Park", "Grant Park"])
+    }
+
     func testTheNearestAreKeptUpToTheLimit() throws {
         let i = try index((1...20).map { ("Park \($0)", "leisure=park", Double($0) * 0.001, "w") })
         XCTAssertEqual(try i.parks(near: durham, withinM: 3000, limit: 3).map(\.name), ["Park 1", "Park 2", "Park 3"])
