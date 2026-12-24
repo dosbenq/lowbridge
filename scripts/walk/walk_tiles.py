@@ -9,6 +9,7 @@ router (app/Walk). Format: docs/interfaces/walk.md.
 has to be in memory; a way that two state extracts both hold is kept once.
 """
 import argparse
+import gzip
 import json
 import lzma
 import math
@@ -201,7 +202,7 @@ def extract_one(src, work):
     for (x, y), recs in blocks.items():
         d = work / "blocks" / f"{x}_{y}"
         d.mkdir(parents=True, exist_ok=True)
-        with open(d / f"{name}.pkl", "wb") as f:
+        with gzip.open(d / f"{name}.pkl.gz", "wb", compresslevel=1) as f:  # the whole US does not fit uncompressed beside everything else
             pickle.dump(recs, f, protocol=5)
     info = dict(cnt, seconds=round(time.time() - t0))
     done.parent.mkdir(parents=True, exist_ok=True)
@@ -347,16 +348,16 @@ def split_by_tile(way):
         yield (int(x[a]), int(y[a])), (wid, kind, bits, name, ids[a:b + 1], lats[a:b + 1], lons[a:b + 1], fl[a:b + 1])
 
 
-def build_block(block_dir, out):
-    """One zoom-6 block -> its zoom-12 `.walk.xz` tiles."""
+def build_block(block_dir, out, drop=False):
+    """One zoom-6 block -> its zoom-12 `.walk.xz` tiles. `drop` deletes the block's inputs once its tiles are written."""
     block_dir, out = Path(block_dir), Path(out)
     bx, by = (int(v) for v in block_dir.name.split("_"))
     mark = out / "done" / block_dir.name
     if mark.exists():
         return block_dir.name, json.loads(mark.read_text())
     ways = {}
-    for f in sorted(block_dir.glob("*.pkl")):
-        with open(f, "rb") as fh:
+    for f in sorted(block_dir.glob("*.pkl.gz")):
+        with gzip.open(f, "rb") as fh:
             for rec in pickle.load(fh):
                 have = ways.get(rec[0])
                 if have is None or len(rec[4]) > len(have[4]):  # two extracts: keep the fuller copy
@@ -380,6 +381,8 @@ def build_block(block_dir, out):
     info = {"tiles": len(tiles), "ways": len(ways), "bytes": size, "raw": raw, "borrowed": dict(borrowed)}
     mark.parent.mkdir(parents=True, exist_ok=True)
     mark.write_text(json.dumps(info))
+    if drop:
+        shutil.rmtree(block_dir)
     return block_dir.name, info
 
 
@@ -412,6 +415,7 @@ def main(argv=None):
     ap.add_argument("--work", required=True)
     ap.add_argument("--out")
     ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--drop", action="store_true", help="tiles: delete each block's inputs when its tiles are written (short of disk)")
     a = ap.parse_args(argv)
     work = Path(a.work)
     if a.cmd == "extract":
@@ -422,7 +426,7 @@ def main(argv=None):
         blocks = sorted(str(p) for p in (work / "blocks").iterdir() if p.is_dir())
         total = Counter()
         with ProcessPoolExecutor(a.jobs) as ex:
-            for name, info in ex.map(build_block, blocks, [str(work)] * len(blocks)):
+            for name, info in ex.map(build_block, blocks, [str(work)] * len(blocks), [a.drop] * len(blocks)):
                 log(name, info)
                 total.update({k: v for k, v in info.items() if k != "borrowed"})
         log("all blocks", dict(total), f"free disk {shutil.disk_usage(work).free / 1e9:.0f} GB")
