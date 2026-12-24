@@ -224,8 +224,11 @@ final class RouteModel {
     /// Location updates: keep only notable moves, so a stream of updates does not redraw SwiftUI.
     func setHere(_ c: CLLocationCoordinate2D) {
         if let h = here, !LocationService.isNotableMove(from: h, to: c) { return }
+        let first = here == nil
         here = c
         if start == nil && !navigating { overlayVersion += 1 }
+        // A destination chosen before the first fix failed with "No start yet": plan it now that there is a start.
+        if first && start == nil && !navigating && destination != nil && route == nil && error != nil && !busy { Task { await compute() } }
     }
 
     /// Every fix: while navigating, match it to a road and snap it to the route (LB-049), publish progress, and reroute
@@ -331,7 +334,7 @@ final class RouteModel {
 
 
     func clearRoute() {
-        seq += 1; altsCancel?.cancel(); cellCancel?.cancel(); busyNote = nil; overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false; traffic = nil; stretch = nil; stretchWanted = nil; forgetRest()
+        seq += 1; routeWaiting = false; altsCancel?.cancel(); cellCancel?.cancel(); busyNote = nil; overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false; traffic = nil; stretch = nil; stretchWanted = nil; forgetRest()
         if navigating { stopNavigation() }
         if cellEngine != nil {  // back to the region graph for free drive, search and the voice planner; the joined roads are let go
             cellEngine = nil; matcher = nil; ahead = nil; CellDirections.shared.release()

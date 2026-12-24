@@ -88,6 +88,7 @@ final class TripResume {
         state = .resuming
         Task {
             for _ in 0..<600 where model.isPreparing { try? await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0..<100 where model.here == nil { try? await Task.sleep(for: .milliseconds(100)) }  // tapped before the first fix
             let ready: Bool = if case .ready = model.engineState { true } else { false }
             let here = model.here.map { GeoPoint(latitude: $0.latitude, longitude: $0.longitude) }
             guard case .offer(let restore) = ResumePolicy.decide(trip: t, position: files.loadPosition(), now: Self.now, here: here, regionGraphReady: ready) else {
@@ -127,7 +128,10 @@ struct ResumeOffer: View {
         case .failed(let why):
             VStack(spacing: 8) {
                 Text(why).font(.footnote)
-                Button("Dismiss") { state.dismiss() }.buttonStyle(.bordered)
+                HStack {
+                    Button("Dismiss") { state.dismiss() }.buttonStyle(.bordered)
+                    Button("Try again") { state.resume(model) }.buttonStyle(.borderedProminent).accessibilityIdentifier("resume-retry")
+                }
             }
             .padding(12).background(.regularMaterial, in: .rect(cornerRadius: 14)).padding(.horizontal, 8)
         }
