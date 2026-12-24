@@ -21,6 +21,8 @@ struct PickedPlace: Equatable {
     var hours: String?, phone: String?, website: String?
     /// A credit line some data requires (places from Overture Maps).
     var credit: String?
+    /// A charger's plugs and speed as far as the data has them; nil for any other place.
+    var charger: String?
     /// The address lookup is still running.
     var resolving = true
     /// Why the address is missing when a layer is not published (`LayerAvailability`).
@@ -75,6 +77,7 @@ final class PlacePick {
             if let n = await withinSeconds(4, { try? await PlaceSearch.shared.ready().place(at: c, withinM: 40) }), !Task.isCancelled {
                 var p = PickedPlace(kind: .poi, lat: n.result.location.lat, lon: n.result.location.lon, name: n.result.name, category: n.category)
                 p.credit = n.result.attribution
+                if n.result.poi?.amenity == "charging_station" { p.charger = ChargerInfo.line(ChargerDirectory.info(osm: n.result.osm)) }
                 return show(p)
             }
             if !Task.isCancelled, let r = roadAt(t.coord, within: 25, allowUnnamed: true) {
@@ -96,6 +99,7 @@ final class PlacePick {
     func show(hit: PlaceSearch.Hit) {
         var p = PickedPlace(kind: .poi, lat: hit.coord.latitude, lon: hit.coord.longitude, name: hit.name, category: nil)
         p.credit = hit.credit
+        p.charger = hit.charger
         show(p)
     }
 
@@ -113,6 +117,12 @@ final class PlacePick {
             let d = await withinSeconds(6) { await finder.describe(at: c, withinM: radius) } ?? finder.locality(at: c)
             guard !Task.isCancelled, current?.lat == key.lat, current?.lon == key.lon else { return }
             var q = current!
+            // a charger tapped on the map: its plugs are keyed by the search layer's id for it
+            if q.charger == nil, q.kind == .poi, q.category?.lowercased().contains("charging") == true,
+               let n = await withinSeconds(4, { try? await finder.place(at: c, withinM: 40) }), n.result.poi?.amenity == "charging_station" {
+                guard !Task.isCancelled, current?.lat == key.lat, current?.lon == key.lon else { return }
+                q.charger = ChargerInfo.line(ChargerDirectory.info(osm: n.result.osm))
+            }
             // the nearest door, else the road under the point from the graph (fallback of US-19 when the address layers have nothing)
             let street = d.door == nil ? roadAt(p.coord, within: 40) : nil
             q.address = d.line(street: street) ?? [d.town, d.state].compactMap { $0 }.joined(separator: " ").nilIfEmpty.map { "Near \($0)" } ?? q.address
@@ -211,6 +221,12 @@ struct PlaceCard: View {
                         .foregroundStyle(.secondary).accessibilityLabel("Close")
                 }
                 if let h = p.hours { Label(h, systemImage: "clock").font(Theme.Text.secondary.weight(.semibold)) }
+                if let e = p.charger {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label(e, systemImage: "bolt.car.fill").font(Theme.Text.secondary.weight(.semibold)).accessibilityIdentifier("placeCardCharger")
+                        Text(ChargerInfo.caveat).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
                 if let a = p.address { Label(a, systemImage: "mappin.and.ellipse").font(Theme.Text.secondary).accessibilityIdentifier("placeCardAddress") }
                 else if p.resolving { Label("Finding the address…", systemImage: "mappin.and.ellipse").font(Theme.Text.secondary).foregroundStyle(.secondary) }
                 else if p.address == nil { Label(String(format: "%.5f, %.5f", p.lat, p.lon), systemImage: "mappin.and.ellipse").font(Theme.Text.secondary).foregroundStyle(.secondary).accessibilityIdentifier("placeCardAddress") }

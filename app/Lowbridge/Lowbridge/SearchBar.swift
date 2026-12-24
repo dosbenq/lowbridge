@@ -38,6 +38,7 @@ final class PlaceSearch: @unchecked Sendable {
     struct Hit: Identifiable, Sendable { var id: Int, name: String, context: String, line: String, coord: CLLocationCoordinate2D; var onRoute = false; var failed = false
         var credit: String? = nil   // LB-084: places from Overture Maps Places carry a credit line
         var distance: String? = nil
+        var charger: String? = nil  // a charger's plugs and speed as far as the data has them
     }
     struct Hits: Sendable { var hits: [Hit]; var isComplete = true, isLayerMissing = false }
     /// The current route for "coffee on my route" (LB-063): the route, the request it was made with and the metres already driven.
@@ -93,7 +94,6 @@ final class PlaceSearch: @unchecked Sendable {
             }
         }
         named += queries.compactMap { context.savedPlaces[$0.lowercased()] }.map { LowbridgeSearch.Coordinate(lat: $0.lat, lon: $0.lon) }
-        let known = context
         guard let index = try? await finder.index(around: (here.map { [$0] } ?? []) + named, km: PlaceFinder.homeKm), !index.parts.isEmpty else { return nil }
         let cells: ((RouteRequest) -> TripAnswer)? = CellDirections.enabled ? { CellDirections.shared.tripAnswer($0, cancel: cancel) } : nil
         let box = (region?.graph.metadata["bbox"] as? [NSNumber])?.map(\.doubleValue)
@@ -101,9 +101,10 @@ final class PlaceSearch: @unchecked Sendable {
             guard let b = box, b.count == 4 else { return true }
             return points.allSatisfy { $0.lon >= b[0] && $0.lat >= b[1] && $0.lon <= b[2] && $0.lat <= b[3] }
         }, cells: cells)
+        nonisolated(unsafe) let known = context, routing = roads  // used on `queue` only, one solve at a time
         return await withCheckedContinuation { c in
             queue.async { [self] in
-                let solver = TripSolver(roads: roads, index: index, indexAlong: { self.indexAlong($0) })
+                let solver = TripSolver(roads: routing, index: index, indexAlong: { self.indexAlong($0) })
                 c.resume(returning: Result { try solver.solve(request, context: known) })
             }
         }
@@ -157,7 +158,8 @@ final class PlaceSearch: @unchecked Sendable {
     private static func hits(_ r: [LowbridgeSearch.SearchResult]) -> [Hit] {
         zip(r, ResultLines.secondaryLines(for: r)).map { h, line in  // town / nearest place; duplicates always differ
             Hit(id: h.id, name: h.name, context: h.context, line: line, coord: .init(latitude: h.location.lat, longitude: h.location.lon),
-                credit: h.attribution, distance: h.distanceLabel)
+                credit: h.attribution, distance: h.distanceLabel,
+                charger: h.poi?.amenity == "charging_station" ? ChargerInfo.line(ChargerDirectory.info(osm: h.osm)) : nil)
         }
     }
 
@@ -203,7 +205,8 @@ final class PlaceSearch: @unchecked Sendable {
         return Hits(hits: stops.map { s in
             let mi = s.distance_along_route_m / 1609.344
             return Hit(id: s.id, name: s.name, context: "", line: "\(s.detourLabel) · \(s.categoryLabel ?? q.label) · \(String(format: "%.1f", mi)) mi ahead",
-                       coord: .init(latitude: s.lat, longitude: s.lon), onRoute: true)
+                       coord: .init(latitude: s.lat, longitude: s.lon), onRoute: true,
+                       charger: s.category == "ev_charging" ? ChargerInfo.line(ChargerDirectory.info(osm: s.osm)) : nil)
         })
     }
 }
@@ -278,6 +281,7 @@ struct SearchBar: View {
                                 if let d = h.distance { Spacer(); Text(d).monospacedDigit() }
                             }
                             .font(.caption).foregroundStyle(.secondary)
+                            if let c = h.charger { Text(c).font(.caption).foregroundStyle(.secondary) }
                             if let c = h.credit { Text(c).font(.caption2).foregroundStyle(.tertiary) }  // LB-084
                         }
                         .multilineTextAlignment(.leading)

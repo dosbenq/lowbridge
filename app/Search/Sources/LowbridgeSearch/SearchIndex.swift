@@ -75,6 +75,7 @@ public final class SearchIndex {
             let have = Set(out.map(\.id))
             out += try smartResults(q, limit: limit, wide: maxLimit > 50).filter { !have.contains($0.id) }.prefix(limit - out.count)
         }
+        if category?.id == "ev_charging" { out.removeAll { ChargerDirectory.isRestricted(osm: $0.osm) } }  // the text fill too
         return response(attachSource(try attachTags(out)))
     }
 
@@ -388,7 +389,8 @@ public final class SearchIndex {
         }
         let user = q.bbox ?? [-180, -90, 180, 90]
         func order(_ rs: [SearchResult]) -> [SearchResult] {
-            var rs = rs
+            // a charger tagged as not for public use is no place to send a driver (a search by its name still finds it)
+            var rs = cat.id == "ev_charging" ? rs.filter { !ChargerDirectory.isRestricted(osm: $0.osm) } : rs
             for i in rs.indices {
                 rs[i].category = cat.id
                 rs[i].score = Self.score(text: 1, near: rs[i].distanceM, rank: 30)

@@ -178,11 +178,6 @@ public final class TripSolver {
         let safeM = req.fuel_range_mi.map { $0 * config.fuelSafeShare * Self.metersPerMile }
         var fixed: [StopPick] = [], flexible: [(Int, TripStop)] = []
         for (i, s) in req.stops.enumerated() {
-            if s.kind == .category && s.query == "ev_charging" {
-                run.conflict(.stop_unsupported, "EV charging stops are not supported by the planner; the stop was left out", stop: i,
-                             [PlanOption(code: .drop_stop, message: "Plan without the charger", edit: TripEdit(remove_stops: [i]))])
-                continue
-            }
             let qualified = s.kind == .brand && s.where == .on_the_way && (PlaceResolver.words(s.query).dropFirst().contains("in"))
             if s.kind == .place || qualified {   // a named place, or a brand with its town ("Costco in Durham"): one fixed place
                 let focus = Self.mid(Point(place: originP).coord, Point(place: destP).coord)
@@ -311,6 +306,9 @@ public final class TripSolver {
         }
         let arrival = t
         run.plan.stops = planned
+        let chargers = planned.filter { $0.place.category == "ev_charging" }
+        for c in chargers { run.plan.notes.append("\(c.place.name): \(ChargerInfo.line(c.place.osm.flatMap(ChargerDirectory.info)))") }
+        if !chargers.isEmpty { run.plan.notes.append("The arrival time does not include charging. Check that the plug fits your car.") }
         run.plan.total = PlanTotal(distance_m: route.distance_m.rounded(), duration_s: route.duration_s.rounded(), dwell_s: dwellS,
                                    distance_mi: (route.distance_m / Self.metersPerMile * 10).rounded() / 10,
                                    minutes: Int(((route.duration_s + dwellS) / 60).rounded()))
@@ -342,10 +340,12 @@ public final class TripSolver {
         if let range = req.fuel_range_mi, let safe = safeM {
             let tripMi = route.distance_m / Self.metersPerMile
             let fuelStop = planned.first(where: \.is_fuel)
+            let electric = req.stops.contains { $0.kind == .category && $0.query == "ev_charging" }
+            let energy = electric ? "ev_charging" : "fuel"
             var status: FuelStatus
             if let f = fuelStop {
                 status = f.miles_from_origin * Self.metersPerMile <= safe + 1 ? .ok : .unreachable
-            } else if req.stops.contains(where: { $0.kind == .category && $0.query == "fuel" }) || fuelBlocked {
+            } else if req.stops.contains(where: { $0.kind == .category && Self.refuels($0.query) }) || fuelBlocked {
                 status = .unreachable
             } else {
                 status = route.distance_m <= safe ? .not_needed : .fuel_stop_needed
@@ -356,19 +356,19 @@ public final class TripSolver {
             switch status {
             case .unreachable:
                 var opts: [PlanOption] = []
-                let fuelIdx = fuelStop?.request_index ?? req.stops.firstIndex { $0.kind == .category && $0.query == "fuel" }
+                let fuelIdx = fuelStop?.request_index ?? req.stops.firstIndex { $0.kind == .category && $0.query == energy }
                 if req.order == .given && req.stops.count > 1 && fuelIdx.map({ $0 > 0 }) == true {
-                    opts.append(PlanOption(code: .fuel_first, message: "Let the planner order the stops so gas comes first", edit: TripEdit(order: .best)))
+                    opts.append(PlanOption(code: .fuel_first, message: "Let the planner order the stops so \(electric ? "charging" : "gas") comes first", edit: TripEdit(order: .best)))
                 }
                 // the gas station nearest by road, when it is nearer than the one in the plan
-                if let near = try nearestFuelByRoad(from: originP, base: baseReq, run: run),
+                if let near = try nearestFuelByRoad(energy, from: originP, base: baseReq, run: run),
                    near.miles < (fuelStop?.miles_from_origin ?? .infinity) - 0.05 {
                     let within = near.miles * Self.metersPerMile <= safe ? "within the safe limit" : near.miles <= range ? "beyond the safe limit, within the range" : "beyond the range"
                     opts.append(PlanOption(code: .use_stop, message: String(format: "Go to %@ first, %.1f mi by road (%@)", near.place.name, near.miles, within), candidate: near.place))
                 }
-                let idx = fuelStop?.request_index ?? req.stops.firstIndex { $0.kind == .category && $0.query == "fuel" }
+                let idx = fuelStop?.request_index ?? req.stops.firstIndex { $0.kind == .category && $0.query == energy }
                 let msg = fuelStop.map { String(format: "%@ is %.1f mi away by road; with %.0f mi of range the safe limit is %@ mi (%.0f%%)", $0.place.name, $0.miles_from_origin, range, safeMi, config.fuelSafeShare * 100) }
-                    ?? "No gas station within the safe \(safeMi) mi (\(Int(config.fuelSafeShare * 100))% of \(Int(range)) mi of range)"
+                    ?? "No \(electric ? "charger" : "gas station") within the safe \(safeMi) mi (\(Int(config.fuelSafeShare * 100))% of \(Int(range)) mi of range)"
                 run.conflict(.fuel_unreachable, msg, stop: idx, opts)
             case .fuel_stop_needed:
                 var opts = [PlanOption(code: .add_fuel_stop, message: "Add a gas stop on the way", edit: TripEdit(add_stops: [TripStop(kind: .category, query: "fuel")]))]
@@ -516,9 +516,6 @@ public final class TripSolver {
 
     /// "the nearest hospital", "the nearest Walgreens": the fastest to reach of the nearest few.
     func nearestFastest(_ p: TripPlace, from o: ResolvedPlace, base: RouteRequest, run: Run) throws -> ResolvedPlace? {
-        if p.kind == .category && p.query == "ev_charging" {
-            run.conflict(.stop_unsupported, "EV charging is not supported by the planner"); return nil
-        }
         let rs = try categoryOrBrand(p.query, kind: p.kind, focus: LowbridgeSearch.Coordinate(lat: o.lat, lon: o.lon), limit: config.destinationCandidates)
         var best: (r: LowbridgeSearch.SearchResult, s: Double)? = nil
         for r in rs {
@@ -553,19 +550,19 @@ public final class TripSolver {
             run.conflict(.stop_too_far, String(format: "The nearest %@ to %@ is %@, %.1f mi away (asked: within %.1f mi)", label, dest.name, r.name, mi, radiusMi), stop: i,
                          [PlanOption(code: .drop_stop, message: "Plan without the \(label)", edit: TripEdit(remove_stops: [i]))])
         }
-        return StopPick(requestIndex: i, stop: s, place: p, detour: nil, isFuel: r.category == "fuel" || r.poi?.amenity == "fuel")
+        return StopPick(requestIndex: i, stop: s, place: p, detour: nil, isFuel: Self.refuels(r.category) || r.poi?.amenity == "fuel" || r.poi?.amenity == "charging_station")
     }
 
     /// The best place for an "on_the_way" stop along `route`: fewest added minutes. Searched once with the wide limit
     /// (`wideDetourMin`, corridor up to 6 km); a best stop over `maxDetourMin` is used with a `stop_too_far` conflict.
-    /// A fuel stop must leave the route within `safeM`.
+    /// A fuel or charging stop must leave the route within `safeM`.
     func onTheWay(_ s: TripStop, index i: Int, route: Route, on engine: Engine, request: RouteRequest, safeM: Double?, run: Run) throws -> StopPick? {
         let isCat = s.kind == .category && StopCategories.category(id: s.query) != nil
         let words = PlaceResolver.core(PlaceResolver.words(s.query)).joined(separator: " ")
         let query: StopQuery = isCat ? .category(s.query) : .text(words)
         let label = isCat ? StopCategories.category(id: s.query)!.label.lowercased() : s.query
         let corridor = s.within_mi.map { min(max($0 * Self.metersPerMile, 200), 20_000) }
-        let fuelCat = isCat && s.query == "fuel"
+        let fuelCat = isCat && Self.refuels(s.query)
         let range: ClosedRange<Double>? = (fuelCat ? safeM : nil).map { 0...max(0, min($0, route.distance_m)) }
         func sim(_ st: AlongRouteStop) -> Double {
             isCat ? 1 : max(PlaceResolver.similarity(query: s.query, name: st.name), st.brand.map { PlaceResolver.similarity(query: s.query, name: $0) } ?? 0)
@@ -600,7 +597,7 @@ public final class TripSolver {
         }
         let p = ResolvedPlace(query: s.query, kind: s.kind, match: isCat ? .category : .brand, name: st.name, context: "", lat: st.lat, lon: st.lon,
                               osm: st.osm, similarity: (sim(st) * 100).rounded() / 100, category: st.category)
-        return StopPick(requestIndex: i, stop: s, place: p, detour: st.detour_real_min, isFuel: st.category == "fuel",
+        return StopPick(requestIndex: i, stop: s, place: p, detour: st.detour_real_min, isFuel: Self.refuels(st.category),
                         alongM: st.distance_along_route_m + st.distance_from_route_m)
     }
 
@@ -614,10 +611,13 @@ public final class TripSolver {
     }
 
     struct NearFuel { var place: ResolvedPlace; var miles: Double }
-    /// Of the `destinationCandidates` gas stations nearest to `o` in a straight line, the one with the shortest drive.
-    func nearestFuelByRoad(from o: ResolvedPlace, base: RouteRequest, run: Run) throws -> NearFuel? {
+    /// A stop that restores range: a gas station, or a charger for an electric car.
+    static func refuels(_ category: String?) -> Bool { category == "fuel" || category == "ev_charging" }
+
+    /// Of the `destinationCandidates` gas stations (or chargers) nearest to `o` in a straight line, the one with the shortest drive.
+    func nearestFuelByRoad(_ category: String, from o: ResolvedPlace, base: RouteRequest, run: Run) throws -> NearFuel? {
         var best: (r: LowbridgeSearch.SearchResult, m: Double)? = nil
-        for r in try categoryOrBrand("fuel", kind: .category, focus: LowbridgeSearch.Coordinate(lat: o.lat, lon: o.lon), limit: config.destinationCandidates) {
+        for r in try categoryOrBrand(category, kind: .category, focus: LowbridgeSearch.Coordinate(lat: o.lat, lon: o.lon), limit: config.destinationCandidates) {
             var q = base
             q.destination = EngineCoordinate(lat: r.location.lat, lon: r.location.lon)
             run.routes += 1
