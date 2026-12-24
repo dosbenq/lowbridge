@@ -1,4 +1,7 @@
 {"source": "lowbridge search index v1.2 (data/m8), OpenStreetMap contributors, ODbL", "bbox": [-79.0, 35.94, -78.84, 36.06], "places": [
+{"amenity": "charging_station", "detail": "amenity=charging_station", "id": 9900001, "kind": 3, "lat": 36.0091553, "lon": -78.9225082, "name": "EVgo", "osm": "n14156490274", "rank": 30},
+{"amenity": "charging_station", "detail": "amenity=charging_station", "id": 9900002, "kind": 3, "lat": 36.0304451, "lon": -78.9351196, "name": "Universal EV", "osm": "n14183702298", "rank": 30},
+{"amenity": "charging_station", "detail": "amenity=charging_station", "id": 9900003, "kind": 3, "lat": 36.0176926, "lon": -78.9205475, "name": "NCSSM", "osm": "n6379816724", "rank": 30},
 {"detail": "city", "id": 902325, "kind": 2, "lat": 35.996653, "lon": -78.9018053, "name": "Durham", "osm": "n158605665", "rank": 95},
 {"detail": "neighbourhood", "id": 903364, "kind": 2, "lat": 35.9137541, "lon": -78.9393224, "name": "Jordan at Southpoint", "osm": "n5365127008", "rank": 35, "relocated": true},
 {"detail": "suburb", "id": 903995, "kind": 2, "lat": 36.0422524, "lon": -78.9928055, "name": "Cabelands", "osm": "n12401308990", "rank": 50},
