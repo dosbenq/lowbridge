@@ -20,6 +20,8 @@ extension Theme {
 final class TripScreenState {
     static let shared = TripScreenState()
     var show = false
+    /// "Type a destination and stops": the entry sheet opens once this screen has closed.
+    var typeAfterClose = false
     /// `-tripDemo YES` saves and opens a sample trip; `-tripOpen YES` opens the newest saved one; `-tripScroll N` scrolls the list to day N (screenshots).
     static let demo = ProcessInfo.processInfo.arguments.contains("-tripDemo")
     static let launchOpen = demo || ProcessInfo.processInfo.arguments.contains("-tripOpen")
@@ -46,6 +48,18 @@ struct TripScreenView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
 
+    private func typeTrip() { state.typeAfterClose = true; dismiss() }
+
+    /// A saved trip is showing: the same three ways to plan another.
+    private var newTrip: some View {
+        Menu {
+            Button { dismiss(); speak() } label: { Label("Say your trip", systemImage: "mic.fill") }
+            Button { dismiss(); draw() } label: { Label("Draw your route", systemImage: "pencil.tip") }
+            Button { typeTrip() } label: { Label("Type a destination and stops", systemImage: "keyboard") }
+        } label: { Image(systemName: "plus").font(.title3).foregroundStyle(Theme.go.color).minTap().background(.regularMaterial, in: .circle) }
+            .accessibilityLabel("Plan another trip").accessibilityIdentifier("trip-new").padding(.vertical, 8)
+    }
+
     private var close: some View {
         Button { dismiss() } label: { Image(systemName: "xmark").font(.title3).foregroundStyle(Theme.go.color).minTap().background(.regularMaterial, in: .circle) }
             .accessibilityLabel("Close trip").accessibilityIdentifier("trip-close").padding(8)
@@ -56,7 +70,7 @@ struct TripScreenView: View {
             VStack(spacing: 0) {
                 TripMap(model: m, dark: scheme == .dark)
                     .overlay(alignment: .topLeading) { legend(m).padding(8) }
-                    .overlay(alignment: .topTrailing) { close }
+                    .overlay(alignment: .topTrailing) { HStack(spacing: 0) { newTrip; close } }
                     .frame(maxHeight: 300)
                     .accessibilityIdentifier("trip-map")
                 ScrollViewReader { proxy in
@@ -81,7 +95,7 @@ struct TripScreenView: View {
                     .frame(width: 88, height: 88).background(Theme.catTrip.color.gradient, in: .rect(cornerRadius: 26, style: .continuous))
                     .accessibilityHidden(true)
                 Text("Plan a trip").font(.system(size: 30, weight: .heavy, design: .rounded)).accessibilityAddTraits(.isHeader)
-                Text("Say where you want to go and the stops on the way, or draw the road you want on the map. A saved trip shows here.")
+                Text("Say or type where you want to go and the stops on the way, or draw the road you want on the map. A saved trip shows here.")
                     .font(Theme.Text.secondary).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Spacer()
                 Button { dismiss(); speak() } label: { Label("Say your trip", systemImage: "mic.fill").frame(maxWidth: .infinity) }
@@ -91,6 +105,12 @@ struct TripScreenView: View {
                         .frame(maxWidth: .infinity, minHeight: Theme.Size.driveButton).background(Theme.panelInset.color, in: .capsule)
                 }
                 .buttonStyle(.plain).accessibilityIdentifier("trip-draw")
+                Button { typeTrip() } label: {
+                    Label("Type a destination and stops", systemImage: "keyboard").font(Theme.Text.cue).foregroundStyle(Theme.go.color)
+                        .lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, minHeight: Theme.Size.driveButton).background(Theme.panelInset.color, in: .capsule)
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("trip-type")
             }
             .padding(24)
             .background(Theme.panel.color)

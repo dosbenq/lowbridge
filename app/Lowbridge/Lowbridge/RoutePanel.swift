@@ -5,12 +5,14 @@ import SwiftUI
 /// Bottom panel: engine state, errors, route summary and the turn list (tap a turn to zoom to it).
 struct RoutePanel: View {
     var model: RouteModel
+    var screenHeight: CGFloat = 844  // caps the middle of the route sheet, so its close button stays on screen
     @State private var expanded = false  // the turn list; the lane moments (when there are any) come first
     @State private var alongOpen = false  // NAV-25: the "Along your route" sheet
     @State private var details = false    // tolls, costs, what is on the route and the turns: one tap below the first view
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if !model.navigating && model.route == nil && (model.destination != nil || model.busy || model.error != nil) { pendingHeader }
             if model.navigating { if model.arrivalSession.latched { ArrivalPanel(model: model) } else { guidance } }
             else if model.route == nil { VehicleChip(model: model) }
             if !model.navigating && model.route == nil { ParkedCarRow(model: model) }  // NAV-24: where the car is
@@ -34,6 +36,7 @@ struct RoutePanel: View {
                     Spacer(minLength: 4)
                     Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").font(.title2).minTap() }.foregroundStyle(.secondary).accessibilityLabel("Clear route")
                 }
+                CappedScroll(maxHeight: max(100, screenHeight - 440 - (details ? 200 : 0))) { VStack(alignment: .leading, spacing: 8) {
                 if let c = model.destinationCredit { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084
                 if let t = r.traffic { TrafficCredit(delay_s: t.delay_s) }  // LB-199: TomTom attribution whenever live traffic was used
                 if !model.searching && model.stretch == nil { RouteChoiceBlock(model: model) }  // NAV-22: depart/arrive, cards, tags, why
@@ -43,6 +46,7 @@ struct RoutePanel: View {
                         .font(Theme.Text.secondary.weight(.semibold)).foregroundStyle(Theme.act.color).fixedSize(horizontal: false, vertical: true)
                 }
                 if model.stretch != nil { Text("You can set off now: the first \(Self.distance(r.distance_m)) are ready.").font(Theme.Text.secondary).accessibilityIdentifier("first-stretch") }
+                } }
                 HStack(spacing: 10) {
                     Button { model.startNavigation() } label: { Label("Start driving", systemImage: "location.north.fill").frame(maxWidth: .infinity) }
                         .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("start-driving")
@@ -82,7 +86,11 @@ struct RoutePanel: View {
                 }
                 .font(Theme.Text.secondary).accessibilityIdentifier("trip-provisional")
             } else if model.busy { HStack { ProgressView(); Text(model.busyNote ?? "Routing…") } }
-            if let e = model.error { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.stop.color).font(Theme.Text.secondary) }
+            if let e = model.error { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.stop.color).font(Theme.Text.secondary).fixedSize(horizontal: false, vertical: true) }
+            if !model.navigating && model.route == nil && model.error != nil && model.destination != nil {
+                Button { Task { await model.compute() } } label: { Label("Try again", systemImage: "arrow.clockwise") }
+                    .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("route-retry")
+            }
             if model.isPreparing { PreparingMap(model: model) }
             else if model.route == nil && !model.busy && model.error == nil { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
             if let t = model.timing, ProcessInfo.processInfo.arguments.contains("-fps") { Text(t).font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
@@ -93,6 +101,16 @@ struct RoutePanel: View {
         .sheet(isPresented: $alongOpen) { AlongRouteSheet(model: model, first: UserDefaults.standard.string(forKey: "alongSheet")) }
         .onChange(of: model.route != nil) { _, has in if has, UserDefaults.standard.string(forKey: "alongSheet") != nil { alongOpen = true } }  // -alongSheet gas|coffee|...: screenshots and tests
         .background(GeometryReader { g in Color.clear.onAppear { model.panelHeightChanged(g.size.height) }.onChange(of: g.size.height) { _, h in model.panelHeightChanged(h) } })  // NAV-22: the map fits the route above the panel
+    }
+
+    /// No route yet (working, waiting for the map, or failed): what was asked for, and the way back.
+    private var pendingHeader: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(model.destinationName.map { "To \($0)" } ?? "Directions").font(Theme.Text.heading).lineLimit(1)
+            Spacer(minLength: 4)
+            Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").font(.title2).minTap() }
+                .foregroundStyle(.secondary).accessibilityLabel("Cancel directions").accessibilityIdentifier("route-cancel")
+        }
     }
 
     /// The lane moments and, folded away by default, the turn list.
@@ -168,10 +186,10 @@ struct RoutePanel: View {
         case .missing where CellDirections.enabled: return "Search for a place, or long-press the map to set a start and a destination."
         case .missing: return "No road graph: copy north-carolina.graph into Documents (app/scripts/sim_data.sh)."
         case .failed(let m): return "Road graph failed to load: \(m)"
-        case .ready(let t):
+        case .ready:
             let from = model.start != nil ? "Long-press again to set the destination." :
                 "Long-press to set a start, again for the destination, or search (start: \(model.here == nil ? "none yet" : "your location"))."
-            return "\(from)\nEngine ready: \(t)"
+            return from
         }
     }
 
@@ -216,6 +234,22 @@ struct TripWarnings: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("trip-warnings")
         }
+    }
+}
+
+/// As tall as its content up to `maxHeight`, scrolling beyond that.
+private struct CappedScroll<Content: View>: View {
+    var maxHeight: CGFloat
+    @ViewBuilder var content: Content
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            content.frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(height, maxHeight))
     }
 }
 

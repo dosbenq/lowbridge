@@ -337,7 +337,7 @@ final class RouteModel {
 
 
     func clearRoute() {
-        seq += 1; altsCancel?.cancel(); cellCancel?.cancel(); busyNote = nil; overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false; traffic = nil; stretch = nil; stretchWanted = nil; forgetRest()
+        seq += 1; altsCancel?.cancel(); cellCancel?.cancel(); busyNote = nil; overlayVersion += 1; route = nil; line = []; routes = []; error = nil; timing = nil; busy = false; traffic = nil; stretch = nil; stretchWanted = nil; forgetRest(); routeWaiting = false
         if navigating { stopNavigation() }
         if cellEngine != nil {  // back to the region graph for free drive, search and the voice planner; the joined roads are let go
             cellEngine = nil; matcher = nil; ahead = nil; CellDirections.shared.release()
@@ -354,7 +354,7 @@ final class RouteModel {
 
     func compute() async {
         guard let o = origin, let d = destination else {
-            error = "No start yet: long-press the map to set one, or set a simulated location."
+            error = "Your location is not known yet. Press and hold the map, then choose From here to set a start."
             return
         }
         // WW-19: the road data and search cover the manifest's coverage only; say so instead of failing with a vague error.

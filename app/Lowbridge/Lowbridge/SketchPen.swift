@@ -195,11 +195,15 @@ struct SketchPenPanel: View {
     var body: some View {
         if pen.active {
             VStack(alignment: .leading, spacing: 8) {
-                if pen.raw.isEmpty {
-                    Text("Draw a line on the map with one finger").font(Theme.Text.cue)
-                } else {
-                    Text("\(pen.raw.count) touches → \(pen.simplified.count) points").font(Theme.Text.cue).monospacedDigit()
-                        .accessibilityIdentifier("pen-counts")
+                HStack {
+                    if pen.raw.isEmpty {
+                        Text("Draw a line on the map with one finger").font(Theme.Text.cue)
+                    } else {
+                        Text("\(pen.raw.count) touches → \(pen.simplified.count) points").font(Theme.Text.cue).monospacedDigit()
+                            .accessibilityIdentifier("pen-counts")
+                    }
+                    Spacer(minLength: 4)
+                    Button("Done") { withAnimation { pen.active = false } }.font(Theme.Text.cue).minTap().accessibilityIdentifier("pen-done")
                 }
                 HStack {
                     Text("Detail").font(.caption)
