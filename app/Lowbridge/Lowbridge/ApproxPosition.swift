@@ -33,10 +33,15 @@ enum ApproxPositionLayer {
 
     /// The marker the driver chose, as the two images the layer picks from (a fix, an estimate).
     static func registerImages(_ map: MLNMapView, _ style: MLNStyle) {
-        let ring = Theme.puckRing.ui.resolvedColor(with: map.traitCollection)
         for (name, est) in [(sure, false), (estimate, true)] {
-            style.setImage(VehicleGlyph.image(kind: VehicleMarkerSettings.kind, color: VehicleMarkerSettings.color.ui, ring: ring, estimated: est), forName: name)
+            style.setImage(VehicleGlyph.image(kind: VehicleMarkerSettings.kind, color: VehicleMarkerSettings.color, angle: .above, traits: map.traitCollection, estimated: est), forName: name)
         }
+    }
+
+    /// Hidden while the fixed marker is on the screen: that one is already the car, and turns orange itself.
+    static func setHidden(_ map: MLNMapView, _ hidden: Bool) {
+        guard let l = map.style?.layer(withIdentifier: layerID), l.isVisible == hidden else { return }
+        l.isVisible = !hidden
     }
 
     static func update(_ map: MLNMapView, _ m: PositionMarker?) {
