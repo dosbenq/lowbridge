@@ -43,7 +43,7 @@ struct ManeuverCard: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("look-for")
         } else if let w = warning, !vehicle {
-            if w.chip.emphasis == .normal {
+            if w.chip.emphasis == .normal && !w.chip.kind.isLimit {  // a limit keeps its line about the vehicle
                 WarningRow(warning: w.chip, distance_m: w.selection.distance_m, country: model.country)
             } else {
                 RoadWarningSlot(model: model)
