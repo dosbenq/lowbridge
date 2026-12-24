@@ -66,7 +66,7 @@ final class RouteSimulatorTests: XCTestCase {
         // farther one is skipped because the next would cut it off) hangs on where the first fix after a turn lands.
         func told(_ e: [String]) -> [String] {
             said(e).map { $0.replacingOccurrences(of: #"^ say: in [^,]*, "#, with: " say: ", options: .regularExpression) }
-                .reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+                .reduce(into: []) { if !($0.last?.hasPrefix($1) ?? false) { $0.append($1) } }  // "turn right" just after the full sentence is the same turn
         }
         XCTAssertEqual(told(sim.events), told(gpx))
     }
