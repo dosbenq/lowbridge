@@ -7,8 +7,10 @@ enum VehicleMarkerKind: String, CaseIterable, Identifiable {
     case arrow, sedan, suv
     var id: String { rawValue }
     var title: String { switch self { case .arrow: "Arrow"; case .sedan: "Sedan"; case .suv: "SUV" } }
-    /// Points on the screen (width, length) at the default size.
-    var size: CGSize { switch self { case .arrow: CGSize(width: 30, height: 34); case .sedan: CGSize(width: 24, height: 48); case .suv: CGSize(width: 27, height: 50) } }
+    var shape: CarPainter.Shape { switch self { case .arrow: .arrow; case .sedan: .sedan; case .suv: .suv } }
+    /// Points the picture takes on the screen: the shape and the room round it for the wheels and the shadow.
+    var size: CGSize { let s = CarPainter.size(shape); return CGSize(width: s.width + CarPainter.pad * 2, height: s.height + CarPainter.pad * 2) }
+}
 }
 
 struct VehicleMarkerColor: Identifiable, Equatable {
@@ -28,67 +30,20 @@ enum VehicleMarkerSettings {
     static var key: String { "\(kind.rawValue)-\(color.name)" }
 }
 
-/// The glyph, drawn pointing up (the nose at the top) so a rotation by the heading turns it onto the road.
+/// The marker as a picture, drawn pointing up (the nose at the top) so a rotation by the heading turns it onto the road (CarPainter.swift).
 /// `estimated`: the position is dead-reckoned, so it is orange and dashed, as the old estimate dot was orange.
 enum VehicleGlyph {
-    static func layers(kind: VehicleMarkerKind, color: UIColor, ring: UIColor, estimated: Bool) -> [CALayer] {
-        let s = kind.size
-        let r = CGRect(origin: .zero, size: s)
-        let fill = estimated ? UIColor.systemOrange : color
-        let body = CAShapeLayer()
-        body.frame = r
-        body.path = bodyPath(kind, s).cgPath
-        body.fillColor = fill.withAlphaComponent(estimated ? 0.75 : 1).cgColor
-        body.strokeColor = ring.cgColor
-        body.lineWidth = 2.5
-        body.lineDashPattern = estimated ? [4, 3] : nil
-        body.shadowColor = UIColor.black.cgColor; body.shadowOpacity = 0.35; body.shadowRadius = 3; body.shadowOffset = CGSize(width: 0, height: 1)
-        guard kind != .arrow else { return [body] }
-        let glass = CAShapeLayer()
-        glass.frame = r
-        let g = UIBezierPath()
-        let w = s.width, h = s.height
-        g.append(UIBezierPath(roundedRect: CGRect(x: w * 0.18, y: h * 0.20, width: w * 0.64, height: h * 0.17), cornerRadius: 3))  // windscreen
-        g.append(UIBezierPath(roundedRect: CGRect(x: w * 0.2, y: h * (kind == .suv ? 0.74 : 0.70), width: w * 0.6, height: h * 0.1), cornerRadius: 2.5))  // rear window
-        glass.path = g.cgPath
-        glass.fillColor = UIColor(white: 0.08, alpha: 0.6).cgColor
-        return [body, glass]
-    }
-
-    private static func bodyPath(_ kind: VehicleMarkerKind, _ s: CGSize) -> UIBezierPath {
-        let w = s.width, h = s.height
-        switch kind {
-        case .arrow:
-            let p = UIBezierPath()
-            p.move(to: CGPoint(x: w / 2, y: 0)); p.addLine(to: CGPoint(x: w, y: h)); p.addLine(to: CGPoint(x: w / 2, y: h * 0.74)); p.addLine(to: CGPoint(x: 0, y: h))
-            p.close(); p.lineJoinStyle = .round
-            return p
-        case .sedan:  // a tapered nose and tail
-            let p = UIBezierPath()
-            p.move(to: CGPoint(x: w * 0.5, y: 0))
-            p.addCurve(to: CGPoint(x: w, y: h * 0.22), controlPoint1: CGPoint(x: w * 0.85, y: 0), controlPoint2: CGPoint(x: w, y: h * 0.08))
-            p.addLine(to: CGPoint(x: w, y: h * 0.82))
-            p.addCurve(to: CGPoint(x: w * 0.5, y: h), controlPoint1: CGPoint(x: w, y: h * 0.95), controlPoint2: CGPoint(x: w * 0.85, y: h))
-            p.addCurve(to: CGPoint(x: 0, y: h * 0.82), controlPoint1: CGPoint(x: w * 0.15, y: h), controlPoint2: CGPoint(x: 0, y: h * 0.95))
-            p.addLine(to: CGPoint(x: 0, y: h * 0.22))
-            p.addCurve(to: CGPoint(x: w * 0.5, y: 0), controlPoint1: CGPoint(x: 0, y: h * 0.08), controlPoint2: CGPoint(x: w * 0.15, y: 0))
-            p.close()
-            return p
-        case .suv:  // boxier, a squared tail
-            let p = UIBezierPath(roundedRect: CGRect(origin: .zero, size: s), byRoundingCorners: [.topLeft, .topRight], cornerRadii: CGSize(width: w * 0.42, height: h * 0.16))
-            p.append(UIBezierPath(roundedRect: CGRect(x: 0, y: h * 0.5, width: w, height: h * 0.5), byRoundingCorners: [.bottomLeft, .bottomRight], cornerRadii: CGSize(width: 5, height: 5)))
-            return p
-        }
-    }
-
-    /// The glyph as an image the style can use (north-up, rotated on the map by `icon-rotate`).
     static func image(kind: VehicleMarkerKind, color: UIColor, ring: UIColor, estimated: Bool) -> UIImage {
-        let pad: CGFloat = 6, s = kind.size
-        let size = CGSize(width: s.width + pad * 2, height: s.height + pad * 2)
-        return UIGraphicsImageRenderer(size: size).image { ctx in
-            ctx.cgContext.translateBy(x: pad, y: pad)
-            for l in layers(kind: kind, color: color, ring: ring, estimated: estimated) { l.render(in: ctx.cgContext) }
+        UIGraphicsImageRenderer(size: kind.size).image { r in
+            let ctx = r.cgContext
+            CarPainter.paint(ctx, shape: kind.shape, color: rgb(color), rim: rgb(ring), estimated: estimated)
         }
+    }
+
+    private static func rgb(_ c: UIColor) -> CarPainter.RGB {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        c.getRed(&r, green: &g, blue: &b, alpha: nil)
+        return CarPainter.RGB(r, g, b)
     }
 }
 
@@ -118,9 +73,13 @@ final class VehicleMarkerView: UIView {
     }
 
     private func rebuild() {
-        layer.sublayers?.forEach { $0.removeFromSuperlayer() }
+        subviews.forEach { $0.removeFromSuperview() }
         let ring = Theme.puckRing.ui.resolvedColor(with: traitCollection)
-        for l in VehicleGlyph.layers(kind: kind, color: VehicleMarkerSettings.color.ui, ring: ring, estimated: estimated) { layer.addSublayer(l) }
+        let img = VehicleGlyph.image(kind: VehicleMarkerSettings.kind, color: VehicleMarkerSettings.color.ui, ring: ring, estimated: estimated)
+        let v = UIImageView(image: img)
+        v.frame = bounds
+        addSubview(v)
+        isAccessibilityElement = true
         accessibilityLabel = estimated ? "Your approximate position" : "Your position"
     }
 
