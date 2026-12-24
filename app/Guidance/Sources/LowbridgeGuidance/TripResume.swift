@@ -20,14 +20,18 @@ public struct SavedTrip: Codable {
     public var destinationName: String?
     public var stops: [SavedStop]
     public var stopsReached: Int
+    /// Stops at the front of `stops` already arrived at but not yet dropped (no new route since). A recalculation on resume drops
+    /// them; the restored route still has them. Nil in files saved before this was kept.
+    public var stopsPassed: Int?
     /// The route's edge ids belong to the joined graph cells it was planned on, which are not loaded after a relaunch:
     /// such a trip is calculated again from the current position instead of restored.
     public var usesCellGraph: Bool
     public var route: Route
     public init(savedAt: Double, destLat: Double, destLon: Double, destinationName: String?, stops: [SavedStop], stopsReached: Int,
-                usesCellGraph: Bool, route: Route) {
+                usesCellGraph: Bool, route: Route, stopsPassed: Int? = nil) {
         self.savedAt = savedAt; self.destLat = destLat; self.destLon = destLon; self.destinationName = destinationName
         self.stops = stops; self.stopsReached = stopsReached; self.usesCellGraph = usesCellGraph; self.route = route
+        self.stopsPassed = stopsPassed
     }
 }
 
