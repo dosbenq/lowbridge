@@ -36,6 +36,14 @@ final class ManeuverTests: XCTestCase {
                        "Turn right onto the ramp for I-40 W toward Chapel Hill")
     }
 
+    /// A fork (a ramp that splits) says it is one; a keep on a road does not.
+    func testForkWording() {
+        XCTAssertEqual(instruction(man("fork", "slight_left", destinationRef: "I 40 East", destination: "Raleigh")), "Keep left at the fork for I-40 E toward Raleigh")
+        XCTAssertEqual(instruction(man("fork", "slight_right", destination: "Raleigh", exit: "4A")), "Keep right at the fork to take exit 4A toward Raleigh")
+        XCTAssertEqual(instruction(man("fork", "slight_right", road: "NC-147")), "Keep right at the fork onto NC-147")
+        XCTAssertEqual(instruction(man("keep", "slight_left", road: "I-85")), "Keep left onto I-85")
+    }
+
     /// A maneuver with only what the instruction text reads.
     func man(_ type: String, _ mod: String?, road: String = "", destinationRef: String = "", destination: String = "", exit: String = "") -> Maneuver {
         Maneuver(type: type, modifier: mod, location: Coordinate(lat: 0, lon: 0), geometry_index: 0, bearing_before_deg: 0, bearing_after_deg: 0,
@@ -108,7 +116,7 @@ final class ManeuverTests: XCTestCase {
             ("273B", (35.9068129, -78.9751439), (35.9081734, -78.9922058),  // extra: the route the first #4 took
              ["Take exit 273B for NC-54 E toward Durham", "Turn left onto Raleigh Road"]),
             ("283", (35.880758, -78.838548), (35.8793612, -78.8250361),
-             ["Take exit 283 for I-540 E / NC-540 W", "Keep left for I-540 E toward Raleigh North"]),
+             ["Take exit 283 for I-540 E / NC-540 W", "Keep left at the fork for I-540 E toward Raleigh North"]),
             ("on-ramp", (35.9124394, -78.9830887), (35.9094434, -78.9788324),
              ["Turn left onto the ramp for I-40 E toward Raleigh", "Merge onto I-40 E"]),
             ("roundabout", (35.7863436, -78.6613183), (35.7865628, -78.6618494), ["At the roundabout, take the 2nd exit onto Pullen Road"]),

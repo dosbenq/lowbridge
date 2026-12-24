@@ -204,7 +204,7 @@ func instruction(_ m: Maneuver, ahead: String = "", prefer: [String] = []) -> St
         if mod.hasPrefix("sharp") { return "Make a sharp \(side)" + onto }
         return "Turn \(mod.replacingOccurrences(of: "_", with: " "))" + onto
     case "keep", "fork":
-        return "Keep \(side)" + (m.exit_ref.isEmpty ? "" : " to take exit \(m.exit_ref)") + (sign.isEmpty ? onto : sign)
+        return "Keep \(side)" + (m.type == "fork" ? " at the fork" : "") + (m.exit_ref.isEmpty ? "" : " to take exit \(m.exit_ref)") + (sign.isEmpty ? onto : sign)
     case "merge": return "Merge" + onto
     case "on_ramp":
         // A signed ramp is named by its sign; an unsigned one by the road it leads to: "the NC-147 ramp".
