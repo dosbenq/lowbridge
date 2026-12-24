@@ -53,12 +53,10 @@ def timed_rules(value, day):
 def kind(t, day=None):
     """Way tags -> "r", "o", "c" or None, for a way the graph keeps. `day`: the data date (default today)."""
     day = day or datetime.date.today()
-    # The builder now drops `oneway=reversible`, but cells built before that still hold those roads: ask it about the rest of the tags.
-    reversible = "reversible" in (t.get("oneway"), t.get("oneway:vehicle"), t.get("oneway:motor_vehicle"), t.get("oneway:motorcar"))
-    base = O.classify({**t, "oneway": "no"} if reversible else t)
+    base = O.classify(t)
     if base is None:
         return None
-    if reversible:
+    if "reversible" in (t.get("oneway"), t.get("oneway:vehicle"), t.get("oneway:motor_vehicle"), t.get("oneway:motorcar")):
         return "r"
     direction = base[3]  # 1 as drawn, -1 against, 0 both
     for key in ("oneway:conditional", "oneway:vehicle:conditional", "oneway:motor_vehicle:conditional", "oneway:motorcar:conditional"):
@@ -74,7 +72,7 @@ def kind(t, day=None):
 
 def scan(paths, day=None):
     found = {}
-    for path in paths:
+    for path in (f for p in map(Path, paths) for f in (sorted(p.glob("*.osm.pbf")) if p.is_dir() else [p])):
         for w in osmium.FileProcessor(str(path), osmium.osm.WAY).with_filter(osmium.filter.KeyFilter("highway")):
             k = kind({x.k: x.v for x in w.tags}, day)
             if k:
@@ -84,7 +82,7 @@ def scan(paths, day=None):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("extracts", nargs="+", help=".osm.pbf (or .osm) files covering the cells' area")
+    p.add_argument("extracts", nargs="+", help=".osm.pbf (or .osm) files covering the cells' area, or a folder of them")
     p.add_argument("--out", default=str(OUT))
     p.add_argument("--note", default="", help="data source and date, written in the header")
     p.add_argument("--date", type=datetime.date.fromisoformat, help="date of the data: dated rules that ended before it are dropped (default today)")

@@ -15,6 +15,7 @@ python3 -I scripts/ww/refresh_us.py status|rollback|prune --work data/refresh-20
 | Stage | Tool | Result |
 |---|---|---|
 | osm | `us_cells.py fetch` | the Geofabrik extracts of `--date`, filtered, downloads deleted |
+| timed | `timed_roads.py` | `timed_roads.txt`, the roads that change direction or close by the hour, **bundled into the app** (`engine/swift/LowbridgeEngine/Sources/LowbridgeEngine/Resources/`), not uploaded |
 | scc | `us_cells.py scc` | the national road-network decision (Alaska, Hawaii and the territories keep their islands) |
 | cells | `us_cells.py cells` | zoom-6 blocks, one at a time |
 | index | `us_cells.py index` | `cells.json` and the border check |
@@ -44,7 +45,8 @@ continued with the same command (the version is kept in `<work>/config.json` unt
 The app takes the cells version from the last manifest it fetched (`CellSource.version`; `-cellversion` still overrides, `CellSource.defaultVersion` is the fallback before the first fetch), and
 About > Map data shows "Data version". The base URL of the bucket is the one value `TileSource.publicBase` (`-tilebase` overrides it); a custom domain is changing that line, nothing else.
 
-**A refresh has two parts that must ship together:** the uploaded objects, and the app build's `cell-components.json` and `us-highways.lbsk.xz` (made by the `components` and `highways` stages). Until those files
+**A refresh has two parts that must ship together:** the uploaded objects, and the app build's `cell-components.json`, `us-highways.lbsk.xz` and `timed_roads.txt` (made by the `components`, `highways` and `timed` stages).
+The cells hold reversible roads, and only `timed_roads.txt` keeps routes off them: **bundle it before the new cells go live**, or a road made reversible since the old list is routed at any hour. Until those files
 are bundled, a cells version newer than the build still routes, but the early "no road connects" answer uses the old table, and a long trip picks the highways it loads with the old network (with a wider margin).
 
 ## Territories and gaps
