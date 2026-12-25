@@ -11,7 +11,9 @@ final class MatchedTrackerTests: XCTestCase {
         for (k, east) in [(1.0, 0.0), (2.5, 15), (3, 55)] {
             let g = RouteTrackerTests.helper().fix(k, east_m: east)
             let m = try XCTUnwrap(matched.update(GPSFix(lat: g.latitude, lon: g.longitude, time_s: k)))
-            XCTAssertEqual(m.progress, raw.update(g))
+            var expected = raw.update(g)
+            if east > 25 { expected?.awayPoint = g }  // off the line: the car is shown where it is
+            XCTAssertEqual(m.progress, expected)
             XCTAssertNil(m.onRoute)
             XCTAssertEqual(m.offRouteOffset_m, m.progress.offset_m)
         }

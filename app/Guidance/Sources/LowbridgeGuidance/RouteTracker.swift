@@ -18,8 +18,13 @@ public struct GuidanceProgress: Equatable {
     /// Near the end along the route and near it across: a car on a road beside the destination snaps to the end too.
     public var arrived: Bool { toStep_m < 20 && remaining_m < 20 && offset_m < 40 }
     public var stopArrival: Int?       // 1-based stop (of the whole trip, LB-105) whose arrival maneuver is within 20 m (LB-051)
+    /// Set when the car is not on the route line (a car park, a private drive, another road): where the driver is shown, and which way.
+    public var awayPoint: GeoPoint?, awayBearing: Double?
+    /// What the map draws. `snappedPoint` stays on the route: progress, prompts and lanes are measured from it.
+    public var shownPoint: GeoPoint { awayPoint ?? snappedPoint }
+    public var shownBearing: Double { awayBearing ?? bearing }
     public static func == (a: Self, b: Self) -> Bool {
-        a.snappedPoint == b.snappedPoint && a.step == b.step && a.offset_m == b.offset_m
+        a.snappedPoint == b.snappedPoint && a.step == b.step && a.offset_m == b.offset_m && a.awayPoint == b.awayPoint && a.awayBearing == b.awayBearing
     }
 }
 
@@ -171,6 +176,18 @@ public struct NearArrival: Equatable, Sendable {
         return streak >= 2
     }
     public mutating func reset() { streak = 0 }
+}
+
+/// Whether a confirmed deviation is worth a new route. A route can only start on a road the graph has, so in a car park or on
+/// a private drive (not in the data) a reroute starts somewhere else, the car is off that one too, and it asks again and again.
+/// There the route is kept until the car is on a road again. A long trip's graph leaves out side streets away from the route,
+/// so "no road here" is believed only while the car is slow and still near the route.
+public enum RerouteGate {
+    public static let slow_mps = 9.0, near_m = 200.0
+    /// `speed_mps` is nil or negative when unknown.
+    public static func allows(roadNearby: Bool, offset_m: Double, speed_mps: Double?) -> Bool {
+        roadNearby || offset_m > near_m || (speed_mps ?? -1) >= slow_mps
+    }
 }
 
 /// Reroute trigger: `fixes` fixes in a row more than `threshold_m` from the route line.

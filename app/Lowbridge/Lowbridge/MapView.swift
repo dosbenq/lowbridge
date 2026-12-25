@@ -143,7 +143,7 @@ struct MapView: UIViewRepresentable {
         /// LB-097: follow or free camera. The lane stage camera (LB-068) is part of `follow(_:_:)`, so it stops with it;
         /// anything else that moves the camera on a fix must also ask `camera.follows`.
         private(set) var camera = CameraFollow()
-        private var lastProgress: GuidanceProgress?, lastSnapped: CLLocationCoordinate2D?, touching = false
+        private var lastProgress: GuidanceProgress?, lastSnapped: CLLocationCoordinate2D?, touching = false, lastTouched = 0.0
         var landmarks: LandmarkLayer?, bench: LandmarkBench?, night = false
         let lanes = LaneStageDriver()
 
@@ -243,6 +243,15 @@ struct MapView: UIViewRepresentable {
         func mapView(_ mapView: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
             if let l = userLocation?.location { route.onLocation(l) }
             centreOnUser(mapView)
+            resumeTracking(mapView, speed_mps: userLocation?.location?.speed ?? -1)
+        }
+
+        /// Free drive and walking follow the location until the driver looks around; then, as during guidance (LB-097), they
+        /// follow again once the map has been left alone for a while and the car is moving.
+        private func resumeTracking(_ map: MLNMapView, speed_mps: Double) {
+            guard route.followUser, route.follow == nil, map.userTrackingMode == .none, !touching,
+                  speed_mps >= CameraFollow.movingSpeed_mps, CACurrentMediaTime() - lastTouched >= CameraFollow.autoRecenterAfter else { return }
+            map.userTrackingMode = .followWithCourse
         }
 
         /// A selected result the list or the search bar covers is moved into view; one already in sight stays put.
@@ -268,7 +277,7 @@ struct MapView: UIViewRepresentable {
             map.setCenter(map.convert(below, toCoordinateFrom: map), animated: false)
         }
 
-        /// Guidance camera: heading up, tilted, the snapped position in the lower third under a fixed puck (MapLibre's
+        /// Guidance camera: heading up, tilted, the shown position (`GuidanceProgress.shownPoint`) in the lower third under a fixed puck (MapLibre's
         /// own dot still marks the raw fix, which shows a deviation). Each fix
         /// animates linearly over the time since the last one, so the map moves continuously between fixes.
         func follow(_ map: MLNMapView, _ p: GuidanceProgress, ease: Double? = nil) {
@@ -279,9 +288,9 @@ struct MapView: UIViewRepresentable {
             var speed = 0.0  // from the snapped movement since the last fix
             if let a = lastSnapped, ease == nil {
                 speed = CLLocation(latitude: a.latitude, longitude: a.longitude)
-                    .distance(from: CLLocation(latitude: p.snapped.latitude, longitude: p.snapped.longitude)) / dt
+                    .distance(from: CLLocation(latitude: p.shown.latitude, longitude: p.shown.longitude)) / dt
             }
-            lastSnapped = p.snapped
+            lastSnapped = p.shown
             if ease == nil {
                 if touching { camera.touched(at: now) }
                 if camera.tick(now: now, speed_mps: speed) { setFree(false) }  // 15 s without a touch, moving
@@ -297,11 +306,12 @@ struct MapView: UIViewRepresentable {
                 if let style = map.style { setRouteWidth(style, Self.guidingWidth); setDrivingMap(style, !route.onFoot) }
                 map.setContentInset(UIEdgeInsets(top: map.bounds.height * 0.35, left: 0, bottom: 0, right: 0), animated: false, completionHandler: nil)
             }
+            VehicleUserLocationView.setLookingAround(!camera.follows)
             guard camera.follows else { puck?.isHidden = true; return }  // free mode: the map stays where the driver put it
             puck?.isHidden = false
             puck?.center = CGPoint(x: map.bounds.midX, y: map.bounds.height * 0.35 + map.bounds.height * 0.65 / 2)
             let (across, pitch) = lanes.camera(dt: dt * 1.05, progress: p, size: map.bounds.size)  // LB-068: toward the low lane camera in the lane stage (only while following, LB-097)
-            let cam = MLNMapCamera(lookingAtCenter: p.snapped, acrossDistance: across, pitch: pitch, heading: p.bearing)
+            let cam = MLNMapCamera(lookingAtCenter: p.shown, acrossDistance: across, pitch: pitch, heading: p.shownBearing)
             if let ease {  // Recenter: ease back to the follow camera
                 map.setCamera(cam, withDuration: ease, animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut))
             } else {
@@ -361,6 +371,7 @@ struct MapView: UIViewRepresentable {
 
         func touch(down: Bool) {
             touching = down
+            lastTouched = CACurrentMediaTime()
             if !down, puck != nil { camera.touched(at: CACurrentMediaTime()) }
         }
 
@@ -374,6 +385,7 @@ struct MapView: UIViewRepresentable {
             if camera.follows { setFree(true) }
             camera.gestureBegan(at: CACurrentMediaTime())
             puck?.isHidden = true
+            VehicleUserLocationView.setLookingAround(true)
         }
 
         /// WW-19: where the map looks, for the "not available here yet" banner (outside the coverage, past z6).
@@ -394,6 +406,7 @@ struct MapView: UIViewRepresentable {
         func unfollow(_ map: MLNMapView) {
             if !camera.follows { setFree(false) }
             camera.reset(); lastProgress = nil; lastSnapped = nil
+            VehicleUserLocationView.setLookingAround(false)
             puck?.removeFromSuperview(); puck = nil
             map.maximumZoomLevel = Self.freeMaxZoom
             if let style = map.style { setRouteWidth(style, 1); setDrivingMap(style, false) }
