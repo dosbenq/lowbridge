@@ -33,7 +33,7 @@ struct LowbridgeApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
-        WindowGroup { RootView().tint(Theme.go.color) }  // every screen follows the iPhone's Light/Dark appearance (LB-075)
+        WindowGroup { RootView().tint(Theme.go.color).preferredColorScheme(UITestHooks.colorScheme) }  // nil but in screenshot tests  // every screen follows the iPhone's Light/Dark appearance (LB-075)
             .onChange(of: phase) { _, p in
                 if p == .background {
                     DrivingHistoryStore.shared.flush()  // LB-048

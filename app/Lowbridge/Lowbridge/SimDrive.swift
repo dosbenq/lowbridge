@@ -215,7 +215,7 @@ struct SimDriveOverlay: View {
     @State private var sim = SimDrive.shared
 
     var body: some View {
-        if sim.active {
+        if sim.active && !UITestHooks.hidesSimControls {
             VStack(alignment: .trailing, spacing: 8) {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("Simulated drive").font(Theme.Text.minimum.weight(.bold))

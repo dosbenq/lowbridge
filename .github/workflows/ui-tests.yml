@@ -3,9 +3,14 @@ name: UI tests
 # US-44: the app's XCUITest suite on an iOS Simulator (app/Lowbridge/UITests, app/scripts/ui_tests.sh).
 # The Apple-only Swift package tests (swift-apple) run in the same nightly run, so a starved macOS queue sends one email a day, not one per pull request.
 # macOS runners are scarce (LB-085, #242), so this never runs on pull requests: by hand (Actions > UI tests > Run workflow) and once
-# a night. It uses no network of its own: the fixture is built from files in the repo and the app is launched with its servers cut.
+# a night. It uses no network of its own: the fixture is built from files in the repo and the app is launched with its servers cut. The exception is DrivingScreenshots, which fetches map tiles and runs only by hand with `screenshots` ticked.
 on:
   workflow_dispatch:
+    inputs:
+      screenshots:
+        description: 'Only take the driving screen pictures (DrivingScreenshots; uses the network for map tiles)'
+        type: boolean
+        default: false
   schedule:
     - cron: '17 6 * * *'   # 06:17 UTC
 
@@ -26,9 +31,25 @@ jobs:
 
       - name: Run the UI tests
         # Creates its own simulator on the newest installed iOS runtime and deletes it at the end.
-        run: app/scripts/ui_tests.sh
+        run: |
+          if [ "$SCREENSHOTS" = "true" ]; then pick=-only-testing; else pick=-skip-testing; fi
+          app/scripts/ui_tests.sh "$pick:LowbridgeUITests/DrivingScreenshots"
         env:
           OUT: ${{ runner.temp }}/ui-tests.xcresult
+          SCREENSHOTS: ${{ inputs.screenshots }}
+
+      - name: Export the screenshots the tests attached
+        if: always()
+        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ui-tests.xcresult" --output-path "$RUNNER_TEMP/ui-screenshots" || true
+
+      - name: Keep the screenshots (simulated drives on the fixture region)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ui-screenshots
+          path: ${{ runner.temp }}/ui-screenshots
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Keep the result bundle when a test failed (screenshots, logs)
         if: failure()

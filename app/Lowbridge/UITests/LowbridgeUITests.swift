@@ -23,12 +23,12 @@ class LowbridgeUITestCase: XCTestCase {
     }
 
     @discardableResult
-    func launch(_ extra: [String] = []) -> XCUIApplication {
+    func launch(_ extra: [String] = [], realMap: Bool = false) -> XCUIApplication {
         app = XCUIApplication()
         app.launchArguments = ["-uiTest", "YES", "-uiFixture", Self.fixture, "-activeRegion", "uitest-durham",
                                "-voiceMuted", "YES",                              // never any sound, and the mute is not saved
-                               "-tilebase", Self.deadServer, "-cellbase", Self.deadServer, "-nocells", "YES",  // network cut
-                               "-camera", "35.9985,-78.9100,12"] + extra
+                               "-cellbase", Self.deadServer, "-nocells", "YES",  // network cut
+                               "-camera", "35.9985,-78.9100,12"] + (realMap ? [] : ["-tilebase", Self.deadServer]) + extra  // map tiles only for pictures
         app.launch()
         return app
     }
@@ -783,5 +783,46 @@ final class WalkUITests: LowbridgeUITestCase {
         XCTAssertTrue(app.buttons["walk-start"].waitForExistence(timeout: 10))
         app.buttons["walk-close"].tap()
         waitStatus(["walk=idle"], timeout: 10)
+    }
+}
+
+/// Pictures of the driving screen on a simulated drive, for comparing with its design: the turn onto a freeway ramp and the exit after
+/// it (NC 147 Exit 4A in Durham), Proficient and Beginner, light and dark. Run by hand only (the UI tests workflow's `screenshots`
+/// input; the nightly run skips this class). The one test that uses the network, for the map tiles, so the pictures show real streets.
+/// It asserts only that guidance starts; the pictures are the attachments named `inlay-…`, with the maneuver and the metres to it
+/// read just after each was taken.
+final class DrivingScreenshots: LowbridgeUITestCase {
+    static let exit4a = "36.004622,-78.919453,35.996907,-78.912971"
+
+    func testProficientDay() { pictures(level: "proficient", appearance: "light") }
+    func testProficientNight() { pictures(level: "proficient", appearance: "dark") }
+    func testBeginnerDay() { pictures(level: "beginner", appearance: "light") }
+    func testBeginnerNight() { pictures(level: "beginner", appearance: "dark") }
+
+    private func pictures(level: String, appearance: String) {
+        launch(["-route", Self.exit4a, "-simDrive", "1", "-simSpeed", "1", "-driverLevel", level,
+                "-uiAppearance", appearance, "-uiHideSimControls", "YES"], realMap: true)
+        waitStatus(["navigating=1", "sim=1"], timeout: 120)
+        let name = "inlay-\(level)-\(appearance == "dark" ? "night" : "day")"
+        for (moment, maneuver, within) in [("1-ramp-turn", "on_ramp", 150), ("2-ramp-turn-close", "on_ramp", 60),
+                                           ("3-exit-far", "off_ramp", 600), ("4-exit-close", "off_ramp", 120)] {
+            var seen = false
+            _ = status.waitFor(timeout: 180) { v in
+                let type = Self.word("man", v), left = Self.word("toStep", v).flatMap { Int($0) } ?? -1
+                if type != maneuver { return seen }  // gone past: stop waiting, and take no picture under this name
+                seen = true
+                return left >= 0 && left <= within
+            }
+            guard Self.word("man", status.value as? String ?? "") == maneuver else { continue }
+            let picture = XCTAttachment(screenshot: app.screenshot())
+            let after = status.value as? String ?? ""
+            picture.name = "\(name)-\(moment)-\(Self.word("man", after) ?? "none")-\(Self.word("toStep", after) ?? "x")m"
+            picture.lifetime = .keepAlways
+            add(picture)
+        }
+    }
+
+    private static func word(_ key: String, _ status: String) -> String? {
+        status.split(separator: " ").first { $0.hasPrefix(key + "=") }.map { String($0.dropFirst(key.count + 1)) }
     }
 }
