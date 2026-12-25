@@ -92,9 +92,6 @@ struct RoutePanel: View {
                         CoachBriefing(model: model)  // ND-4: Beginner: what is on the route, with the rule cards
                         stopList(r)
                         if model.stretch == nil { SaveTripRow(model: model) }  // NAV-5
-                        ForEach(Array(r.warnings.filter { !TripWarnings.codes.contains($0.code) }.enumerated()), id: \.offset) { _, w in
-                            Label(w.message, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum).foregroundStyle(Theme.act.color)
-                        }
                         RouteWarningSummary(model: model)  // LB-041: signs, crossings and vehicle limits on this route
                         sheetList(r)
                         VehicleChip(model: model)
@@ -241,7 +238,7 @@ private struct EndButtonStyle: ButtonStyle {
     }
 }
 
-/// The route warnings that change the trip, and the vehicle limits it only just fits under, above Start driving.
+/// The vehicle limits the route only just fits under and all of the route's warnings, above Start driving.
 struct TripWarnings: View {
     var model: RouteModel
     var route: Route
@@ -251,7 +248,8 @@ struct TripWarnings: View {
         let imperial = RoadWarningSettings.imperial(model.country)
         let tight = model.roadWarningList.filter { $0.kind.isLimit && $0.emphasis == .tight }
             .map { w in "Tight fit: " + RoadWarningText.title(w, imperial: imperial) + (RoadWarningText.spare(w, imperial: imperial).map { ", \($0) to spare" } ?? "") }
-        let lines = tight + route.warnings.filter { Self.codes.contains($0.code) }.map(\.message)
+        // every warning of the route before Start: the ones that change the trip first
+        let lines = tight + (route.warnings.filter { Self.codes.contains($0.code) } + route.warnings.filter { !Self.codes.contains($0.code) }).map(\.message)
         if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, t in  // every one in full: nothing behind "more"

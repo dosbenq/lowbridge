@@ -201,7 +201,8 @@ struct DriveButtonStyle: ButtonStyle {
             .foregroundStyle(.white)
             .padding(.horizontal, 20)
             .frame(minHeight: Theme.Size.driveButton)
-            .background(fill.color.opacity(configuration.isPressed ? 0.8 : 1), in: .rect(cornerRadius: radius ?? Theme.Size.driveButton, style: .continuous))
+            .background(fill.color.opacity(configuration.isPressed ? 0.8 : 1),
+                        in: radius.map { AnyShape(RoundedRectangle(cornerRadius: $0, style: .continuous)) } ?? AnyShape(Capsule()))
     }
 }
 
