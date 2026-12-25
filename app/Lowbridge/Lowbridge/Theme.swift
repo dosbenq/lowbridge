@@ -5,7 +5,7 @@ import SwiftUI
 /// it from the trait collection; the map style gets the matching hex from `Token.hex(dark:)`).
 ///
 /// Color means one thing: blue is where to go, amber is act now or look for, red is stop or danger. On the
-/// driving screens green appears only on road signs; the Home tiles and result pins give each kind of place its own
+/// driving screens green appears only on road signs and a Beginner's turn signal arrow; the Home tiles and result pins give each kind of place its own
 /// badge color, always with its name and a symbol. Every cue also carries text or an arrow, never color alone.
 /// Views never write a color literal: add a token here instead.
 enum Theme {
@@ -70,9 +70,16 @@ enum Theme {
 
     /// A quiet second button with white text (4.5:1).
     static let doneFill = Token(light: "#475569", dark: "#47557A")
-    /// The "Look for" card (coached driving): amber, with dark ink (12:1).
+    /// Something to do or look for now (a lane move, notes for a walk): amber, with dark ink (12:1).
     static let lookFill = Token(light: "#FFE7A8", dark: "#FFCB57")
     static let lookInk = Token(light: "#331C02", dark: "#1F1302")
+    /// The picture card of a coached driver and the light at the screen's edge: the same amber day and night, so it is known at a glance (12:1).
+    static let coachFill = Token(light: "#FFCB57", dark: "#FFCB57")
+    static let coachInk = Token(light: "#1F1302", dark: "#1F1302")
+    static let coachGlow = Token(light: "#FFAB00", dark: "#FFAB00")
+    /// The turn signal arrow on the card, as on a dashboard, lit and between blinks.
+    static let signalOn = Token(light: "#7DFF8A", dark: "#7DFF8A")
+    static let signalOff = Token(light: "#3C5A3F", dark: "#3C5A3F")
 
     /// The position puck and its ring.
     static let puck = go
@@ -83,6 +90,9 @@ enum Theme {
     static let routeMid = Token(light: "#1A73F0", dark: "#3A8BFF")
     static let routeEnd = Token(light: "#2F5BE8", dark: "#4F7BFF")
     static let routeCasing = Token(light: "#0F4DB0", dark: "#06122E")
+    /// The stretch of the route on which a Beginner slows down, and the chevrons on it.
+    static let routeSlow = Token(light: "#FFB020", dark: "#FFB020")
+    static let routeSlowMark = Token(light: "#6E3800", dark: "#6E3800")
     static let routeGlow = Token(light: "#60A5FA", dark: "#38BDF8")
     static let routeAlt = Token(light: "#CBD5E1", dark: "#64748B")
     static let routeAltCasing = Token(light: "#64748B", dark: "#0F172A")

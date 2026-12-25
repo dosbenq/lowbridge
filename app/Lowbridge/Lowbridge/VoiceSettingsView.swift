@@ -41,11 +41,49 @@ struct DriverLevelSection: View {
             }
             .accessibilityIdentifier("driver-level-picker")
             Text(voice.settings.level.blurb).font(.footnote).foregroundStyle(.secondary)
-            if voice.settings.level.coaches { Button("Road rule cards") { showCards = true }.accessibilityIdentifier("rule-cards-open") }
+            if voice.settings.level.coaches {
+                Picker("While driving", selection: Binding(get: { voice.mode }, set: { voice.mode = $0 })) {
+                    ForEach(SoundMode.choices(voice.settings.level), id: \.self) { Text($0.title(voice.settings.level)).tag($0) }
+                }
+                .accessibilityIdentifier("sound-mode-picker")
+                ForEach(CoachSoundRow.all(voice.settings.level)) { r in CoachSoundRow(sound: r) { voice.sample(r.play) } }
+                Button("Road rule cards") { showCards = true }.accessibilityIdentifier("rule-cards-open")
+            }
         } header: { Text("Driving help") } footer: {
-            Text("Short spoken reminders about US road rules. They tell you what to look for and leave the decision to you; they never say it is safe to go. Turn instructions always come first.")
+            Text("The sounds, words and cards tell you what to do with the car and where to look, and leave the decision to you. They never say it is safe to go.")
         }
         .sheet(isPresented: $showCards) { RuleCardsList() }
+    }
+}
+
+/// One of the four sounds, with what it means. A tap plays it.
+struct CoachSoundRow: View {
+    struct Sound: Identifiable { var id: String, title: String, meaning: String, symbol: String, play: CoachSound }
+    static func all(_ level: DriverLevel) -> [Sound] {
+        let look = Sound(id: "look", title: "Look", meaning: "A double knock, from the side to check", symbol: "eye.fill", play: .lookLeft)
+        guard level == .beginner else { return [look] }  // the only one New to US driving uses
+        return [.init(id: "ready", title: "Get ready", meaning: "Two rising notes: a turn is next, signal", symbol: "arrow.turn.up.right", play: .ready),
+                .init(id: "slow", title: "Slow down", meaning: "Two falling notes: a sign, tracks or a school", symbol: "tortoise.fill", play: .slow), look,
+                .init(id: "on-track", title: "On track", meaning: "A soft chord: the turn is behind you", symbol: "checkmark", play: .onTrack)]
+    }
+    var sound: Sound
+    var play: () -> Void
+
+    var body: some View {
+        Button(action: play) {
+            HStack(spacing: 12) {
+                Image(systemName: sound.symbol).font(.body.weight(.bold)).foregroundStyle(Theme.coachInk.color).frame(width: 34, height: 34).background(Theme.coachFill.color, in: .circle)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(sound.title).foregroundStyle(.primary)
+                    Text(sound.meaning).font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "play.circle").font(.title3)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Play \(sound.title). \(sound.meaning)").accessibilityIdentifier("sound-\(sound.id)")
     }
 }
 

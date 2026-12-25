@@ -28,6 +28,7 @@ struct MapView: UIViewRepresentable {
         var onLongPress: (CLLocationCoordinate2D) -> Void = { _ in }
         var onTap: (MapTap) -> Void = { _ in }  // NAV-21: a tap on nothing of a route
         var pin: CLLocationCoordinate2D?  // NAV-21: the place the card shows
+        var slow: ClosedRange<Double>?  // where a Beginner slows down, as shares of the line's length
         var onChoose: (Int) -> Void = { _ in }
         var onLocation: (CLLocation) -> Void = { _ in }
         var marker: PositionMarker?  // NAV-17: the dead-reckoned position, or a simulated GPX drive's
@@ -232,7 +233,7 @@ struct MapView: UIViewRepresentable {
 
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
-            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments, pin: route.pin)
+            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments, pin: route.pin, slow: route.slow)
         }
 
         func mapView(_ map: MLNMapView, viewFor annotation: MLNAnnotation) -> MLNAnnotationView? {
@@ -322,7 +323,7 @@ struct MapView: UIViewRepresentable {
         /// While navigating the route line is wider than on the free map (`w(k)` in Looks.swift, times `scale`).
         private static let guidingWidth = 1.35
         private func setRouteWidth(_ style: MLNStyle, _ scale: Double) {
-            for (id, k) in [("route_casing", 1.3), ("route_line", 1.0), ("route_core", 0.25), ("maneuver_casing", 0.6), ("maneuver", 0.45)] {
+            for (id, k) in [("route_casing", 1.3), ("route_line", 1.0), ("route_core", 0.25), ("route_slow", 1.0), ("maneuver_casing", 0.6), ("maneuver", 0.45)] {
                 guard let l = style.layer(withIdentifier: id) as? MLNLineStyleLayer else { continue }
                 let a = k * scale
                 l.lineWidth = NSExpression(mglJSONObject: ["interpolate", ["exponential", 1.5], ["zoom"], 8, 4 * a, 13, 7 * a, 17, 16 * a])

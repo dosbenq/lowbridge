@@ -62,3 +62,19 @@ final class VoiceSettingsTests: XCTestCase {
         XCTAssertEqual(all[2].qualityLabel, "Premium")
     }
 }
+
+final class SoundModeTests: XCTestCase {
+    func testACoachedDriverCanKeepTheSoundsWithoutTheVoice() {
+        for level in [DriverLevel.beginner, .newToUS] {
+            XCTAssertEqual([SoundMode.voice, .soundsOnly, .off].map { $0.next(level) }, [.soundsOnly, .off, .voice])
+            XCTAssertEqual(SoundMode(muted: true, soundsOnly: true, level: level), .soundsOnly)
+            XCTAssertEqual(SoundMode(muted: true, soundsOnly: false, level: level), .off)  // muted before there were sounds: stays silent
+        }
+    }
+
+    func testProficientKeepsItsTwoStates() {
+        XCTAssertEqual(SoundMode.voice.next(.proficient), .off); XCTAssertEqual(SoundMode.off.next(.proficient), .voice)
+        XCTAssertEqual(SoundMode(muted: true, soundsOnly: true, level: .proficient), .off)
+        XCTAssertEqual(SoundMode(muted: false, soundsOnly: true, level: .proficient), .voice)
+    }
+}

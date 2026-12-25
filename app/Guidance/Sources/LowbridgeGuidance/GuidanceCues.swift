@@ -102,12 +102,12 @@ public struct RerouteCue {
     public init() {}
 
     /// Each time off-route is confirmed (every fix until the new route lands). `now`: seconds on any steady clock.
-    public mutating func offRoute(route: Int, at: GeoPoint, now: Double, muted: Bool, alertsOnly: Bool) -> SpokenPrompt? {
+    public mutating func offRoute(route: Int, at: GeoPoint, now: Double, muted: Bool, alertsOnly: Bool, line: String = Self.line) -> SpokenPrompt? {
         guard self.route != route else { return nil }
         self.route = route
         if let l = last, RouteTracker.meters(l.at, at) < Self.quietRadius_m || now - l.time < Self.quietTime_s { return nil }
         last = (at, now)
-        return SpokenPrompt(text: Self.line, audible: !muted && !alertsOnly)
+        return SpokenPrompt(text: line, audible: !muted && !alertsOnly)
     }
 
     /// Navigation ended: forget what was said.
