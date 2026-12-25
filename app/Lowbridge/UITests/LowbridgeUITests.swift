@@ -83,7 +83,7 @@ private extension XCUIElement {
 final class CoreFlowTests: LowbridgeUITestCase {
     /// 1. Open the map: the fixture region loads, the search field and controls are there, voice is muted, nothing is playing.
     func testOpenMap() {
-        launch()
+        launch(["-walkversion", "none"])  // walking data a network test fetched earlier stays on the simulator
         waitStatus(["engine=ready", "navigating=0", "voiceMuted=1"], timeout: 120)
         XCTAssertTrue(whereTo.exists, "Where to?")
         XCTAssertTrue(app.buttons["map-menu"].firstMatch.exists, "menu button")
