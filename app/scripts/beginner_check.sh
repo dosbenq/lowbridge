@@ -21,7 +21,7 @@ cp $ROOT/app/scripts/drives/beginner-*.jsonl "$LOGS/"
 
 # drive <run> <seconds> <launch args...>: launches the app, takes the screenshots while it runs, stops it.
 drive() {
-  local run=$1 secs=$2 log=$OUT/$1.log n=0 seen=0 line beat; shift 2
+  local run=$1 secs=$2 log=$OUT/$1.log n=0 seen=0 missed=0 line beat; shift 2
   xcrun simctl terminate $SIM $BUNDLE 2>/dev/null || true
   xcrun simctl launch --console-pty $SIM $BUNDLE -simDrive 1 "$@" > $log 2>&1 &
   local pid=$! start=0 t0=$SECONDS
@@ -33,6 +33,8 @@ drive() {
       sleep 0.6; shot $run $((SECONDS - start)) $beat
       [[ $beat == look || $beat == moving ]] && { sleep 1.2; shot $run $((SECONDS - start)) $beat-2 }
     fi
+    # the missed-turn card comes with a turn-voice line, not a coach line
+    if (( ! missed )) && grep -q "^VOICE .*That's okay" $log; then missed=1; sleep 0.6; shot $run $((SECONDS - start)) missed; fi
     if [[ $run == proficient ]] && (( SECONDS - t0 > n * 20 )); then n=$((n + 1)); shot $run $((SECONDS - t0)) plain; fi
     sleep 0.2
   done
