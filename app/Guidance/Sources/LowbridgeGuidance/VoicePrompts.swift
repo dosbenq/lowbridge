@@ -101,7 +101,7 @@ public enum VoicePrompt {
             let say = letters + " " + g[1]! + (g[2].map { " " + dirs[$0]! } ?? "")
             out.replaceSubrange(Range(m.range, in: out)!, with: say)
         }
-        if let r = out.range(of: #"(?<=exit )(\d+)([A-Z])-([A-Z])\b"#, options: .regularExpression) {
+        if let r = out.range(of: #"(?<=[Ee]xit )(\d+)([A-Z])-([A-Z])\b"#, options: .regularExpression) {
             let parts = out[r].split(separator: "-"), n = parts[0]
             out.replaceSubrange(r, with: "\(n.dropLast()) \(n.last!) through \(parts[1])")
         }

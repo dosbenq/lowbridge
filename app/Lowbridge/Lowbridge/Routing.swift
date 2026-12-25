@@ -84,6 +84,7 @@ final class RouteModel {
     @ObservationIgnored var restTask: Task<Void, Never>?
     @ObservationIgnored var restLoaded = false
     @ObservationIgnored var switching = false
+    @ObservationIgnored private(set) var slowZone: ClosedRange<Double>?  // where a Beginner slows down, metres along the route: amber on the map
     @ObservationIgnored var driveSpeed = 0.0  // m/s, of the last fix
     @ObservationIgnored var speechSpeed: Double?  // the same for the voice: nil when the fix has no speed
     @ObservationIgnored var stretchWanted: Int?  // the request (`seq`) a first stretch may still be shown for
@@ -283,6 +284,7 @@ final class RouteModel {
         // in a car park or on a private drive there is no road to start a new route on: keep this one until there is
         let confirmed = deviated && RerouteGate.allows(roadNearby: m.roadNearby, offset_m: m.progress.offset_m, speed_mps: loc.speed)
         if confirmed { voice.offRoute(route: routeID, at: GeoPoint(loc.coordinate)) }  // LB-036: silence the old route for good, the reroute starts fresh
+        else if deviated { voice.besideRoute() }
         if m.offRouteOffset_m <= offRoute.threshold_m {  // no new prompt on a fix that may be the first off-route one
             if !rerouting { voice.backOnRoute() }  // a reroute that failed must not leave the voice silent on the old route
             speak(p)
@@ -297,14 +299,24 @@ final class RouteModel {
         return Date(timeIntervalSinceReferenceDate: estimator.arrival ?? now)
     }
 
+    /// `slowZone` as shares of the route's length, for the map: its line is measured a little differently from the engine's distances.
+    var slowShare: ClosedRange<Double>? {
+        guard navigating, let z = slowZone, let m = route?.distance_m, m > 0 else { return nil }
+        return min(z.lowerBound / m, 1)...min(z.upperBound / m, 1)
+    }
+
     /// Hands the upcoming maneuver to the voice; what is said and when is `VoicePrompter.guide`.
     func speak(_ p: GuidanceProgress) {
         // Arrived still speaks the arrival (once): on a last stretch of a few metres the first fix there is already "arrived".
         // Not at the end of a long trip's first stretch, which is not the destination.
         guard let ms = route?.maneuvers, p.step < ms.count, !p.arrived || (ms[p.step].type == "arrive" && !routeIsPartial) else { return }
         let side = p.step > 0 && ms[VoicePrompt.spokenStep(ms, from: p.step)].type == "arrive" && !routeIsPartial ? arrivalSession.sideOfStreet(model: self)?.side : nil  // NAV-24
+        let coaching = voice.settings.level.coaches  // ND-2
+            ? VoiceGuide.CoachFix(traveled_m: max((route?.distance_m ?? 0) - p.remaining_m, 0), speed_mps: speechSpeed ?? legSpeed, offset_m: p.offset_m, lanesToMove: lanesToMove,
+                                  moments: { DriveMoment.all(maneuvers: ms, warnings: self.roadWarningList) }) : nil
         voice.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: speechSpeed, at: p.snappedPoint,
-                    features: route?.road_features, arrivalSide: side)
+                    features: route?.road_features, arrivalSide: side, coaching: coaching)
+        if slowZone != voice.player.slowZone { slowZone = voice.player.slowZone; overlayVersion += 1 }
         if p.step > 0, ms[p.step].type == "arrive", !routeIsPartial {  // "In a quarter mile, your destination will be on the right"
             let prev = ms[p.step - 1]
             voice.arrivalAhead(route: routeID, side: side, toStep_m: p.toStep_m, legLength_m: prev.distance_m,
@@ -335,7 +347,7 @@ final class RouteModel {
         DrivingHistoryStore.shared.endTrip()
         arrivalSession.reset()
         UIApplication.shared.isIdleTimerDisabled = freeDrive
-        navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); overlayVersion += 1
+        navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); slowZone = nil; overlayVersion += 1
         restTask?.cancel()
         if pendingWhole != nil { Task { await switchToWhole() } }  // NAV-1b: nothing to wait for any more
         laneMotion.stop(); laneFeed?.reset(); laneEstimate = nil
@@ -350,7 +362,7 @@ final class RouteModel {
         estimator.traffic = TrafficDelay(route: r, requestedAt: Date().timeIntervalSince1970, expiresAt: trafficExpires)?.hook()  // LB-053 hook: the live delay still ahead, until its max-age ends (NAV-23b)
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
         planned = (stops, destination, destinationName); replacedStretch = nil
-        routeID += 1; overlayVersion += 1
+        routeID += 1; overlayVersion += 1; slowZone = nil
         lanePlanner = LaneStagePlanner(route: r); laneStage = nil
         rebuildLaneFeed(hasMotion: SimDrive.shared.active ? SimDrive.shared.laneMotion : laneMotion.available)  // LB-091: a new route is a new estimate
         if navigating { tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher) }

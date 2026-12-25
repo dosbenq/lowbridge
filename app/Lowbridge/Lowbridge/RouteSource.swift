@@ -3,12 +3,12 @@ import MapLibre
 
 /// Fills the looks' signature route source (`route` in Looks.swift, `lineMetrics: true`) with the live route:
 /// features by `role`: `route` (whole line), `maneuver` (the short arrow through the upcoming turn), `arrow` (its head,
-/// with `bearing`), `start`, `end`, `alt` (an alternative route, with its `index`; LB-050), `moment` (a lane moment pin, with its number `n`; LB-072). Call again after every
+/// with `bearing`), `start`, `end`, `alt` (an alternative route, with its `index`; LB-050), `moment` (a lane moment pin, with its number `n`; LB-072), `slow` (the stretch on which a Beginner slows down). Call again after every
 /// style load: a look switch reloads the source. The `route`, `alt` and `maneuver` lines are drawn with their corners rounded.
 enum RouteSource {
     static func apply(_ style: MLNStyle, line: [CLLocationCoordinate2D], next: Int?, start: CLLocationCoordinate2D?,
                       end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = [], alts: [(index: Int, line: [CLLocationCoordinate2D])] = [],
-                      moments: [(coord: CLLocationCoordinate2D, n: Int)] = [], pin: CLLocationCoordinate2D? = nil) {
+                      moments: [(coord: CLLocationCoordinate2D, n: Int)] = [], pin: CLLocationCoordinate2D? = nil, slow: ClosedRange<Double>? = nil) {
         guard let src = style.source(withIdentifier: "route") as? MLNShapeSource else { return }
         var features: [MLNShape & MLNFeature] = []
         func polyline(_ c: [CLLocationCoordinate2D], _ role: String, _ index: Int = 0) {
@@ -23,6 +23,10 @@ enum RouteSource {
         if line.count > 1 {
             let drawn = rounded(line)
             polyline(drawn.line, "route")
+            if let slow, let part = part(of: line, slow, drawn: drawn) {
+                if style.image(forName: "route-slow-mark") == nil { style.setImage(slowMark(), forName: "route-slow-mark") }
+                polyline(part, "slow")
+            }
             if let i = next, i > 0, i < line.count - 1 {  // a short arrow: 35 m before the turn to 45 m after; the line stays blue
                 let j = drawn.at[i]  // the same turn on the drawn line, so the arrow lies on it
                 let back = reach(Array(drawn.line[...j].reversed()), 35), ahead = reach(Array(drawn.line[j...]), 45)
@@ -46,6 +50,32 @@ enum RouteSource {
     private static func rounded(_ c: [CLLocationCoordinate2D]) -> (line: [CLLocationCoordinate2D], at: [Int]) {
         let r = RouteSmoothing.roundCorners(c.map { (lat: $0.latitude, lon: $0.longitude) })
         return (r.line.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }, r.at)
+    }
+
+    /// The drawn line between two places of `line`, given as shares of its length (0 at the start, 1 at the end).
+    private static func part(of line: [CLLocationCoordinate2D], _ r: ClosedRange<Double>, drawn: (line: [CLLocationCoordinate2D], at: [Int])) -> [CLLocationCoordinate2D]? {
+        var along = [0.0]
+        for i in 1..<line.count { along.append(along[i - 1] + meters(line[i - 1], line[i])) }
+        let from = r.lowerBound * along[line.count - 1], to = r.upperBound * along[line.count - 1]
+        guard to - from > 5, let i = along.firstIndex(where: { $0 > from }), i > 0, let j = along.lastIndex(where: { $0 <= to + 1 }) else { return nil }
+        func at(_ m: Double, _ k: Int) -> CLLocationCoordinate2D {  // between vertices k - 1 and k
+            let a = line[k - 1], b = line[k], t = (m - along[k - 1]) / max(along[k] - along[k - 1], 0.01)
+            return .init(latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t)
+        }
+        var out = [at(from, i)]
+        if i <= j { out += drawn.line[drawn.at[i]...drawn.at[j]] }
+        if j + 1 < line.count, to - along[j] > 1 { out.append(at(to, j + 1)) }
+        return out.count > 1 ? out : nil
+    }
+
+    /// A small chevron that points along the route.
+    private static func slowMark() -> UIImage {
+        UIGraphicsImageRenderer(size: .init(width: 14, height: 16)).image { _ in
+            let p = UIBezierPath()
+            p.move(to: .init(x: 4, y: 3)); p.addLine(to: .init(x: 10, y: 8)); p.addLine(to: .init(x: 4, y: 13))
+            p.lineWidth = 3; p.lineCapStyle = .round; p.lineJoinStyle = .round
+            Theme.routeSlowMark.ui.setStroke(); p.stroke()
+        }
     }
 
     /// `line` from its first point, cut `m` metres along it (between two vertices where need be).

@@ -81,6 +81,9 @@
 		NV12000000000000000000102 /* LowbridgeTripCost in Frameworks */ = {isa = PBXBuildFile; productRef = NV12000000000000000000901 /* LowbridgeTripCost */; };
 		PL8000000000000000000102 /* LowbridgeTripScreen in Frameworks */ = {isa = PBXBuildFile; productRef = PL8000000000000000000901 /* LowbridgeTripScreen */; };
 		WK1000000000000000000101 /* WalkSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = WK1000000000000000000201 /* WalkSession.swift */; };
+		ND5000000000000000000101 /* CoachPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = ND5000000000000000000201 /* CoachPlayer.swift */; };
+		ND5000000000000000000102 /* CoachCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ND5000000000000000000202 /* CoachCardView.swift */; };
+		ND5000000000000000000103 /* CoachSounds in Resources */ = {isa = PBXBuildFile; fileRef = ND5000000000000000000203 /* CoachSounds */; };
 		WK1000000000000000000102 /* WalkViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = WK1000000000000000000202 /* WalkViews.swift */; };
 		WK1000000000000000000103 /* LowbridgeWalk in Frameworks */ = {isa = PBXBuildFile; productRef = WK1000000000000000000901 /* LowbridgeWalk */; };
 		MC1000000000000000000101 /* MicCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = MC1000000000000000000201 /* MicCapture.swift */; };
@@ -202,6 +205,9 @@
 		CB9100000000000000000201 /* LaneMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaneMotion.swift; sourceTree = "<group>"; };
 		NV12000000000000000000201 /* TollCostCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TollCostCard.swift; sourceTree = "<group>"; };
 		WK1000000000000000000201 /* WalkSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkSession.swift; sourceTree = "<group>"; };
+		ND5000000000000000000201 /* CoachPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachPlayer.swift; sourceTree = "<group>"; };
+		ND5000000000000000000202 /* CoachCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachCardView.swift; sourceTree = "<group>"; };
+		ND5000000000000000000203 /* CoachSounds */ = {isa = PBXFileReference; lastKnownFileType = folder; path = CoachSounds; sourceTree = "<group>"; };
 		MC1000000000000000000201 /* MicCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicCapture.swift; sourceTree = "<group>"; };
 		WK1000000000000000000202 /* WalkViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkViews.swift; sourceTree = "<group>"; };
 		PL8000000000000000000201 /* TripScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripScreen.swift; sourceTree = "<group>"; };
@@ -378,6 +384,8 @@
 				PL8000000000000000000201 /* TripScreen.swift */,
 				NV12000000000000000000201 /* TollCostCard.swift */,
 				WK1000000000000000000201 /* WalkSession.swift */,
+				ND5000000000000000000201 /* CoachPlayer.swift */,
+				ND5000000000000000000202 /* CoachCardView.swift */,
 				MC1000000000000000000201 /* MicCapture.swift */,
 				WK1000000000000000000202 /* WalkViews.swift */,
 				CB7000000000000000000202 /* MotionRecordingView.swift */,
@@ -385,6 +393,7 @@
 				NV1000000000000000000202 /* Assets.xcassets */,
 				NV1000000000000000000203 /* PrivacyInfo.xcprivacy */,
 				AB0000000000000000000204 /* MapAssets */,
+				ND5000000000000000000203 /* CoachSounds */,
 				CB3200000000000000000401 /* CarPlay */,
 			);
 			path = Lowbridge;
@@ -551,6 +560,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AB0000000000000000000104 /* MapAssets in Resources */,
+				ND5000000000000000000103 /* CoachSounds in Resources */,
 				AB0000000000000000000107 /* sample-route.geojson in Resources */,
 				NV1000000000000000000102 /* Assets.xcassets in Resources */,
 				NV1000000000000000000103 /* PrivacyInfo.xcprivacy in Resources */,
@@ -655,6 +665,8 @@
 				PL8000000000000000000101 /* TripScreen.swift in Sources */,
 				NV12000000000000000000101 /* TollCostCard.swift in Sources */,
 				WK1000000000000000000101 /* WalkSession.swift in Sources */,
+				ND5000000000000000000101 /* CoachPlayer.swift in Sources */,
+				ND5000000000000000000102 /* CoachCardView.swift in Sources */,
 				MC1000000000000000000101 /* MicCapture.swift in Sources */,
 				WK1000000000000000000102 /* WalkViews.swift in Sources */,
 				CB7000000000000000000102 /* MotionRecordingView.swift in Sources */,

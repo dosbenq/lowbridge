@@ -105,6 +105,10 @@ enum Look: String, CaseIterable, Identifiable {
             line("route_line", "route", ["line-width": w(1), "line-gradient":
                 ["interpolate", ["linear"], ["line-progress"], 0, Theme.routeStart.hex(dark: dark), 0.5, Theme.routeMid.hex(dark: dark), 1, Theme.routeEnd.hex(dark: dark)]]),
             line("route_core", "route", ["line-color": "#ffffff", "line-width": w(0.25), "line-opacity": 0]),  // one solid colour reads best
+            line("route_slow", "slow", ["line-color": Theme.routeSlow.hex(dark: dark), "line-width": w(1)]),  // Beginner: slow down on this stretch
+            ["id": "route_slow_marks", "type": "symbol", "source": "route", "filter": role("slow"), "minzoom": 14,
+             "layout": ["symbol-placement": "line", "symbol-spacing": 26, "icon-image": "route-slow-mark", "icon-rotation-alignment": "map", "icon-pitch-alignment": "map",
+                        "icon-allow-overlap": true, "icon-ignore-placement": true] as [String: Any]],
         ], before: "water_label")
         insert([  // the turn arrow stays above the street names: a name must not hide which way to go
             line("maneuver_casing", "maneuver", ["line-color": Theme.maneuverCasing.hex(dark: dark), "line-width": w(0.6)]),
