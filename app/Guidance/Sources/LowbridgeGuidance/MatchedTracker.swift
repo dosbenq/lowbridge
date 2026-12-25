@@ -44,16 +44,17 @@ public struct MatchedRouteTracker {
     /// `accuracy_m`: the fix's horizontal accuracy; 0 or less when unknown.
     public mutating func update(_ fix: GPSFix, accuracy_m: Double = 0) -> MatchedProgress? {
         let raw = GeoPoint(latitude: fix.lat, longitude: fix.lon)
+        let course = fix.course_deg.flatMap { $0 >= 0 && (fix.speed_mps ?? -1) >= 2 ? $0 : nil }  // standing still, a course means nothing
         let trust = Self.trust_m(accuracy_m: accuracy_m)
         if seekOnFirstFix { tracker.seek(near: raw, after: stopsMade); seekOnFirstFix = false }
         guard let road = matcher?.update(fix) else {
             gate.reset()
-            guard var p = tracker.update(raw) else { return nil }
+            guard var p = tracker.update(raw, course_deg: course) else { return nil }
             show(&p, fix: fix, road: nil, trust_m: trust, deviating: false)
             return MatchedProgress(progress: p, offRouteOffset_m: p.offset_m, roadNearby: matcher == nil)
         }
         var t = tracker
-        if road.distance_m <= trust, var p = t.update(GeoPoint(latitude: road.lat, longitude: road.lon)), p.offset_m <= tolerance_m,
+        if road.distance_m <= trust, var p = t.update(GeoPoint(latitude: road.lat, longitude: road.lon), course_deg: course), p.offset_m <= tolerance_m,
            MapMatcher.angle(p.bearing, road.bearing_deg) <= tolerance_deg {
             tracker = t
             gate.reset()
@@ -61,7 +62,7 @@ public struct MatchedRouteTracker {
             p.offset_m = road.distance_m  // the raw fix is that far from the route
             return MatchedProgress(progress: p, road: road, onRoute: true, offRouteOffset_m: 0)
         }
-        guard var p = tracker.update(raw) else { return nil }
+        guard var p = tracker.update(raw, course_deg: course) else { return nil }
         let deviating = gate.record(offset_m: p.offset_m, road_m: road.distance_m, divergence_deg: MapMatcher.angle(p.bearing, road.bearing_deg))
         show(&p, fix: fix, road: road, trust_m: trust, deviating: deviating)
         let nearby = road.distance_m <= trust || !(matcher?.roads(near: fix.lat, fix.lon, radius_m: trust).isEmpty ?? true)
@@ -72,8 +73,7 @@ public struct MatchedRouteTracker {
     private mutating func show(_ p: inout GuidanceProgress, fix: GPSFix, road: RoadMatch?, trust_m: Double, deviating: Bool) {
         away = deviating || p.offset_m > (away ? 0.7 * trust_m : trust_m)
         guard away else { heading = nil; return }
-        let moving = (fix.speed_mps ?? -1) >= 2
-        let course = fix.course_deg.flatMap { $0 >= 0 && moving ? $0 : nil }
+        let course = fix.course_deg.flatMap { $0 >= 0 && (fix.speed_mps ?? -1) >= 2 ? $0 : nil }
         if let r = road, r.distance_m <= Self.onRoad_m, course.map({ MapMatcher.angle($0, r.bearing_deg) <= tolerance_deg }) ?? true {
             p.awayPoint = GeoPoint(latitude: r.lat, longitude: r.lon)
         } else {
