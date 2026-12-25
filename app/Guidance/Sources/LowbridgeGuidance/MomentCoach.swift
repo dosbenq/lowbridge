@@ -48,7 +48,8 @@ public struct MomentCoach {
     private var done: [Done] = []
     private var toldAt: [String: Double] = [:]  // when each place was last told, across routes
     private var lightSaid = false, lastLight = -1e9
-    private var pending: (prompt: SpokenPrompt, until: Double)?
+    private typealias Pending = (prompt: SpokenPrompt, step: Int?, until: Double)
+    private var pending: Pending?
     private var shown: Int?                     // the moment `card` belongs to
     private var passed: (index: Int, at: Double)?
     private var laneTold: (step: Int, n: Int)?, laneLook: CoachSide?
@@ -120,14 +121,14 @@ public struct MomentCoach {
         // The turn voice. Its last prompt at a moment is the "get ready" beat's job; the rest waits for a gap.
         if let plan {
             if !beginner || arrival { out.plan = plan }
-            else if !(replaces(plan, step: planStep)) { pending = (plan, now + (plan.text.hasPrefix("In ") ? Self.distanceWaits_s : Self.planWaits_s)) }
+            else if !(replaces(plan, step: planStep)) { pending = (plan, planStep, now + (plan.text.hasPrefix("In ") ? Self.distanceWaits_s : Self.planWaits_s)) }
         }
         let free = !speaking && out.plan == nil
         let ahead = moments.indices.filter { moments[$0].at_m - t > 1 }
         out.cue = beginner ? beat(ahead, t, v, pace, now, free) ?? lane(ahead, t, pace, now, free, step, lanesToMove) ?? onTrack(ahead, t, v, pace, now, free, offset_m)
             : usOnly(ahead, t, v, pace, now, free)
         if let p = pending {
-            if now > p.until { pending = nil }
+            if now > p.until || told(p) { pending = nil }
             else if out.cue == nil, free, roomBefore(traveled_m: t, speed_mps: v) > seconds(p.prompt.text) { out.plan = p.prompt; pending = nil }
         }
         return out
@@ -138,6 +139,9 @@ public struct MomentCoach {
         guard let step, moments.contains(where: { $0.step == step }) else { return false }
         return !["In ", "Continue", "Head"].contains { p.text.hasPrefix($0) }
     }
+
+    /// "In 800 feet, merge onto …" after "Merging soon" is old news.
+    private func told(_ p: Pending) -> Bool { p.prompt.text.hasPrefix("In ") && moments.indices.contains { moments[$0].step != nil && moments[$0].step == p.step && done[$0].ordered } }
 
     /// Takes down the card of a moment that is behind the car.
     private mutating func pass(_ t: Double, _ now: Double) {
@@ -153,16 +157,20 @@ public struct MomentCoach {
 
     // MARK: Beginner
 
+    /// One place at a time: "Keep left at the split" is not said, or shown, while the right-hand exit before it is still ahead. If that
+    /// leaves no room for "get ready", the look line starts with the way to go.
+    private func waits(_ i: Int, _ ahead: [Int]) -> Bool { ahead.contains { $0 < i && ![.light, .bump].contains(moments[$0].kind) } }
+
     private mutating func beat(_ ahead: [Int], _ t: Double, _ v: Double, _ pace: Double, _ now: Double, _ free: Bool) -> Cue? {
         // where to look first: it is the line that matters most
-        if let i = ahead.first(where: { !done[$0].look && !scripts[$0].look.isEmpty && moments[$0].at_m - t <= lead($0, pace).look }) {
+        if let i = ahead.first(where: { !done[$0].look && !scripts[$0].look.isEmpty && moments[$0].at_m - t <= lead($0, pace).look }), !waits(i, ahead) {
             let d = moments[i].at_m - t
             if free { return look(i, d, now) }
             if d / pace < 1.2, v >= Self.moving_mps { done[i].look = true }  // too late to be useful
             return nil
         }
         if let i = ahead.first, let c = standing(i, t, v, now, free) { return c }
-        guard let i = ahead.first(where: { !done[$0].ready && moments[$0].at_m - t <= lead($0, pace).ready }) else { return nil }
+        guard let i = ahead.first(where: { !done[$0].ready && moments[$0].at_m - t <= lead($0, pace).ready }), !waits(i, ahead) else { return nil }
         let d = moments[i].at_m - t
         if moments[i].kind == .light { return light(i, d, now, free) }
         guard let r = scripts[i].ready else { done[i].ready = true; return nil }

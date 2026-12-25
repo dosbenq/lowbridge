@@ -113,6 +113,24 @@ final class MomentCoachTests: XCTestCase {
         XCTAssertEqual(other.compactMap(\.cue?.line).suffix(2), ["Move one lane left.", "Mirror. Then over your shoulder."])
     }
 
+    /// One place at a time: a left split right after a right-hand exit is not said, or shown, before the exit is behind the car.
+    func testTheNextPlaceWaitsUntilTheOneBeforeItIsPassed() {
+        for (gap, words) in [(350.0, "Keep left at the split."), (150.0, "Keep left. Mirror. Then over your shoulder.")] {
+            let s = drive([moment(.exit, .right), moment(.split, .left, at: 1000 + gap, step: 2)], speed: 25, length: 1500)
+            XCTAssertEqual(s.compactMap(\.cue?.line).prefix(3), ["Your exit is next. Signal right.", "Mirror. Then over your shoulder.", words])
+            for x in s where x.d > 1 { XCTAssertNotEqual(x.card, .act(.signalLeft, title: "Keep left", note: "The road splits")) }
+            XCTAssertLessThanOrEqual(s.first { $0.cue?.line == words }!.d, 1)
+        }
+        let turns = drive([moment(.turn, .right), moment(.turn, .left, at: 1040, step: 2)], speed: 8, length: 1200)
+        XCTAssertEqual(turns.compactMap(\.cue?.line).last, "Turn left. Oncoming cars first. Then people.")
+    }
+
+    func testADistancePromptForAPlaceAlreadyToldIsDropped() {
+        let m = moment(.merge)
+        XCTAssertEqual(drive([m], speed: 20, plans: [(735, "In 800 feet, merge onto I-40 east", 1, false)]).compactMap(\.plan), [])
+        XCTAssertEqual(drive([m], speed: 20, plans: [(300, "In half a mile, merge onto I-40 east", 1, false)]).compactMap(\.plan).count, 1)
+    }
+
     func testOnTrackOnlyOnTheRoute() {
         XCTAssertEqual(beats(drive([moment(.turn, .left)])).last, "onTrack")
         XCTAssertFalse(beats(drive([moment(.turn, .left)], offset: 30)).contains("onTrack"))

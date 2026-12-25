@@ -192,6 +192,7 @@ public struct CoachScript: Equatable {
             ready = Ready(sound: .ready, line: "Take the ramp\(at).", card: .act(left ? .signalLeft : .signalRight, title: "Signal \(way)", note: "Take the ramp"))
         case .merge:  // the gap to find is on the left almost everywhere in the US; where it is not, the words say so
             let right = m.side == .right
+            order = "Merge ahead."
             ready = Ready(sound: .ready, line: "Merging soon. Signal\(right ? " right" : ""), and match their speed.",
                           card: .act(right ? .signalRight : .signalLeft, title: right ? "Signal right" : "Signal left", note: "Match their speed"))
             look = Self.shoulder(right ? .right : .left); picture = right ? .shoulderRight : .shoulderLeft

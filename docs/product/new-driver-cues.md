@@ -33,6 +33,8 @@ The speaker button goes from voice and sounds, to sounds only, to off. The cards
 3. **Standing** at the light or the line: one more line, once. When the car moves off again, the knocks repeat without words.
 4. **On track**, once the car is past the turn and on the route.
 
+One place at a time: nothing is said or shown about a turn, exit or sign while another one is still ahead of it.
+
 | Moment | Get ready | Look | Standing there |
 |---|---|---|---|
 | Right turn at a light | "Turn right at the light. Signal, and slow down." | "People first. Then cars from the left." | "If it's red, look for a No Turn on Red sign. Not sure? Wait for green." In New York City: "New York City has no right on red. Wait for green." |
