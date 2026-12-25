@@ -39,7 +39,10 @@ struct RoutePanel: View {
                         let more = model.stretch  // the rest of a long trip is an estimate until it is planned
                         let s = r.duration_s + (more?.rest_s ?? 0)
                         let time = Text((more == nil ? "" : "About ") + Self.duration(s)).font(Theme.Text.sheetTitle).foregroundStyle(Theme.go.color)
-                        let rest = Text("\(Self.distance(r.distance_m + (more?.rest_m ?? 0))) · arrive \(more == nil ? "" : "about ")\(model.departureDate.addingTimeInterval(s).formatted(date: .omitted, time: .shortened))")
+                        let at = model.departureDate.addingTimeInterval(s)
+                        // a trip of most of a day or more also says which day it ends
+                        let when = s < 20 * 3600 ? at.formatted(date: .omitted, time: .shortened) : at.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+                        let rest = Text("\(Self.distance(r.distance_m + (more?.rest_m ?? 0))) · arrive \(more == nil ? "" : "about ")\(when)")
                             .font(Theme.Text.secondary).foregroundStyle(.secondary)
                         ViewThatFits(in: .horizontal) {  // a long trip ("40 h 14 min") puts the distance under the time
                             HStack(alignment: .firstTextBaseline, spacing: 10) { time.lineLimit(1).fixedSize(); rest.lineLimit(1).fixedSize() }

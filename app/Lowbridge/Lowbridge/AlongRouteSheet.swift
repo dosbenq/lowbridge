@@ -142,8 +142,9 @@ struct AlongRouteSheet: View {
     private func row(_ r: AlongRow, index i: Int) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(r.title).font(.headline).lineLimit(1)
-                Text(r.subtitle).font(Theme.Text.secondary).foregroundStyle(Theme.inkSoft.color).lineLimit(2)
+                Text(r.title).font(.headline).lineLimit(2)
+                Text(r.subtitle.replacingOccurrences(of: " mi ahead", with: "\u{00A0}mi\u{00A0}ahead").replacingOccurrences(of: " ft ahead", with: "\u{00A0}ft\u{00A0}ahead"))  // the distance stays in one piece
+                    .font(Theme.Text.secondary).foregroundStyle(Theme.inkSoft.color).lineLimit(2)
                 if let c = r.chargerLine { Text(c).font(Theme.Text.minimum).foregroundStyle(Theme.inkSoft.color).lineLimit(3) }
             }
             Spacer(minLength: 4)
