@@ -8,7 +8,7 @@ import Foundation
 public struct RoadWarningAnnouncer {
     public var enabled = true                  // the "Spoken road warnings" setting
     public var muted = false                   // the voice mute switch: consumed and logged, not audible
-    public var coaching = false                // ND-2: a coached level says rail crossings and school zones in the coaching words
+    public var coached: Set<RoadWarning.Kind> = []  // kinds `MomentCoach` tells the driver about: not spoken here too
     private var said = Set<String>()           // `placeKey`s already spoken: survives reroutes, so a place is said once
     public static let clearBefore_s = 8.0, clearAfter_s = 5.0, latest_s = 4.0
     /// Kinds worth a spoken alert. Signals, stop and give-way signs and speed humps are too frequent in town to speak.
@@ -23,11 +23,10 @@ public struct RoadWarningAnnouncer {
                                 busy: Bool, metric: Bool = false) -> SpokenPrompt? {
         guard enabled else { return nil }
         let v = max(speed_mps, 3)
-        let todo = sel.inView.filter { (Self.spoken.contains($0.kind) || $0.emphasis != .normal) && !said.contains($0.placeKey) }
+        let todo = sel.inView.filter { !coached.contains($0.kind) && (Self.spoken.contains($0.kind) || $0.emphasis != .normal) && !said.contains($0.placeKey) }
         for w in todo where (w.at_m - t) / v < Self.latest_s { said.insert(w.placeKey) }  // too late to be useful: dropped
         guard let w = todo.first(where: { !said.contains($0.placeKey) }), !busy, Self.turnQuiet(toStep_m: d, legSpeed: legSpeed, speed_mps: v) else { return nil }
         said.insert(w.placeKey)
-        if coaching, let line = Coaching.warningLine(w) { return SpokenPrompt(text: line, audible: !muted) }
         return SpokenPrompt(text: Self.text(w, distance_m: max(w.at_m - t, 0), metric: metric), audible: !muted)
     }
 

@@ -64,7 +64,7 @@ public enum CoachSummary {
     public static func items(steps: [Step], warnings: [RoadWarning]) -> [Item] {
         var n: [RuleCard.Topic: Int] = [:], nyc = false
         for s in steps {
-            let signal = warnings.contains { $0.kind == .signals && abs($0.at_m - s.at_m) < NewDriverCoach.sameJunction_m }
+            let signal = warnings.contains { $0.kind == .signals && abs($0.at_m - s.at_m) < DriveMoment.sameJunction_m }
             guard let topic = topic(s, signal: signal) else { continue }
             n[topic, default: 0] += 1
             if topic == .rightOnRed && s.inNYC { nyc = true }

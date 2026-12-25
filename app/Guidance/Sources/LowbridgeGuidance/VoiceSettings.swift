@@ -49,6 +49,20 @@ public struct VoiceSettings: Equatable {
     }
 }
 
+/// What the speaker button chooses. A coached driver can keep the sounds and cards without the voice.
+public enum SoundMode: String, CaseIterable, Equatable {
+    case voice, soundsOnly, off
+    /// From the two saved switches. Proficient has no sounds, so muted is off.
+    public init(muted: Bool, soundsOnly: Bool, level: DriverLevel) { self = !muted ? .voice : soundsOnly && level.coaches ? .soundsOnly : .off }
+    public static func choices(_ level: DriverLevel) -> [SoundMode] { level.coaches ? allCases : [.voice, .off] }
+    /// One tap further.
+    public func next(_ level: DriverLevel) -> SoundMode {
+        let all = Self.choices(level)
+        return all[((all.firstIndex(of: self) ?? 0) + 1) % all.count]
+    }
+    public func title(_ level: DriverLevel) -> String { switch self { case .voice: level.coaches ? "Voice and sounds" : "Voice on"; case .soundsOnly: "Sounds only"; case .off: "All sound off" } }
+}
+
 /// Spoken distances for drivers who want kilometers.
 public enum MetricSpeech {
     /// "2 kilometers", "1.5 kilometers", "800 meters", "50 meters" (nearest 50 up to 500 m, nearest 100 above).

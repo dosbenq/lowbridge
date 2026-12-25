@@ -87,6 +87,7 @@ struct MapScreen: View {
                 .ignoresSafeArea()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
                 .overlay(alignment: .top) { if model.navigating { StatusScrim() } }  // map labels do not collide with the clock
+                .overlay { if model.navigating { CoachGlow(player: model.voice.player) } }  // under the cards, over the map
                 .overlay(alignment: .top) { topControls }
                 .overlay(alignment: .bottom) { bottomControls }
                                 .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
@@ -240,7 +241,7 @@ extension MapScreen {
               signs: model.mapSigns, country: model.country, lightFix: walk.walking ? nil : model.lightFix, next: model.nextManeuverIndex, moments: model.momentPins, version: (model.overlayVersion &* 31 &+ picker.version) &* 31 &+ walk.version, camera: model.camera, follow: model.arrivalSession.latched ? nil : model.progress,  // NAV-24: at the arrival the camera frames the car and the pin
               followUser: (walk.walking || model.freeDrive) && !model.navigating && !GPXDrive.shared.active, onFoot: walk.walking,
               lanes: model.laneStageOverlay, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
-              onLongPress: { model.longPress($0) }, onTap: { picker.tap($0) }, pin: picker.current.map(\.coord), onChoose: { model.choose($0) },
+              onLongPress: { model.longPress($0) }, onTap: { picker.tap($0) }, pin: picker.current.map(\.coord), slow: model.slowShare, onChoose: { model.choose($0) },
               onLocation: { NavBackground.shared.deliver($0, into: model) },  // LB-092: dropped while a simulated drive runs
               marker: model.positionMarker,
               pen: pen.overlay, bottomCover: homeHeight,

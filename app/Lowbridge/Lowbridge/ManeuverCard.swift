@@ -8,46 +8,37 @@ import SwiftUI
 /// Updates on every fix from `RouteModel.progress`.
 struct ManeuverCard: View {
     var model: RouteModel
+    @State private var modeNote = 0  // the speaker button was tapped: its new state in words, for a moment
 
     var body: some View {
         VStack(spacing: 8) {
             card
+            if modeNote > 0 {
+                Text(model.voice.mode.title(model.voice.settings.level)).font(Theme.Text.cue).padding(.horizontal, 14).frame(minHeight: 34).background(.regularMaterial, in: .capsule)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
             secondary
         }
+        .task(id: modeNote) { if modeNote > 0 { try? await Task.sleep(for: .seconds(1.8)); if !Task.isCancelled { modeNote = 0 } } }
     }
 
-    /// One thing under the card, the most urgent: a truck that will not fit comes on top of anything; then the lane move,
-    /// the Look for card (which takes in a crossing or school zone at the same place), the road warning, the next light.
+    /// One thing under the card, the most urgent: a truck that will not fit comes on top of anything; then where a coached driver
+    /// should look, the lane move, what to do next (coached), the road warning, the next light.
     @ViewBuilder private var secondary: some View {
         let warning = model.roadWarnings.flatMap { s in s.chip.map { (chip: $0, selection: s) } }
         let vehicle = warning.map { $0.chip.emphasis == .tight || $0.chip.emphasis == .exceeded } == true
         if vehicle { RoadWarningSlot(model: model) }
-        if let n = model.lanesToMove {  // amber is "act now"; only with a lane the estimate is sure of
+        if let c = coachCard, case .checks = c {
+            coach(c)
+        } else if let n = model.lanesToMove {  // amber is "act now"; only with a lane the estimate is sure of
             Label(LaneMove.phrase(n), systemImage: n > 0 ? "arrow.right.to.line" : "arrow.left.to.line")
                 .font(Theme.Text.instruction.weight(.bold)).foregroundStyle(Theme.lookInk.color)
                 .padding(.horizontal, 18).frame(minHeight: Theme.Size.minTap)
                 .background(Theme.lookFill.color, in: .capsule)
                 .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
                 .accessibilityIdentifier("move-lanes")
-        } else if let line = lookFor {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text("LOOK FOR").font(Theme.Text.minimum.weight(.heavy)).kerning(0.6)
-                    Spacer(minLength: 4)
-                    if let tag = warning.flatMap({ Self.also($0.chip.kind) }) {  // beside the heading, so the card stays short
-                        Label(tag, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum.weight(.bold)).lineLimit(1)
-                    }
-                }
-                Text(line)
-                    .font(.system(size: 17, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundStyle(Theme.lookInk.color)
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.lookFill.color, in: .rect(cornerRadius: Theme.Size.cardRadius + 4, style: .continuous))
-            .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("look-for")
+        } else if let c = coachCard {
+            coach(c)
         } else if let w = warning, !vehicle {
             if w.chip.emphasis == .normal && !w.chip.kind.isLimit {  // a limit keeps its line about the vehicle
                 WarningRow(warning: w.chip, distance_m: w.selection.distance_m, country: model.country)
@@ -59,26 +50,12 @@ struct ManeuverCard: View {
         }
     }
 
-    private static func also(_ kind: RoadWarning.Kind) -> String? {
-        switch kind {
-        case .railCrossing: "Railroad crossing"
-        case .schoolZone: "School zone: slow down"
-        case .calming: "Speed bump: slow down"
-        default: nil
-        }
+    /// Coached levels only, near a hard moment and just after a missed turn.
+    private var coachCard: CoachCard? {
+        guard let p = model.progress, !p.arrived, !model.arrivalSession.latched, p.stopArrival == nil else { return nil }
+        return model.voice.player.card
     }
-
-    /// Coached levels only, close to the turn (about 1,000 ft): what to look for there.
-    private var lookFor: String? {
-        guard model.voice.settings.level.coaches, let r = model.route, let p = model.progress, !p.arrived, !model.arrivalSession.latched,
-              p.stopArrival == nil, !model.rerouting, p.step > 0, p.step < r.maneuvers.count, p.toStep_m < 300 else { return nil }
-        let m = r.maneuvers[p.step]
-        let at = max(r.distance_m - p.remaining_m, 0) + p.toStep_m
-        let here = model.roadWarningList.filter { abs($0.at_m - at) < NewDriverCoach.sameJunction_m }
-        return Coaching.lookFor(type: m.type, modifier: m.modifier, signal: here.contains { $0.kind == .signals },
-                                stop: here.contains { $0.kind == .stop }, giveWay: here.contains { $0.kind == .giveWay },
-                                inNYC: Coaching.inNewYorkCity(latitude: m.location.lat, longitude: m.location.lon))
-    }
+    private func coach(_ c: CoachCard) -> some View { CoachCardView(card: c, active: model.voice.player.active, country: model.country).transition(.opacity) }
 
     /// One blue surface (no frame around it): the turn, then the lanes and what follows.
     @ViewBuilder private var card: some View {
@@ -111,10 +88,14 @@ struct ManeuverCard: View {
                     .font(arrived ? Theme.Text.distance : Theme.Text.turnDistance).lineLimit(1).minimumScaleFactor(0.6)
                 if !arrived, p.stopArrival == nil, let exit = exitRef(m, step: p.step) { ExitBadge(ref: exit) }
                 Spacer(minLength: 0)
-                Button { model.voice.muted.toggle() } label: {
-                    Image(systemName: model.voice.muted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.title3).minTap()
+                Button {
+                    model.voice.mode = model.voice.mode.next(model.voice.settings.level)
+                    if model.voice.settings.level.coaches { modeNote += 1 }  // three states: say which
+                } label: {
+                    Image(systemName: model.voice.mode.symbol).font(.title3).minTap()
                 }
-                .accessibilityLabel(model.voice.muted ? "Unmute voice prompts" : "Mute voice prompts")
+                .accessibilityLabel(model.voice.settings.level.coaches ? "Guidance sound" : model.voice.muted ? "Unmute voice prompts" : "Mute voice prompts")
+                .accessibilityValue(model.voice.settings.level.coaches ? model.voice.mode.title(model.voice.settings.level) : "").accessibilityIdentifier("sound-mode")
             }
             if !arrived {
                 if p.stopArrival == nil { instruction(m) } else { Text(VoicePrompt.arrivalLine(m.instruction)).font(Theme.Text.instruction).fixedSize(horizontal: false, vertical: true) }
@@ -182,7 +163,7 @@ struct ManeuverCard: View {
                 }
                 if let h = heads { if h.inStage { if model.lanesToMove == nil { LaneNowRow(heads: h) } }  // one lane prompt: the move pill replaces it
                         else { LaneHeadsUpRow(heads: h, isCardManeuver: h.moment.maneuver_index == p.step) } }
-                if model.rerouting { Label("Rerouting…", systemImage: "arrow.triangle.2.circlepath").font(Theme.Text.cue).foregroundStyle(.white) }
+                if model.rerouting { Label(model.voice.settings.level == .beginner ? "Finding a new way…" : "Rerouting…", systemImage: "arrow.triangle.2.circlepath").font(Theme.Text.cue).foregroundStyle(.white) }
             }
             .padding(.horizontal, 10).padding(.bottom, 8)
         }
