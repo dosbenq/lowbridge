@@ -20,6 +20,7 @@ public enum Coaching {
     public static let maxWords = 8
 
     /// The line for the upcoming maneuver (script situations 1, 1b, 3, 7, 8, 9), or nil when it needs no coaching.
+    /// `type` and `modifier` are the engine's own names ("off_ramp", "sharp_right"): a name spelled any other way is not coached.
     /// `signal`: a traffic signal at the turn (the map knows signals). `inNYC`: the turn is in New York City.
     public static func maneuverLine(type: String, modifier: String?, roundaboutExit: Int?, signal: Bool, inNYC: Bool) -> String? {
         let side = modifier ?? ""
@@ -30,14 +31,14 @@ public enum Coaching {
             return n <= ord.count ? "Roundabout. Yield, take the \(ord[n - 1]) exit." : "Roundabout. Yield, then exit \(n)."
         case "merge":
             return "Merging. Match traffic speed. Signal."
-        case "off ramp":
+        case "off_ramp":
             return side.contains("left") ? "Exit left. Signal now." : side.contains("right") ? "Exit right. Signal now." : "Exit ahead. Signal now."
-        case "turn", "end of road":
-            if side == "right" || side == "sharp right" {
+        case "turn":
+            if side == "right" || side == "sharp_right" {
                 guard signal else { return nil }
                 return inNYC ? "New York City: no right on red." : "If red, stop. Look for No Turn sign."
             }
-            if side == "left" || side == "sharp left" { return "Left turn. Yield to oncoming cars." }
+            if side == "left" || side == "sharp_left" { return "Left turn. Yield to oncoming cars." }
             return nil
         default:
             return nil
@@ -48,21 +49,21 @@ public enum Coaching {
     /// than the spoken line. It never says that it is safe or clear to go; the driver decides. Nil: nothing to add.
     public static func lookFor(type: String, modifier: String?, signal: Bool, stop: Bool, giveWay: Bool, inNYC: Bool) -> String? {
         let side = modifier ?? ""
-        let right = side == "right" || side == "sharp right" || side == "slight right"
-        let left = side == "left" || side == "sharp left" || side == "slight left"
+        let right = side == "right" || side == "sharp_right"
+        let left = side == "left" || side == "sharp_left"
         let first = stop ? "Stop fully at the line. " : giveWay ? "Slow down and yield. " : ""
         switch type {
         case "roundabout", "rotary": return "Yield to cars already in the circle. Look for people crossing."
         case "merge": return "Signal. Match the traffic speed and check over your shoulder."
-        case "off ramp", "fork": return "Signal early and check the lane beside you."
-        case "turn", "end of road", "continue":
-            if side == "uturn" { return "Look for a No U-Turn sign. Yield to all traffic." }
-            if right && side != "slight right" {
+        case "off_ramp", "fork": return "Signal early and check the lane beside you."
+        case "u_turn": return "Look for a No U-Turn sign. Yield to all traffic."
+        case "turn", "continue":
+            if right {
                 if signal && inNYC { return "No right on red in New York City. On green, check for people crossing." }
                 if signal { return "If the light is red, stop. Look for a No Turn on Red sign. Check for people crossing, then cars from the left." }
                 return first + "Check for people crossing, then cars from the left."
             }
-            if left && side != "slight left" {
+            if left {
                 if signal { return "Check the light. Yield to cars coming toward you and people crossing." }
                 return first + "Yield to cross traffic, oncoming cars and people crossing."
             }
@@ -130,6 +131,9 @@ public struct NewDriverCoach {
     public static let bumpSeries_m = 200.0   // humps closer than this to each other are one series, said once
     public static let clearBefore_s = 11.0  // a prompt due within this is not talked into: room for the cue itself
     public static let sameJunction_m = 40.0
+    /// "Signal now" at an exit is right only close to it: held until the exit is this near, not said after the 2 mile prompt.
+    /// The line is short, so it needs less room before the exit's last prompt than `clearBefore_s`.
+    public static let exitWithin_s = 22.0, exitClearBefore_s = 4.0
 
     public init() {}
 
@@ -161,7 +165,8 @@ public struct NewDriverCoach {
         if s.route != route { route = s.route; lastCue_m = nil; lineAt = [:] }  // a reroute measures from its own start
         // What could be said now.
         var options: [(ahead: Double, key: String, line: String, at_m: Double?)] = []
-        if !said.contains(key), !signedHere, !alertsOnly, d < (ts.first ?? 0),
+        let exit = s.type == "off_ramp"
+        if !said.contains(key), !signedHere, !alertsOnly, d < (ts.first ?? 0), !exit || d / v <= Self.exitWithin_s,
            let line = Coaching.maneuverLine(type: s.type, modifier: s.modifier, roundaboutExit: s.roundaboutExit,
                                             signal: junction.contains { $0.kind == .signals }, inNYC: s.inNYC) {
             options.append((d, key, line, nil))
@@ -182,8 +187,10 @@ public struct NewDriverCoach {
         }
         // Too late to be useful: dropped, not spoken late.
         for o in options where o.ahead / v < RoadWarningAnnouncer.latest_s { said.insert(o.key) }
-        guard !busy, !breathing, lastCue_m.map({ t - $0 >= v * Self.apart_s }) ?? true, RoadWarningAnnouncer.turnQuiet(toStep_m: d, legSpeed: legSpeed, speed_mps: v, clearBefore: Self.clearBefore_s),
-              let pick = options.filter({ !said.contains($0.key) }).min(by: { $0.ahead < $1.ahead }) else { return nil }
+        func quiet(_ clear: Double) -> Bool { RoadWarningAnnouncer.turnQuiet(toStep_m: d, legSpeed: legSpeed, speed_mps: v, clearBefore: clear) }
+        guard !busy, !breathing, lastCue_m.map({ t - $0 >= v * Self.apart_s }) ?? true,
+              let pick = options.filter({ !said.contains($0.key) && quiet(exit && $0.key == key ? Self.exitClearBefore_s : Self.clearBefore_s) })
+                .min(by: { $0.ahead < $1.ahead }) else { return nil }
         said.insert(pick.key)
         lastCue_m = t
         if let at = pick.at_m { lineAt[pick.line] = at }

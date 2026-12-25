@@ -86,11 +86,11 @@ public enum CoachSummary {
         switch s.type {
         case "roundabout", "rotary": return .roundabout
         case "merge": return .merge
-        case "off ramp": return .exit
-        case "turn", "end of road":
+        case "off_ramp": return .exit
+        case "turn":
             let m = s.modifier ?? ""
-            if m == "left" || m == "sharp left" { return .leftAcross }
-            if (m == "right" || m == "sharp right") && signal { return .rightOnRed }
+            if m == "left" || m == "sharp_left" { return .leftAcross }
+            if (m == "right" || m == "sharp_right") && signal { return .rightOnRed }
             return nil
         default: return nil
         }

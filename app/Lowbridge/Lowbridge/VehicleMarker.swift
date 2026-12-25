@@ -104,12 +104,19 @@ final class VehicleMarkerView: UIView {
 }
 
 /// MapLibre's own location dot, as the marker: it turns to the course of the fix (relative to the map's own rotation). While guiding, the
-/// fixed marker is the car and this is hidden, so there is one marker, not two (launch with `-debugRawFix YES` to see the raw fix as a small dot).
+/// fixed marker is the car and this is hidden, so there is one marker, not two. While the driver looks around during guidance the fixed
+/// marker is gone, and this shows the position as a small dot (also always with `-debugRawFix YES`).
 final class VehicleUserLocationView: MLNUserLocationAnnotationView {
     private(set) static var guiding = false
     static func setGuiding(_ on: Bool) {
         guard on != guiding else { return }
         guiding = on
+        NotificationCenter.default.post(name: VehicleMarkerSettings.changed, object: nil)
+    }
+    private(set) static var lookingAround = false
+    static func setLookingAround(_ on: Bool) {
+        guard on != lookingAround else { return }
+        lookingAround = on
         NotificationCenter.default.post(name: VehicleMarkerSettings.changed, object: nil)
     }
     private(set) static var driving = false
@@ -134,7 +141,7 @@ final class VehicleUserLocationView: MLNUserLocationAnnotationView {
     required init?(coder: NSCoder) { fatalError() }
 
     override func update() {
-        car.isHidden = Self.guiding; dot.isHidden = !(Self.guiding && UserDefaults.standard.bool(forKey: "debugRawFix"))  // the raw-fix dot only for the debug tools
+        car.isHidden = Self.guiding; dot.isHidden = !(Self.guiding && (Self.lookingAround || UserDefaults.standard.bool(forKey: "debugRawFix")))
         car.idle = !Self.driving
         car.center = CGPoint(x: bounds.midX, y: bounds.midY); dot.center = car.center
         guard !Self.guiding else { return }

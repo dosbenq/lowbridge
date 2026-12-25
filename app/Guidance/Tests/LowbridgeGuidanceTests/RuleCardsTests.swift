@@ -38,10 +38,11 @@ final class RuleCardsTests: XCTestCase {
                      CoachSummary.Step(type: "turn", modifier: "right", at_m: 1200, inNYC: false),  // no signal: not listed
                      CoachSummary.Step(type: "roundabout", modifier: nil, at_m: 1500, inNYC: false),
                      CoachSummary.Step(type: "merge", modifier: nil, at_m: 3000, inNYC: false),
+                     CoachSummary.Step(type: "off_ramp", modifier: "slight_right", at_m: 4000, inNYC: false),
                      CoachSummary.Step(type: "arrive", modifier: nil, at_m: 5000, inNYC: false)]
         let items = CoachSummary.items(steps: steps, warnings: [w(.schoolZone, 700), w(.railCrossing, 2000)])
-        XCTAssertEqual(CoachSummary.sentence(items), "On this route: 2 left turns across traffic, 1 roundabout, 1 highway merge, 1 school zone, 1 railroad crossing.")
-        XCTAssertEqual(items.map(\.topic), [.leftAcross, .roundabout, .merge, .schoolZone, .railCrossing])
+        XCTAssertEqual(CoachSummary.sentence(items), "On this route: 2 left turns across traffic, 1 roundabout, 1 highway merge, 1 highway exit, 1 school zone, 1 railroad crossing.")
+        XCTAssertEqual(items.map(\.topic), [.leftAcross, .roundabout, .merge, .exit, .schoolZone, .railCrossing])
         let r = CoachSummary.items(steps: [CoachSummary.Step(type: "turn", modifier: "right", at_m: 100, inNYC: true)], warnings: [w(.signals, 110)])
         XCTAssertEqual(r.map(\.phrase), ["1 right turn at a light"]); XCTAssertTrue(r[0].inNYC)
         XCTAssertNil(CoachSummary.sentence([]))
