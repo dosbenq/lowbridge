@@ -170,4 +170,42 @@ final class RouteTrackerTests: XCTestCase {
         XCTAssertEqual(steps, steps.sorted(), "\(steps)")
         XCTAssertEqual(steps.last, 2)
     }
+
+    /// A new route that goes on a little and then turns back along the same street (a reroute while driving away from the
+    /// destination): until the U-turn the car is on the way out, not on the way back that runs through the same spot.
+    private func outAndBack() throws -> RouteTracker {
+        let turn = Self.lat0 + 0.4 * Self.step  // about 44 m up the street
+        let coords = [[Self.lon, Self.lat0], [Self.lon, turn], [Self.lon, Self.lat0], [Self.lon, Self.lat0 - 2 * Self.step]]
+        func m(_ type: String, _ idx: Int) -> [String: Any] {
+            ["type": type, "location": ["lat": coords[idx][1], "lon": Self.lon], "geometry_index": idx, "bearing_before_deg": 0, "bearing_after_deg": 0, "distance_m": 0, "duration_s": 10,
+             "street_name": "", "ref": "", "destination": "", "destination_ref": "", "exit_ref": "", "instruction": type, "road": "", "distance_before_m": 0]
+        }
+        let json: [String: Any] = ["distance_m": 311, "duration_s": 30, "geometry": ["type": "LineString", "coordinates": coords],
+                                   "snapped_origin": ["lat": Self.lat0, "lon": Self.lon], "snapped_destination": ["lat": coords[3][1], "lon": Self.lon],
+                                   "maneuvers": [m("depart", 0), m("u_turn", 1), m("arrive", 3)], "warnings": []]
+        let route = try JSONDecoder().decode(Route.self, from: JSONSerialization.data(withJSONObject: json))
+        return RouteTracker(route: route, line: coords.map { GeoPoint(latitude: $0[1], longitude: $0[0]) })
+    }
+
+    func testDrivingToAUTurnStaysOnTheWayOut() throws {
+        var t = try outAndBack()
+        for north in [0.0, 0.05, 0.15, 0.25, 0.35] {
+            let p = try XCTUnwrap(t.update(fix(north), course_deg: 0))
+            XCTAssertEqual(p.snappedPoint.latitude, fix(north).latitude, accuracy: 1e-6)
+            XCTAssertEqual(p.bearing, 0, accuracy: 1)
+            XCTAssertEqual(p.step, 1)
+        }
+        let back = try XCTUnwrap(t.update(fix(0.3), course_deg: 180))  // after the turn
+        XCTAssertEqual(back.bearing, 180, accuracy: 1)
+        XCTAssertEqual(back.step, 2)
+    }
+
+    func testStandingAtTheStartOfARouteWithAUTurnDoesNotSkipToTheWayBack() throws {
+        var t = try outAndBack()
+        for _ in 0..<3 {
+            let p = try XCTUnwrap(t.update(fix(0.05)))  // no course: not moving
+            XCTAssertEqual(p.bearing, 0, accuracy: 1)
+            XCTAssertEqual(p.step, 1)
+        }
+    }
 }

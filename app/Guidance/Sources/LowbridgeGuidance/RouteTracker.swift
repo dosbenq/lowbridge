@@ -36,7 +36,8 @@ public struct RouteTracker {
     private let along: [Double]  // distance along the line to each vertex, m
     private var seg = 0          // segment (line[seg] to line[seg + 1]) of the last snap
     private var lastAt = 0.0, lastT = 0.0  // distance along the line of the last snap, and the fraction of its segment
-    static let window_m = 600.0, nearAhead_m = 150.0, nearAccept_m = 40.0, tie_m = 0.1, jitter_m = 15.0
+    private var course: Double?  // the last known direction of travel, kept while stopped
+    static let window_m = 600.0, nearAhead_m = 150.0, nearAccept_m = 40.0, tie_m = 0.1, jitter_m = 15.0, turnReach_m = 50.0
     // Stops. A leg that leaves a stop can run back along the leg into it (a dead end, a side street), so nothing past the next stop is
     // searched until the car has reached it. `visit_m`: near enough that driving away again counts the stop as made.
     static let visit_m = 30.0, reach_m = 5.0, leaveBack_m = 8.0, leaveSide_m = 8.0, onLine_m = 12.0
@@ -79,8 +80,10 @@ public struct RouteTracker {
         reached = false; closest_m = .infinity
     }
 
-    public mutating func update(_ fix: GeoPoint) -> GuidanceProgress? {
+    /// `course_deg`: the direction the car is moving, when it is known. It tells the two legs of a U-turn apart.
+    public mutating func update(_ fix: GeoPoint, course_deg: Double? = nil) -> GuidanceProgress? {
         guard line.count > 1, !route.maneuvers.isEmpty else { return nil }
+        if let c = course_deg, c >= 0 { course = c }
         let k = cos(fix.latitude * .pi / 180) * 111_195
         func xy(_ c: GeoPoint) -> (Double, Double) { ((c.longitude - fix.longitude) * k, (c.latitude - fix.latitude) * 111_195) }
         // Search forward in two tiers. Where the route crosses or doubles back on itself (an exit ramp that loops over the
@@ -89,15 +92,22 @@ public struct RouteTracker {
         // of them is within `nearAccept_m` (the off-route threshold); only a fix farther than that from all of them,
         // which is off the route there anyway, looks on to the full window.
         func nearest(_ limit: Double, before cap: Double) -> (d: Double, i: Int, t: Double) {
-            var best = (d: Double.infinity, i: seg, t: 0.0)
+            var best = (d: Double.infinity, i: seg, t: 0.0), bestAhead = false
             var i = max(seg - 2, 0)
             while i < line.count - 1 && (i <= seg + 1 || along[i] - along[seg] < limit) && (i <= seg || along[i] < cap) {
                 let (ax, ay) = xy(line[i]), (bx, by) = xy(line[i + 1])
                 let (dx, dy) = (bx - ax, by - ay), len2 = dx * dx + dy * dy
                 let t = len2 > 0 ? min(max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
                 let d = hypot(ax + t * dx, ay + t * dy)
-                // NAV-6: where the route doubles back on the same street (a U-turn) both legs are equally near; the later one is where the car is after the turn
-                if d < best.d - Self.tie_m || (d <= best.d + Self.tie_m && i > best.i) { best = (d, i, t) }
+                // Where the route doubles back on the same street (a U-turn) both legs are equally near. The one that runs the
+                // way the car is moving wins; with no course, the later one (NAV-6: where the car is after the turn), but
+                // only when it is close enough along the route to have been driven to: a route can start toward a U-turn.
+                let ahead = len2 > 0 && course.map { c in
+                    let a = abs(atan2(dx, dy) * 180 / .pi - c).truncatingRemainder(dividingBy: 360)
+                    return min(a, 360 - a) <= 90
+                } ?? false
+                let later = i > best.i && (course != nil || lastAt > Self.turnReach_m || along[i] + t * (along[i + 1] - along[i]) - lastAt <= Self.turnReach_m)
+                if d < best.d - Self.tie_m || (d <= best.d + Self.tie_m && (ahead == bestAhead ? later : ahead)) { (best, bestAhead) = ((d, i, t), ahead) }
                 i += 1
             }
             return best

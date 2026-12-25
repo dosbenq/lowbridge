@@ -1,6 +1,7 @@
 import LowbridgeGuidance
 import MapLibre
 import SwiftUI
+import UIKit.UIGestureRecognizerSubclass  // TouchSpy
 
 struct MapView: UIViewRepresentable {
     var look: Look
@@ -15,6 +16,7 @@ struct MapView: UIViewRepresentable {
         var alts: [(index: Int, line: [CLLocationCoordinate2D])] = []  // alternative routes, drawn muted; tap one to choose it
         var signs: [RoadWarning] = []  // LB-099: road signs and lights ahead on the route (empty in the lane stage)
         var country = "US"
+        var lightFix: LightFix?  // where the car is, for the animated traffic light (RoadSignLayer.swift)
         var next: Int?  // geometry index of the upcoming maneuver
         var moments: [(coord: CLLocationCoordinate2D, n: Int)] = []  // numbered lane moment pins (LB-072)
         var version = 0
@@ -36,6 +38,8 @@ struct MapView: UIViewRepresentable {
         var results = ResultPins.Overlay()  // what a search found, as numbered pins
         var onResult: (Int) -> Void = { _ in }
         var homeTick = 0  // bumped when Home comes back from a route or a result list: centre on you again
+        /// Nothing on the map to look at but the drive itself: no route or destination, no results, no place.
+        var plain: Bool { line.isEmpty && end == nil && results.coords.isEmpty && pin == nil }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -105,10 +109,20 @@ struct MapView: UIViewRepresentable {
         if let p = route.follow { if p != old.follow { c.follow(map, p) } } else if old.follow != nil { c.unfollow(map) }
         c.penLayer.setEnabled(route.pen.enabled, map, onStroke: route.pen.onStroke)
         if old.pen.version != route.pen.version, let style = map.style { c.penLayer.draw(style, route.pen) }
-        if route.signs.map(\.id) != old.signs.map(\.id), let style = map.style { RoadSignLayer.update(style, signs: route.signs) }
+        let signsChanged = route.signs.map(\.id) != old.signs.map(\.id)
+        if signsChanged || route.lightFix != old.lightFix { c.moveLights(map, redrawSigns: signsChanged) }
         if route.marker != old.marker { ApproxPositionLayer.update(map, route.marker) }  // NAV-17
         if route.homeTick != old.homeTick { c.centred = false }
         c.centreOnUser(map)
+        // Free drive with the Home sheet up: the followed car sits in the part of the map the sheet leaves free, not under it.
+        // Set before tracking starts below. Guidance sets its own inset, and a route, results or a place do their own framing.
+        let cover = route.followUser && !route.onFoot && route.plain ? route.bottomCover : 0
+        if route.follow != nil {
+            c.freeCover = 0  // guidance has taken the inset over
+        } else if cover != c.freeCover {
+            c.freeCover = cover
+            map.setContentInset(UIEdgeInsets(top: 0, left: 0, bottom: cover, right: 0), animated: false, completionHandler: nil)
+        }
         if route.onFoot != old.onFoot { map.compassViewMargins = CGPoint(x: 14, y: route.onFoot ? 120 : 68) }  // below the walk's step card
         VehicleUserLocationView.setDriving(route.followUser && !route.onFoot)  // the car only while driving; an arrow when idle
         VehicleUserLocationView.setGuiding(route.follow != nil || route.marker != nil)  // then the system dot is the small raw-fix dot
@@ -117,7 +131,9 @@ struct MapView: UIViewRepresentable {
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
         if route.followUser != old.followUser, route.follow == nil {
             if route.followUser, let here = map.userLocation?.location?.coordinate { map.setCenter(here, zoomLevel: route.onFoot ? 17 : 15.5, animated: false) }
+            let tracking = map.userTrackingMode != .none
             map.userTrackingMode = route.followUser ? .followWithCourse : .none
+            if !route.followUser && tracking && route.plain { c.centred = false; c.centreOnUser(map) }  // free drive ended: you stay above the sheet
         }
         if c.key != "\(look)\(dark)" {  // swap style only when the look or color scheme actually changes
             c.restyle(map, look, dark)
@@ -138,6 +154,7 @@ struct MapView: UIViewRepresentable {
         private var phase = "", benchStarted = false
         private var pinch: PinchBench?, reload: ReloadBench?
         var puck: VehicleMarkerView?
+        var freeCover: CGFloat = 0  // the bottom inset free drive set
         static let freeMaxZoom = 19.0, guidanceMaxZoom = 21.0  // the lane camera needs more than 19
         private var lastFix = 0.0
         /// LB-097: follow or free camera. The lane stage camera (LB-068) is part of `follow(_:_:)`, so it stops with it;
@@ -146,6 +163,8 @@ struct MapView: UIViewRepresentable {
         private var lastProgress: GuidanceProgress?, lastSnapped: CLLocationCoordinate2D?, touching = false, lastTouched = 0.0
         var landmarks: LandmarkLayer?, bench: LandmarkBench?, night = false
         let lanes = LaneStageDriver()
+        @MainActor lazy var lights = SignalLightAnimator()
+        var lightKey: String?  // the light on the mast now, left out of the small signs
 
         lazy var penLayer = PenMapLayer(target: self, action: #selector(pen))
         @objc func pen(_ g: PenGesture) {
@@ -198,7 +217,8 @@ struct MapView: UIViewRepresentable {
             PenMapLayer.install(style)  // PL-1
             penLayer.draw(style, route.pen)
             RoadSignLayer.install(style, dark: night, us: RoadWarningSettings.usStyle(route.country), imperial: RoadWarningSettings.imperial(route.country))
-            RoadSignLayer.update(style, signs: route.signs)
+            RoadSignLayer.update(style, signs: route.signs, focused: lightKey)
+            MainActor.assumeIsolated { lights.restore() }
             ApproxPositionLayer.install(map, style)  // NAV-17
             MainActor.assumeIsolated { TrafficMapDriver.shared.styleLoaded(style, dark: night) }  // NAV-23
             landmarks = nil  // the old style took its layer with it
@@ -230,6 +250,13 @@ struct MapView: UIViewRepresentable {
             map.styleURL = look.url(dark: dark)
         }
 
+        /// The animated traffic light for this fix; the small signs are redrawn when they changed or another light took the mast.
+        func moveLights(_ map: MLNMapView, redrawSigns: Bool) {
+            let was = lightKey
+            lightKey = MainActor.assumeIsolated { lights.update(map, signs: route.signs, fix: route.lightFix) }
+            if redrawSigns || lightKey != was, let style = map.style { RoadSignLayer.update(style, signs: route.signs, focused: lightKey) }
+        }
+
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
             RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments, pin: route.pin)
@@ -242,14 +269,16 @@ struct MapView: UIViewRepresentable {
 
         func mapView(_ mapView: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
             if let l = userLocation?.location { route.onLocation(l) }
+            if route.lightFix?.free == true { moveLights(mapView, redrawSigns: false) }  // stopping changes no sign, only the speed
             centreOnUser(mapView)
             resumeTracking(mapView, speed_mps: userLocation?.location?.speed ?? -1)
         }
 
         /// Free drive and walking follow the location until the driver looks around; then, as during guidance (LB-097), they
-        /// follow again once the map has been left alone for a while and the car is moving.
+        /// follow again once the map has been left alone for a while and the car is moving. Not in free drive while a route
+        /// preview, results or a place are up: the map is framing those.
         private func resumeTracking(_ map: MLNMapView, speed_mps: Double) {
-            guard route.followUser, route.follow == nil, map.userTrackingMode == .none, !touching,
+            guard route.followUser, route.onFoot || route.plain, route.follow == nil, map.userTrackingMode == .none, !touching,
                   speed_mps >= CameraFollow.movingSpeed_mps, CACurrentMediaTime() - lastTouched >= CameraFollow.autoRecenterAfter else { return }
             map.userTrackingMode = .followWithCourse
         }
@@ -535,9 +564,18 @@ final class TouchSpy: UIGestureRecognizer {
         super.init(target: target, action: action)
         cancelsTouchesInView = false; delaysTouchesBegan = false; delaysTouchesEnded = false
     }
+    // It only watches. Without these, the map's pan or pinch taking over would drop it mid-touch, the lift would never
+    // arrive, and the map would think the finger was still down and never follow the car again.
+    override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { onTouch(true) }
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { onTouch(false) }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { onTouch(false) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches, event) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches, event) }
+    private func lifted(_ touches: Set<UITouch>, _ event: UIEvent) {
+        guard (event.touches(for: self) ?? []).subtracting(touches).allSatisfy({ $0.phase == .ended || $0.phase == .cancelled }) else { return }
+        onTouch(false)
+        state = .failed  // done with this touch; UIKit resets it for the next
+    }
 }
 
 /// Returns the map to the follow camera after the driver looked around (LB-097). 44 pt tall at least, Theme tokens.
