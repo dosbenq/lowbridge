@@ -2,16 +2,17 @@ import LowbridgeEngine
 import LowbridgeGuidance
 import SwiftUI
 
-/// The header of the driving screen (LB-072, redrawn for the Inlay design): a dark navy panel from the top edge with the upcoming
+/// The header of the driving screen (LB-072, redrawn for the Inlay design): a dark navy panel at the top with the upcoming
 /// maneuver, the distance to it and the road; under a divider the lane line, "Then" and the lane heads-up; at its foot the amber
 /// "Look for" line. Under the header stays one thing at most: a picture card, a lane move or a road warning (LB-041).
 /// Updates on every fix from `RouteModel.progress`.
 struct ManeuverCard: View {
     var model: RouteModel
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: 8) {
-            header
+            header.padding(.horizontal, scheme == .dark ? 0 : 8)
             VStack(spacing: 8) { secondary }.padding(.horizontal, 12)
         }
     }
@@ -192,13 +193,17 @@ struct ManeuverCard: View {
     }
 }
 
-/// The navy ground of the header: from the top edge of the screen, rounded at the foot.
+/// The navy ground of the header. In the dark appearance it runs from the top edge of the screen, behind the clock. In the light
+/// one the clock is black and would not show on navy, so the header starts under the status bar, rounded all round.
 private struct HeaderShape: View {
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        UnevenRoundedRectangle(bottomLeadingRadius: Theme.Size.headerRadius, bottomTrailingRadius: Theme.Size.headerRadius, style: .continuous)
+        let top = scheme == .dark ? 0 : Theme.Size.headerRadius
+        UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: Theme.Size.headerRadius,
+                               bottomTrailingRadius: Theme.Size.headerRadius, topTrailingRadius: top, style: .continuous)
             .fill(Theme.driveHeader.color)
             .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
-            .ignoresSafeArea(edges: .top)
+            .ignoresSafeArea(edges: scheme == .dark ? .top : [])
     }
 }
 
