@@ -42,7 +42,7 @@ The speaker button goes from voice and sounds, to sounds only, to off. The cards
 | Stop sign | "Stop sign ahead. Slow down." | "Stop fully. Look left, right, and left again." | |
 | Yield sign | "Yield ahead. Slow down." | "Be ready to stop. Look left." | |
 | Roundabout | "Roundabout. Slow down. Take the second exit." | "Look left. Yield to the circle." | |
-| Merge | "Merging soon. Signal, and match their speed." | "Mirror. Then over your shoulder." | |
+| Merge | "Merging soon. Signal, and match their speed." A ramp that joins from the left: "Signal right, ..." | "Mirror. Then over your shoulder." | |
 | Exit | "Exit 12 is next. Signal right." Without a number: "Your exit is next. ..." | "Mirror. Then over your shoulder." | |
 | Split | "Keep left at the split." | "Mirror. Then over your shoulder." | |
 | Lane change (lane known) | "Move one lane right." | "Mirror. Then over your shoulder." | |

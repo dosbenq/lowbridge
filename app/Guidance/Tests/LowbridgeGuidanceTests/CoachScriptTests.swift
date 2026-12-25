@@ -95,7 +95,21 @@ final class CoachScriptTests: XCTestCase {
         XCTAssertEqual(CoachScript(moment(.exit, .right)).look.map(\.side), [.right, .right])
         XCTAssertEqual(CoachScript(moment(.exit, .left)).look.map(\.side), [.left, .left])
         XCTAssertEqual(CoachScript(moment(.merge)).look.map(\.side), [.left, .left])
+        XCTAssertEqual(CoachScript(moment(.merge, .left)), CoachScript(moment(.merge)))
+        let fromLeft = CoachScript(moment(.merge, .right))  // a ramp that joins from the left: the road is on the right
+        XCTAssertEqual(fromLeft.look.map(\.side), [.right, .right]); XCTAssertEqual(fromLeft.picture, .shoulderRight)
+        XCTAssertEqual(fromLeft.ready?.line, "Merging soon. Signal right, and match their speed.")
+        XCTAssertEqual(fromLeft.ready?.card, .act(.signalRight, title: "Signal right", note: "Match their speed"))
         XCTAssertEqual(CoachScript(moment(.rail)).look.first?.side, .both)
+    }
+
+    /// A ramp from the right runs towards the road, then turns right to follow it: the engine writes "slight_right", and the road is on the left.
+    func testMergeSideIsTheSideOfTheRoadBeingJoined() {
+        XCTAssertEqual(DriveMoment.mergeSide(before: 60, after: 85), .left)     // slight right
+        XCTAssertEqual(DriveMoment.mergeSide(before: 85, after: 60), .right)    // slight left: a left entrance
+        XCTAssertEqual(DriveMoment.mergeSide(before: 90, after: 90), .left)     // straight: nearly always from the right
+        XCTAssertEqual(DriveMoment.mergeSide(before: 5, after: 355), .right)    // across north
+        XCTAssertEqual(DriveMoment.mergeSide(before: 355, after: 5), .left)
     }
 
     /// Routes the engine wrote (not names typed in a test): every turn, exit, merge, ramp, fork and roundabout is a moment.
