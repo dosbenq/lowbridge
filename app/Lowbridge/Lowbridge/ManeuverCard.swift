@@ -79,7 +79,7 @@ struct ManeuverCard: View {
     /// The "Look for" line (app/Guidance `LookLine`): for a driver with no picture card up, near the turn or exit. Not for a Beginner,
     /// who gets a card at every such place, and only where traffic keeps to the right (the words assume it).
     private func lookFor(_ r: Route, p: GuidanceProgress, arrived: Bool) -> String? {
-        guard !arrived, p.stopArrival == nil, !model.rerouting, model.voice.settings.level != .beginner, coachCard == nil,
+        guard !arrived, p.stopArrival == nil, p.toStep_m <= LookLine.exitWithin_m, !model.rerouting, model.voice.settings.level != .beginner, coachCard == nil,
               RoadWarningSettings.usStyle(model.country) else { return nil }
         return LookLine.text(moments: DriveMoment.all(maneuvers: r.maneuvers, warnings: model.roadWarningList), step: p.step, toStep_m: p.toStep_m)
     }
@@ -163,12 +163,14 @@ struct ManeuverCard: View {
         let after: Maneuver? = !arrived && p.stopArrival == nil && !model.rerouting && i + 1 < r.maneuvers.count
             && r.maneuvers[i + 1].distance_before_m <= Self.thenWithin_m ? r.maneuvers[i + 1] : nil
         let heads = arrived ? nil : model.laneHeadsUp
-        // one lane prompt: the lane line, or the "move lanes" pill under the header, replaces "Exit 4A uses the right lane"
-        let headsRow = heads.map { !$0.inStage || (model.lanesToMove == nil && lanes == nil) } ?? false
+        let phrase = lanes.flatMap { LaneRow.phrase($0, type: m.type, modifier: m.modifier) }
+        // One lane prompt: the "move lanes" pill under the header, or the lane line's own words about this same maneuver, replaces
+        // "Exit 4A uses the right lane". Arrows without words, or a moment at a later maneuver, keep it.
+        let headsRow = heads.map { !$0.inStage || (model.lanesToMove == nil && !(phrase != nil && $0.moment.maneuver_index == p.step)) } ?? false
         if lanes != nil || after != nil || headsRow || model.rerouting {
             VStack(alignment: .leading, spacing: 8) {
                 Rectangle().fill(Theme.driveHeaderInk.color.opacity(0.15)).frame(height: 1)
-                if let g = lanes { HeaderLanes(guidance: g, phrase: LaneRow.phrase(g, type: m.type, modifier: m.modifier)) }
+                if let g = lanes { HeaderLanes(guidance: g, phrase: phrase) }
                 if headsRow, let h = heads {
                     if h.inStage { LaneNowRow(heads: h) } else { LaneHeadsUpRow(heads: h, isCardManeuver: h.moment.maneuver_index == p.step) }
                 }
