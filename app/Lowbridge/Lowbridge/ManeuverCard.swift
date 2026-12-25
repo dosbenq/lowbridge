@@ -94,7 +94,8 @@ struct ManeuverCard: View {
                 } label: {
                     Image(systemName: model.voice.mode.symbol).font(.title3).minTap()
                 }
-                .accessibilityLabel("Guidance sound").accessibilityValue(model.voice.mode.title(model.voice.settings.level)).accessibilityIdentifier("sound-mode")
+                .accessibilityLabel(model.voice.settings.level.coaches ? "Guidance sound" : model.voice.muted ? "Unmute voice prompts" : "Mute voice prompts")
+                .accessibilityValue(model.voice.settings.level.coaches ? model.voice.mode.title(model.voice.settings.level) : "").accessibilityIdentifier("sound-mode")
             }
             if !arrived {
                 if p.stopArrival == nil { instruction(m) } else { Text(VoicePrompt.arrivalLine(m.instruction)).font(Theme.Text.instruction).fixedSize(horizontal: false, vertical: true) }
