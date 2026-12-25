@@ -63,13 +63,16 @@ public enum TurnLanes {
         guard room >= shortest_m else { return nil }
         let len = max((room / step_m).rounded(.down) * step_m, shortest_m)
         let lanes = atStopLine(c, stop: stop, count: g.lanes.count)
-        let targets = lanes.filter(\.target).map { last($0.centerline, len) }
+        // Violet: every lane the turn can be made from, the same ones as the header's chips and words (not only the preferred ones,
+        // which the corridor marks as its targets).
+        let usable = { (l: CorridorLane) in g.lanes[l.index].valid }
+        let targets = lanes.filter(usable).map { last($0.centerline, len) }
         var marks = c.markings.filter { ["edge", "lane_line", "split_line"].contains($0.type) && $0.line.last.map { distance($0, to: stop) < 8 } == true }
             .map { TurnLaneBlock.Mark(line: last($0.line, len), dashed: $0.style == "dashed", yellow: $0.color == "yellow") }
         marks.append(.init(line: stop, dashed: false, yellow: false))
         let arrows = c.arrows.filter { $0.distance_before_m <= guide.setback_m + len - 3 }
         let path = targets.count == 1 ? intoRoad(targets[0], route: route, maneuver: guide.maneuverIndex) : []
-        return TurnLaneBlock(length_m: len, lanes: lanes.filter { !$0.target }.map { last($0.centerline, len) }, targets: targets, marks: marks,
+        return TurnLaneBlock(length_m: len, lanes: lanes.filter { !usable($0) }.map { last($0.centerline, len) }, targets: targets, marks: marks,
                              arrows: arrows, path: path)
     }
 

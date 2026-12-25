@@ -12,9 +12,10 @@ final class TurnLanesTests: XCTestCase {
     static func p(_ x: Double, _ y: Double) -> [Double] { [lon + x * mx, lat + y * my] }
 
     private func route(valid: [Bool] = [false, false, true], tags: [String] = ["left", "through", "right"], level: String = "full",
-                       kind: String = "turn", modifier: String = "right", laneCount: Int = 3, approach: Double = 115) throws -> Route {
+                       kind: String = "turn", modifier: String = "right", laneCount: Int = 3, approach: Double = 115, preferred: [Bool]? = nil) throws -> Route {
         func json(_ v: Any) -> String { String(data: try! JSONSerialization.data(withJSONObject: v), encoding: .utf8)! }
-        let lanes = zip(tags, valid).map { "{\"indications\":\(json($0.0.split(separator: ";").map(String.init))),\"valid\":\($0.1),\"preferred\":\($0.1),\"active_indication\":null}" }
+        let best = preferred ?? valid
+        let lanes = tags.indices.map { "{\"indications\":\(json(tags[$0].split(separator: ";").map(String.init))),\"valid\":\(valid[$0]),\"preferred\":\(best[$0]),\"active_indication\":null}" }
         let geo = [Self.p(0, -200), Self.p(0, 0), Self.p(200, 0)]
         func maneuver(_ type: String, _ mod: String, _ i: Int, _ extra: String) -> String {
             "{\"type\":\"\(type)\",\"modifier\":\"\(mod)\",\"location\":{\"lat\":\(geo[i][1]),\"lon\":\(geo[i][0])},\"geometry_index\":\(i),\"bearing_before_deg\":0,\"bearing_after_deg\":90,"
@@ -22,7 +23,7 @@ final class TurnLanesTests: XCTestCase {
         }
         let centre = (0..<laneCount).map { i -> [String: Any] in
             let x = 1.8 + Double(i) * 3.6
-            return ["branch": "approach", "index": i, "target": valid[min(i, valid.count - 1)], "centerline": [Self.p(x, -115), Self.p(x, -15)], "polygon": [[Double]]()]
+            return ["branch": "approach", "index": i, "target": best[min(i, best.count - 1)], "centerline": [Self.p(x, -115), Self.p(x, -15)], "polygon": [[Double]]()]
         }
         let corridor: [String: Any] = ["maneuver_index": 1, "kind": kind, "level": level, "lane_width_m": 3.6, "approach_m": approach, "after_m": 0, "target_lanes": [2],
             "lanes": centre, "osm_way_ids": [1], "arrows": [[String: Any]](),
@@ -72,6 +73,13 @@ final class TurnLanesTests: XCTestCase {
         XCTAssertEqual((end[1] - Self.lat) / Self.my, 0, accuracy: 1)
         let two = try route(valid: [false, true, true], tags: ["left", "right", "right"]), g2 = try XCTUnwrap(TurnLanes.guide(route: two, step: 1))
         XCTAssertEqual(TurnLanes.block(route: two, guide: g2, toStep_m: 200)?.path, [])
+    }
+
+    /// The map paints the lanes the header marks, even where the corridor prefers one of them.
+    func testVioletLanesAreTheUsableOnes() throws {
+        let r = try route(valid: [false, true, true], tags: ["left", "right", "right"], preferred: [false, false, true])
+        let g = try XCTUnwrap(TurnLanes.guide(route: r, step: 1))
+        XCTAssertEqual(try XCTUnwrap(TurnLanes.block(route: r, guide: g, toStep_m: 200)).targets.count, 2)
     }
 
     func testACrosswalkCountsOnlyWhenTheRouteRunsOverIt() throws {

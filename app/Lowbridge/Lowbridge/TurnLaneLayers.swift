@@ -38,7 +38,10 @@ extension RouteModel {
 enum TurnLaneLayers {
     /// The one switch for lanes at city turns. They are drawn without a lane estimate, which the freeway lane stage never does
     /// (under 80% sure: no lanes). Set the default to false, or launch with `-cityTurnLanes NO`, to turn them off.
-    static var enabled: Bool { UserDefaults.standard.object(forKey: "cityTurnLanes") as? Bool ?? true }
+    static var enabled: Bool {
+        let d = UserDefaults.standard  // `bool(forKey:)` reads a launch argument's "NO", which is a string
+        return d.object(forKey: "cityTurnLanes") == nil || d.bool(forKey: "cityTurnLanes")
+    }
 
     static let source = "turn_lanes"
     /// The white arrow covers at most this much of the end of the path.
@@ -180,14 +183,24 @@ final class TurnLaneDriver {
         draw(style)
     }
 
+    /// The freeway lane stage fades the route's turn arrow back in when it ends: hide it again if a city turn's arrow is up.
+    func keepArrowHidden(_ map: MLNMapView) {
+        guard arrowHidden, let style = map.style else { return }
+        setArrow(style, hidden: true)
+    }
+
+    private func setArrow(_ style: MLNStyle, hidden: Bool) {
+        let v = NSExpression(forConstantValue: hidden ? 0 : 1)
+        for id in ["maneuver_casing", "maneuver"] { (style.layer(withIdentifier: id) as? MLNLineStyleLayer)?.lineOpacity = v }
+        (style.layer(withIdentifier: "maneuver_arrow") as? MLNSymbolStyleLayer)?.iconOpacity = v
+    }
+
     private func draw(_ style: MLNStyle) {
         TurnLaneLayers.fill(style, overlay?.block, dark: dark)
         let hide = (overlay?.block?.path.count ?? 0) > 1  // one white arrow at a time
         guard hide != arrowHidden else { return }
         arrowHidden = hide
-        let v = NSExpression(forConstantValue: hide ? 0 : 1)
-        for id in ["maneuver_casing", "maneuver"] { (style.layer(withIdentifier: id) as? MLNLineStyleLayer)?.lineOpacity = v }
-        (style.layer(withIdentifier: "maneuver_arrow") as? MLNSymbolStyleLayer)?.iconOpacity = v
+        setArrow(style, hidden: hide)
     }
 
     /// The follow camera's distance for the next `dt` seconds, blended toward the closer one while at a turn with lanes.

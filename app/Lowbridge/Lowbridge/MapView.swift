@@ -111,6 +111,7 @@ struct MapView: UIViewRepresentable {
         if let i = route.results.selected, i != old.results.selected, route.results.coords.indices.contains(i) { c.reveal(map, route.results.coords[i]) }
         c.turnLanes.update(map, route.turnLanes)  // before the lane stage, which fades the same turn arrow out
         c.lanes.update(map, route.lanes)
+        if route.lanes != old.lanes { c.turnLanes.keepArrowHidden(map) }
         if route.recenterTick != old.recenterTick { c.recenter(map) }
         if let p = route.follow { if p != old.follow { c.follow(map, p); c.lookForCrossing(map) } } else if old.follow != nil { c.unfollow(map) }
         c.penLayer.setEnabled(route.pen.enabled, map, onStroke: route.pen.onStroke)
