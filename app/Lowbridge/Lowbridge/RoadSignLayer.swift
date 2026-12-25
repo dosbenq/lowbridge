@@ -44,7 +44,7 @@ enum RoadSignLayer {  // called from MapLibre's delegate, on the main thread
     /// The signs for this fix (empty clears them). `focused`: the light drawn on its mast instead (`SignalLightAnimator`).
     static func update(_ style: MLNStyle, signs: [RoadWarning], focused: String?) {
         guard let src = style.source(withIdentifier: sourceID) as? MLNShapeSource else { return }
-        let features: [MLNPointFeature] = signs.filter { $0.placeKey != focused }.map { w in
+        let features: [MLNPointFeature] = LightFocus.smallSigns(signs, focused: focused).map { w in
             let f = MLNPointFeature()
             f.coordinate = CLLocationCoordinate2D(latitude: w.location.latitude, longitude: w.location.longitude)
             f.attributes = ["icon": "sign-" + w.kind.rawValue, "prio": 10 - MapSigns.priority(w.kind)]
@@ -106,6 +106,8 @@ struct LightFix: Equatable {
     private var link: CADisplayLink?
     private var focus: LightFocus?, last: LightPulse?
     private var shownAt = 0.0, phaseAt = 0.0, goneAt: Double?
+    private var drawn: LightPulse?  // what the layers hold now; nil on a new style
+    private var held: MLNTransition?  // the style's own transition, while the waiting breath has it off
 
     /// The source and layers on a freshly loaded style, above the signs. Everything starts invisible.
     static func install(_ style: MLNStyle, dark: Bool) {
@@ -164,6 +166,7 @@ struct LightFix: Equatable {
 
     /// A new style (Light/Dark, another look) has empty layers: put the light back.
     func restore() {
+        drawn = nil; held = nil  // a new style has its own layers and settings
         if let focus, goneAt == nil { place(focus) }
         draw()
     }
@@ -200,19 +203,40 @@ struct LightFix: Equatable {
             pulse = LightPulse.at(focus.phase, shown_s: now - shownAt, phase_s: now - phaseAt, still: still)
             last = pulse
         }
-        for (id, ring) in zip(Self.ringIDs, [pulse.disc, pulse.ripple1, pulse.ripple2]) {
-            guard let c = style.layer(withIdentifier: id) as? MLNCircleStyleLayer else { continue }
+        quiet(goneAt == nil && !still && focus.phase == .waiting, style)
+        // Only what changed is set: any set makes the map draw again.
+        let was = drawn.map { [$0.disc, $0.ripple1, $0.ripple2] }
+        for (i, (id, ring)) in zip(Self.ringIDs, [pulse.disc, pulse.ripple1, pulse.ripple2]).enumerated() {
+            guard ring != was?[i], let c = style.layer(withIdentifier: id) as? MLNCircleStyleLayer else { continue }
             c.circleRadius = NSExpression(forConstantValue: ring.radius)
             c.circleOpacity = NSExpression(forConstantValue: ring.fill)
             c.circleStrokeWidth = NSExpression(forConstantValue: ring.width)
             c.circleStrokeOpacity = NSExpression(forConstantValue: ring.stroke)
         }
-        if let mast = style.layer(withIdentifier: Self.mastID) as? MLNSymbolStyleLayer {
+        if pulse.opacity != drawn?.opacity || pulse.drop != drawn?.drop, let mast = style.layer(withIdentifier: Self.mastID) as? MLNSymbolStyleLayer {
             mast.iconOpacity = NSExpression(forConstantValue: pulse.opacity)
             mast.iconTranslation = NSExpression(forConstantValue: NSValue(cgVector: CGVector(dx: 0, dy: pulse.drop)))
         }
+        drawn = pulse
         // Reduce Motion: one still frame, so nothing has to keep ticking.
         if still && goneAt == nil { stop() }
+    }
+
+    /// While waiting at the light the map has nothing else to draw, so it should draw only the frames set here, at the slow rate
+    /// the breath needs. With the style's transitions on, each set keeps it drawing at 60 fps for the next 300 ms (and label
+    /// placement does the same), so both are off until the car pulls away.
+    private func quiet(_ on: Bool, _ style: MLNStyle) {
+        let fps: Float = on ? 15 : 30
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: on ? fps : 20, maximum: fps, preferred: fps)
+        guard on != (held != nil) else { return }
+        if on {
+            held = style.transition
+            style.transition = MLNTransition(duration: 0, delay: 0)
+        } else if let was = held {
+            style.transition = was
+            held = nil
+        }
+        style.performsPlacementTransitions = !on  // after `transition`: setting that turns these back on
     }
 }
 

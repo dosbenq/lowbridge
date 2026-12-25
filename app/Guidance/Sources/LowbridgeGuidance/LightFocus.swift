@@ -11,6 +11,16 @@ public struct LightFocus: Equatable {
     public var key: String  // `RoadWarning.placeKey`: the same light across reroutes and free-drive fixes
     public var location: GeoPoint
     public var phase: Phase
+
+    /// The signs to draw as small icons while the light `key` is on the mast: not that light, and not a signal less than
+    /// `LightFocusTracker.approach_m` past it, whose icon would sit behind the mast's head and read as a second lamp on it.
+    /// That one takes the mast as soon as this one is passed. `ws`: nearest first.
+    public static func smallSigns(_ ws: [RoadWarning], focused key: String?) -> [RoadWarning] {
+        guard let f = ws.first(where: { $0.placeKey == key }) else { return ws }
+        return ws.filter { w in
+            w.placeKey != key && !(w.kind == .signals && w.at_m > f.at_m && w.at_m - f.at_m < LightFocusTracker.approach_m)
+        }
+    }
 }
 
 public struct LightFocusTracker {

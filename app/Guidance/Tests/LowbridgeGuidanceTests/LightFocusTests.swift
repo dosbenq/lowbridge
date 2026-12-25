@@ -37,6 +37,13 @@ final class LightFocusTests: XCTestCase {
         XCTAssertNil(j.update(lights, traveled_m: 225, speed_mps: 10))
     }
 
+    func testSmallSignsLeaveOutTheFocusedLightAndOneHiddenBehindItsMast() {
+        let ws = [w(.signals, 100), w(.stop, 160), w(.signals, 220), w(.signals, 400)]
+        XCTAssertEqual(LightFocus.smallSigns(ws, focused: nil), ws)
+        XCTAssertEqual(LightFocus.smallSigns(ws, focused: ws[0].placeKey), [ws[1], ws[3]])  // the stop sign stays
+        XCTAssertEqual(LightFocus.smallSigns(ws, focused: ws[2].placeKey), [ws[0], ws[1], ws[3]])  // 180 m past it: drawn
+    }
+
     func testNoSignalsNoFocus() {
         var t = LightFocusTracker()
         XCTAssertNil(t.update([w(.stop, 50)], traveled_m: 0, speed_mps: 0))
