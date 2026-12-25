@@ -332,9 +332,10 @@ struct MapView: UIViewRepresentable {
                 map.addSubview(v)
                 puck = v
                 map.userTrackingMode = .none
-                // while guiding the top belongs to the turn card and the Beginner card under it: the compass sits above the time bar
+                // while guiding the top belongs to the turn card and the Beginner card under it: the compass sits above the time bar,
+                // clear of the speaker, Recenter and the map credits
                 map.compassViewPosition = .bottomRight
-                map.compassViewMargins = CGPoint(x: 14, y: 200)
+                map.compassViewMargins = CGPoint(x: 14, y: 230)
                 map.maximumZoomLevel = Self.guidanceMaxZoom
                 if let style = map.style { setRouteWidth(style, Self.guidingWidth); setDrivingMap(style, !route.onFoot) }
                 map.setContentInset(UIEdgeInsets(top: map.bounds.height * 0.35, left: 0, bottom: 0, right: 0), animated: false, completionHandler: nil)
