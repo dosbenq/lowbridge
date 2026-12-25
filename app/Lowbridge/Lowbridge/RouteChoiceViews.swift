@@ -1,4 +1,6 @@
+import CoreLocation
 import LowbridgeEngine
+import LowbridgeGuidance
 import SwiftUI
 
 /// NAV-22 (US-31): the route-choice block of the route panel: when to leave, the avoid chips, one card per route and, under them, the
@@ -60,7 +62,7 @@ struct RouteChoiceBlock: View {
     }
 }
 
-/// One card per route: time, arrival, distance and how it differs from the fastest; tap to choose.
+/// One card per route, side by side: the time large, then distance, arrival and how it differs from the fastest; tap to choose.
 private struct RouteCard: View {
     var model: RouteModel
     let index: Int
@@ -69,19 +71,61 @@ private struct RouteCard: View {
     var body: some View {
         let on = index == model.selected
         let extra = RouteChoiceBlock.minutes(route.duration_s) - RouteChoiceBlock.minutes(model.routes[safe: fastest]?.duration_s ?? route.duration_s)
+        let kind = index == 0 && model.calmTradeoff?.chosen == "calm" ? "Easier roads" : index == fastest ? "Fastest" : extra > 0 ? "+\(extra) min" : "Same time"
         Button { model.choose(index); model.fitChoices() } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(RoutePanel.duration(route.duration_s)).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                HStack(spacing: 4) {
+                    Text(RoutePanel.duration(route.duration_s)).font(Theme.Text.cardTime).lineLimit(1).minimumScaleFactor(0.6)
+                        .foregroundStyle(on ? Theme.go.color : .primary)
+                    Spacer(minLength: 0)
+                    if on { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.go.color).accessibilityHidden(true) }
+                }
                 Text("\(RoutePanel.distance(route.distance_m)) · \(model.arrival(of: route).formatted(date: .omitted, time: .shortened))").font(.caption).lineLimit(1)
-                Text(index == 0 && model.calmTradeoff?.chosen == "calm" ? "Easier roads" : index == fastest ? "Fastest" : extra > 0 ? "+\(extra) min" : "Same time").font(.caption).foregroundStyle(.secondary)
+                Text(kind).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(8)
-            .background(on ? Theme.go.color.opacity(0.18) : Color.secondary.opacity(0.08), in: .rect(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? Theme.go.color : .clear, lineWidth: 1.5))
+            .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            .background(on ? Theme.go.color.opacity(0.1) : .clear, in: .rect(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(on ? Theme.go.color : Theme.panelStroke.color, lineWidth: on ? 2 : 1.5))
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("route-card-\(index)")
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The hard moment of the route, before Start (`HardMoment`, app/Guidance): a small sketch of which side it leaves on, and two lines.
+struct HardMomentRow: View {
+    var moment: HardMoment
+    var body: some View {
+        HStack(spacing: 12) {
+            sketch.frame(width: 72, height: 72).background(Theme.panelInset.color, in: .rect(cornerRadius: 14, style: .continuous)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(moment.title).font(Theme.Text.tile)
+                Text(moment.text(distance: RoutePanel.distance(moment.after_m))).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("hard-moment")
+    }
+
+    /// A schematic, not the road's shape: the road, and the violet way off it on the side the lanes say.
+    private var sketch: some View {
+        Canvas { ctx, size in
+            let w = size.width, h = size.height, left = moment.side == "left"
+            let x = { (share: Double) in w * (left ? 1 - share : share) }
+            var road = Path()
+            road.addRect(CGRect(x: w * 0.32, y: 0, width: w * 0.36, height: h))
+            ctx.fill(road, with: .color(Theme.laneAsphalt.color))
+            var way = Path()
+            way.move(to: CGPoint(x: x(0.57), y: h * 0.96))
+            way.addLine(to: CGPoint(x: x(0.57), y: h * 0.62))
+            if moment.side == "middle" { way.addLine(to: CGPoint(x: x(0.57), y: h * 0.16)) }
+            else { way.addQuadCurve(to: CGPoint(x: x(0.88), y: h * 0.18), control: CGPoint(x: x(0.57), y: h * 0.32)) }
+            ctx.stroke(way, with: .color(Theme.go.color), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
+        }
     }
 }
 
@@ -191,6 +235,31 @@ struct DepartSheet: View {
         case .arrive: model.tripTime = .arriveBy(date)
         }
     }
+}
+
+extension RouteModel {
+    /// The time on each route's own stretch of the map, while one is being chosen. A long trip's first stretch has none: its time is
+    /// only part of the trip.
+    var timeLabels: [MapView.TimeLabel] {
+        guard !navigating, !searching, stretch == nil, let chosen = route else { return [] }
+        let shown = routes.indices.contains(selected) ? routes : [chosen]
+        let index = routes.indices.contains(selected) ? selected : 0
+        let key = "\(routeID)-\(index)-" + shown.map { "\(Int($0.duration_s))" }.joined(separator: ",")
+        if TimeLabelCache.key == key { return TimeLabelCache.labels }
+        let lines = shown.map(\.geometry.coordinates)
+        TimeLabelCache.labels = lines.indices.compactMap { i in
+            RouteLabel.point(lines[i], apartFrom: lines.indices.filter { $0 != i }.map { lines[$0] }).map {
+                MapView.TimeLabel(index: i, coordinate: CLLocationCoordinate2D(latitude: $0[1], longitude: $0[0]),
+                                  text: RoutePanel.duration(shown[i].duration_s), selected: i == index)
+            }
+        }
+        TimeLabelCache.key = key
+        return TimeLabelCache.labels
+    }
+}
+
+@MainActor private enum TimeLabelCache {
+    static var key = "", labels: [MapView.TimeLabel] = []
 }
 
 private extension Array { subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil } }

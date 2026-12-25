@@ -73,6 +73,8 @@ enum Theme {
     static let shieldInk = Token(light: "#1F1F1F", dark: "#1F1F1F")
     /// A mapped pedestrian crossing, drawn as bars on the driving map: darker than a white street by day, white paint at night.
     static let crosswalk = Token(light: "#8E97A6", dark: "#C9D2DE")
+    /// The time in a route's bubble on the map, for a route not chosen.
+    static let bubbleInk = Token(light: "#151832", dark: "#E1E3FF")
     /// End, on the bar: pale red with red ink.
     static let endFill = Token(light: "#FFEBEE", dark: "#452335")
     static let endInk = Token(light: "#C22035", dark: "#FF919E")
@@ -189,6 +191,8 @@ struct DriveButtonStyle: ButtonStyle {
     var fill = Theme.goFill
     /// Stretched across the card.
     var wide = false
+    /// A rounded rectangle instead of a capsule.
+    var radius: CGFloat?
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.Text.cue)
@@ -197,7 +201,7 @@ struct DriveButtonStyle: ButtonStyle {
             .foregroundStyle(.white)
             .padding(.horizontal, 20)
             .frame(minHeight: Theme.Size.driveButton)
-            .background(fill.color.opacity(configuration.isPressed ? 0.8 : 1), in: .capsule)
+            .background(fill.color.opacity(configuration.isPressed ? 0.8 : 1), in: .rect(cornerRadius: radius ?? Theme.Size.driveButton, style: .continuous))
     }
 }
 

@@ -10,10 +10,17 @@ struct MapView: UIViewRepresentable {
     var route = RouteOverlay()
     var landmarkStage = Landmarks.Stage.overview  // LB-074, only used with `-landmarks YES`
 
+    /// A route's time, shown on its own stretch of the line while routes are compared.
+    struct TimeLabel: Equatable {
+        var index: Int, coordinate: CLLocationCoordinate2D, text: String, selected: Bool
+        static func == (a: Self, b: Self) -> Bool { a.index == b.index && a.text == b.text && a.selected == b.selected }
+    }
+
     /// What the map shows of the route; `version` changes when line or pins change.
     struct RouteOverlay {
         var line: [CLLocationCoordinate2D] = [], start: CLLocationCoordinate2D?, end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = []
         var alts: [(index: Int, line: [CLLocationCoordinate2D])] = []  // alternative routes, drawn muted; tap one to choose it
+        var times: [TimeLabel] = []
         var signs: [RoadWarning] = []  // LB-099: road signs and lights ahead on the route (empty in the lane stage)
         var country = "US"
         var lightFix: LightFix?  // where the car is, for the animated traffic light (RoadSignLayer.swift)
@@ -106,7 +113,7 @@ struct MapView: UIViewRepresentable {
         c.landmarks?.dark = c.night
         let old = c.route
         c.route = route
-        if old.version != route.version, let style = map.style { c.drawRoute(style) }
+        if old.version != route.version || old.times != route.times, let style = map.style { c.drawRoute(style) }
         if old.results.version != route.results.version, let style = map.style { ResultPins.draw(style, route.results) }
         if let i = route.results.selected, i != old.results.selected, route.results.coords.indices.contains(i) { c.reveal(map, route.results.coords[i]) }
         if c.turnLanes.update(map, route.turnLanes), let style = map.style { c.drawRoute(style) }  // before the lane stage, which fades the same turn arrow out
@@ -190,6 +197,7 @@ struct MapView: UIViewRepresentable {
             guard let map = g.view as? MLNMapView, !route.pen.enabled else { return }
             let p = g.location(in: map), box = CGRect(x: p.x - 16, y: p.y - 16, width: 32, height: 32)
             if let i = map.visibleFeatures(in: box, styleLayerIdentifiers: [ResultPins.layer]).first?.attribute(forKey: "index") as? Int { route.onResult(i); return }
+            if let i = map.visibleFeatures(in: box, styleLayerIdentifiers: ["route_time"]).first?.attribute(forKey: "index") as? Int { route.onChoose(i); return }
             if let i = map.visibleFeatures(in: box, styleLayerIdentifiers: ["route_alt"]).first?.attribute(forKey: "index") as? Int { route.onChoose(i); return }
             route.onTap(map.tapTarget(at: p))  // NAV-21: a POI, building or road opens the place card
         }
@@ -269,7 +277,8 @@ struct MapView: UIViewRepresentable {
 
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
-            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments, pin: route.pin, slow: route.slow, cut: turnLanes.cut)
+            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments, pin: route.pin, slow: route.slow,
+                              cut: turnLanes.cut, times: route.times, dark: night)
         }
 
         func mapView(_ map: MLNMapView, viewFor annotation: MLNAnnotation) -> MLNAnnotationView? {
