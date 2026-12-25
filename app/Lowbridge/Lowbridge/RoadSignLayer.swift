@@ -194,6 +194,7 @@ struct LightFix: Equatable {
     private func draw() {
         guard let focus, let style = map?.style else { return stop() }
         let now = CACurrentMediaTime(), still = UIAccessibility.isReduceMotionEnabled
+        let fading = goneAt != nil  // read now: the last frame of a fade clears `goneAt` below
         let pulse: LightPulse
         if let goneAt {
             // With no frame drawn yet there is nothing to fade: the first instant of an approach is invisible.
@@ -203,7 +204,7 @@ struct LightFix: Equatable {
             pulse = LightPulse.at(focus.phase, shown_s: now - shownAt, phase_s: now - phaseAt, still: still)
             last = pulse
         }
-        quiet(goneAt == nil && !still && focus.phase == .waiting, style)
+        quiet(!fading && !still && focus.phase == .waiting, style)
         // Only what changed is set: any set makes the map draw again.
         let was = drawn.map { [$0.disc, $0.ripple1, $0.ripple2] }
         for (i, (id, ring)) in zip(Self.ringIDs, [pulse.disc, pulse.ripple1, pulse.ripple2]).enumerated() {
