@@ -217,6 +217,30 @@ final class DriveTests: LowbridgeUITestCase {
     }
 }
 
+final class BeginnerTests: LowbridgeUITestCase {
+    /// ND-2: a Beginner's drive shows the picture card at the hard moments, and the speaker button has its third state, sounds only.
+    /// The car is paused while the button is tapped, so nothing is due and nothing is heard.
+    func testCardAndSpeakerButton() {
+        launch(["-route", Self.drive, "-simDrive", "1", "-simSpeed", "2", "-driverLevel", "beginner", "-voiceSoundsOnly", "NO"])
+        waitStatus(["navigating=1", "sim=1"], timeout: 120)
+        let card = app.descendants(matching: .any)["coach-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 120), "no picture card on the drive")
+        app.buttons["Pause"].tap()
+        shot("beginner-card")
+        XCTAssertTrue(card.exists, "the card stays while the car stands")
+        XCTAssertFalse(card.label.isEmpty, "the card reads itself out")
+        let speaker = app.buttons["sound-mode"]
+        XCTAssertEqual(speaker.value as? String, "All sound off")
+        for state in ["Voice and sounds", "Sounds only", "All sound off"] {
+            speaker.tap()
+            XCTAssertTrue(speaker.waitFor(timeout: 5) { $0 == state }, "after the tap: \(speaker.value ?? "")")
+        }
+        app.buttons["End"].tap()
+        waitStatus(["navigating=0"], timeout: 15)
+        XCTAssertFalse(card.exists, "the card is gone with the drive")
+    }
+}
+
 final class DiagnosticsTests: LowbridgeUITestCase {
     /// 7. About > Send diagnostics: a report with versions and counters, a share button, and nothing shaped like a coordinate,
     /// even after a route was planned (the app knew positions then). Nothing is requested from the network (the servers are dead).
