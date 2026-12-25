@@ -86,7 +86,6 @@ struct MapScreen: View {
                     landmarkStage: landmarkStage)
                 .ignoresSafeArea()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
-                .overlay(alignment: .top) { if model.navigating { StatusScrim() } }  // map labels do not collide with the clock
                 .overlay { if model.navigating { CoachGlow(player: model.voice.player) } }  // under the cards, over the map
                 .overlay(alignment: .top) { topControls }
                 .overlay(alignment: .bottom) { bottomControls }
@@ -134,10 +133,9 @@ extension MapScreen {
     @ViewBuilder fileprivate var topControls: some View {
         if model.navigating {
             VStack(alignment: .leading, spacing: 8) {
-                ManeuverCard(model: model)  // with the one thing under it: lane move, Look for, road warning (LB-041) or next light (LB-099)
-                if showFPS { fpsButton }
+                ManeuverCard(model: model)  // with the one thing under it: lane move, picture card, road warning (LB-041) or next light (LB-099)
+                if showFPS { fpsButton.padding(.horizontal, 12) }
             }
-            .padding(.horizontal, 12)
         } else if walk.walking {
             WalkStepCard(walk: walk).padding(.horizontal, 12)
         } else {
@@ -185,11 +183,16 @@ extension MapScreen {
                         SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12)
                     }
                     Spacer(minLength: 8)
-                    if model.navigating && freeCamera {  // LB-097: bottom-right, in the same row, clear of the card and the warning chip
-                        RecenterButton { recenterTick += 1; freeCamera = false }.padding(.trailing, 12)
+                    if model.navigating {  // the speaker, and LB-097's Recenter above it: bottom-right, clear of the card and the warning chip
+                        VStack(alignment: .trailing, spacing: 8) {
+                            if freeCamera { RecenterButton { recenterTick += 1; freeCamera = false } }
+                            GuidanceSoundButton(model: model)
+                        }
+                        .padding(.trailing, 12)
                     }
                     if model.freeDrive { FreeDriveButton(model: model).padding(.trailing, 12) }  // LB-046: while on, to end or mute it (it starts from the menu)
                 }
+                .overlay(alignment: .bottom) { if let road = model.currentRoad { CurrentRoadPill(name: road) } }
             }
             if let n = picker.note { Text(n).font(Theme.Text.secondary).padding(8).background(.ultraThinMaterial, in: .capsule).padding(.horizontal, 8) }
             if homeIdle && search == nil && model.start != nil {  // "From here" with no destination yet: say so, and let it be undone
@@ -214,7 +217,7 @@ extension MapScreen {
                           walk: { results.start(.init(title: "Walk to", symbol: "figure.walk", tint: Theme.catWalk, queries: [], walk: true)) })
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { homeHeight = $0 }
             } else if model.navigating || model.route != nil || model.destination != nil || model.busy || model.error != nil || model.addingStop || model.isPreparing {
-                RoutePanel(model: model, screenHeight: screenHeight).padding(.horizontal, model.route != nil && !model.navigating ? 0 : 8)
+                RoutePanel(model: model, screenHeight: screenHeight).padding(.horizontal, model.route != nil || model.navigating ? 0 : 8)
             }
         }
     }
@@ -249,15 +252,27 @@ extension MapScreen {
     }
 }
 
-/// A soft band under the status bar while navigating, fading into the map.
-private struct StatusScrim: View {
+/// The road being driven, under the car.
+private struct CurrentRoadPill: View {
+    var name: String
     var body: some View {
-        LinearGradient(stops: [.init(color: Theme.panel.color.opacity(0.92), location: 0), .init(color: Theme.panel.color.opacity(0.8), location: 0.6), .init(color: .clear, location: 1)],
-                       startPoint: .top, endPoint: .bottom)
-            .frame(height: 72)
-            .ignoresSafeArea(edges: .top)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        Text(name).font(Theme.Text.tile).lineLimit(1).truncationMode(.tail)
+            .padding(.horizontal, 14).padding(.vertical, 7)
+            .background(Theme.panel.color, in: .rect(cornerRadius: 12))
+            .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
+            .frame(maxWidth: 130)  // between the speed sign and the speaker
+            .accessibilityLabel("On \(name)")
+            .accessibilityIdentifier("current-road")
+    }
+}
+
+extension RouteModel {
+    /// The road the car is on: the one the last maneuver led onto. nil when unnamed, off the route or arrived.
+    var currentRoad: String? {
+        guard navigating, !rerouting, !arrivalSession.latched, let p = progress, !p.arrived, p.offset_m < 30,
+              let ms = route?.maneuvers, p.step > 0, p.step <= ms.count else { return nil }
+        let road = ms[p.step - 1].road
+        return road.isEmpty ? nil : road
     }
 }
 

@@ -4,7 +4,7 @@ import SwiftUI
 /// Each color has a Light and a Dark value and follows the iPhone's appearance live (SwiftUI and UIKit resolve
 /// it from the trait collection; the map style gets the matching hex from `Token.hex(dark:)`).
 ///
-/// Color means one thing: blue is where to go, amber is act now or look for, red is stop or danger. On the
+/// Color means one thing: violet is where to go, amber is act now or look for, red is stop or danger. On the
 /// driving screens green appears only on road signs and a Beginner's turn signal arrow; the Home tiles and result pins give each kind of place its own
 /// badge color, always with its name and a symbol. Every cue also carries text or an arrow, never color alone.
 /// Views never write a color literal: add a token here instead.
@@ -27,9 +27,9 @@ enum Theme {
     }
 
     /// Where to go: the route, the selected choice, primary buttons.
-    static let go = Token(light: "#1250E6", dark: "#6FA2FF")
+    static let go = Token(light: "#4938E8", dark: "#AAA4FF")
     /// Fills for driving buttons with white text: same in both appearances so the text keeps 4.5:1.
-    static let goFill = Token(light: "#1457F0", dark: "#1F63FF")
+    static let goFill = Token(light: "#4938E8", dark: "#5446E0")
     static let stopFill = Token(light: "#D93A40", dark: "#D93A40")
     /// Act now: lane changes, warnings, stops on the route.
     static let act = Token(light: "#B45F06", dark: "#FFB347")
@@ -55,8 +55,23 @@ enum Theme {
     static let laneMarking = Token(light: "#FFFFFF", dark: "#C9D2DE")
     static let laneDash = Token(light: "#FFFFFF", dark: "#AAB3C2")
     static let laneYellow = Token(light: "#F2C230", dark: "#D9B45A")
-    static let laneTarget = Token(light: "#1F62E0", dark: "#4C8DFF")
-    static let laneChevron = Token(light: "#FFFFFF", dark: "#BFD6FF")
+    static let laneTarget = Token(light: "#4938E8", dark: "#6C63F5")
+    static let laneChevron = Token(light: "#FFFFFF", dark: "#D9D6FF")
+    /// The white turn arrow along the lane to be in (lane stage).
+    static let laneTurnArrow = Token(light: "#FFFFFF", dark: "#E3E4FA")
+
+    /// The header of the driving screen: dark navy in both appearances, the maneuver in light violet on it.
+    static let driveHeader = Token(light: "#141936", dark: "#10132B")
+    static let driveHeaderInk = Token(light: "#FFFFFF", dark: "#E3E4FA")
+    static let driveGlow = Token(light: "#AFAAFF", dark: "#AAA4FF")
+    /// Lanes not to use, on the header.
+    static let driveLaneIdle = Token(light: "#979DBB", dark: "#8F95B3")
+    /// The "Look for" line under the header: amber paper by day, amber on brown at night.
+    static let lookLine = Token(light: "#FFEBAF", dark: "#4A361F")
+    static let lookLineInk = Token(light: "#452A08", dark: "#FFDA92")
+    /// End, on the bar: pale red with red ink.
+    static let endFill = Token(light: "#FFEBEE", dark: "#452335")
+    static let endInk = Token(light: "#C22035", dark: "#FF919E")
     static let laneSignArrow = Token(light: "#FFFFFF", dark: "#E8EEF5")
     static let laneGore = Token(light: "#C9CED6", dark: "#151A24")
 
@@ -86,18 +101,18 @@ enum Theme {
     static let puckRing = Token(light: "#FFFFFF", dark: "#0B1220")
 
     /// Route line on the map (gradient start, middle, end; casing; glow), handed to the style JSON.
-    static let routeStart = Token(light: "#1E88FF", dark: "#3D9BFF")
-    static let routeMid = Token(light: "#1A73F0", dark: "#3A8BFF")
-    static let routeEnd = Token(light: "#2F5BE8", dark: "#4F7BFF")
-    static let routeCasing = Token(light: "#0F4DB0", dark: "#06122E")
+    static let routeStart = Token(light: "#5548F0", dark: "#7269F7")
+    static let routeMid = Token(light: "#4938E8", dark: "#6C63F5")
+    static let routeEnd = Token(light: "#4938E8", dark: "#6C63F5")
+    static let routeCasing = Token(light: "#2E22AE", dark: "#17134A")
     /// The stretch of the route on which a Beginner slows down, and the chevrons on it.
     static let routeSlow = Token(light: "#FFB020", dark: "#FFB020")
     static let routeSlowMark = Token(light: "#6E3800", dark: "#6E3800")
-    static let routeGlow = Token(light: "#60A5FA", dark: "#38BDF8")
+    static let routeGlow = Token(light: "#8F88FF", dark: "#AAA4FF")
     static let routeAlt = Token(light: "#CBD5E1", dark: "#64748B")
     static let routeAltCasing = Token(light: "#64748B", dark: "#0F172A")
     static let maneuverLine = Token(light: "#FFFFFF", dark: "#FFFFFF")
-    static let maneuverCasing = Token(light: "#172554", dark: "#172554")
+    static let maneuverCasing = Token(light: "#2E22AE", dark: "#221A6E")
     static let stopDot = Token(light: "#F59E0B", dark: "#F59E0B")
     static let routeEndDot = Token(light: "#6366F1", dark: "#6366F1")
     static let startDot = Token(light: "#FFFFFF", dark: "#FFFFFF")
@@ -159,6 +174,8 @@ enum Theme {
         static let cardRadius: CGFloat = 16
         /// The top corners of a bottom sheet.
         static let sheetRadius: CGFloat = 30
+        /// The bottom corners of the driving header.
+        static let headerRadius: CGFloat = 27
         static let laneCell = CGSize(width: 30, height: 30)
     }
 }
