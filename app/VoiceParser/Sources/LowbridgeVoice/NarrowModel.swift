@@ -74,7 +74,12 @@ public struct FoundationTripModel: TripModel {
     public func answer(for sentence: PreparedSentence) async throws -> ModelAnswer {
         if case .unavailable(let r) = Self.status { throw VoiceParseError.modelUnavailable(r) }
         let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: Self.instructions + Self.destinationHint)
-        let trip = try await session.respond(to: sentence.prompt, generating: NTripNoWhere.self, options: GenerationOptions(samplingMode: .greedy)).content
+        #if compiler(>=6.4)  // Xcode 27 renamed the argument; GitHub's runners build with Xcode 26
+        let options = GenerationOptions(samplingMode: .greedy)
+        #else
+        let options = GenerationOptions(sampling: .greedy)
+        #endif
+        let trip = try await session.respond(to: sentence.prompt, generating: NTripNoWhere.self, options: options).content
         func place(_ w: String, _ k: NKind, _ c: GCategory) -> ModelPlace { ModelPlace(words: w, kind: Self.kind(k), category: c.rawValue) }
         return ModelAnswer(destination: place(trip.destination.words, trip.destination.kind, trip.destination.category),
                            stops: trip.stops.map { ModelStop(place($0.words, $0.kind, $0.category), where_: .onTheWay) })
