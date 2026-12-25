@@ -34,7 +34,7 @@ public struct MomentCoach {
 
     public static let readyBefore_s = 9.0, lookBefore_s = 5.0, earlyReady_s = 14.0, earlyLook_s = 7.0
     public static let lightsApart_s = 20.0      // between the sounds of two lights driven straight through
-    public static let samePlace_s = 90.0        // a reroute through the same place soon after does not say it again
+    public static let samePlace_s = 25.0        // a reroute just before a place does not say it again; coming back round the block does
     public static let planWaits_s = 6.0, distanceWaits_s = 3.0  // a prompt that names a distance is soon wrong
     public static let missedCard_s = 4.5
     static let standing_mps = 0.7, moving_mps = 1.5
@@ -178,6 +178,7 @@ public struct MomentCoach {
         // Two turns close together leave no room for "get ready": the look line then says which way first.
         let order = done[i].ordered || level != .beginner ? nil : scripts[i].order, checks = scripts[i].look
         done[i].look = true; done[i].ready = true; tell(i, now)
+        laneLook = nil  // the same mirror check, or a nearer thing to look at
         show(i, .checks(checks, scripts[i].picture))
         if slowZone == nil, level == .beginner, moments[i].slows { slowZone = (moments[i].at_m - d)...moments[i].at_m }
         return Cue(beat: .look, sound: checks[0].side.sound, line: audible(i, ([order].compactMap { $0 } + checks.map(\.words)).joined(separator: " ")), checks: checks, d_m: d)

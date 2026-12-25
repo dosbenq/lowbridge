@@ -51,6 +51,7 @@ public struct DriveMoment: Equatable {
     public var slight = false            // "Bear right", not "Turn right"
     public var endOfRoad = false         // a T: nobody comes from ahead
     public var roundaboutExit: Int?
+    public var exitNumber = ""           // as on the sign: "33A-B"
     public var inNYC = false
     public var place: String             // where on the ground, to know the same place on another route
     public init(kind: Kind, at_m: Double, step: Int? = nil, place: String = "") { self.kind = kind; self.at_m = at_m; self.step = step; self.place = place }
@@ -76,7 +77,7 @@ public struct DriveMoment: Equatable {
             d.control = here.contains { $0.kind == .signals } ? .light : here.first { $0.kind == .stop }.map { $0.detail == "all" ? .allWay : .stop }
                 ?? (here.contains { $0.kind == .giveWay } ? .yield : .none)
             d.endOfRoad = m.instruction.hasPrefix("At the end of the road")
-            d.roundaboutExit = m.roundabout_exit
+            d.roundaboutExit = m.roundabout_exit; d.exitNumber = m.exit_ref
             d.inNYC = Coaching.inNewYorkCity(latitude: m.location.lat, longitude: m.location.lon)
             out.append(d)
         }
@@ -175,7 +176,8 @@ public struct CoachScript: Equatable {
             look = [CoachCheck("Look left.", "Look left", .left), CoachCheck("Yield to the circle.", "Yield to the circle", .both)]; picture = .circle
         case .exit:
             order = "Take the exit."
-            ready = Ready(sound: .ready, line: "Your exit is next. Signal \(way).", card: .act(left ? .signalLeft : .signalRight, title: "Signal \(way)", note: "Your exit is next"))
+            let which = m.exitNumber.isEmpty ? "Your exit is next" : "Exit \(m.exitNumber) is next"
+            ready = Ready(sound: .ready, line: VoicePrompt.speakable("\(which). Signal \(way)."), card: .act(left ? .signalLeft : .signalRight, title: "Signal \(way)", note: which))
             look = Self.shoulder(left ? .left : .right); picture = left ? .shoulderLeft : .shoulderRight
         case .ramp:
             ready = Ready(sound: .ready, line: "Take the ramp\(at).", card: .act(left ? .signalLeft : .signalRight, title: "Signal \(way)", note: "Take the ramp"))

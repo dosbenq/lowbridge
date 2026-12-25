@@ -122,8 +122,8 @@ final class MomentCoachTests: XCTestCase {
         XCTAssertEqual(c.card, CoachScript.missedCard)  // stays long enough to read
         XCTAssertNil(c.update(traveled_m: 910, speed_mps: 11, now: 20, speaking: false).cue)
         XCTAssertNil(c.card)
-        c.follow(route: 3, now: 200, moments: [m])      // much later it is a new visit
-        XCTAssertNotNil(c.update(traveled_m: 910, speed_mps: 11, now: 200, speaking: false).cue)
+        c.follow(route: 3, now: 60, moments: [m])       // round the block and back: a new visit
+        XCTAssertNotNil(c.update(traveled_m: 910, speed_mps: 11, now: 60, speaking: false).cue)
     }
 
     func testNoNewRouteStillTakesTheMissedCardDown() {  // offline: every fix stays off the route

@@ -17,7 +17,7 @@ final class CoachScriptTests: XCTestCase {
         var out: [DriveMoment] = []
         let kinds: [DriveMoment.Kind] = [.turn, .uTurn, .roundabout, .exit, .ramp, .merge, .split, .stop, .yield, .light, .rail, .school, .bump]
         for k in kinds { for side in [CoachSide.left, .right] { for c in [DriveMoment.Control.none, .light, .stop, .allWay, .yield] { for flags in 0..<8 {
-            var m = moment(k, side, c); m.slight = flags & 1 != 0; m.endOfRoad = flags & 2 != 0; m.inNYC = flags & 4 != 0; m.roundaboutExit = flags == 0 ? nil : flags
+            var m = moment(k, side, c); m.slight = flags & 1 != 0; m.endOfRoad = flags & 2 != 0; m.inNYC = flags & 4 != 0; m.roundaboutExit = flags == 0 ? nil : flags; m.exitNumber = flags & 1 == 0 ? "" : "133A-B"
             out.append(m)
         } } } }
         return out
@@ -67,6 +67,9 @@ final class CoachScriptTests: XCTestCase {
         XCTAssertEqual(CoachScript(moment(.stop, .both, .allWay)).standing?.line, "Look left. Right. And left again.")
         XCTAssertEqual(look(moment(.turn, .left, .stop)), "Stop fully. Look left, right, and left again.")  // the sign's order, whichever way the car goes on
         XCTAssertEqual(ready(moment(.exit, .right)), "Your exit is next. Signal right.")
+        var exit = moment(.exit, .right); exit.exitNumber = "33A-B"  // the number is what the signs show
+        XCTAssertEqual(ready(exit), "Exit 33 A through B is next. Signal right.")
+        XCTAssertEqual(CoachScript(exit).ready?.card, .act(.signalRight, title: "Signal right", note: "Exit 33A-B is next"))
         XCTAssertEqual(look(moment(.exit, .right)), "Mirror. Then over your shoulder.")
         XCTAssertEqual(ready(moment(.merge)), "Merging soon. Signal, and match their speed.")
         XCTAssertEqual(look(moment(.rail)), "Look both ways. Never stop on the tracks.")
