@@ -147,7 +147,7 @@ extension MapScreen {
                         .id(s.id)
                 } else if homeIdle || (results.active && picker.current == nil && model.route == nil && !model.addingStop) {
                     HStack(alignment: .top) {
-                        DrivingHelpButton { showHelp = true }
+                        BrandPill()
                         if showFPS { fpsButton }
                         Spacer(minLength: 8)
                         mapMenu
@@ -218,7 +218,8 @@ extension MapScreen {
             } else if homeIdle {
                 HomeSheet(model: model, voice: voice, search: { search = $0 },
                           browse: { c in results.start(.init(title: c.title, symbol: c.symbol, tint: c.tint, queries: c.queries)) }, planTrip: { trip.open() },
-                          walk: { results.start(.init(title: "Walk to", symbol: "figure.walk", tint: Theme.catWalk, queries: [], walk: true)) })
+                          walk: { results.start(.init(title: "Walk to", symbol: "figure.walk", tint: Theme.catWalk, queries: [], walk: true)) },
+                          help: { showHelp = true })
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { homeHeight = $0 }
             } else if model.navigating || model.route != nil || model.destination != nil || model.busy || model.error != nil || model.addingStop || model.isPreparing {
                 RoutePanel(model: model, screenHeight: screenHeight).padding(.horizontal, model.route != nil || model.navigating ? 0 : 8)
