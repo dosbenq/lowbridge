@@ -109,6 +109,15 @@ struct MapView: UIViewRepresentable {
         if route.marker != old.marker { ApproxPositionLayer.update(map, route.marker) }  // NAV-17
         if route.homeTick != old.homeTick { c.centred = false }
         c.centreOnUser(map)
+        // Free drive with the Home sheet up: the followed car sits in the part of the map the sheet leaves free, not under it.
+        // Set before tracking starts below. Guidance sets its own inset, and a route, results or a place do their own framing.
+        let cover = route.followUser && !route.onFoot && route.line.isEmpty && route.results.coords.isEmpty && route.pin == nil ? route.bottomCover : 0
+        if route.follow != nil {
+            c.freeCover = 0  // guidance has taken the inset over
+        } else if cover != c.freeCover {
+            c.freeCover = cover
+            map.setContentInset(UIEdgeInsets(top: 0, left: 0, bottom: cover, right: 0), animated: false, completionHandler: nil)
+        }
         if route.onFoot != old.onFoot { map.compassViewMargins = CGPoint(x: 14, y: route.onFoot ? 120 : 68) }  // below the walk's step card
         VehicleUserLocationView.setDriving(route.followUser && !route.onFoot)  // the car only while driving; an arrow when idle
         VehicleUserLocationView.setGuiding(route.follow != nil || route.marker != nil)  // then the system dot is the small raw-fix dot
@@ -138,6 +147,7 @@ struct MapView: UIViewRepresentable {
         private var phase = "", benchStarted = false
         private var pinch: PinchBench?, reload: ReloadBench?
         var puck: VehicleMarkerView?
+        var freeCover: CGFloat = 0  // the bottom inset free drive set
         static let freeMaxZoom = 19.0, guidanceMaxZoom = 21.0  // the lane camera needs more than 19
         private var lastFix = 0.0
         /// LB-097: follow or free camera. The lane stage camera (LB-068) is part of `follow(_:_:)`, so it stops with it;
