@@ -1,6 +1,7 @@
 import LowbridgeGuidance
 import MapLibre
 import SwiftUI
+import UIKit.UIGestureRecognizerSubclass  // TouchSpy
 
 struct MapView: UIViewRepresentable {
     var look: Look
@@ -563,9 +564,18 @@ final class TouchSpy: UIGestureRecognizer {
         super.init(target: target, action: action)
         cancelsTouchesInView = false; delaysTouchesBegan = false; delaysTouchesEnded = false
     }
+    // It only watches. Without these, the map's pan or pinch taking over would drop it mid-touch, the lift would never
+    // arrive, and the map would think the finger was still down and never follow the car again.
+    override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { onTouch(true) }
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { onTouch(false) }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { onTouch(false) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches, event) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches, event) }
+    private func lifted(_ touches: Set<UITouch>, _ event: UIEvent) {
+        guard (event.touches(for: self) ?? []).subtracting(touches).allSatisfy({ $0.phase == .ended || $0.phase == .cancelled }) else { return }
+        onTouch(false)
+        state = .failed  // done with this touch; UIKit resets it for the next
+    }
 }
 
 /// Returns the map to the follow camera after the driver looked around (LB-097). 44 pt tall at least, Theme tokens.
