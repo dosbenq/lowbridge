@@ -10,8 +10,8 @@ import QuartzCore
 /// Reroute policy: how a confirmed off-route fix becomes a new route, and the switch of guidance to the graph that route is on.
 /// Split out of Routing.swift (NAV-16); no behaviour change.
 extension RouteModel {
-    /// Routes again from the fix that went off the route: from the matched road and its direction when there is one
-    /// (LB-049; the raw fix may be nearer the road just left), else from the raw fix and its course. `since`: when that
+    /// Routes again from the fix that went off the route: from the matched road and its direction when there is one under
+    /// the fix (LB-049; the raw fix may be nearer the road just left), else from the raw fix and its course. `since`: when that
     /// fix arrived; the logged time runs from then until the new route and its first progress are published.
     func reroute(from loc: CLLocation, road: RoadMatch?, since t0: Double) async {
         guard let d = destination else { return }
@@ -23,6 +23,7 @@ extension RouteModel {
 
         // Stops already reached are dropped; the reroute goes through the rest (LB-051).
         let passed = StopNumbering.passed(route: route, step: progress?.step ?? 0)
+        let road = road.flatMap { $0.distance_m <= MatchedRouteTracker.trust_m(accuracy_m: loc.horizontalAccuracy) ? $0 : nil }
         let from: CLLocationCoordinate2D = road.map { .init(latitude: $0.lat, longitude: $0.lon) } ?? loc.coordinate
         let heading = road?.bearing_deg ?? (loc.course >= 0 && loc.speed > 1 ? loc.course : nil)  // LB-034: no U-turn after a missed turn
         let via = remainingStops(passed: passed)  // original stop numbers (#121)
@@ -71,7 +72,9 @@ extension RouteModel {
         stretch = nil; forgetRest()
         if cellEngine != nil { CorridorPrefetcher.shared.start(along: line) }
         estimator.reset()  // new route: its own estimate, no smoothing from the old one
-        progress = tracker?.update(GPSFix(loc))?.progress
+        // where the car is now, not where it was when this began: the older fix would put it back and send the matcher back in time
+        let now = latestFix ?? loc
+        progress = tracker?.update(GPSFix(now), accuracy_m: now.horizontalAccuracy)?.progress
         if let p = progress { arrival = estimate(p); speak(p) }
         offRoute.reset(anchor: GeoPoint(loc.coordinate))  // LB-081: drift from here is judged by movement
         timing = String(format: "reroute %.0f ms (engine %.0f ms)", (CACurrentMediaTime() - t0) * 1000, resp.meta.compute_ms)

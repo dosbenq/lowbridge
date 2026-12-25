@@ -164,7 +164,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
         template.updateEstimates(g.update(step: p.step, toStep_m: p.toStep_m, toStep_s: p.toStep_s,
                                           remaining_m: p.remaining_m, remaining_s: p.remaining_s), for: trip)
-        mapVC.track(p.snapped, heading: p.bearing)
+        mapVC.track(p.shown, heading: p.shownBearing)
     }
 
     func mapTemplateShouldProvideNavigationMetadata(_ t: CPMapTemplate) -> Bool { true }

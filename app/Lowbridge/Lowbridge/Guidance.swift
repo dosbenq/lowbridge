@@ -10,7 +10,8 @@ extension GeoPoint {
 }
 
 extension GuidanceProgress {
-    var snapped: CLLocationCoordinate2D { .init(latitude: snappedPoint.latitude, longitude: snappedPoint.longitude) }
+    /// Where the map draws the car: on the route while it is on it, else where it is.
+    var shown: CLLocationCoordinate2D { .init(latitude: shownPoint.latitude, longitude: shownPoint.longitude) }
 }
 
 extension RouteTracker {

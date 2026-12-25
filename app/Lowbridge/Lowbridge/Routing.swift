@@ -89,6 +89,7 @@ final class RouteModel {
     @ObservationIgnored var stretchWanted: Int?  // the request (`seq`) a first stretch may still be shown for
     @ObservationIgnored var cellCancel: RouteService.Cancel?
     @ObservationIgnored var rerouteRetryAt = 0.0
+    @ObservationIgnored var latestFix: CLLocation?  // the newest fix guidance has seen, for work that took a while
     // Live guidance (LB-027): `progress` changes on every fix while navigating.
     private(set) var navigating = false { didSet { DepartureOverride.shared.suspended = navigating } }  // NAV-22: a drive leaves now
     var progress: GuidanceProgress?
@@ -255,7 +256,8 @@ final class RouteModel {
         setHere(loc.coordinate)
         if loc.course >= 0 { heading = loc.course }
         guard navigating else { freeDriveFix(loc); return }
-        guard let m = tracker?.update(GPSFix(loc)) else { return }
+        latestFix = loc
+        guard let m = tracker?.update(GPSFix(loc), accuracy_m: loc.horizontalAccuracy) else { return }
         if cellEngine == nil { DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: matcher?.graph) }  // the history is keyed to the region graph  // LB-048: the turn actually taken
         let p = m.progress
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
@@ -276,8 +278,10 @@ final class RouteModel {
                            history: DrivingHistoryStore.shared.history)  // #171: the learned turns, empty after Clear
             publishBadge(loc, graph: g)
         }
-        let confirmed = !arrivalSession.latched && offRoute.record(offset_m: m.offRouteOffset_m, at: GeoPoint(loc.coordinate), speed_mps: loc.speed,
+        let deviated = !arrivalSession.latched && offRoute.record(offset_m: m.offRouteOffset_m, at: GeoPoint(loc.coordinate), speed_mps: loc.speed,
                                         accuracy_m: loc.horizontalAccuracy)  // LB-049: on another road, or far off the line; LB-081: only while moving
+        // in a car park or on a private drive there is no road to start a new route on: keep this one until there is
+        let confirmed = deviated && RerouteGate.allows(roadNearby: m.roadNearby, offset_m: m.progress.offset_m, speed_mps: loc.speed)
         if confirmed { voice.offRoute(route: routeID, at: GeoPoint(loc.coordinate)) }  // LB-036: silence the old route for good, the reroute starts fresh
         if m.offRouteOffset_m <= offRoute.threshold_m {  // no new prompt on a fix that may be the first off-route one
             if !rerouting { voice.backOnRoute() }  // a reroute that failed must not leave the voice silent on the old route

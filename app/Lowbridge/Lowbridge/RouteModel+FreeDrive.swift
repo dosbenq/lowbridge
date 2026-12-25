@@ -55,7 +55,9 @@ extension RouteModel {
     /// (no region installed, or the car is past its edge: a few fixes in a row with no road, so a car park does not fetch cells).
     func freeSource(_ gps: GPSFix) -> CellFreeDrive.Source? {
         if let matcher {
-            let road = matcher.update(gps)
+            // After a route, `matcher` is still that route's joined roads, which on a long trip hold only main roads away from it:
+            // there a road well off the fix is a miss, or the side street under the car is never looked for.
+            let road = matcher.update(gps).flatMap { cellEngine == nil || $0.distance_m <= MatchedRouteTracker.trust_m(accuracy_m: 0) ? $0 : nil }
             regionMisses = road == nil ? regionMisses + 1 : 0
             if road != nil || regionMisses < 3 || !CellDirections.enabled {
                 let a = ahead ?? AheadGuidance(graph: matcher.graph)

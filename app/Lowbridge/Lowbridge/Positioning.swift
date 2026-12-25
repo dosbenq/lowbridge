@@ -104,6 +104,7 @@ extension RouteModel {
     func deadReckon(_ a: PositionKeeper.Advance) {
         let pos = positioning
         var at: (c: CLLocationCoordinate2D, bearing: Double)?
+        if navigating, progress?.awayPoint != nil { return }  // off the route: moving along it would be a guess
         if navigating, let r = route, !line.isEmpty, let last = pos.lastUsed {
             let p = pos.polyline(routeID: routeID, line: line)
             if pos.base?.routeID != routeID { pos.base = (routeID, p.along(GeoPoint(latitude: last.latitude, longitude: last.longitude))) }
