@@ -81,7 +81,8 @@ struct ManeuverCard: View {
     private func lookFor(_ r: Route, p: GuidanceProgress, arrived: Bool) -> String? {
         guard !arrived, p.stopArrival == nil, p.toStep_m <= LookLine.exitWithin_m, !model.rerouting, model.voice.settings.level != .beginner, coachCard == nil,
               RoadWarningSettings.usStyle(model.country) else { return nil }
-        return LookLine.text(moments: DriveMoment.all(maneuvers: r.maneuvers, warnings: model.roadWarningList), step: p.step, toStep_m: p.toStep_m)
+        return LookLine.text(moments: DriveMoment.all(maneuvers: r.maneuvers, warnings: model.roadWarningList), step: p.step, toStep_m: p.toStep_m,
+                             crosswalk: model.crosswalkID == "\(model.routeID)-\(p.step)")
     }
 
     /// The arrow, then the distance (and the exit's sign) over the instruction, with the road name large and only once.
@@ -121,23 +122,27 @@ struct ManeuverCard: View {
             .lineLimit(1).minimumScaleFactor(0.6)
     }
 
-    /// "Turn right onto" small, "West Main Street" large. An instruction that does not name the road keeps its own words,
+    /// "Turn right onto" small, the road's shields and "West Main Street" large. An instruction that does not name the road keeps its own words,
     /// with the road large under it.
     @ViewBuilder private func instruction(_ m: Maneuver) -> some View {
+        let shields = RoadShield.from(ref: m.ref, destinationRef: m.destination_ref, country: model.country)
         if let range = Self.roadRange(m) {
             let lead = m.instruction[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
             let rest = m.instruction[range.upperBound...].trimmingCharacters(in: .whitespaces)
             VStack(alignment: .leading, spacing: 0) {
                 if !lead.isEmpty { Text(lead).font(Theme.Text.cue) }
-                Text(String(m.instruction[range])).font(Theme.Text.turnRoad)
+                HStack(spacing: 8) { Shields(shields: shields); Text(String(m.instruction[range])).font(Theme.Text.turnRoad) }
                 if !rest.isEmpty { Text(rest).font(Theme.Text.cue) }
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .ignore).accessibilityLabel(m.instruction)
         } else {
             VStack(alignment: .leading, spacing: 0) {
-                Text(m.instruction).font(Theme.Text.instruction)
-                if !m.road.isEmpty { Text(m.road).font(Theme.Text.turnRoad) }
+                HStack(spacing: 8) {
+                    if m.road.isEmpty { Shields(shields: shields) }  // an exit: the sign's route stands before the words
+                    Text(m.instruction).font(Theme.Text.instruction)
+                }
+                if !m.road.isEmpty { HStack(spacing: 8) { Shields(shields: shields); Text(m.road).font(Theme.Text.turnRoad) } }
             }
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -266,6 +271,34 @@ private struct LookForLine: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Look for \(text)")
         .accessibilityIdentifier("look-for")
+    }
+}
+
+/// The road's highway shields, the same pictures the map draws (`MapAssets/sprites`), with the number on them. The instruction
+/// already names the road for VoiceOver.
+private struct Shields: View {
+    var shields: [RoadShield]
+    var body: some View {
+        ForEach(shields, id: \.number) { s in
+            if let image = Self.image(s) {
+                Image(uiImage: image).resizable().scaledToFit().frame(height: 28)
+                    .overlay { Text(s.number).font(.system(size: 13, weight: .heavy)).minimumScaleFactor(0.7).foregroundStyle(Theme.shieldInk.color).padding(.horizontal, 3) }
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private static let sheet: (image: CGImage?, places: [String: [String: Any]]) = {
+        let base = Bundle.main.bundlePath + "/MapAssets/sprites/light@2x"
+        let json = FileManager.default.contents(atPath: base + ".json").flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: [String: Any]] }
+        return (UIImage(contentsOfFile: base + ".png")?.cgImage, json ?? [:])
+    }()
+
+    static func image(_ s: RoadShield) -> UIImage? {
+        let kind = switch s.family { case .interstate: "US:I-"; case .us: "US:US-"; case .state: "US:state-" }
+        guard let p = sheet.places["\(kind)\(s.number.count)char"], let x = p["x"] as? Int, let y = p["y"] as? Int,
+              let w = p["width"] as? Int, let h = p["height"] as? Int, let crop = sheet.image?.cropping(to: CGRect(x: x, y: y, width: w, height: h)) else { return nil }
+        return UIImage(cgImage: crop, scale: 2, orientation: .up)
     }
 }
 

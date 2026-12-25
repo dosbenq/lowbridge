@@ -69,6 +69,10 @@ enum Theme {
     /// The "Look for" line under the header: amber paper by day, amber on brown at night.
     static let lookLine = Token(light: "#FFEBAF", dark: "#4A361F")
     static let lookLineInk = Token(light: "#452A08", dark: "#FFDA92")
+    /// The number on a highway shield: dark on the sign's light body in both appearances, as on the map.
+    static let shieldInk = Token(light: "#1F1F1F", dark: "#1F1F1F")
+    /// A mapped pedestrian crossing, drawn as bars on the driving map: darker than a white street by day, white paint at night.
+    static let crosswalk = Token(light: "#8E97A6", dark: "#C9D2DE")
     /// End, on the bar: pale red with red ink.
     static let endFill = Token(light: "#FFEBEE", dark: "#452335")
     static let endInk = Token(light: "#C22035", dark: "#FF919E")

@@ -26,11 +26,13 @@ public enum LaneRow {
 
 /// The words after "Look for" at a turn that has no picture card. It asks for one thing to observe, from the maneuver, its exit number and
 /// the signs the map has there (`DriveMoment`, the same reading `CoachScript` gives a coached driver). It never says it is safe to go, and
-/// names nothing the map does not have (no crosswalks: the data has none). The words assume traffic on the right.
+/// names nothing the map does not have: a crosswalk only where the map has a crossing the route runs over (`Crosswalk`). The words assume
+/// traffic on the right.
 public enum LookLine {
     public static let turnWithin_m = 150.0, exitWithin_m = 400.0
 
-    public static func text(_ m: DriveMoment) -> String? {
+    public static func text(_ m: DriveMoment, crosswalk: Bool = false) -> String? {
+        let people = crosswalk ? "people in the crosswalk" : "people"
         switch m.kind {
         case .turn:
             if m.slight || m.side == .both { return nil }
@@ -39,8 +41,8 @@ public enum LookLine {
             case .allWay: return "who stopped first at the all-way stop"
             default: break
             }
-            if m.side == .right { return "people, then cars from the left" }
-            return m.endOfRoad ? "cars both ways, then people" : "oncoming cars, then people"
+            if m.side == .right { return "\(people), then cars from the left" }
+            return m.endOfRoad ? "cars both ways, then \(people)" : "oncoming cars, then \(people)"
         case .uTurn: return "a No U-Turn sign, then oncoming cars"
         case .roundabout: return "cars already in the circle, from the left"
         case .exit: return m.exitNumber.isEmpty ? nil : "the Exit \(m.exitNumber) sign"
@@ -49,8 +51,8 @@ public enum LookLine {
     }
 
     /// The line for the maneuver `step`, `toStep_m` ahead: nil while it is still far off.
-    public static func text(moments: [DriveMoment], step: Int, toStep_m: Double) -> String? {
+    public static func text(moments: [DriveMoment], step: Int, toStep_m: Double, crosswalk: Bool = false) -> String? {
         guard let m = moments.first(where: { $0.step == step }), toStep_m <= (m.kind == .exit ? exitWithin_m : turnWithin_m) else { return nil }
-        return text(m)
+        return text(m, crosswalk: crosswalk)
     }
 }

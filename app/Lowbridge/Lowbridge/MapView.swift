@@ -25,6 +25,9 @@ struct MapView: UIViewRepresentable {
         var followUser = false  // free drive (LB-046): the map follows the car's location and heading until the driver pans
         var onFoot = false  // walking: the map follows, but the marker stays a person's arrow, not the car
         var lanes: LaneStageOverlay?  // LB-068: the lane moment the car is in (LaneStageLayers.swift)
+        var turnLanes: TurnLaneOverlay?  // lanes at a city turn (TurnLaneLayers.swift)
+        var crossing: CrossingCheck?  // a turn to look up in the map tiles for a crossing
+        var onCrossing: (String) -> Void = { _ in }
         var recenterTick = 0  // LB-097: bumped by the Recenter button; the camera eases back to follow mode
         var onFreeMode: (Bool) -> Void = { _ in }  // LB-097: the driver moved the map (true) or the camera follows again (false)
         var onLongPress: (CLLocationCoordinate2D) -> Void = { _ in }
@@ -74,6 +77,7 @@ struct MapView: UIViewRepresentable {
         map.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
         context.coordinator.key = "\(look)\(dark)"
         context.coordinator.lanes.dark = look == .night || dark
+        context.coordinator.turnLanes.dark = look == .night || dark
         context.coordinator.shown = (look, dark)
         context.coordinator.route = route
         context.coordinator.penLayer.setEnabled(route.pen.enabled, map, onStroke: route.pen.onStroke)
@@ -105,9 +109,10 @@ struct MapView: UIViewRepresentable {
         if old.version != route.version, let style = map.style { c.drawRoute(style) }
         if old.results.version != route.results.version, let style = map.style { ResultPins.draw(style, route.results) }
         if let i = route.results.selected, i != old.results.selected, route.results.coords.indices.contains(i) { c.reveal(map, route.results.coords[i]) }
+        c.turnLanes.update(map, route.turnLanes)  // before the lane stage, which fades the same turn arrow out
         c.lanes.update(map, route.lanes)
         if route.recenterTick != old.recenterTick { c.recenter(map) }
-        if let p = route.follow { if p != old.follow { c.follow(map, p) } } else if old.follow != nil { c.unfollow(map) }
+        if let p = route.follow { if p != old.follow { c.follow(map, p); c.lookForCrossing(map) } } else if old.follow != nil { c.unfollow(map) }
         c.penLayer.setEnabled(route.pen.enabled, map, onStroke: route.pen.onStroke)
         if old.pen.version != route.pen.version, let style = map.style { c.penLayer.draw(style, route.pen) }
         let signsChanged = route.signs.map(\.id) != old.signs.map(\.id)
@@ -164,6 +169,7 @@ struct MapView: UIViewRepresentable {
         private var lastProgress: GuidanceProgress?, lastSnapped: CLLocationCoordinate2D?, touching = false, lastTouched = 0.0
         var landmarks: LandmarkLayer?, bench: LandmarkBench?, night = false
         let lanes = LaneStageDriver()
+        let turnLanes = TurnLaneDriver()
         @MainActor lazy var lights = SignalLightAnimator()
         var lightKey: String?  // the light on the mast now, left out of the small signs
 
@@ -215,6 +221,7 @@ struct MapView: UIViewRepresentable {
             if puck != nil { setRouteWidth(style, Self.guidingWidth); setDrivingMap(style, !route.onFoot) }
             ResultPins.draw(style, route.results)
             lanes.reapply(style)  // LB-068
+            turnLanes.reapply(style)
             PenMapLayer.install(style)  // PL-1
             penLayer.draw(style, route.pen)
             RoadSignLayer.install(style, dark: night, us: RoadWarningSettings.usStyle(route.country), imperial: RoadWarningSettings.imperial(route.country))
@@ -248,6 +255,7 @@ struct MapView: UIViewRepresentable {
             key = "\(look)\(dark)"
             shown = (look, dark)
             lanes.dark = look == .night || dark  // LB-068: lane colors, the same rule as Look.url(dark:)
+            turnLanes.dark = lanes.dark
             map.styleURL = look.url(dark: dark)
         }
 
@@ -345,12 +353,19 @@ struct MapView: UIViewRepresentable {
             puck?.isHidden = false
             puck?.center = CGPoint(x: map.bounds.midX, y: map.bounds.height * 0.35 + map.bounds.height * 0.65 / 2)
             let (across, pitch) = lanes.camera(dt: dt * 1.05, progress: p, size: map.bounds.size)  // LB-068: toward the low lane camera in the lane stage (only while following, LB-097)
-            let cam = MLNMapCamera(lookingAtCenter: p.shown, acrossDistance: across, pitch: pitch, heading: p.shownBearing)
+            let cam = MLNMapCamera(lookingAtCenter: p.shown, acrossDistance: turnLanes.camera(across: across, dt: dt * 1.05), pitch: pitch, heading: p.shownBearing)
             if let ease {  // Recenter: ease back to the follow camera
                 map.setCamera(cam, withDuration: ease, animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut))
             } else {
                 map.setCamera(cam, withDuration: dt * 1.05, animationTimingFunction: CAMediaTimingFunction(name: .linear))
             }
+        }
+
+        /// A mapped crossing on the way through the coming turn, found in the tiles on screen, lets the "Look for" line name it.
+        func lookForCrossing(_ map: MLNMapView) {
+            guard let c = route.crossing, TurnLaneLayers.crosses(map, c.path) else { return }
+            let found = route.onCrossing
+            DispatchQueue.main.async { found(c.id) }  // from a SwiftUI update: the state change goes to the next turn
         }
 
         /// While navigating the route line is wider than on the free map (`w(k)` in Looks.swift, times `scale`).
@@ -383,9 +398,9 @@ struct MapView: UIViewRepresentable {
                     let old = l.textFontSize
                     l.textFontSize = NSExpression(mglJSONObject: size)
                     freeMap[id] = { l.textFontSize = old }
-                } else if change["visibility"] as? String == "none" {
+                } else if let v = change["visibility"] as? String {
                     let old = layer.isVisible
-                    layer.isVisible = false
+                    layer.isVisible = v != "none"
                     freeMap[id] = { layer.isVisible = old }
                 }
             }
