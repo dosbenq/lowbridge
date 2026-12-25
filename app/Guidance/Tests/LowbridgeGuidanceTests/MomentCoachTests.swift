@@ -105,6 +105,14 @@ final class MomentCoachTests: XCTestCase {
         XCTAssertEqual(s[1].cue?.sound, .lookRight)
     }
 
+    /// A lane move right after "mirror, then over your shoulder" for the same side does not say the check again.
+    func testALaneMoveJustAfterTheShoulderCheckDoesNotRepeatIt() {
+        let same = drive([moment(.split, .right)], speed: 29, length: 1100, lanes: { $0 > 820 ? 1 : nil })
+        XCTAssertEqual(same.compactMap(\.cue?.line), ["Keep right at the split.", "Mirror. Then over your shoulder.", "Move one lane right."])
+        let other = drive([moment(.split, .right)], speed: 29, length: 1100, lanes: { $0 > 820 ? -1 : nil })
+        XCTAssertEqual(other.compactMap(\.cue?.line).suffix(2), ["Move one lane left.", "Mirror. Then over your shoulder."])
+    }
+
     func testOnTrackOnlyOnTheRoute() {
         XCTAssertEqual(beats(drive([moment(.turn, .left)])).last, "onTrack")
         XCTAssertFalse(beats(drive([moment(.turn, .left)], offset: 30)).contains("onTrack"))

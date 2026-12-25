@@ -31,17 +31,17 @@ final class CoachPlayer: NSObject, AVAudioPlayerDelegate {
 
     /// Takes over what `coach` shows, on every fix.
     func show(_ coach: MomentCoach) {
-        if card != coach.card { card = coach.card }
+        if card != coach.card { card = coach.card; stepping?.cancel(); checks = []; starts = []; active = 0 }  // another card: its checks start over
         if slowZone != coach.slowZone { slowZone = coach.slowZone }
     }
 
     /// `audible`: sounds are on. `spoken`: the line is being said, so the checks follow the voice (`spoke`); if not, a clock.
     func begin(_ c: MomentCoach.Cue, audible: Bool, spoken: Bool) {
-        stepping?.cancel()
         self.audible = audible
-        checks = c.checks; active = 0
         if audible, let s = c.sound { play(s) }
-        guard let first = checks.first else { return }
+        guard let first = c.checks.first else { return }  // a sound alone ("on track", a lane move) leaves the card's checks lighting up
+        stepping?.cancel()
+        checks = c.checks; active = 0
         flash(first.side)
         let line = (c.line ?? "") as NSString
         var from = 0

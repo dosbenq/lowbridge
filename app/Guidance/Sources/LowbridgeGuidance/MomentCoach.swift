@@ -37,6 +37,7 @@ public struct MomentCoach {
     public static let samePlace_s = 25.0        // a reroute just before a place does not say it again; coming back round the block does
     public static let planWaits_s = 6.0, distanceWaits_s = 3.0  // a prompt that names a distance is soon wrong
     public static let missedCard_s = 4.5
+    public static let shoulderFresh_s = 10.0    // a lane move this soon after "mirror, shoulder" does not say it again
     static let standing_mps = 0.7, moving_mps = 1.5
     static let wordsPerSecond = 2.5
 
@@ -51,6 +52,7 @@ public struct MomentCoach {
     private var shown: Int?                     // the moment `card` belongs to
     private var passed: (index: Int, at: Double)?
     private var laneTold: (step: Int, n: Int)?, laneLook: CoachSide?
+    private var shoulderSaid: (side: CoachSide, at: Double)?
     private var missedUntil = -1e9, off = false
 
     public init() {}
@@ -179,6 +181,7 @@ public struct MomentCoach {
         let order = done[i].ordered || level != .beginner ? nil : scripts[i].order, checks = scripts[i].look
         done[i].look = true; done[i].ready = true; tell(i, now)
         laneLook = nil  // the same mirror check, or a nearer thing to look at
+        if checks == CoachScript.shoulder(checks[0].side) { shoulderSaid = (checks[0].side, now) }
         show(i, .checks(checks, scripts[i].picture))
         if slowZone == nil, level == .beginner, moments[i].slows { slowZone = (moments[i].at_m - d)...moments[i].at_m }
         return Cue(beat: .look, sound: checks[0].side.sound, line: audible(i, ([order].compactMap { $0 } + checks.map(\.words)).joined(separator: " ")), checks: checks, d_m: d)
@@ -219,7 +222,9 @@ public struct MomentCoach {
             return Cue(beat: .lane, sound: side.sound, line: alertsOnly ? nil : checks.map(\.words).joined(separator: " "), checks: checks)
         }
         guard let n, n != 0, free, laneTold.map({ $0.step != step || ($0.n > 0) != (n > 0) }) ?? true, roomBefore(traveled_m: t, speed_mps: pace) > 5 else { return nil }
-        laneTold = (step, n); laneLook = n > 0 ? .right : .left
+        let side: CoachSide = n > 0 ? .right : .left
+        let justSaid = shoulderSaid.map { $0.side == side && now - $0.at < Self.shoulderFresh_s } ?? false
+        laneTold = (step, n); laneLook = justSaid ? nil : side
         return Cue(beat: .lane, sound: .ready, line: alertsOnly ? nil : CoachScript.laneMove(n))
     }
 
