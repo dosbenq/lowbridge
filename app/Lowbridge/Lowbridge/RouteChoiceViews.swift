@@ -71,7 +71,7 @@ private struct RouteCard: View {
         let extra = RouteChoiceBlock.minutes(route.duration_s) - RouteChoiceBlock.minutes(model.routes[safe: fastest]?.duration_s ?? route.duration_s)
         Button { model.choose(index); model.fitChoices() } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(RoutePanel.duration(route.duration_s)).font(.subheadline.bold())
+                Text(RoutePanel.duration(route.duration_s)).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)
                 Text("\(RoutePanel.distance(route.distance_m)) · \(model.arrival(of: route).formatted(date: .omitted, time: .shortened))").font(.caption).lineLimit(1)
                 Text(index == 0 && model.calmTradeoff?.chosen == "calm" ? "Easier roads" : index == fastest ? "Fastest" : extra > 0 ? "+\(extra) min" : "Same time").font(.caption).foregroundStyle(.secondary)
             }

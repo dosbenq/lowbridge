@@ -16,6 +16,8 @@ final class TripResume {
     static let shared = TripResume()
     enum State: Equatable { case none, offered(name: String, remaining_m: Double), resuming, failed(String) }
     private(set) var state = State.none
+    /// The offer is up and unanswered (not resuming, not failed).
+    var isOffering: Bool { if case .offered = state { true } else { false } }
 
     @ObservationIgnored private let files: TripFiles
     @ObservationIgnored private var throttle = SaveThrottle(interval_s: 5)

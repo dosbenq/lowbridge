@@ -4,8 +4,8 @@ import Foundation
 ///
 /// The line is the town or nearest place (`context`, e.g. "Durham 27701"). Results that share a name (ignoring case)
 /// and would still show the same line are told apart, in order, by their kind ("Church" is not a "Street"), then
-/// the distance from `focus` (when the query had one), then rounded coordinates, then the OSM id. So two rows of one
-/// list never look the same.
+/// the distance from `focus` (when the query had one), then rounded coordinates. Two entries at the very same spot
+/// may read the same; a map ID is never shown.
 extension SearchResult {
     public var kindLabel: String {
         switch kind { case .address: return "Address"; case .street: return "Street"; case .place: return "Place"; case .poi: return "Point of interest" }
@@ -33,8 +33,7 @@ public enum ResultLines {
         let steps: [(SearchResult) -> String?] = [
             { $0.context.isEmpty ? nil : $0.kindLabel },
             { $0.distanceLabel },
-            { String(format: "%.3f, %.3f", $0.location.lat, $0.location.lon) },
-            { $0.osm },
+            { String(format: "%.3f, %.3f", $0.location.lat, $0.location.lon) },  // never the map's own ID: it means nothing to a driver
         ]
         for idxs in groups.values where idxs.count > 1 {
             for step in steps {

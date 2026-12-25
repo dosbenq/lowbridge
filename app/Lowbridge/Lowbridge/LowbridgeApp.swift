@@ -175,7 +175,8 @@ extension MapScreen {
         VStack(alignment: .trailing, spacing: 6) {
             OfflineBanner()  // NAV-5
             if world.viewOutside { OutsideCoverageBanner().frame(maxWidth: .infinity) }  // WW-19: view-only outside the coverage
-            if !model.navigating { ResumeOffer(state: TripResume.shared, model: model) }  // NAV-14: Resume navigation after a kill
+            // NAV-14: Resume navigation after a kill. The offer shows on Home only, so it never covers a search, voice card or route.
+            if !model.navigating && (!TripResume.shared.isOffering || (homeIdle && search == nil)) { ResumeOffer(state: TripResume.shared, model: model) }
             if !model.navigating { SketchPenPanel(pen: pen) }  // PL-1
             if voice.isActive && !model.navigating { VoicePlanCard(planner: voice).padding(.horizontal, 8) }  // LB-065
             if search == nil && !model.searching {
