@@ -15,6 +15,7 @@ struct MapView: UIViewRepresentable {
         var alts: [(index: Int, line: [CLLocationCoordinate2D])] = []  // alternative routes, drawn muted; tap one to choose it
         var signs: [RoadWarning] = []  // LB-099: road signs and lights ahead on the route (empty in the lane stage)
         var country = "US"
+        var lightFix: LightFix?  // where the car is, for the animated traffic light (RoadSignLayer.swift)
         var next: Int?  // geometry index of the upcoming maneuver
         var moments: [(coord: CLLocationCoordinate2D, n: Int)] = []  // numbered lane moment pins (LB-072)
         var version = 0
@@ -105,7 +106,8 @@ struct MapView: UIViewRepresentable {
         if let p = route.follow { if p != old.follow { c.follow(map, p) } } else if old.follow != nil { c.unfollow(map) }
         c.penLayer.setEnabled(route.pen.enabled, map, onStroke: route.pen.onStroke)
         if old.pen.version != route.pen.version, let style = map.style { c.penLayer.draw(style, route.pen) }
-        if route.signs.map(\.id) != old.signs.map(\.id), let style = map.style { RoadSignLayer.update(style, signs: route.signs) }
+        let signsChanged = route.signs.map(\.id) != old.signs.map(\.id)
+        if signsChanged || route.lightFix != old.lightFix { c.moveLights(map, redrawSigns: signsChanged) }
         if route.marker != old.marker { ApproxPositionLayer.update(map, route.marker) }  // NAV-17
         if route.homeTick != old.homeTick { c.centred = false }
         c.centreOnUser(map)
@@ -146,6 +148,8 @@ struct MapView: UIViewRepresentable {
         private var lastProgress: GuidanceProgress?, lastSnapped: CLLocationCoordinate2D?, touching = false
         var landmarks: LandmarkLayer?, bench: LandmarkBench?, night = false
         let lanes = LaneStageDriver()
+        @MainActor lazy var lights = SignalLightAnimator()
+        var lightKey: String?  // the light on the mast now, left out of the small signs
 
         lazy var penLayer = PenMapLayer(target: self, action: #selector(pen))
         @objc func pen(_ g: PenGesture) {
@@ -198,7 +202,8 @@ struct MapView: UIViewRepresentable {
             PenMapLayer.install(style)  // PL-1
             penLayer.draw(style, route.pen)
             RoadSignLayer.install(style, dark: night, us: RoadWarningSettings.usStyle(route.country), imperial: RoadWarningSettings.imperial(route.country))
-            RoadSignLayer.update(style, signs: route.signs)
+            RoadSignLayer.update(style, signs: route.signs, focused: lightKey)
+            MainActor.assumeIsolated { lights.restore() }
             ApproxPositionLayer.install(map, style)  // NAV-17
             MainActor.assumeIsolated { TrafficMapDriver.shared.styleLoaded(style, dark: night) }  // NAV-23
             landmarks = nil  // the old style took its layer with it
@@ -230,6 +235,13 @@ struct MapView: UIViewRepresentable {
             map.styleURL = look.url(dark: dark)
         }
 
+        /// The animated traffic light for this fix; the small signs are redrawn when they changed or another light took the mast.
+        func moveLights(_ map: MLNMapView, redrawSigns: Bool) {
+            let was = lightKey
+            lightKey = MainActor.assumeIsolated { lights.update(map, signs: route.signs, fix: route.lightFix) }
+            if redrawSigns || lightKey != was, let style = map.style { RoadSignLayer.update(style, signs: route.signs, focused: lightKey) }
+        }
+
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
             RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments, pin: route.pin)
@@ -242,6 +254,7 @@ struct MapView: UIViewRepresentable {
 
         func mapView(_ mapView: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
             if let l = userLocation?.location { route.onLocation(l) }
+            if route.lightFix?.free == true { moveLights(mapView, redrawSigns: false) }  // stopping changes no sign, only the speed
             centreOnUser(mapView)
         }
 
