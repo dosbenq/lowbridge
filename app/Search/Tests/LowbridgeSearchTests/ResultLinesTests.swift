@@ -30,11 +30,11 @@ final class ResultLinesTests: XCTestCase {
         XCTAssertEqual(l, ["Durham 27701 \u{00B7} Street", "Durham 27701 \u{00B7} Point of interest"])
     }
 
-    func testNoFocusFallsBackToCoordinatesThenOsm() {
+    func testNoFocusFallsBackToCoordinatesAndNeverAMapID() {
         let l = ResultLines.secondaryLines(for: [r(1, "A", "X", lat: 35.1, lon: -79.1), r(2, "A", "X", lat: 35.2, lon: -79.2)])
         XCTAssertEqual(l, ["X \u{00B7} 35.100, -79.100", "X \u{00B7} 35.200, -79.200"])
         let same = ResultLines.secondaryLines(for: [r(1, "A", "X"), r(2, "A", "X")])
-        XCTAssertEqual(same, ["X \u{00B7} n1", "X \u{00B7} n2"])
+        XCTAssertEqual(same, ["X", "X"])
     }
 
     func testListNeverShowsIdenticalRowsForDuplicates() {

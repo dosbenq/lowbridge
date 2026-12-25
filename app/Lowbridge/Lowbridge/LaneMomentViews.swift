@@ -8,7 +8,8 @@ extension RouteModel {
 
     /// Numbered pins for the overview map; none while driving (the card carries the next one).
     var momentPins: [(coord: CLLocationCoordinate2D, n: Int)] {
-        navigating ? [] : laneMoments.enumerated().map { (CLLocationCoordinate2D(latitude: $1.location.lat, longitude: $1.location.lon), $0 + 1) }
+        // on the preview only, and not on a long trip: zoomed out that far the numbers pile up on each other (the list keeps them all)
+        navigating || (route?.distance_m ?? 0) > 100 * 1609.344 ? [] : laneMoments.enumerated().map { (CLLocationCoordinate2D(latitude: $1.location.lat, longitude: $1.location.lon), $0 + 1) }
     }
 
     /// The next moment ahead while navigating, and whether its lane stage has begun.

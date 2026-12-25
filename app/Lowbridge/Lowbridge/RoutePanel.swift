@@ -38,10 +38,15 @@ struct RoutePanel: View {
                         if let n = model.destinationName { Text("To \(n)").font(Theme.Text.heading).lineLimit(1) }
                         let more = model.stretch  // the rest of a long trip is an estimate until it is planned
                         let s = r.duration_s + (more?.rest_s ?? 0)
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text((more == nil ? "" : "About ") + Self.duration(s)).font(Theme.Text.sheetTitle).foregroundStyle(Theme.go.color)
-                            Text("\(Self.distance(r.distance_m + (more?.rest_m ?? 0))) · arrive \(more == nil ? "" : "about ")\(model.departureDate.addingTimeInterval(s).formatted(date: .omitted, time: .shortened))")
-                                .font(Theme.Text.secondary).foregroundStyle(.secondary)
+                        let time = Text((more == nil ? "" : "About ") + Self.duration(s)).font(Theme.Text.sheetTitle).foregroundStyle(Theme.go.color)
+                        let at = model.departureDate.addingTimeInterval(s)
+                        // a trip of most of a day or more also says which day it ends
+                        let when = s < 20 * 3600 ? at.formatted(date: .omitted, time: .shortened) : at.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+                        let rest = Text("\(Self.distance(r.distance_m + (more?.rest_m ?? 0))) · arrive \(more == nil ? "" : "about ")\(when)")
+                            .font(Theme.Text.secondary).foregroundStyle(.secondary)
+                        ViewThatFits(in: .horizontal) {  // a long trip ("40 h 14 min") puts the distance under the time
+                            HStack(alignment: .firstTextBaseline, spacing: 10) { time.lineLimit(1).fixedSize(); rest.lineLimit(1).fixedSize() }
+                            VStack(alignment: .leading, spacing: 0) { time.lineLimit(1).minimumScaleFactor(0.7); rest.lineLimit(1).minimumScaleFactor(0.8) }
                         }
                     }
                     Spacer(minLength: 4)
@@ -251,7 +256,7 @@ struct TripWarnings: View {
                         .font(Theme.Text.secondary.weight(.semibold))
                 }
                 if lines.count > 2 && !all {
-                    Button("\(lines.count - 2) more warnings") { all = true }.font(Theme.Text.tile).frame(minHeight: Theme.Size.minTap)
+                    Button(lines.count == 3 ? "1 more warning" : "\(lines.count - 2) more warnings") { all = true }.font(Theme.Text.tile).frame(minHeight: Theme.Size.minTap)
                 }
             }
             .foregroundStyle(Theme.lookInk.color)
@@ -260,6 +265,7 @@ struct TripWarnings: View {
             .background(Theme.lookFill.color, in: .rect(cornerRadius: 14, style: .continuous))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("trip-warnings")
+            .onChange(of: model.routeID) { all = false }
         }
     }
 }
