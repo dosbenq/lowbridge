@@ -32,8 +32,8 @@ final class NewDriverCuesTests: XCTestCase {
     }
 
     func testLookForCardNeverSaysItIsSafeAndCoversEachTurn() {
-        for type in ["turn", "end of road", "merge", "off ramp", "roundabout", "fork", "depart"] {
-            for mod in ["left", "right", "slight right", "uturn", nil] as [String?] {
+        for type in ["turn", "merge", "off_ramp", "on_ramp", "keep", "u_turn", "continue", "roundabout", "fork", "depart"] {
+            for mod in ["left", "right", "slight_right", "sharp_left", "uturn", nil] as [String?] {
                 for flags in 0..<16 {
                     guard let l = Coaching.lookFor(type: type, modifier: mod, signal: flags & 1 != 0, stop: flags & 2 != 0, giveWay: flags & 4 != 0,
                                                    inNYC: flags & 8 != 0)?.lowercased() else { continue }
@@ -49,7 +49,7 @@ final class NewDriverCuesTests: XCTestCase {
     func testEveryLineIsShortAndNeverSaysItIsSafe() {
         var lines: [String] = []
         for exit in [nil, 1, 2, 3, 9] as [Int?] { lines.append(Coaching.maneuverLine(type: "roundabout", modifier: nil, roundaboutExit: exit, signal: false, inNYC: false)!) }
-        for mod in ["left", "right", "slight right", nil] as [String?] { if let l = Coaching.maneuverLine(type: "off ramp", modifier: mod, roundaboutExit: nil, signal: false, inNYC: false) { lines.append(l) } }
+        for mod in ["left", "right", "slight_right", nil] as [String?] { if let l = Coaching.maneuverLine(type: "off_ramp", modifier: mod, roundaboutExit: nil, signal: false, inNYC: false) { lines.append(l) } }
         for nyc in [false, true] { lines.append(Coaching.maneuverLine(type: "turn", modifier: "right", roundaboutExit: nil, signal: true, inNYC: nyc)!) }
         lines.append(Coaching.maneuverLine(type: "turn", modifier: "left", roundaboutExit: nil, signal: true, inNYC: false)!)
         lines.append(Coaching.maneuverLine(type: "merge", modifier: nil, roundaboutExit: nil, signal: false, inNYC: false)!)
@@ -72,10 +72,13 @@ final class NewDriverCuesTests: XCTestCase {
         XCTAssertEqual(m("turn", "right", signal: true, nyc: true), "New York City: no right on red.")
         XCTAssertNil(m("turn", "right"))  // no signal on the map: no right-on-red coaching
         XCTAssertEqual(m("turn", "left"), "Left turn. Yield to oncoming cars.")
-        XCTAssertNil(m("turn", "slight right", signal: true)); XCTAssertNil(m("turn", "straight")); XCTAssertNil(m("arrive", nil))
+        XCTAssertNil(m("turn", "slight_right", signal: true)); XCTAssertNil(m("turn", "straight")); XCTAssertNil(m("arrive", nil))
         XCTAssertEqual(m("roundabout", nil, exit: 2), "Roundabout. Yield, take the second exit.")
         XCTAssertEqual(m("merge", nil), "Merging. Match traffic speed. Signal.")
-        XCTAssertEqual(m("off ramp", "slight right"), "Exit right. Signal now.")
+        XCTAssertEqual(m("off_ramp", "slight_right"), "Exit right. Signal now.")
+        XCTAssertEqual(m("off_ramp", "slight_left"), "Exit left. Signal now.")
+        XCTAssertEqual(m("turn", "sharp_right", signal: true), m("turn", "right", signal: true))
+        XCTAssertEqual(m("turn", "sharp_left"), m("turn", "left"))
         XCTAssertEqual(Coaching.warningLine(warning(.stop, at: 0, detail: "all")), "All-way stop. Stop fully. Check traffic and people.")
         XCTAssertEqual(Coaching.warningLine(warning(.stop, at: 0)), "Stop sign ahead. Stop fully.")
         XCTAssertEqual(Coaching.warningLine(warning(.giveWay, at: 0)), "Yield ahead. Slow down.")
@@ -99,7 +102,46 @@ final class NewDriverCuesTests: XCTestCase {
         XCTAssertFalse(Coaching.inNewYorkCity(latitude: 35.994, longitude: -78.899))  // Durham
     }
 
+    /// The routes the engine wrote (not names typed in a test): every exit on them has a spoken line, a card and a summary entry.
+    func testExitsOnRecordedRoutesAreCoached() throws {
+        var exits = 0
+        for name in ["chapelhill-greensboro", "durham-raleigh", "lb091-nc147-exit3", "lb091-nc147-exit4a"] {
+            let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name).route.json")
+            let ms = try JSONDecoder().decode(Route.self, from: Data(contentsOf: file)).maneuvers
+            let here = ms.filter { $0.type == "off_ramp" }
+            exits += here.count
+            for m in here {
+                let line = Coaching.maneuverLine(type: m.type, modifier: m.modifier, roundaboutExit: nil, signal: false, inNYC: false)
+                XCTAssertTrue(line?.hasPrefix("Exit ") ?? false, "\(name): \(m.instruction)")
+                XCTAssertNotNil(Coaching.lookFor(type: m.type, modifier: m.modifier, signal: false, stop: false, giveWay: false, inNYC: false), m.instruction)
+            }
+            let steps = ms.map { CoachSummary.Step(type: $0.type, modifier: $0.modifier, at_m: 0, inNYC: false) }
+            XCTAssertEqual(CoachSummary.items(steps: steps, warnings: []).first { $0.topic == .exit }?.count ?? 0, here.count, name)
+        }
+        XCTAssertGreaterThan(exits, 3)
+    }
+
     // MARK: ND-2: when
+
+    /// A freeway at 29 m/s toward an exit 5 km along: "Signal now" waits until the exit is near, and clears the exit's last prompt.
+    func testExitCueIsSaidNearTheExitNotMilesBefore() {
+        for level in [DriverLevel.newToUS, .beginner] {
+            var c = NewDriverCoach(); c.level = level
+            var prompter = VoicePrompter()
+            let step = NewDriverCoach.Step(route: 1, step: 1, type: "off_ramp", modifier: "slight_right", roundaboutExit: nil, at_m: 5000, inNYC: false)
+            var cues: [(time: Double, d: Double, text: String)] = [], turns: [Double] = [], time = 0.0
+            while 5000 - time * 29 > 0 {
+                let d = 5000 - time * 29
+                if prompter.update(route: 1, step: 1, type: "off_ramp", instruction: "Take exit 4A", legSpeed: 29, toStep_m: d) != nil { turns.append(time) }
+                if let p = c.update(step, warnings: [], traveled_m: time * 29, toStep_m: d, legSpeed: 29, speed_mps: 29, busy: time - (turns.last ?? -100) < 5) { cues.append((time, d, p.text)) }
+                time += 1
+            }
+            XCTAssertEqual(cues.map(\.text), ["Exit right. Signal now."])
+            XCTAssertLessThanOrEqual(cues[0].d / 29, NewDriverCoach.exitWithin_s)
+            XCTAssertGreaterThan(cues[0].d / 29, 12)
+            XCTAssertFalse(turns.contains { $0 > cues[0].time && $0 - cues[0].time < NewDriverCoach.exitClearBefore_s }, "a turn prompt cuts into the cue")
+        }
+    }
 
     /// A city street (legSpeed 8 m/s: prompts at 250 m and 60 m), driven at 10 m/s toward a maneuver 1000 m along.
     func drive(level: DriverLevel, type: String = "turn", modifier: String? = "right", warnings: [RoadWarning] = [], alertsOnly: Bool = false,
