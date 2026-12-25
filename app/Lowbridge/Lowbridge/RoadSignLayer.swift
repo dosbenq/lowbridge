@@ -193,7 +193,8 @@ struct LightFix: Equatable {
         let now = CACurrentMediaTime(), still = UIAccessibility.isReduceMotionEnabled
         let pulse: LightPulse
         if let goneAt {
-            pulse = (last ?? LightPulse()).faded(gone_s: now - goneAt)
+            // With no frame drawn yet there is nothing to fade: the first instant of an approach is invisible.
+            pulse = last?.faded(gone_s: now - goneAt) ?? LightPulse.at(.approach, shown_s: 0, phase_s: 0, still: false)
             if now - goneAt >= LightPulse.fade_s { self.focus = nil; self.goneAt = nil; last = nil; stop() }
         } else {
             pulse = LightPulse.at(focus.phase, shown_s: now - shownAt, phase_s: now - phaseAt, still: still)
