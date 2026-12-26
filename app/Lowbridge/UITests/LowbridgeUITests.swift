@@ -897,6 +897,8 @@ final class HomeScreenshots: LowbridgeUITestCase {
         launch(args, realMap: true, camera: false)
         waitStatus(["engine=ready"], timeout: 120)
         XCTAssertTrue(whereTo.waitForExistence(timeout: 30), "Where to?")
+        let resume = app.buttons["Not now"]  // a drive an earlier picture test left unfinished is offered again
+        if resume.waitForExistence(timeout: 3) { resume.tap() }
         for id in ["saved-home", "saved-work", "driving-help"] { XCTAssertTrue(app.buttons[id].exists, id) }
         if extra.isEmpty {
             for id in ["food", "grocery", "fuel", "things", "trip"] { XCTAssertTrue(app.buttons["tile-" + id].exists, id) }

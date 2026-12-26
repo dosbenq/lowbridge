@@ -175,7 +175,7 @@ private struct DrivingHelpRow: View {
     private var adds: String {
         switch voice.settings.level {
         case .proficient: "Lane tips and \u{201C}Look for\u{201D} prompts"
-        case .newToUS: "Lane tips, \u{201C}Look for\u{201D}, and what differs in the US"
+        case .newToUS: "Lane tips and US reminders"
         case .beginner: "Lane tips, picture cards and sounds"
         }
     }
