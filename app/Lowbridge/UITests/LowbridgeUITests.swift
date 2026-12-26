@@ -853,7 +853,7 @@ final class RouteScreenshots: LowbridgeUITestCase {
         let chip = app.buttons["avoid-highways-chip"]
         if avoidHighways {
             XCTAssertTrue(chip.waitForExistence(timeout: 30), "the chip")
-            chip.tap()
+            if !chip.isSelected { chip.tap() }  // the choice is saved, so an earlier test may have left it on
             XCTAssertTrue(app.descendants(matching: .any)["trip-warnings"].firstMatch.waitForExistence(timeout: 90), "warnings: \(status.value ?? "")")
             _ = status.waitFor(timeout: 90) { v in v.contains("busy=0") && ["routes=2", "routes=3", "routes=4"].contains { v.contains($0) } }
         }
@@ -867,7 +867,7 @@ final class RouteScreenshots: LowbridgeUITestCase {
             Thread.sleep(forTimeInterval: 4)
             keep(name + "-second")
         }
-        if avoidHighways, chip.exists { chip.tap() }  // the choice is saved: leave it off
+        if avoidHighways, chip.exists, chip.isSelected { chip.tap() }  // leave it off
     }
 
     private func keep(_ name: String) {

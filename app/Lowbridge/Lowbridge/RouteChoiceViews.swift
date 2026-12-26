@@ -70,6 +70,7 @@ private struct RouteCard: View {
     let fastest: Int
     var body: some View {
         let on = index == model.selected
+        let narrow = model.routes.count > 2  // three or four cards: no room for the tick or the arrival time beside the rest
         let extra = RouteChoiceBlock.minutes(route.duration_s) - RouteChoiceBlock.minutes(model.routes[safe: fastest]?.duration_s ?? route.duration_s)
         let kind = index == 0 && model.calmTradeoff?.chosen == "calm" ? "Easier roads" : index == fastest ? "Fastest" : extra > 0 ? "+\(extra) min" : "Same time"
         Button { model.choose(index); model.fitChoices() } label: {
@@ -78,12 +79,12 @@ private struct RouteCard: View {
                     Text(RoutePanel.duration(route.duration_s)).font(Theme.Text.cardTime).lineLimit(1).minimumScaleFactor(0.6)
                         .foregroundStyle(on ? Theme.go.color : .primary)
                     Spacer(minLength: 0)
-                    if on { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.go.color).accessibilityHidden(true) }
+                    if on, !narrow { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.go.color).accessibilityHidden(true) }
                 }
-                Text("\(RoutePanel.distance(route.distance_m)) · \(model.arrival(of: route).formatted(date: .omitted, time: .shortened))").font(.caption).lineLimit(1)
+                Text(narrow ? RoutePanel.distance(route.distance_m) : "\(RoutePanel.distance(route.distance_m)) · \(model.arrival(of: route).formatted(date: .omitted, time: .shortened))").font(.caption).lineLimit(1)
                 Text(kind).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(narrow ? 8 : 10)
             .background(on ? Theme.go.color.opacity(0.1) : .clear, in: .rect(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(on ? Theme.go.color : Theme.panelStroke.color, lineWidth: on ? 2 : 1.5))
             .contentShape(.rect)
@@ -99,7 +100,7 @@ struct HardMomentRow: View {
     var moment: HardMoment
     var body: some View {
         HStack(spacing: 12) {
-            sketch.frame(width: 72, height: 72).background(Theme.panelInset.color, in: .rect(cornerRadius: 14, style: .continuous)).accessibilityHidden(true)
+            sketch.frame(width: 64, height: 58).background(Theme.panelInset.color, in: .rect(cornerRadius: 14, style: .continuous)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(moment.title).font(Theme.Text.tile)
                 Text(moment.text(distance: RoutePanel.distance(moment.after_m))).font(.subheadline).foregroundStyle(.secondary)

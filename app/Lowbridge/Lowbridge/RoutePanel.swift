@@ -45,9 +45,13 @@ struct RoutePanel: View {
                         let when = s < 20 * 3600 ? at.formatted(date: .omitted, time: .shortened) : at.formatted(.dateTime.weekday(.abbreviated).hour().minute())
                         let rest = Text("\(Self.distance(r.distance_m + (more?.rest_m ?? 0))) · arrive \(more == nil ? "" : "about ")\(when)")
                             .font(Theme.Text.secondary).foregroundStyle(.secondary)
-                        ViewThatFits(in: .horizontal) {  // a long trip ("40 h 14 min") puts the distance under the time
-                            HStack(alignment: .firstTextBaseline, spacing: 10) { time.lineLimit(1).fixedSize(); rest.lineLimit(1).fixedSize() }
-                            VStack(alignment: .leading, spacing: 0) { time.lineLimit(1).minimumScaleFactor(0.7); rest.lineLimit(1).minimumScaleFactor(0.8) }
+                        if model.routes.count > 1, !model.searching, more == nil {  // the chosen route's card below has its time
+                            rest.lineLimit(1).minimumScaleFactor(0.8)
+                        } else {
+                            ViewThatFits(in: .horizontal) {  // a long trip ("40 h 14 min") puts the distance under the time
+                                HStack(alignment: .firstTextBaseline, spacing: 10) { time.lineLimit(1).fixedSize(); rest.lineLimit(1).fixedSize() }
+                                VStack(alignment: .leading, spacing: 0) { time.lineLimit(1).minimumScaleFactor(0.7); rest.lineLimit(1).minimumScaleFactor(0.8) }
+                            }
                         }
                     }
                     Spacer(minLength: 4)
