@@ -113,7 +113,7 @@ struct RoutePanel: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(PanelSurface(sheet: model.route != nil && !model.navigating))
+        .modifier(PanelSurface(sheet: model.route != nil || model.navigating))
         .sheet(isPresented: $alongOpen) { AlongRouteSheet(model: model, first: UserDefaults.standard.string(forKey: "alongSheet")) }
         .onChange(of: model.route != nil) { _, has in if has, UserDefaults.standard.string(forKey: "alongSheet") != nil { alongOpen = true } }  // -alongSheet gas|coffee|...: screenshots and tests
         .background(GeometryReader { g in Color.clear.onAppear { model.panelHeightChanged(g.size.height) }.onChange(of: g.size.height) { _, h in model.panelHeightChanged(h) } })  // NAV-22: the map fits the route above the panel
@@ -168,7 +168,7 @@ struct RoutePanel: View {
     /// While navigating: a round button for the same sheet (add a gas or coffee stop without leaving the drive).
     private var alongButton: some View {
         Button { alongOpen = true } label: {
-            Image(systemName: "fuelpump.fill").font(.title2).foregroundStyle(Theme.go.color)
+            Image(systemName: "fuelpump.fill").font(.title2).foregroundStyle(.primary)
                 .frame(width: Theme.Size.driveButton, height: Theme.Size.driveButton)
                 .background(Theme.panelInset.color, in: .circle)
                 .contentShape(.circle)
@@ -176,23 +176,28 @@ struct RoutePanel: View {
         .buttonStyle(.plain).accessibilityLabel("Stops along the route").accessibilityIdentifier("along-route-button")
     }
 
-    /// While navigating: time left large, distance left and arrival time under it, the fuel button and End.
+    /// While navigating: the arrival time large, time and distance left under it, the fuel button and End.
     @ViewBuilder private var guidance: some View {
         HStack(alignment: .center, spacing: Theme.Size.controlGap) {
             if let p = model.progress, let arrival = model.arrival {
                 VStack(alignment: .leading, spacing: 0) {
+                    let time = arrival.formatted(date: .omitted, time: .shortened)
+                    let cut = time.lastIndex { $0.isWhitespace } ?? time.endIndex  // "9:44 AM": the suffix smaller; a 24-hour clock has none
+                    (Text((model.stretch == nil ? "" : "About ") + time[..<cut]).font(Theme.Text.timeLeft)
+                        + Text(String(time[cut...])).font(Theme.Text.instruction.weight(.bold)))
+                        .lineLimit(1).minimumScaleFactor(0.6)
                     TimelineView(.periodic(from: .now, by: 10)) { c in  // ticks between fixes too (LB-053: at least every 30 s)
-                        Text((model.stretch == nil ? "" : "About ") + Self.duration(max(arrival.timeIntervalSince(c.date), 0)))
-                            .font(Theme.Text.timeLeft).lineLimit(1).minimumScaleFactor(0.6)
+                        Text("\(Self.duration(max(arrival.timeIntervalSince(c.date), 0))) · \(Self.distance(p.remaining_m + (model.stretch?.rest_m ?? 0)))")
+                            .font(.system(size: 17, weight: .medium).monospacedDigit()).foregroundStyle(Theme.inkSoft.color).lineLimit(1).minimumScaleFactor(0.7)
                     }
-                    Text("\(Self.distance(p.remaining_m + (model.stretch?.rest_m ?? 0))) · \(model.stretch == nil ? "" : "about ")\(arrival.formatted(date: .omitted, time: .shortened))")
-                        .font(.system(size: 17, weight: .medium).monospacedDigit()).foregroundStyle(Theme.inkSoft.color).lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
             Spacer(minLength: 0)
             alongButton
-            Button("End") { model.stopNavigation() }.buttonStyle(DriveButtonStyle(fill: Theme.stopFill))
+            Button { model.stopNavigation() } label: { Label("End", systemImage: "stop.fill").labelStyle(.titleAndIcon) }
+                .buttonStyle(EndButtonStyle())
         }
+        .padding(.horizontal, 6)
     }
 
     private var hint: String {
@@ -217,6 +222,17 @@ struct RoutePanel: View {
     static func duration(_ s: Double) -> String {
         let min = Int((s / 60).rounded())
         return min < 1 ? "< 1 min" : min < 60 ? "\(min) min" : "\(min / 60) h \(min % 60) min"
+    }
+}
+
+/// End on the guidance bar: pale red with red ink, as tall as the other driving actions.
+private struct EndButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Theme.Text.cue).lineLimit(1).fixedSize()
+            .foregroundStyle(Theme.endInk.color)
+            .padding(.horizontal, 20).frame(minHeight: Theme.Size.driveButton)
+            .background(Theme.endFill.color.opacity(configuration.isPressed ? 0.7 : 1), in: .capsule)
     }
 }
 
@@ -309,7 +325,7 @@ struct PreparingMap: View {
     }
 }
 
-/// The route's own screen is a bottom sheet like Home; the driving panels stay floating cards.
+/// The route's own screen and the bar of a drive are bottom sheets like Home; the other panels stay floating cards.
 private struct PanelSurface: ViewModifier {
     var sheet: Bool
     func body(content: Content) -> some View {

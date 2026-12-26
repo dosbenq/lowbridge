@@ -137,6 +137,7 @@ enum MapStyle {
         out["road_label_minor"] = ["text-size": 15]
         out["road_label_major"] = ["text-size": 16]
         for id in ["pois_z17", "pois_z16", "places_subplace"] { out[id] = ["visibility": "none"] }
+        out["crosswalks"] = ["visibility": "visible"]
         return out
     }
 
@@ -238,6 +239,14 @@ enum MapStyle {
                                      "line-width": width(c.map, minzoom: 0, add: 2, service: c.id == "minor")]))
         }
         return out
+    }
+
+    /// Mapped pedestrian crossings (`footway=crossing` ways) as bars about 3 m wide, shown only while a drive is guided (`driving`).
+    /// The tiles do not say whether a crossing is painted.
+    private static func crosswalkLayer(_ p: Palette) -> [String: Any] {
+        layer("crosswalks", "line", "roads", filter: ["==", ["get", "kind_detail"], "crossing"], minzoom: 16.5, layout: ["visibility": "none"],
+              paint: ["line-color": Theme.crosswalk.hex(dark: p.dark), "line-width": ["interpolate", ["exponential", 2], ["zoom"], 16, 3.1, 19, 24.8],
+                      "line-dasharray": [0.17, 0.23]])
     }
 
     /// One-way arrows from z16.5 (the tiles carry `oneway`: "yes", or "-1" when the way is drawn against its direction).
@@ -354,6 +363,7 @@ enum MapStyle {
         ]
         for c in roadClasses { out += road(c.id, kind(c.kind), c, fill: colors(c, p).fill, casing: colors(c, p).casing, edge: c.edge) }
         out += crossingLayers(p)
+        out.append(crosswalkLayer(p))
         out += [
             label("water_label", "water", filter: ["all", kind("lake", "water", "river", "bay", "ocean", "sea", "strait")],
                   minzoom: 11, size: 12, color: p.waterLabel, halo: p.halo, extra: ["symbol-placement": "point"]),

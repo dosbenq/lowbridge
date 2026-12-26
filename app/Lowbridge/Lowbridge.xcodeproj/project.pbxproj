@@ -70,6 +70,7 @@
 		CB1700000000000000000F01 /* VehicleMarker.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1700000000000000000F02 /* VehicleMarker.swift */; };
 		CB1700000000000000000104 /* ApproxPosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1700000000000000000204 /* ApproxPosition.swift */; };
 		CB6800000000000000000101 /* LaneStageLayers.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB6800000000000000000201 /* LaneStageLayers.swift */; };
+		CB7E00000000000000000101 /* TurnLaneLayers.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7E00000000000000000201 /* TurnLaneLayers.swift */; };
 		CB7500000000000000000101 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7500000000000000000201 /* Theme.swift */; };
 		AB0000000000000000000109 /* RoutePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000209 /* RoutePanel.swift */; };
 		CB7000000000000000000101 /* MotionRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7000000000000000000201 /* MotionRecorder.swift */; };
@@ -198,6 +199,7 @@
 		CB1700000000000000000F02 /* VehicleMarker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleMarker.swift; sourceTree = "<group>"; };
 		CB1700000000000000000204 /* ApproxPosition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApproxPosition.swift; sourceTree = "<group>"; };
 		CB6800000000000000000201 /* LaneStageLayers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaneStageLayers.swift; sourceTree = "<group>"; };
+		CB7E00000000000000000201 /* TurnLaneLayers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurnLaneLayers.swift; sourceTree = "<group>"; };
 		CB7500000000000000000201 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		AB0000000000000000000209 /* RoutePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePanel.swift; sourceTree = "<group>"; };
 		CB7000000000000000000201 /* MotionRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionRecorder.swift; sourceTree = "<group>"; };
@@ -368,6 +370,7 @@
 				CB1700000000000000000F02 /* VehicleMarker.swift */,
 				CB1700000000000000000204 /* ApproxPosition.swift */,
 				CB6800000000000000000201 /* LaneStageLayers.swift */,
+				CB7E00000000000000000201 /* TurnLaneLayers.swift */,
 				CB7500000000000000000201 /* Theme.swift */,
 				CB8000000000000000000200 /* VoicePlanner.swift */,
 				CB8000000000000000000201 /* SpeechListener.swift */,
@@ -653,6 +656,7 @@
 				CB1700000000000000000F01 /* VehicleMarker.swift in Sources */,
 				CB1700000000000000000104 /* ApproxPosition.swift in Sources */,
 				CB6800000000000000000101 /* LaneStageLayers.swift in Sources */,
+				CB7E00000000000000000101 /* TurnLaneLayers.swift in Sources */,
 				CB7500000000000000000101 /* Theme.swift in Sources */,
 				AB0000000000000000000109 /* RoutePanel.swift in Sources */,
 				AB2200000000000000000021 /* RouteChoiceViews.swift in Sources */,

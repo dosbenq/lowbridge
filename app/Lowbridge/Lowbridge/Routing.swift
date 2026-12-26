@@ -121,6 +121,7 @@ final class RouteModel {
     @ObservationIgnored var location = LocationService()  // fix-intake rules (NAV-16)
     static let freeRouteID = -1                             // the horizon's "route" id in free drive, apart from every route's
     /// LB-068: the lane moment the car is in (nil outside one), and whether its lanes are drawn.
+    var crosswalkID: String?  // "route-maneuver" of the turn a mapped crossing was found on, for the "Look for" line
     var laneStage: LaneStageState?
     @ObservationIgnored var lanePlanner: LaneStagePlanner?
     /// Debug override of the lane confidence (`-laneConfidence 0.9`, for screenshots). nil in normal use: the stage then takes

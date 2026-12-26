@@ -25,8 +25,11 @@ struct LaneStrip: View {
 }
 
 /// One lane: a stem with an arrow per indication; the one this maneuver uses is drawn last and brightest.
-private struct LaneArrows: View {
+struct LaneArrows: View {
     var lane: LaneGuidance.Lane
+    var ink = Theme.laneArrow.color
+    /// How strong the arrows of a lane not to use are.
+    var faded = 0.3
     /// Degrees, 0 up, + right.
     static let angle: [String: Double] = ["through": 0, "none": 0, "slight_left": -45, "left": -90, "sharp_left": -135,
                                           "slight_right": 45, "right": 90, "sharp_right": 135, "merge_to_left": -30, "merge_to_right": 30]
@@ -49,7 +52,7 @@ private struct LaneArrows: View {
                     end = CGPoint(x: top.x + dir.dx * len, y: top.y + dir.dy * len)
                 }
                 p.addLine(to: end)
-                let c = Theme.laneArrow.color.opacity(ind == lane.active_indication ? 1 : lane.valid ? 0.45 : 0.3)
+                let c = ink.opacity(ind == lane.active_indication ? 1 : lane.valid ? 0.45 : faded)
                 ctx.stroke(p, with: .color(c), style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
                 var head = Path()  // triangle with its tip just past the end of the line
                 head.move(to: CGPoint(x: end.x + dir.dx * 4, y: end.y + dir.dy * 4))

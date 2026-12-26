@@ -84,8 +84,8 @@ enum Look: String, CaseIterable, Identifiable {
             ]]], before: "water")
         }
 
-        // Signature route line: soft glow, deep casing, cyan-to-indigo gradient along the trip, glossy core;
-        // the upcoming maneuver is a short white arrow inside the blue line. Route sits under labels; markers on top.
+        // Signature route line: soft glow, deep casing, one violet path, glossy core;
+        // the upcoming maneuver is a short white arrow inside the violet line. Route sits under labels; markers on top.
         // The app fills this source with the live route (RouteSource.swift); `-sampleroute` shows LB-021's demo route.
         let empty: [String: Any] = ["type": "FeatureCollection", "features": [Any]()]
         sources["route"] = ["type": "geojson", "lineMetrics": true,
@@ -111,8 +111,8 @@ enum Look: String, CaseIterable, Identifiable {
                         "icon-allow-overlap": true, "icon-ignore-placement": true] as [String: Any]],
         ], before: "water_label")
         insert([  // the turn arrow stays above the street names: a name must not hide which way to go
-            line("maneuver_casing", "maneuver", ["line-color": Theme.maneuverCasing.hex(dark: dark), "line-width": w(0.6)]),
-            line("maneuver", "maneuver", ["line-color": Theme.maneuverLine.hex(dark: dark), "line-width": w(0.45)]),
+            line("maneuver_casing", "maneuver", ["line-color": Theme.maneuverCasing.hex(dark: dark), "line-width": w(0.68)]),
+            line("maneuver", "maneuver", ["line-color": Theme.maneuverLine.hex(dark: dark), "line-width": w(0.5)]),
         ], before: "shields")
         layers += [
             ["id": "maneuver_arrow", "type": "symbol", "source": "route", "filter": role("arrow"),

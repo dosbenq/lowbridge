@@ -9,6 +9,8 @@ import SwiftUI
 ///   `-activeRegion uitest-durham` (a launch argument never reaches the stored settings).
 /// - `-uiTest YES`: an invisible element (`uiStatus`) whose value is the route model's state, so a test waits for "engine ready",
 ///   "guidance on", "a new route since the start (a reroute)" and "arrived" instead of reading transient banners.
+/// - `-uiAppearance dark|light`: the app in that appearance (the screenshot tests' night pictures).
+/// - `-uiHideSimControls YES`: no simulated-drive badge and buttons over the map in a screenshot.
 enum UITestHooks {
     static let regionID = "uitest-durham"
 
@@ -18,6 +20,8 @@ enum UITestHooks {
         return a[i + 1]
     }
     static var enabled: Bool { argument("-uiTest") != nil }
+    static var colorScheme: ColorScheme? { switch argument("-uiAppearance") { case "dark": .dark; case "light": .light; default: nil } }
+    static var hidesSimControls: Bool { argument("-uiHideSimControls") != nil }
 
     /// Called first in `didFinishLaunching`.
     static func install() {
@@ -73,6 +77,12 @@ struct UITestStatus: View {
         }
     }
 
+    /// The type of the maneuver ahead ("on_ramp", "off_ramp"), "none" without guidance.
+    private var maneuverType: String {
+        guard let p = model.progress, let ms = model.route?.maneuvers, ms.indices.contains(p.step) else { return "none" }
+        return ms[p.step].type
+    }
+
     private var value: String {
         var ready = false
         if case .ready = model.engineState { ready = true }
@@ -82,6 +92,8 @@ struct UITestStatus: View {
             + "card=\(pick.current?.kind.rawValue ?? "none") start=\(model.start != nil ? 1 : 0) dest=\(model.destination != nil ? 1 : 0) "
             + "routes=\(model.routes.count) selected=\(model.selected) preview=\(model.previewFits.map { $0 ? "fits" : "cut" } ?? "none") "
             + "arrivalSide=\(model.arrivalSession.side?.rawValue ?? "none") parking=\(model.arrivalSession.statusWord) parked=\(model.arrivalSession.parked != nil ? 1 : 0) "
+            + "step=\(model.progress?.step ?? -1) toStep=\(model.progress.map { Int($0.toStep_m) } ?? -1) man=\(maneuverType) "
+            + "crosswalk=\(model.crosswalkID == "\(model.routeID)-\(model.progress?.step ?? -1)" ? 1 : 0) crossq=\(TurnLaneLayers.lastCrossingQuery) turncam=\(TurnLaneDriver.lastView) lead=\(model.laneStageOverlay?.lead.count ?? 0) "
             + "busy=\(model.busy ? 1 : 0) walk=\(walkWord) walkEnd=\(walk.route?.coordinates.last.map { "\($0.lat),\($0.lon)" } ?? "none") along=\(along.text) stops=\(model.stops.map(\.name).joined(separator: ";"))"
     }
 }

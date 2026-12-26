@@ -1,3 +1,4 @@
+import LowbridgeGuidance
 import LowbridgeRegions
 import MapLibre
 
@@ -8,7 +9,8 @@ import MapLibre
 enum RouteSource {
     static func apply(_ style: MLNStyle, line: [CLLocationCoordinate2D], next: Int?, start: CLLocationCoordinate2D?,
                       end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = [], alts: [(index: Int, line: [CLLocationCoordinate2D])] = [],
-                      moments: [(coord: CLLocationCoordinate2D, n: Int)] = [], pin: CLLocationCoordinate2D? = nil, slow: ClosedRange<Double>? = nil) {
+                      moments: [(coord: CLLocationCoordinate2D, n: Int)] = [], pin: CLLocationCoordinate2D? = nil, slow: ClosedRange<Double>? = nil,
+                      cut: TurnLaneCut? = nil) {
         guard let src = style.source(withIdentifier: "route") as? MLNShapeSource else { return }
         var features: [MLNShape & MLNFeature] = []
         func polyline(_ c: [CLLocationCoordinate2D], _ role: String, _ index: Int = 0) {
@@ -22,10 +24,17 @@ enum RouteSource {
         for a in alts where a.line.count > 1 { polyline(rounded(a.line).line, "alt", a.index) }
         if line.count > 1 {
             let drawn = rounded(line)
-            polyline(drawn.line, "route")
-            if let slow, let part = part(of: line, slow, drawn: drawn) {
-                if style.image(forName: "route-slow-mark") == nil { style.setImage(slowMark(), forName: "route-slow-mark") }
-                polyline(part, "slow")
+            // At a city turn with lanes the lane path stands in for a stretch of the line, which is left out so it is not drawn twice.
+            let gap = cut.flatMap { share(of: line, $0) }
+            let kept: [ClosedRange<Double>] = gap.map { [0...$0.lowerBound, $0.upperBound...1] } ?? [0...1]
+            if gap == nil { polyline(drawn.line, "route") }
+            else { for k in kept { if let p = part(of: line, k, drawn: drawn) { polyline(p, "route") } } }
+            if let slow {
+                for k in kept where max(k.lowerBound, slow.lowerBound) < min(k.upperBound, slow.upperBound) {
+                    guard let p = part(of: line, max(k.lowerBound, slow.lowerBound)...min(k.upperBound, slow.upperBound), drawn: drawn) else { continue }
+                    if style.image(forName: "route-slow-mark") == nil { style.setImage(slowMark(), forName: "route-slow-mark") }
+                    polyline(p, "slow")
+                }
             }
             if let i = next, i > 0, i < line.count - 1 {  // a short arrow: 35 m before the turn to 45 m after; the line stays blue
                 let j = drawn.at[i]  // the same turn on the drawn line, so the arrow lies on it
@@ -50,6 +59,16 @@ enum RouteSource {
     private static func rounded(_ c: [CLLocationCoordinate2D]) -> (line: [CLLocationCoordinate2D], at: [Int]) {
         let r = RouteSmoothing.roundCorners(c.map { (lat: $0.latitude, lon: $0.longitude) })
         return (r.line.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }, r.at)
+    }
+
+    /// The cut as shares of the line's length; nil when it does not fit the line.
+    private static func share(of line: [CLLocationCoordinate2D], _ cut: TurnLaneCut) -> ClosedRange<Double>? {
+        guard cut.index > 0, cut.index < line.count else { return nil }
+        var along = [0.0]
+        for i in 1..<line.count { along.append(along[i - 1] + meters(line[i - 1], line[i])) }
+        let total = along[line.count - 1]
+        guard total > 0 else { return nil }
+        return max(along[cut.index] - cut.before_m, 0) / total ... min(along[cut.index] + cut.after_m, total) / total
     }
 
     /// The drawn line between two places of `line`, given as shares of its length (0 at the start, 1 at the end).

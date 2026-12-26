@@ -24,6 +24,38 @@ final class LaneMoveTests: XCTestCase {
         XCTAssertNil(LaneMove.lanes(current: 1, laneCount: 2, moment: try moment(targets: [0], count: 3, side: "left")))
     }
 
+    /// An exit lane that starts 200 m ahead, 5 m right of a route running north: the path follows the route, then moves across.
+    func testLeadRunsAlongTheRouteIntoTheLane() throws {
+        let k = cos(35.9 * .pi / 180) * 111_195
+        func p(_ x: Double, _ y: Double) -> [Double] { [-78.9 + x / k, 35.9 + y / 111_195] }
+        let lane = { (i: Int, branch: String, target: Bool, x: Double, from: Double, to: Double) in
+            "{\"branch\":\"\(branch)\",\"index\":\(i),\"target\":\(target),\"polygon\":[],\"centerline\":[" +
+                stride(from: from, through: to, by: 10).map { "[\(p(x, $0)[0]),\(p(x, $0)[1])]" }.joined(separator: ",") + "]}"
+        }
+        func corridor(_ lanes: [String]) throws -> LaneCorridor {
+            let json = "{\"maneuver_index\":1,\"kind\":\"exit\",\"level\":\"full\",\"lane_width_m\":3.6,\"approach_m\":400,\"after_m\":100,\"target_lanes\":[2],\"lanes\":["
+                + lanes.joined(separator: ",") + "],\"markings\":[],\"arrows\":[],\"osm_way_ids\":[]}"
+            return try JSONDecoder().decode(LaneCorridor.self, from: Data(json.utf8))
+        }
+        let route = [p(0, 0), p(0, 300), p(0, 400)]
+        let c = try corridor([lane(2, "approach", true, 5, 200, 300), lane(0, "route", true, 5, 300, 390)])
+        func metres(_ g: GeoPoint) -> (x: Double, y: Double) { ((g.longitude + 78.9) * k, (g.latitude - 35.9) * 111_195) }
+        let far = LaneMove.lead(corridor: c, route: route, from: GeoPoint(latitude: p(0, 20)[1], longitude: p(0, 20)[0]))
+        XCTAssertEqual(metres(far[0]).y, 0, accuracy: 0.5, "behind the car")
+        XCTAssertTrue(far.filter { metres($0).y <= 159 }.allSatisfy { abs(metres($0).x) < 0.1 }, "on the route until it turns across")
+        XCTAssertEqual(metres(far.last!).x, 5, accuracy: 0.2); XCTAssertEqual(metres(far.last!).y, 200, accuracy: 0.5)
+        let alongside = LaneMove.lead(corridor: c, route: route, from: GeoPoint(latitude: p(0, 250)[1], longitude: p(0, 250)[0]))
+        XCTAssertEqual(metres(alongside[0]).y, 220, accuracy: 0.5)
+        XCTAssertEqual(metres(alongside.last!).x, 5, accuracy: 0.2); XCTAssertEqual(metres(alongside.last!).y, 290, accuracy: 0.5)
+        let two = try corridor([lane(1, "approach", true, 1, 0, 300), lane(2, "approach", true, 5, 0, 300)])
+        XCTAssertTrue(LaneMove.lead(corridor: two, route: route, from: GeoPoint(latitude: p(0, 20)[1], longitude: p(0, 20)[0])).isEmpty)
+        XCTAssertTrue(LaneMove.lead(corridor: c, route: route, from: GeoPoint(latitude: p(0, 395)[1], longitude: p(0, 395)[0])).isEmpty)
+        // a route that starts near the car's place and wanders far off before coming to it
+        let around = [p(-100, 0), p(-100, -10), p(-1000, -10), p(-1000, -400), p(0, -400), p(0, 0), p(0, 300), p(0, 400)]
+        let later = LaneMove.lead(corridor: c, route: around, from: GeoPoint(latitude: p(0, 20)[1], longitude: p(0, 20)[0]))
+        XCTAssertEqual(metres(try XCTUnwrap(later.last)).y, 200, accuracy: 0.5)
+    }
+
     func testPathStartsAtTheCarAndMovesSideways() throws {
         // two straight lanes heading north, about 3.6 m apart; the target is the right one
         let lane = { (i: Int, lon: Double) in

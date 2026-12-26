@@ -14,6 +14,8 @@ struct LaneStageOverlay: Equatable {
     var markers: [Marker] = []
     /// The dotted amber path from the car into the lane to be in; empty when there is no move to make or the lane is unknown.
     var path: [CLLocationCoordinate2D] = []
+    /// The violet route from the car into the lanes drawn (`LaneMove.lead`); it follows the car.
+    var lead: [CLLocationCoordinate2D] = []
     struct Marker: Equatable {
         var id: String, kind: RoadWarning.Kind, at: CLLocationCoordinate2D, bearing: Double
         static func == (a: Self, b: Self) -> Bool { a.id == b.id }
@@ -21,6 +23,7 @@ struct LaneStageOverlay: Equatable {
     static func == (a: Self, b: Self) -> Bool {
         a.id == b.id && a.showLanes == b.showLanes && a.markers == b.markers && a.path.count == b.path.count
             && zip(a.path, b.path).allSatisfy { $0.latitude == $1.latitude && $0.longitude == $1.longitude }
+            && a.lead.count == b.lead.count && a.lead.first?.latitude == b.lead.first?.latitude && a.lead.first?.longitude == b.lead.first?.longitude
     }
 }
 
@@ -40,6 +43,9 @@ extension RouteModel {
         guard navigating, let s = laneStage, let cs = route?.lane_corridors, cs.indices.contains(s.corridorIndex) else { return nil }
         var o = LaneStageOverlay(id: "\(routeID)-\(s.maneuverIndex)", corridor: cs[s.corridorIndex], showLanes: s.showLanes)
         if s.showLanes { o.markers = laneStageMarkers.map { .init(id: $0.id, kind: $0.kind, at: .init(latitude: $0.location.latitude, longitude: $0.location.longitude), bearing: bearing(at: $0.location)) } }
+        if s.showLanes, let p = progress, let r = route {
+            o.lead = LaneMove.lead(corridor: cs[s.corridorIndex], route: r.geometry.coordinates, from: p.snappedPoint).map { .init(latitude: $0.latitude, longitude: $0.longitude) }
+        }
         if s.showLanes, let n = lanesToMove, let lane = laneEstimate?.lane, let p = progress {
             o.path = LaneMove.path(corridor: cs[s.corridorIndex], from: p.snappedPoint, move: n, current: lane).map { .init(latitude: $0.latitude, longitude: $0.longitude) }
         }
@@ -77,10 +83,11 @@ final class LaneStageDriver {
             if n.id != old?.id { LaneStageLayers.fill(style, n.corridor) }
             if n.markers != old?.markers { LaneStageLayers.fillMarkers(style, n.markers) }
             LaneStageLayers.fillPath(style, n.path)
+            LaneStageLayers.fillLead(style, n.lead)
         } else {  // the stage is over: keep the geometry while it fades out, then empty the sources
             DispatchQueue.main.asyncAfter(deadline: .now() + LaneStageLayers.fadeSeconds) { [weak self, weak style] in
                 guard let self, let style, self.stage == nil else { return }
-                LaneStageLayers.fill(style, nil); LaneStageLayers.fillMarkers(style, []); LaneStageLayers.fillPath(style, [])
+                LaneStageLayers.fill(style, nil); LaneStageLayers.fillMarkers(style, []); LaneStageLayers.fillPath(style, []); LaneStageLayers.fillLead(style, [])
             }
         }
         let on = new?.showLanes == true
@@ -96,6 +103,7 @@ final class LaneStageDriver {
         LaneStageLayers.fill(style, stage?.corridor)
         LaneStageLayers.fillMarkers(style, stage?.markers ?? [])
         LaneStageLayers.fillPath(style, stage?.path ?? [])
+        LaneStageLayers.fillLead(style, stage?.lead ?? [])
         LaneStageLayers.fade(style, on: stage?.showLanes == true, seconds: 0)
     }
 
@@ -172,8 +180,10 @@ enum LaneStageLayers {
     static let source = "lane_stage"
     static let markerSourceID = "lane_stage_markers"
     static let pathSourceID = "lane_stage_path"
+    static let leadSourceID = "lane_stage_lead"
     static let layers = ["lane_scrim", "lane_asphalt", "lane_gore", "lane_gore_hatch", "lane_target", "lane_chevrons",
-                         "lane_marks_solid", "lane_marks_dashed", "lane_arrows", "lane_road_markers", "lane_move_path"]
+                         "lane_marks_solid", "lane_marks_dashed", "lane_lead", "lane_arrows", "lane_road_markers", "lane_move_path",
+                         "lane_turn_casing", "lane_turn", "lane_turn_head"]
     /// The route layers faded out while lanes are drawn (their own opacities are restored after).
     static let routeLayers = ["route_glow", "route_casing", "route_line", "route_core", "maneuver_casing", "maneuver"]
     private static var routeOpacity: [String: NSExpression] = [:]
@@ -270,13 +280,43 @@ enum LaneStageLayers {
         movePath.lineCap = NSExpression(forConstantValue: "round")
         movePath.lineDashPattern = NSExpression(forConstantValue: [0.01, 1.8])
 
+        // the route from the car into the lanes, on the road where the route line is hidden under it
+        let leadSource = MLNShapeSource(identifier: leadSourceID, shape: nil, options: nil)
+        style.addSource(leadSource)
+        let lead = MLNLineStyleLayer(identifier: "lane_lead", source: leadSource)
+        lead.lineColor = c(Theme.laneTarget)
+        lead.lineWidth = metres(1.8, image: 1)
+        lead.lineCap = NSExpression(forConstantValue: "round")
+        lead.lineJoin = NSExpression(forConstantValue: "round")
+
+        // the white turn arrow along the lane to be in, from before the split into the branch
+        let turnCasing = MLNLineStyleLayer(identifier: "lane_turn_casing", source: src)
+        let turn = MLNLineStyleLayer(identifier: "lane_turn", source: src)
+        for (l, colour, width) in [(turnCasing, c(Theme.maneuverCasing), 1.3), (turn, c(Theme.laneTurnArrow), 0.8)] {
+            l.predicate = role("turn")
+            l.lineColor = colour
+            l.lineCap = NSExpression(forConstantValue: "round")
+            l.lineJoin = NSExpression(forConstantValue: "round")
+            l.lineWidth = metres(width, image: 1)
+        }
+        style.setImage(turnHead(fill: Theme.laneTurnArrow.hex(dark: dark), edge: Theme.maneuverCasing.hex(dark: dark)), forName: "lane-turn-head")
+        let head = MLNSymbolStyleLayer(identifier: "lane_turn_head", source: src)
+        head.predicate = role("turnHead")
+        head.iconImageName = NSExpression(forConstantValue: "lane-turn-head")
+        head.iconRotation = NSExpression(forKeyPath: "bearing")
+        head.iconRotationAlignment = NSExpression(forConstantValue: "map")
+        head.iconPitchAlignment = NSExpression(forConstantValue: "map")
+        head.iconAllowsOverlap = NSExpression(forConstantValue: true)
+        head.iconIgnoresPlacement = NSExpression(forConstantValue: true)
+        head.iconScale = metres(3.2, image: Double(turnHeadSize))
+
         // the surroundings dim while the lanes are drawn
         let scrim = MLNBackgroundStyleLayer(identifier: "lane_scrim")
         scrim.backgroundColor = NSExpression(forConstantValue: UIColor(hex: dark ? "#090E17" : "#E3E8F0"))
         scrim.backgroundOpacity = NSExpression(forConstantValue: 0)
 
         let below = style.layer(withIdentifier: "water_label") ?? style.layer(withIdentifier: "maneuver_arrow")
-        for l in [scrim, asphalt, gore, hatchLayer, target, chevrons, solid, dashed, arrows, markers, movePath] as [MLNStyleLayer] {
+        for l in [scrim, asphalt, gore, hatchLayer, target, chevrons, solid, dashed, lead, arrows, markers, movePath, turnCasing, turn, head] as [MLNStyleLayer] {
             if let below { style.insertLayer(l, below: below) } else { style.addLayer(l) }
         }
         routeOpacity = [:]
@@ -310,7 +350,16 @@ enum LaneStageLayers {
             polygon(lane.polygon, ["role": "lane", "branch": lane.branch, "target": target])
             if target { paths.append(lane.centerline) }  // chevrons run along the lanes to be in
         }
-        for path in LaneStageLayers.joined(paths) { line(path, ["role": "path"]) }
+        let joined = LaneStageLayers.joined(paths)
+        // One lane to be in: the white arrow along it. Two or more: the chevrons on each, since an arrow would pick one of them.
+        if joined.count == 1, let path = joined.first, let split = branchStart(c), let arrow = turnArrow(path, around: split) {
+            line(arrow.line, ["role": "turn"])
+            let f = MLNPointFeature(); f.coordinate = ll(arrow.line[arrow.line.count - 1])
+            f.attributes = ["role": "turnHead", "bearing": arrow.bearing]
+            features.append(f)
+        } else {
+            for path in joined { line(path, ["role": "path"]) }
+        }
         if let g = c.gore { polygon(g.polygon, ["role": "gore"]) }
         for m in c.markings {
             line(m.line, ["role": "mark", "type": m.type, "color": m.color, "dashed": m.style == "dashed"])
@@ -323,6 +372,58 @@ enum LaneStageLayers {
             features.append(f)
         }
         src.shape = MLNShapeCollectionFeature(shapes: features)
+    }
+
+    /// Where the route's branch leaves the approach: the first point of a route-branch lane to be in ([lon, lat]).
+    static func branchStart(_ c: LaneCorridor) -> [Double]? {
+        c.lanes.first { $0.branch == "route" && LaneMove.leadsToManeuver($0, in: c) && $0.centerline.count > 1 }?.centerline.first
+    }
+
+    static let turnBefore_m = 45.0, turnAfter_m = 55.0
+
+    /// The stretch of a lane's centreline from `turnBefore_m` before the point nearest `split` to `turnAfter_m` after it, and
+    /// the direction it ends in; nil when the line does not pass the split.
+    static func turnArrow(_ path: [[Double]], around split: [Double]) -> (line: [[Double]], bearing: Double)? {
+        let k = cos(split[1] * .pi / 180) * 111_195
+        func xy(_ p: [Double]) -> SIMD2<Double> { SIMD2((p[0] - split[0]) * k, (p[1] - split[1]) * 111_195) }
+        var along = [0.0]
+        for i in path.indices.dropFirst() {
+            let d = xy(path[i]) - xy(path[i - 1])
+            along.append(along[i - 1] + hypot(d.x, d.y))
+        }
+        guard let near = path.indices.min(by: { hypot(xy(path[$0]).x, xy(path[$0]).y) < hypot(xy(path[$1]).x, xy(path[$1]).y) }) else { return nil }
+        let from = max(along[near] - turnBefore_m, 0), to = min(along[near] + turnAfter_m, along[along.count - 1])
+        guard to - from > 20 else { return nil }
+        func at(_ m: Double) -> [Double] {
+            let i = max(along.firstIndex { $0 >= m } ?? along.count - 1, 1)
+            let t = (m - along[i - 1]) / max(along[i] - along[i - 1], 0.01), a = path[i - 1], b = path[i]
+            return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+        }
+        var out = [at(from)]
+        for i in path.indices where along[i] > from && along[i] < to { out.append(path[i]) }
+        out.append(at(to))
+        let d = xy(out[out.count - 1]) - xy(at(to - 5))
+        return (out, (atan2(d.x, d.y) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360))
+    }
+
+    static let turnHeadSize: CGFloat = 64
+
+    /// The arrow's head, pointing up, with a thin violet edge.
+    static func turnHead(fill: String, edge: String) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: turnHeadSize, height: turnHeadSize)).image { _ in
+            let s = turnHeadSize, p = UIBezierPath()
+            p.move(to: CGPoint(x: s / 2, y: 4)); p.addLine(to: CGPoint(x: s - 4, y: s - 6))
+            p.addLine(to: CGPoint(x: s / 2, y: s - 18)); p.addLine(to: CGPoint(x: 4, y: s - 6)); p.close()
+            p.lineWidth = 6; p.lineJoinStyle = .round
+            UIColor(hex: edge).setStroke(); p.stroke()
+            UIColor(hex: fill).setFill(); p.fill()
+        }
+    }
+
+    static func fillLead(_ style: MLNStyle, _ lead: [CLLocationCoordinate2D]) {
+        guard let src = style.source(withIdentifier: leadSourceID) as? MLNShapeSource else { return }
+        var p = lead
+        src.shape = p.count > 1 ? MLNPolylineFeature(coordinates: &p, count: UInt(p.count)) : nil
     }
 
     static func fillPath(_ style: MLNStyle, _ path: [CLLocationCoordinate2D]) {
@@ -362,8 +463,8 @@ enum LaneStageLayers {
     /// through `Landmarks.Stage.lane`, set from the same lane stage in `MapScreen`.)
     static func fade(_ style: MLNStyle, on: Bool, seconds: Double = fadeSeconds) {
         let t = MLNTransition(duration: seconds, delay: 0)
-        let opacity: [String: Double] = ["lane_asphalt": 1, "lane_gore": 0.55, "lane_gore_hatch": 0.18, "lane_target": 0.42,
-                                         "lane_chevrons": 0.9, "lane_marks_solid": 1, "lane_marks_dashed": 1, "lane_arrows": 0.95, "lane_scrim": installedDark ? 0.76 : 0.68, "lane_road_markers": 1, "lane_move_path": 1]
+        let opacity: [String: Double] = ["lane_asphalt": 1, "lane_gore": 0.55, "lane_gore_hatch": 0.18, "lane_target": 0.94,
+                                         "lane_chevrons": 0.9, "lane_marks_solid": 1, "lane_marks_dashed": 1, "lane_lead": 1, "lane_arrows": 0.95, "lane_scrim": installedDark ? 0.76 : 0.68, "lane_road_markers": 1, "lane_move_path": 1]
         for id in layers {
             let v = NSExpression(forConstantValue: on ? opacity[id, default: 1] : 0)
             switch style.layer(withIdentifier: id) {
