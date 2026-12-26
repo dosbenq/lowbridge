@@ -105,7 +105,8 @@ final class VehicleMarkerView: UIView {
 
 /// MapLibre's own location dot, as the marker: it turns to the course of the fix (relative to the map's own rotation). While guiding, the
 /// fixed marker is the car and this is hidden, so there is one marker, not two. While the driver looks around during guidance the fixed
-/// marker is gone, and this shows the position as a small dot (also always with `-debugRawFix YES`).
+/// marker is gone, and this shows the position as a small dot (also always with `-debugRawFix YES`). While a route is previewed it is a
+/// plain location dot, and nothing at all where you are the route's start, which has its own dot.
 final class VehicleUserLocationView: MLNUserLocationAnnotationView {
     private(set) static var guiding = false
     static func setGuiding(_ on: Bool) {
@@ -125,8 +126,15 @@ final class VehicleUserLocationView: MLNUserLocationAnnotationView {
         driving = on
         NotificationCenter.default.post(name: VehicleMarkerSettings.changed, object: nil)
     }
+    private(set) static var previewStart: CLLocationCoordinate2D?
+    static func setPreview(_ start: CLLocationCoordinate2D?) {
+        guard start?.latitude != previewStart?.latitude || start?.longitude != previewStart?.longitude else { return }
+        previewStart = start
+        NotificationCenter.default.post(name: VehicleMarkerSettings.changed, object: nil)
+    }
     private let car = VehicleMarkerView(frame: .zero)
     private let dot = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 12))
+    private let here = UIView(frame: CGRect(x: 0, y: 0, width: 18, height: 18))
 
     override init(reuseIdentifier: String?) {
         super.init(reuseIdentifier: reuseIdentifier)
@@ -135,18 +143,29 @@ final class VehicleUserLocationView: MLNUserLocationAnnotationView {
         car.center = CGPoint(x: 28, y: 28)
         dot.center = CGPoint(x: 28, y: 28)
         dot.backgroundColor = Theme.puck.ui; dot.layer.cornerRadius = 6; dot.layer.borderWidth = 2; dot.layer.borderColor = UIColor.white.cgColor
-        addSubview(dot); addSubview(car)
+        here.center = dot.center
+        here.backgroundColor = .systemBlue; here.layer.cornerRadius = 9; here.layer.borderWidth = 3; here.layer.borderColor = UIColor.white.cgColor
+        here.layer.shadowColor = UIColor.black.cgColor; here.layer.shadowOpacity = 0.3; here.layer.shadowRadius = 3; here.layer.shadowOffset = CGSize(width: 0, height: 1)
+        here.isHidden = true
+        addSubview(dot); addSubview(here); addSubview(car)
         NotificationCenter.default.addObserver(self, selector: #selector(update), name: VehicleMarkerSettings.changed, object: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
 
     override func update() {
-        car.isHidden = Self.guiding; dot.isHidden = !(Self.guiding && (Self.lookingAround || UserDefaults.standard.bool(forKey: "debugRawFix")))
+        let start = Self.guiding ? nil : Self.previewStart
+        car.isHidden = Self.guiding || start != nil; here.isHidden = start == nil || atStart(start!); dot.isHidden = !(Self.guiding && (Self.lookingAround || UserDefaults.standard.bool(forKey: "debugRawFix")))
         car.idle = !Self.driving
-        car.center = CGPoint(x: bounds.midX, y: bounds.midY); dot.center = car.center
+        car.center = CGPoint(x: bounds.midX, y: bounds.midY); dot.center = car.center; here.center = car.center
         guard !Self.guiding else { return }
         let course = userLocation?.location?.course ?? -1
         if course >= 0 { car.turn(to: course - (mapView?.direction ?? 0)) } else { car.turn(to: -(mapView?.direction ?? 0), animated: false) }
+    }
+
+    /// Within 40 m of the previewed route's start, or with no fix to compare.
+    private func atStart(_ start: CLLocationCoordinate2D) -> Bool {
+        guard let l = userLocation?.location else { return true }
+        return l.distance(from: CLLocation(latitude: start.latitude, longitude: start.longitude)) < 40
     }
 }
 

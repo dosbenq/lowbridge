@@ -270,8 +270,8 @@ extension RouteModel {
         let key = "\(routeID)-\(index)-" + shown.map { "\(Int($0.duration_s))" }.joined(separator: ",")
         if TimeLabelCache.key == key { return TimeLabelCache.labels }
         let lines = shown.map(\.geometry.coordinates)
-        TimeLabelCache.labels = lines.indices.compactMap { i in
-            RouteLabel.point(lines[i], apartFrom: lines.indices.filter { $0 != i }.map { lines[$0] }).map {
+        TimeLabelCache.labels = zip(lines.indices, RouteLabel.points(lines)).compactMap { i, place in
+            place.map {
                 MapView.TimeLabel(index: i, coordinate: CLLocationCoordinate2D(latitude: $0[1], longitude: $0[0]),
                                   text: RoutePanel.duration(shown[i].duration_s), selected: i == index)
             }

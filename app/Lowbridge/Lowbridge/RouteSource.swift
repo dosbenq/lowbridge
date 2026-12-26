@@ -4,13 +4,13 @@ import MapLibre
 
 /// Fills the looks' signature route source (`route` in Looks.swift, `lineMetrics: true`) with the live route:
 /// features by `role`: `route` (whole line), `maneuver` (the short arrow through the upcoming turn), `arrow` (its head,
-/// with `bearing`), `start`, `end`, `alt` (an alternative route, with its `index`; LB-050), `time` (a route's time bubble, with `index`), `moment` (a lane moment pin, with its number `n`; LB-072), `slow` (the stretch on which a Beginner slows down). Call again after every
+/// with `bearing`), `start`, `end` (while a route is previewed: `from`, a violet dot, and `goal`, a pin), `alt` (an alternative route, with its `index`; LB-050), `time` (a route's time bubble, with `index`), `moment` (a lane moment pin, with its number `n`; LB-072), `slow` (the stretch on which a Beginner slows down). Call again after every
 /// style load: a look switch reloads the source. The `route`, `alt` and `maneuver` lines are drawn with their corners rounded.
 enum RouteSource {
     static func apply(_ style: MLNStyle, line: [CLLocationCoordinate2D], next: Int?, start: CLLocationCoordinate2D?,
                       end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = [], alts: [(index: Int, line: [CLLocationCoordinate2D])] = [],
                       moments: [(coord: CLLocationCoordinate2D, n: Int)] = [], pin: CLLocationCoordinate2D? = nil, slow: ClosedRange<Double>? = nil,
-                      cut: TurnLaneCut? = nil, times: [MapView.TimeLabel] = [], dark: Bool = false) {
+                      cut: TurnLaneCut? = nil, times: [MapView.TimeLabel] = [], dark: Bool = false, preview: Bool = false) {
         guard let src = style.source(withIdentifier: "route") as? MLNShapeSource else { return }
         var features: [MLNShape & MLNFeature] = []
         func polyline(_ c: [CLLocationCoordinate2D], _ role: String, _ index: Int = 0) {
@@ -47,10 +47,14 @@ enum RouteSource {
                 }
             }
         }
-        if let start { point(start, ["role": "start"]) }
+        if let start { point(start, ["role": preview ? "from" : "start"]) }
         for s in stops { point(s, ["role": "stop"]) }
         for m in moments { point(m.coord, ["role": "moment", "n": m.n]) }  // LB-072
-        if let end { point(end, ["role": "end"]) }
+        if let end, preview {
+            let name = "route-goal-\(dark)"
+            if style.image(forName: name) == nil { style.setImage(goalPin(dark: dark), forName: name) }
+            point(end, ["role": "goal", "icon": name])
+        } else if let end { point(end, ["role": "end"]) }
         if let pin { point(pin, ["role": "pin"]) }  // NAV-21: the place on the card
         for t in times {
             let name = "route-time-\(t.text)-\(t.selected)-\(dark)"
@@ -107,6 +111,25 @@ enum RouteSource {
             fill.setFill(); p.fill()
             ctx.cgContext.setShadow(offset: .zero, blur: 0, color: nil)
             (text as NSString).draw(at: CGPoint(x: box.minX + 12, y: box.minY + 7), withAttributes: attributes)
+        }
+    }
+
+    /// The destination while a route is previewed: a violet pin with a flag; its tip is the place.
+    private static func goalPin(dark: Bool) -> UIImage {
+        let size = CGSize(width: 44, height: 52), head = CGRect(x: 5, y: 4, width: 34, height: 34)
+        let fill = UIColor(hex: Theme.goFill.hex(dark: dark))
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let tip = CGPoint(x: size.width / 2, y: size.height), centre = CGPoint(x: head.midX, y: head.midY), r = head.width / 2
+            // one outline: round the head the long way, then down to the tip
+            let p = UIBezierPath(arcCenter: centre, radius: r, startAngle: .pi * 0.68, endAngle: .pi * 0.32, clockwise: true)
+            p.addLine(to: CGPoint(x: tip.x, y: tip.y - 2)); p.close()
+            ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 2), blur: 4, color: UIColor.black.withAlphaComponent(0.3).cgColor)
+            fill.setFill(); p.fill()
+            ctx.cgContext.setShadow(offset: .zero, blur: 0, color: nil)
+            UIColor.white.setStroke(); p.lineWidth = 3; p.lineJoinStyle = .round; p.stroke()
+            let symbol = UIImage(systemName: "flag.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .bold))?
+                .withTintColor(.white, renderingMode: .alwaysOriginal)
+            if let symbol { symbol.draw(at: CGPoint(x: centre.x - symbol.size.width / 2, y: centre.y - symbol.size.height / 2)) }
         }
     }
 

@@ -51,6 +51,8 @@ struct MapView: UIViewRepresentable {
         var homeTick = 0  // bumped when Home comes back from a route or a result list: centre on you again
         /// Nothing on the map to look at but the drive itself: no route or destination, no results, no place.
         var plain: Bool { line.isEmpty && end == nil && results.coords.isEmpty && pin == nil }
+        /// A route being looked at before it is driven: it has both ends. (The start is left out while navigating or walking.)
+        var preview: Bool { start != nil && end != nil }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -140,6 +142,7 @@ struct MapView: UIViewRepresentable {
         if route.onFoot != old.onFoot { map.compassViewMargins = CGPoint(x: 14, y: route.onFoot ? 120 : 68) }  // below the walk's step card
         VehicleUserLocationView.setDriving(route.followUser && !route.onFoot)  // the car only while driving; an arrow when idle
         VehicleUserLocationView.setGuiding(route.follow != nil || route.marker != nil)  // then the system dot is the small raw-fix dot
+        VehicleUserLocationView.setPreview(route.preview && !route.followUser ? route.start : nil)  // a route on screen, not yet driven: a plain dot
         c.puck?.estimated = route.marker?.approximate == true || UserDefaults.standard.bool(forKey: "debugMarkerEstimated")  // the debug flag shows the estimated look without a real dropout  // an estimated position is drawn orange and dashed, not as sure as a fix
         ApproxPositionLayer.setHidden(map, c.puck.map { !$0.isHidden } ?? false)
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
@@ -278,7 +281,7 @@ struct MapView: UIViewRepresentable {
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
             RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments, pin: route.pin, slow: route.slow,
-                              cut: turnLanes.cut, times: route.times, dark: night)
+                              cut: turnLanes.cut, times: route.times, dark: night, preview: route.preview)
         }
 
         func mapView(_ map: MLNMapView, viewFor annotation: MLNAnnotation) -> MLNAnnotationView? {

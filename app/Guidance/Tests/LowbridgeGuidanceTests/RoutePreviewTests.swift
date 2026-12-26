@@ -14,6 +14,26 @@ final class RoutePreviewTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(RouteLabel.point(straight, apartFrom: [straight]))[0], -78.89, accuracy: 0.001)
     }
 
+    func testFourLabelsDoNotStack() throws {
+        // four routes that run almost together, a few metres apart: without care their labels land on one spot
+        let lines = (0..<4).map { i in [[-78.90 + Double(i) * 0.0001, 36.00], [-78.86 + Double(i) * 0.0001, 36.04]] }
+        let places = RouteLabel.points(lines).compactMap { $0 }
+        XCTAssertEqual(places.count, 4)
+        // metres a screen point stands for when all four are fitted: here the height decides
+        let scale = TurnLanes.meters([-78.90, 36.00], [-78.90, 36.04]) / RouteLabel.fitted.height
+        for (i, a) in places.enumerated() {
+            XCTAssertGreaterThanOrEqual(RouteLabel.clearance(a, of: Array(places[(i + 1)...]), metresPerPoint: scale), 0.99)
+        }
+    }
+
+    func testLabelsThatAreAlreadyApartStayWhereTheRoutesPart() throws {
+        let straight = [[-78.90, 36.00], [-78.88, 36.00]]
+        let detour = [[-78.90, 36.00], [-78.89, 36.01], [-78.88, 36.00]]
+        let places = RouteLabel.points([straight, detour])
+        XCTAssertEqual(places[0], RouteLabel.point(straight, apartFrom: [detour]))
+        XCTAssertEqual(places[1], RouteLabel.point(detour, apartFrom: [straight]))
+    }
+
     private func route(_ name: String) throws -> Route {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name).route.json")
         struct Wrapper: Decodable { var routes: [Route] }
