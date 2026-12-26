@@ -30,6 +30,51 @@ public enum LaneMove {
         c.lanes.first { $0.branch == "route" }?.centerline.first.map { GeoPoint(latitude: $0[1], longitude: $0[0]) }
     }
 
+    /// The route from the car into the lanes drawn for the exit or fork: along the route line (the car is in no lane the app
+    /// knows of), then sideways over the last `blend_m` into the one lane to be in, where it starts or, alongside it, ahead of
+    /// the car. Empty with two or more such lanes, or once the lane is behind.
+    public static func lead(corridor: LaneCorridor, route: [[Double]], from car: GeoPoint, blend_m: Double = 40) -> [GeoPoint] {
+        let lanes = corridor.lanes.filter { leadsToManeuver($0, in: corridor) && ($0.branch == "approach" || $0.branch == "route") }
+        guard Set(lanes.filter { $0.branch == "approach" }.map(\.index)).count <= 1, lanes.filter({ $0.branch == "route" }).count <= 1,
+              !lanes.isEmpty, route.count > 1 else { return [] }
+        let k = cos(car.latitude * .pi / 180) * 111_195
+        func xy(_ lon: Double, _ lat: Double) -> SIMD2<Double> { SIMD2((lon - car.longitude) * k, (lat - car.latitude) * 111_195) }
+        let line = route.map { xy($0[0], $0[1]) }
+        var along = [0.0]
+        for i in 1..<line.count { let d = line[i] - line[i - 1]; along.append(along[i - 1] + (d * d).sum().squareRoot()) }
+        /// Metres along the route of the point on it nearest `p`, looking from `from` on.
+        func place(_ p: SIMD2<Double>, from: Double = 0) -> (s: Double, off: Double) {
+            var best = (s: from, off: Double.infinity)
+            for i in 1..<line.count where along[i] >= from {
+                let a = line[i - 1], d = line[i] - a, l2 = (d * d).sum()
+                let t = l2 > 0 ? min(max(((p - a) * d).sum() / l2, 0), 1) : 0
+                let v = p - (a + d * t), off = (v * v).sum().squareRoot()
+                if off < best.off { best = (along[i - 1] + t * l2.squareRoot(), off) }
+                if along[i - 1] > best.s + 500 { break }  // the route does not come back within a lane stage
+            }
+            return best
+        }
+        func point(_ s: Double) -> SIMD2<Double> {
+            let i = max(along.firstIndex { $0 >= s } ?? along.count - 1, 1)
+            let t = (s - along[i - 1]) / max(along[i] - along[i - 1], 0.01)
+            return line[i - 1] + (line[i] - line[i - 1]) * min(max(t, 0), 1)
+        }
+        let here = place(.zero)
+        guard here.off < 40 else { return [] }
+        let ahead = lanes.flatMap(\.centerline).map { q -> (p: SIMD2<Double>, s: Double) in
+            let p = xy(q[0], q[1]); return (p, place(p, from: max(here.s - 50, 0)).s)
+        }.filter { $0.s >= here.s + blend_m - 0.5 }.min { $0.s < $1.s }
+        guard let b = ahead, b.s - here.s < 1500 else { return [] }
+        let aside = b.p - point(b.s), turnOff = b.s - blend_m
+        var out: [GeoPoint] = [], s = here.s
+        while true {
+            let t = min(max((s - turnOff) / blend_m, 0), 1), v = point(s) + aside * (t * t * (3 - 2 * t))
+            out.append(GeoPoint(latitude: car.latitude + v.y / 111_195, longitude: car.longitude + v.x / k))
+            if s >= b.s { return out }
+            s = min(s + 3, b.s)
+        }
+    }
+
     public static func phrase(_ n: Int) -> String { "Move \(abs(n)) \(abs(n) == 1 ? "lane" : "lanes") \(n > 0 ? "right" : "left")" }
 
     /// An S-curve from the car to the centre of the lane to be in, `ahead_m` further on. Empty when the corridor has no such

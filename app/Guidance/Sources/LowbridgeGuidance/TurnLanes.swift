@@ -21,8 +21,18 @@ public struct TurnLaneBlock: Equatable {
     public var targets: [[[Double]]]      // and of those for it
     public var marks: [Mark]
     public var arrows: [LaneArrow]
-    /// From the one lane for the turn round into the road taken; empty with two or more, where a line would pick one of them.
+    /// From the route line into the one lane for the turn and round into the road taken; empty with two or more, where a line
+    /// would pick one of them. `approach` is its part up to the stop line.
     public var path: [[Double]]
+    public var approach: [[Double]]
+    /// The stretch of the route line that `path` stands in for, so the route is not drawn twice; nil without a path.
+    public var cut: TurnLaneCut?
+}
+
+/// A stretch of the route line, in metres before and after the maneuver at `index` of the route's geometry.
+public struct TurnLaneCut: Equatable {
+    public var index: Int
+    public var before_m: Double, after_m: Double
 }
 
 public enum TurnLanes {
@@ -34,6 +44,22 @@ public enum TurnLanes {
     public static let lane_m = 20.0       // and every lane in it at least this long
     static let step_m = 3.0               // the length changes in steps, so the map is not repainted on every fix
     static let window = 60                // route points looked at on either side of a turn
+
+    // MARK: the camera at a turn with lanes
+
+    /// MapLibre's eye-to-centre distance: as close as `closest_m` so the lanes read large, and no closer than keeps the corner,
+    /// `toStep_m` ahead, on the map below the cards (the car drawn `drop` lower than usual).
+    public static let closest_m = 115.0, widest_m = 240.0, perMetre = 3.3, drop = 0.05
+    public static func cameraDistance(toStep_m: Double) -> Double { min(max(perMetre * toStep_m, closest_m), widest_m) }
+
+    /// The focal length of the map's camera as a share of the screen's height (a 30 degree field of view, up and down).
+    public static let focal = 1.866
+
+    /// How far ahead of the car the camera must look for the car to be drawn `share` of the screen's height below the view's centre.
+    public static func centreAhead_m(share: Double, distance: Double, pitch: Double) -> Double {
+        let c = cos(pitch * .pi / 180), s = sin(pitch * .pi / 180)
+        return share * distance / (focal * c + share * s)
+    }
 
     /// The lane data of maneuver `step`, if all of it is good: a left or right turn (not a slight one); two lanes or more in its turn:lanes,
     /// some for the turn and some not; every lane for the turn tagged with that direction; and a corridor built from those tags that has
@@ -71,9 +97,53 @@ public enum TurnLanes {
             .map { TurnLaneBlock.Mark(line: last($0.line, len), dashed: $0.style == "dashed", yellow: $0.color == "yellow") }
         marks.append(.init(line: stop, dashed: false, yellow: false))
         let arrows = c.arrows.filter { $0.distance_before_m <= guide.setback_m + len - 3 }
-        let path = targets.count == 1 ? intoRoad(targets[0], route: route, maneuver: guide.maneuverIndex) : []
+        var path: [[Double]] = [], approach: [[Double]] = [], cut: TurnLaneCut?
+        let round = targets.count == 1 ? intoRoad(targets[0], route: route, maneuver: guide.maneuverIndex) : []
+        let geo = route.geometry.coordinates, i = route.maneuvers[guide.maneuverIndex].geometry_index
+        if !round.isEmpty, targets[0].count > 1 {
+            let behind = Array(geo[max(0, i - window)...i])
+            // the join leaves the route line `ahead_m` before the lane starts, never behind the car
+            let before = min(metresFromEnd(targets[0][0], behind) + ahead_m, toStep_m)
+            let join = sideways(from: last(behind, before)[0], to: targets[0][0], along: targets[0][1])
+            approach = join + targets[0]
+            path = join + round
+            cut = TurnLaneCut(index: i, before_m: before, after_m: min(length(Array(geo[i..<min(geo.count, i + window)])), intoRoad_m))
+        }
         return TurnLaneBlock(length_m: len, lanes: lanes.filter { !usable($0) }.map { last($0.centerline, len) }, targets: targets, marks: marks,
-                             arrows: arrows, path: path)
+                             arrows: arrows, path: path, approach: approach, cut: cut)
+    }
+
+    static let intoRoad_m = 30.0
+
+    /// The points of a short S from `a` to (not including) `b`: forwards evenly, sideways by a smoothstep. `next` gives the way
+    /// the lane runs from `b`.
+    static func sideways(from a: [Double], to b: [Double], along next: [Double]) -> [[Double]] {
+        let k = cos(b[1] * .pi / 180) * 111_195
+        func xy(_ p: [Double]) -> SIMD2<Double> { SIMD2((p[0] - b[0]) * k, (p[1] - b[1]) * 111_195) }
+        var dir = xy(next)
+        let l = (dir * dir).sum().squareRoot()
+        guard l > 0 else { return [a] }
+        dir /= l
+        let start = xy(a), d = -start, forward = dir * (d * dir).sum(), side = d - forward
+        return (0..<8).map { n in
+            let t = Double(n) / 8, v = start + forward * t + side * (t * t * (3 - 2 * t))
+            return [b[0] + v.x / k, b[1] + v.y / 111_195]
+        }
+    }
+
+    /// How far back from a line's end its point nearest `p` lies.
+    static func metresFromEnd(_ p: [Double], _ line: [[Double]]) -> Double {
+        let k = cos(p[1] * .pi / 180) * 111_195
+        func xy(_ q: [Double]) -> SIMD2<Double> { SIMD2((q[0] - p[0]) * k, (q[1] - p[1]) * 111_195) }
+        var best = (d: Double.infinity, at: 0.0), back = 0.0
+        for i in stride(from: line.count - 1, to: 0, by: -1) {
+            let s = xy(line[i]), e = xy(line[i - 1]) - s, l2 = (e * e).sum()
+            let t = l2 > 0 ? min(max(-(s * e).sum() / l2, 0), 1) : 0
+            let v = s + e * t, d = (v * v).sum().squareRoot()
+            if d < best.d { best = (d, back + t * l2.squareRoot()) }
+            back += l2.squareRoot()
+        }
+        return best.at
     }
 
     static func side(_ modifier: String?) -> String? {
@@ -91,7 +161,7 @@ public enum TurnLanes {
     static func intoRoad(_ lane: [[Double]], route: Route, maneuver: Int) -> [[Double]] {
         let geo = route.geometry.coordinates, i = route.maneuvers[maneuver].geometry_index
         guard lane.count > 1, geo.indices.contains(i), i + 1 < geo.count else { return [] }
-        let after = Array(geo[i..<min(geo.count, i + window)]), far = min(length(after), 30)  // not the whole rest of the route, every fix
+        let after = Array(geo[i..<min(geo.count, i + window)]), far = min(length(after), intoRoad_m)  // not the whole rest of the route, every fix
         guard far >= 15 else { return [] }
         let start = lane[lane.count - 1], before = lane[lane.count - 2], out = point(after, at: 12), end = point(after, at: far)
         let k = cos(start[1] * .pi / 180) * 111_195

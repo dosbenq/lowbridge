@@ -93,7 +93,7 @@ struct UITestStatus: View {
             + "routes=\(model.routes.count) selected=\(model.selected) preview=\(model.previewFits.map { $0 ? "fits" : "cut" } ?? "none") "
             + "arrivalSide=\(model.arrivalSession.side?.rawValue ?? "none") parking=\(model.arrivalSession.statusWord) parked=\(model.arrivalSession.parked != nil ? 1 : 0) "
             + "step=\(model.progress?.step ?? -1) toStep=\(model.progress.map { Int($0.toStep_m) } ?? -1) man=\(maneuverType) "
-            + "crosswalk=\(model.crosswalkID == "\(model.routeID)-\(model.progress?.step ?? -1)" ? 1 : 0) crossq=\(TurnLaneLayers.lastCrossingQuery) "
+            + "crosswalk=\(model.crosswalkID == "\(model.routeID)-\(model.progress?.step ?? -1)" ? 1 : 0) crossq=\(TurnLaneLayers.lastCrossingQuery) turncam=\(TurnLaneDriver.lastView) lead=\(model.laneStageOverlay?.lead.count ?? 0) "
             + "busy=\(model.busy ? 1 : 0) walk=\(walkWord) walkEnd=\(walk.route?.coordinates.last.map { "\($0.lat),\($0.lon)" } ?? "none") along=\(along.text) stops=\(model.stops.map(\.name).joined(separator: ";"))"
     }
 }

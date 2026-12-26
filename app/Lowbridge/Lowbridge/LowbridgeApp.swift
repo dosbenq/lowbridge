@@ -179,7 +179,8 @@ extension MapScreen {
             if !model.navigating { SketchPenPanel(pen: pen) }  // PL-1
             if voice.isActive && !model.navigating { VoicePlanCard(planner: voice).padding(.horizontal, 8) }  // LB-065
             if search == nil && !model.searching {
-                Credits.link(terrain: look.usesTerrain)
+                // While driving the credits go under the speed row: at a city turn the car is drawn low, where they stood.
+                if !model.navigating { Credits.link(terrain: look.usesTerrain) }
                 HStack(alignment: .bottom) {
                     if !(model.navigating && model.arrivalSession.latched) {  // LB-040: bottom-left, just above the ETA/End bar; gone once parked at the end
                         SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12)
@@ -195,6 +196,7 @@ extension MapScreen {
                     if model.freeDrive { FreeDriveButton(model: model).padding(.trailing, 12) }  // LB-046: while on, to end or mute it (it starts from the menu)
                 }
                 .overlay(alignment: .bottom) { if let road = model.currentRoad { CurrentRoadPill(name: road) } }
+                if model.navigating { Credits.link(terrain: look.usesTerrain) }
             }
             if let n = picker.note { Text(n).font(Theme.Text.secondary).padding(8).background(.ultraThinMaterial, in: .capsule).padding(.horizontal, 8) }
             if homeIdle && search == nil && model.start != nil {  // "From here" with no destination yet: say so, and let it be undone

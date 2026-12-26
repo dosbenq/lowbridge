@@ -8,7 +8,8 @@ import UIKit
 struct TurnLaneOverlay: Equatable {
     var id: String                // route and maneuver
     var block: TurnLaneBlock?     // nil once the car is too close for the lanes to be ahead of it; the closer camera stays
-    static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.block?.length_m == b.block?.length_m }
+    var slow = false              // a Beginner is slowing down for this turn: the way into the lane is amber, as the route is
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.block?.length_m == b.block?.length_m && a.slow == b.slow }
 }
 
 /// A turn whose way out might cross a mapped crossing, to be looked up in the loaded map tiles.
@@ -23,7 +24,9 @@ extension RouteModel {
     var turnLaneOverlay: TurnLaneOverlay? {
         guard TurnLaneLayers.enabled, navigating, laneStage == nil, !rerouting, let r = route, let p = progress, !p.arrived,
               p.toStep_m <= TurnLanes.show_m, let g = TurnLanes.guide(route: r, step: p.step) else { return nil }
-        return TurnLaneOverlay(id: "\(routeID)-\(p.step)", block: TurnLanes.block(route: r, guide: g, toStep_m: p.toStep_m))
+        let turnAt = r.distance_m - p.remaining_m + p.toStep_m  // metres from the start, where the slow stretch for it ends
+        return TurnLaneOverlay(id: "\(routeID)-\(p.step)", block: TurnLanes.block(route: r, guide: g, toStep_m: p.toStep_m),
+                               slow: slowZone.map { abs($0.upperBound - turnAt) < 40 } ?? false)
     }
 
     /// Near a turn not yet known to cross a crossing.
@@ -69,6 +72,7 @@ enum TurnLaneLayers {
         dashed.lineDashPattern = NSExpression(forConstantValue: [3 / 0.25, 3 / 0.25])
         let target = line("turn_lane_target", role("target"), c(Theme.laneTarget), 3.2)
         let path = line("turn_lane_path", role("path"), c(Theme.laneTarget), 3.2, round: true)
+        let slow = line("turn_lane_slow", role("slow"), c(Theme.routeSlow), 3.2, round: true)
 
         let arrows = MLNSymbolStyleLayer(identifier: "turn_lane_arrows", source: src)
         arrows.predicate = role("arrow")
@@ -91,14 +95,15 @@ enum TurnLaneLayers {
             l.iconIgnoresPlacement = NSExpression(forConstantValue: true)
         }
 
-        let below = style.layer(withIdentifier: "water_label") ?? style.layer(withIdentifier: "maneuver_arrow")
-        for l in [asphalt, solid, dashed, target, path, arrows, turnCasing, turn, head] as [MLNStyleLayer] {
+        // above the street names, so none lies across the painted lanes; below the route's own turn arrow
+        let below = style.layer(withIdentifier: "maneuver_casing") ?? style.layer(withIdentifier: "maneuver_arrow")
+        for l in [asphalt, solid, dashed, target, path, slow, arrows, turnCasing, turn, head] as [MLNStyleLayer] {
             if let below { style.insertLayer(l, below: below) } else { style.addLayer(l) }
         }
     }
 
     /// Paints one block; nil empties the source.
-    static func fill(_ style: MLNStyle, _ block: TurnLaneBlock?, dark: Bool) {
+    static func fill(_ style: MLNStyle, _ block: TurnLaneBlock?, slow: Bool, dark: Bool) {
         guard let src = style.source(withIdentifier: source) as? MLNShapeSource else { return }
         guard let b = block else { src.shape = nil; return }
         var features: [MLNShape & MLNFeature] = []
@@ -122,6 +127,7 @@ enum TurnLaneLayers {
         }
         if b.path.count > 1 {
             line(b.path, ["role": "path"])
+            if slow { line(b.approach, ["role": "slow"]) }
             let arrow = tail(b.path, arrow_m)
             line(arrow, ["role": "turn"])
             let end = arrow[arrow.count - 1], before = arrow[arrow.count - 2], k = cos(end[1] * .pi / 180)
@@ -172,14 +178,20 @@ final class TurnLaneDriver {
     private var mix = LaneStageMix()
     private var lastCamera = CACurrentMediaTime()
     private var arrowHidden = false
+    private var distance = TurnLanes.widest_m
     var dark = false
-    /// MapLibre's eye-to-centre distance at a turn with lanes (the cruise camera is at 700): a lane is then about 25 points wide.
-    static let across = 240.0
+    /// The stretch of the route line the lane path stands in for.
+    var cut: TurnLaneCut? { overlay?.block?.cut }
+    /// The camera at the last fix, for the UI tests: its distance in metres and the stretch cut from the route line.
+    static var lastView = "off"
 
-    func update(_ map: MLNMapView, _ new: TurnLaneOverlay?) {
-        guard new != overlay else { return }
+    /// True when the stretch to cut from the route line has changed.
+    func update(_ map: MLNMapView, _ new: TurnLaneOverlay?) -> Bool {
+        guard new != overlay else { return false }
+        let old = cut
         overlay = new
         if let style = map.style { draw(style) }
+        return cut != old
     }
 
     /// After every style load: runtime layers are gone, add them again in the new colours.
@@ -202,19 +214,24 @@ final class TurnLaneDriver {
     }
 
     private func draw(_ style: MLNStyle) {
-        TurnLaneLayers.fill(style, overlay?.block, dark: dark)
+        TurnLaneLayers.fill(style, overlay?.block, slow: overlay?.slow ?? false, dark: dark)
         let hide = (overlay?.block?.path.count ?? 0) > 1  // one white arrow at a time
         guard hide != arrowHidden else { return }
         arrowHidden = hide
         setArrow(style, hidden: hide)
     }
 
-    /// The follow camera's distance for the next `dt` seconds, blended toward the closer one while at a turn with lanes.
-    func camera(across: Double, dt: Double) -> Double {
+    /// The follow camera for the next `dt` seconds, blended toward the lane camera while at a turn with lanes: close and low,
+    /// as close as keeps the corner `toStep_m` ahead below the cards. `mix` is how far the blend has come, 0 to 1.
+    func camera(across: Double, pitch: Double, toStep_m: Double, dt: Double) -> (across: Double, pitch: Double, mix: Double) {
         let now = CACurrentMediaTime()
         mix.advance(on: overlay != nil, dt: max(0, now - lastCamera))
         lastCamera = now
         let m = mix.peek(on: overlay != nil, dt: dt)
-        return exp(log(across) + (log(min(Self.across, across)) - log(across)) * m)
+        if overlay != nil { distance = TurnLanes.cameraDistance(toStep_m: toStep_m) }  // kept while blending back out
+        let near = min(distance, across)
+        let d = exp(log(across) + (log(near) - log(across)) * m)
+        Self.lastView = "\(Int(d))/" + (cut.map { "\(Int($0.before_m))-\(Int($0.after_m))" } ?? "none")
+        return (d, pitch + (LaneStageDriver.lanePitch - pitch) * m, m)
     }
 }

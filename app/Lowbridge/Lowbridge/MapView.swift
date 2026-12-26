@@ -109,7 +109,7 @@ struct MapView: UIViewRepresentable {
         if old.version != route.version, let style = map.style { c.drawRoute(style) }
         if old.results.version != route.results.version, let style = map.style { ResultPins.draw(style, route.results) }
         if let i = route.results.selected, i != old.results.selected, route.results.coords.indices.contains(i) { c.reveal(map, route.results.coords[i]) }
-        c.turnLanes.update(map, route.turnLanes)  // before the lane stage, which fades the same turn arrow out
+        if c.turnLanes.update(map, route.turnLanes), let style = map.style { c.drawRoute(style) }  // before the lane stage, which fades the same turn arrow out
         c.lanes.update(map, route.lanes)
         if route.lanes != old.lanes { c.turnLanes.keepArrowHidden(map) }
         if route.recenterTick != old.recenterTick { c.recenter(map) }
@@ -269,7 +269,7 @@ struct MapView: UIViewRepresentable {
 
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
-            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments, pin: route.pin, slow: route.slow)
+            RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments, pin: route.pin, slow: route.slow, cut: turnLanes.cut)
         }
 
         func mapView(_ map: MLNMapView, viewFor annotation: MLNAnnotation) -> MLNAnnotationView? {
@@ -352,9 +352,20 @@ struct MapView: UIViewRepresentable {
             VehicleUserLocationView.setLookingAround(!camera.follows)
             guard camera.follows else { puck?.isHidden = true; return }  // free mode: the map stays where the driver put it
             puck?.isHidden = false
-            puck?.center = CGPoint(x: map.bounds.midX, y: map.bounds.height * 0.35 + map.bounds.height * 0.65 / 2)
-            let (across, pitch) = lanes.camera(dt: dt * 1.05, progress: p, size: map.bounds.size)  // LB-068: toward the low lane camera in the lane stage (only while following, LB-097)
-            let cam = MLNMapCamera(lookingAtCenter: p.shown, acrossDistance: turnLanes.camera(across: across, dt: dt * 1.05), pitch: pitch, heading: p.shownBearing)
+            let (stageAcross, stagePitch) = lanes.camera(dt: dt * 1.05, progress: p, size: map.bounds.size)  // LB-068: toward the low lane camera in the lane stage (only while following, LB-097)
+            let view = turnLanes.camera(across: stageAcross, pitch: stagePitch, toStep_m: p.toStep_m, dt: dt * 1.05)
+            // At a city turn with lanes the car is drawn lower, so more road shows below the cards: the camera looks that far ahead of it.
+            let drop = TurnLanes.drop * view.mix, h = map.bounds.height
+            let y = h * (0.35 + 0.65 / 2 + drop), ahead = TurnLanes.centreAhead_m(share: drop, distance: view.across, pitch: view.pitch)
+            if let puck, puck.center != .zero, puck.center.y != y {
+                UIView.animate(withDuration: dt * 1.05, delay: 0, options: [.curveLinear]) { puck.center = CGPoint(x: map.bounds.midX, y: y) }
+            } else {
+                puck?.center = CGPoint(x: map.bounds.midX, y: y)
+            }
+            let turn = p.shownBearing * .pi / 180
+            let centre = CLLocationCoordinate2D(latitude: p.shown.latitude + ahead * cos(turn) / 111_195,
+                                                longitude: p.shown.longitude + ahead * sin(turn) / (111_195 * cos(p.shown.latitude * .pi / 180)))
+            let cam = MLNMapCamera(lookingAtCenter: centre, acrossDistance: view.across, pitch: view.pitch, heading: p.shownBearing)
             if let ease {  // Recenter: ease back to the follow camera
                 map.setCamera(cam, withDuration: ease, animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut))
             } else {

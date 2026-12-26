@@ -64,6 +64,37 @@ final class TurnLanesTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(TurnLanes.block(route: r, guide: g, toStep_m: 200)).length_m, 39)
     }
 
+    /// The route line is left out from just before the lanes to where the path rejoins it, and the path starts on it.
+    func testThePathStandsInForTheRouteLine() throws {
+        let r = try route(), g = try XCTUnwrap(TurnLanes.guide(route: r, step: 1))
+        for toStep in [200.0, 60, 34] {
+            let b = try XCTUnwrap(TurnLanes.block(route: r, guide: g, toStep_m: toStep)), cut = try XCTUnwrap(b.cut)
+            XCTAssertEqual(cut.index, 1); XCTAssertEqual(cut.after_m, 30, accuracy: 0.5)
+            XCTAssertEqual(cut.before_m, g.setback_m + b.length_m + TurnLanes.ahead_m, accuracy: 0.6)
+            XCTAssertLessThanOrEqual(cut.before_m, toStep + 0.6, "cut behind the car at \(toStep)")
+            let first = b.path[0]
+            XCTAssertEqual((first[0] - Self.lon) / Self.mx, 0, accuracy: 0.1)                  // on the route line
+            XCTAssertEqual(-(first[1] - Self.lat) / Self.my, cut.before_m, accuracy: 0.5)     // where the line stops
+            XCTAssertEqual((b.approach.last![0] - Self.lon) / Self.mx, 9, accuracy: 0.1)       // and ends in the turn lane
+        }
+        let two = try route(valid: [false, true, true], tags: ["left", "right", "right"]), g2 = try XCTUnwrap(TurnLanes.guide(route: two, step: 1))
+        XCTAssertNil(TurnLanes.block(route: two, guide: g2, toStep_m: 200)?.cut)
+    }
+
+    /// Whatever the distance the camera closes to, the corner stays between the cards (which reach about 0.46 of the way down the
+    /// screen with every row up) and the car.
+    func testTheCornerStaysBelowTheCards() {
+        let pitch = 60.0, centre = 0.675, f = TurnLanes.focal, c = cos(pitch * .pi / 180), s = sin(pitch * .pi / 180)
+        for toStep in stride(from: 20.0, through: 72, by: 1) {
+            let d = TurnLanes.cameraDistance(toStep_m: toStep), ahead = TurnLanes.centreAhead_m(share: TurnLanes.drop, distance: d, pitch: pitch)
+            func down(_ m: Double) -> Double { let z = m - ahead; return centre - f * z * c / (d + z * s) }  // share of the height from the top
+            XCTAssertEqual(down(0), centre + TurnLanes.drop, accuracy: 0.001, "the car at \(toStep)")
+            XCTAssertGreaterThan(down(toStep), 0.47, "the corner is under the cards at \(toStep) m")
+        }
+        XCTAssertEqual(TurnLanes.cameraDistance(toStep_m: 25), TurnLanes.closest_m)
+        XCTAssertEqual(TurnLanes.cameraDistance(toStep_m: 250), TurnLanes.widest_m)
+    }
+
     func testOneLaneGetsThePathRoundTheCorner() throws {
         let r = try route(), g = try XCTUnwrap(TurnLanes.guide(route: r, step: 1))
         let b = try XCTUnwrap(TurnLanes.block(route: r, guide: g, toStep_m: 200))

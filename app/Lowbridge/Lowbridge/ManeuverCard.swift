@@ -61,7 +61,7 @@ struct ManeuverCard: View {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     turn(m, p: p, arrived: arrived)
-                    extras(r, i: i, p: p, arrived: arrived, looking: look != nil)
+                    extras(r, i: i, p: p, arrived: arrived, looking: coachCard != nil || nearLook(r, p: p, arrived: arrived) != nil)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.colorScheme, .dark)  // the header is navy day and night: what stands on it takes the dark values
@@ -79,7 +79,12 @@ struct ManeuverCard: View {
     /// The "Look for" line (app/Guidance `LookLine`): for a driver with no picture card up, near the turn or exit. Not for a Beginner,
     /// who gets a card at every such place, and only where traffic keeps to the right (the words assume it).
     private func lookFor(_ r: Route, p: GuidanceProgress, arrived: Bool) -> String? {
-        guard !arrived, p.stopArrival == nil, p.toStep_m <= LookLine.exitWithin_m, !model.rerouting, model.voice.settings.level != .beginner, coachCard == nil,
+        model.voice.settings.level == .beginner || coachCard != nil ? nil : nearLook(r, p: p, arrived: arrived)
+    }
+
+    /// The same words for any driver: not nil means the turn or exit is close, and the road ahead needs the room.
+    private func nearLook(_ r: Route, p: GuidanceProgress, arrived: Bool) -> String? {
+        guard !arrived, p.stopArrival == nil, p.toStep_m <= LookLine.exitWithin_m, !model.rerouting,
               RoadWarningSettings.usStyle(model.country) else { return nil }
         return LookLine.text(moments: DriveMoment.all(maneuvers: r.maneuvers, warnings: model.roadWarningList), step: p.step, toStep_m: p.toStep_m,
                              crosswalk: model.crosswalkID == "\(model.routeID)-\(p.step)")
@@ -171,7 +176,7 @@ struct ManeuverCard: View {
         let phrase = lanes.flatMap { LaneRow.phrase($0, type: m.type, modifier: m.modifier) }
         // One lane prompt: the "move lanes" pill under the header, or the lane line's own words about this same maneuver, replaces
         // "Exit 4A uses the right lane". Arrows without words, or a moment at a later maneuver, keep it.
-        // While the "Look for" line is up the road ahead needs the room: a heads-up about a place well past this turn waits.
+        // Close to the turn or exit, or with a picture card up, the road ahead needs the room: a heads-up about a place well past it waits.
         let headsRow = heads.map { h in h.inStage ? model.lanesToMove == nil && !(phrase != nil && h.moment.maneuver_index == p.step)
             : !(looking && h.moment.maneuver_index != p.step && h.distance_m - p.toStep_m > Self.thenWithin_m) } ?? false
         if lanes != nil || after != nil || headsRow || model.rerouting {

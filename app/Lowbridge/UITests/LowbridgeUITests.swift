@@ -805,6 +805,7 @@ final class DrivingScreenshots: LowbridgeUITestCase {
         waitStatus(["navigating=1", "sim=1"], timeout: 120)
         let name = "inlay-\(level)-\(appearance == "dark" ? "night" : "day")"
         for (moment, maneuver, within) in [("1-ramp-turn", "on_ramp", 150), ("2-ramp-turn-close", "on_ramp", 60),
+                                           ("2b-ramp-turn-at", "on_ramp", 35), ("2c-after-turn", "off_ramp", 100_000),
                                            ("3-exit-far", "off_ramp", 380), ("4-exit-close", "off_ramp", 120)] {
             var seen = false
             _ = status.waitFor(timeout: 180) { v in
@@ -819,7 +820,7 @@ final class DrivingScreenshots: LowbridgeUITestCase {
             picture.name = "\(name)-\(moment)-\(Self.word("man", after) ?? "none")-\(Self.word("toStep", after) ?? "x")m"
             picture.lifetime = .keepAlways
             add(picture)
-            print("\(picture.name ?? "") crosswalk=\(Self.word("crosswalk", after) ?? "?") crossq=\(Self.word("crossq", after) ?? "?")")
+            print("\(picture.name ?? "") crosswalk=\(Self.word("crosswalk", after) ?? "?") crossq=\(Self.word("crossq", after) ?? "?") turncam=\(Self.word("turncam", after) ?? "?") lead=\(Self.word("lead", after) ?? "?")")
         }
     }
 
