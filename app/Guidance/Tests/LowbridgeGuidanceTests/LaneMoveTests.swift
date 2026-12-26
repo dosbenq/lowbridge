@@ -41,15 +41,19 @@ final class LaneMoveTests: XCTestCase {
         let c = try corridor([lane(2, "approach", true, 5, 200, 300), lane(0, "route", true, 5, 300, 390)])
         func metres(_ g: GeoPoint) -> (x: Double, y: Double) { ((g.longitude + 78.9) * k, (g.latitude - 35.9) * 111_195) }
         let far = LaneMove.lead(corridor: c, route: route, from: GeoPoint(latitude: p(0, 20)[1], longitude: p(0, 20)[0]))
-        XCTAssertEqual(metres(far[0]).y, 20, accuracy: 0.5)
+        XCTAssertEqual(metres(far[0]).y, 0, accuracy: 0.5, "behind the car")
         XCTAssertTrue(far.filter { metres($0).y <= 159 }.allSatisfy { abs(metres($0).x) < 0.1 }, "on the route until it turns across")
         XCTAssertEqual(metres(far.last!).x, 5, accuracy: 0.2); XCTAssertEqual(metres(far.last!).y, 200, accuracy: 0.5)
         let alongside = LaneMove.lead(corridor: c, route: route, from: GeoPoint(latitude: p(0, 250)[1], longitude: p(0, 250)[0]))
-        XCTAssertEqual(metres(alongside[0]).y, 250, accuracy: 0.5)
+        XCTAssertEqual(metres(alongside[0]).y, 220, accuracy: 0.5)
         XCTAssertEqual(metres(alongside.last!).x, 5, accuracy: 0.2); XCTAssertEqual(metres(alongside.last!).y, 290, accuracy: 0.5)
         let two = try corridor([lane(1, "approach", true, 1, 0, 300), lane(2, "approach", true, 5, 0, 300)])
         XCTAssertTrue(LaneMove.lead(corridor: two, route: route, from: GeoPoint(latitude: p(0, 20)[1], longitude: p(0, 20)[0])).isEmpty)
         XCTAssertTrue(LaneMove.lead(corridor: c, route: route, from: GeoPoint(latitude: p(0, 395)[1], longitude: p(0, 395)[0])).isEmpty)
+        // a route that starts near the car's place and wanders far off before coming to it
+        let around = [p(-100, 0), p(-100, -10), p(-1000, -10), p(-1000, -400), p(0, -400), p(0, 0), p(0, 300), p(0, 400)]
+        let later = LaneMove.lead(corridor: c, route: around, from: GeoPoint(latitude: p(0, 20)[1], longitude: p(0, 20)[0]))
+        XCTAssertEqual(metres(try XCTUnwrap(later.last)).y, 200, accuracy: 0.5)
     }
 
     func testPathStartsAtTheCarAndMovesSideways() throws {

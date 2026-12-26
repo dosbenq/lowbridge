@@ -38,7 +38,7 @@ public struct TurnLaneCut: Equatable {
 public enum TurnLanes {
     public static let show_m = 250.0      // the lanes appear this far before the turn
     public static let block_m = 40.0      // the longest stretch painted
-    public static let ahead_m = 10.0      // the stretch starts at least this far ahead of the car
+    public static let ahead_m = 7.0       // the stretch starts at least this far ahead of the car
     public static let shortest_m = 8.0    // and is dropped when less than this is left
     public static let approach_m = 30.0   // the corridor must be at least this long
     public static let lane_m = 20.0       // and every lane in it at least this long
@@ -101,19 +101,22 @@ public enum TurnLanes {
         let round = targets.count == 1 ? intoRoad(targets[0], route: route, maneuver: guide.maneuverIndex) : []
         let geo = route.geometry.coordinates, i = route.maneuvers[guide.maneuverIndex].geometry_index
         if !round.isEmpty, targets[0].count > 1 {
-            let behind = Array(geo[max(0, i - window)...i])
-            // the join leaves the route line `ahead_m` before the lane starts, never behind the car
-            let before = min(metresFromEnd(targets[0][0], behind) + ahead_m, toStep_m)
-            let join = sideways(from: last(behind, before)[0], to: targets[0][0], along: targets[0][1])
-            approach = join + targets[0]
-            path = join + round
-            cut = TurnLaneCut(index: i, before_m: before, after_m: min(length(Array(geo[i..<min(geo.count, i + window)])), intoRoad_m))
+            let behind = Array(geo[max(0, i - window)...i]), lane = targets[0]
+            // The join leaves the route line at the car and takes up to `join_m` to reach the lane, so the move across is gentle;
+            // it is in the lane `settled_m` before the stop line at the latest.
+            let starts = metresFromEnd(lane[0], behind), latest = starts - length(lane) + settled_m
+            let meets = max(min(starts, toStep_m - join_m), min(latest, starts))
+            let rest = last(lane, max(length(lane) - (starts - meets), 1))
+            let join = sideways(from: last(behind, toStep_m)[0], to: rest[0], along: rest[1])
+            approach = join + rest
+            path = approach + round.dropFirst(lane.count)
+            cut = TurnLaneCut(index: i, before_m: toStep_m, after_m: min(length(Array(geo[i..<min(geo.count, i + window)])), intoRoad_m))
         }
         return TurnLaneBlock(length_m: len, lanes: lanes.filter { !usable($0) }.map { last($0.centerline, len) }, targets: targets, marks: marks,
                              arrows: arrows, path: path, approach: approach, cut: cut)
     }
 
-    static let intoRoad_m = 30.0
+    static let intoRoad_m = 30.0, join_m = 30.0, settled_m = 4.0
 
     /// The points of a short S from `a` to (not including) `b`: forwards evenly, sideways by a smoothstep. `next` gives the way
     /// the lane runs from `b`.
@@ -186,7 +189,7 @@ public enum TurnLanes {
         return 111_195 * hypot((b[0] - a[0]) * k, b[1] - a[1])
     }
 
-    static func length(_ line: [[Double]]) -> Double { zip(line, line.dropFirst()).reduce(0) { $0 + meters($1.0, $1.1) } }
+    public static func length(_ line: [[Double]]) -> Double { zip(line, line.dropFirst()).reduce(0) { $0 + meters($1.0, $1.1) } }
 
     /// The point `m` metres along the line.
     static func point(_ line: [[Double]], at m: Double) -> [Double] {

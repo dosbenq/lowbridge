@@ -60,22 +60,27 @@ final class TurnLanesTests: XCTestCase {
             let nearest = (b.lanes + b.targets).map { -($0[0][1] - Self.lat) / Self.my }.max()!  // metres before the junction
             XCTAssertLessThanOrEqual(nearest, toStep - TurnLanes.ahead_m + 0.6, "under the car at \(toStep)")
         }
-        XCTAssertNil(TurnLanes.block(route: r, guide: g, toStep_m: 30))
+        XCTAssertNil(TurnLanes.block(route: r, guide: g, toStep_m: 29))
         XCTAssertEqual(try XCTUnwrap(TurnLanes.block(route: r, guide: g, toStep_m: 200)).length_m, 39)
     }
 
-    /// The route line is left out from just before the lanes to where the path rejoins it, and the path starts on it.
+    /// The path leaves the route line at the car, takes its time across into the turn lane, and the route line is left out from
+    /// there to where the path rejoins it.
     func testThePathStandsInForTheRouteLine() throws {
         let r = try route(), g = try XCTUnwrap(TurnLanes.guide(route: r, step: 1))
         for toStep in [200.0, 60, 34] {
             let b = try XCTUnwrap(TurnLanes.block(route: r, guide: g, toStep_m: toStep)), cut = try XCTUnwrap(b.cut)
             XCTAssertEqual(cut.index, 1); XCTAssertEqual(cut.after_m, 30, accuracy: 0.5)
-            XCTAssertEqual(cut.before_m, g.setback_m + b.length_m + TurnLanes.ahead_m, accuracy: 0.6)
-            XCTAssertLessThanOrEqual(cut.before_m, toStep + 0.6, "cut behind the car at \(toStep)")
-            let first = b.path[0]
-            XCTAssertEqual((first[0] - Self.lon) / Self.mx, 0, accuracy: 0.1)                  // on the route line
-            XCTAssertEqual(-(first[1] - Self.lat) / Self.my, cut.before_m, accuracy: 0.5)     // where the line stops
-            XCTAssertEqual((b.approach.last![0] - Self.lon) / Self.mx, 9, accuracy: 0.1)       // and ends in the turn lane
+            XCTAssertEqual(cut.before_m, toStep, accuracy: 0.6, "the line stops at the car")
+            func x(_ p: [Double]) -> Double { (p[0] - Self.lon) / Self.mx }
+            func before(_ p: [Double]) -> Double { -(p[1] - Self.lat) / Self.my }
+            XCTAssertEqual(x(b.path[0]), 0, accuracy: 0.1)                                  // on the route line
+            XCTAssertEqual(before(b.path[0]), min(toStep, 200), accuracy: 0.6)              // where the line stops
+            let inLane = try XCTUnwrap(b.path.first { x($0) > 8.9 })
+            XCTAssertGreaterThanOrEqual(before(inLane), g.setback_m + TurnLanes.settled_m - 0.6, "across before the stop line at \(toStep)")
+            XCTAssertGreaterThanOrEqual(toStep - before(inLane), min(TurnLanes.join_m, toStep - g.setback_m - TurnLanes.settled_m) - 0.6)
+            XCTAssertTrue(zip(b.path, b.path.dropFirst()).allSatisfy { before($1) <= before($0) + 0.2 || x($1) > 9.5 }, "never doubles back")
+            XCTAssertEqual(x(b.approach.last!), 9, accuracy: 0.1)                           // and ends in the turn lane
         }
         let two = try route(valid: [false, true, true], tags: ["left", "right", "right"]), g2 = try XCTUnwrap(TurnLanes.guide(route: two, step: 1))
         XCTAssertNil(TurnLanes.block(route: two, guide: g2, toStep_m: 200)?.cut)

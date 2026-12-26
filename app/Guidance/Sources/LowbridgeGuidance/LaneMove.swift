@@ -33,7 +33,7 @@ public enum LaneMove {
     /// The route from the car into the lanes drawn for the exit or fork: along the route line (the car is in no lane the app
     /// knows of), then sideways over the last `blend_m` into the one lane to be in, where it starts or, alongside it, ahead of
     /// the car. Empty with two or more such lanes, or once the lane is behind.
-    public static func lead(corridor: LaneCorridor, route: [[Double]], from car: GeoPoint, blend_m: Double = 40) -> [GeoPoint] {
+    public static func lead(corridor: LaneCorridor, route: [[Double]], from car: GeoPoint, blend_m: Double = 40, behind_m: Double = 30) -> [GeoPoint] {
         let lanes = corridor.lanes.filter { leadsToManeuver($0, in: corridor) && ($0.branch == "approach" || $0.branch == "route") }
         guard Set(lanes.filter { $0.branch == "approach" }.map(\.index)).count <= 1, lanes.filter({ $0.branch == "route" }).count <= 1,
               !lanes.isEmpty, route.count > 1 else { return [] }
@@ -50,7 +50,7 @@ public enum LaneMove {
                 let t = l2 > 0 ? min(max(((p - a) * d).sum() / l2, 0), 1) : 0
                 let v = p - (a + d * t), off = (v * v).sum().squareRoot()
                 if off < best.off { best = (along[i - 1] + t * l2.squareRoot(), off) }
-                if along[i - 1] > best.s + 500 { break }  // the route does not come back within a lane stage
+                if best.off < 40, along[i - 1] > best.s + 500 { break }  // found, and the route does not come back within a lane stage
             }
             return best
         }
@@ -66,7 +66,7 @@ public enum LaneMove {
         }.filter { $0.s >= here.s + blend_m - 0.5 }.min { $0.s < $1.s }
         guard let b = ahead, b.s - here.s < 1500 else { return [] }
         let aside = b.p - point(b.s), turnOff = b.s - blend_m
-        var out: [GeoPoint] = [], s = here.s
+        var out: [GeoPoint] = [], s = max(here.s - behind_m, 0)  // begins under the car: the camera is still moving up to it
         while true {
             let t = min(max((s - turnOff) / blend_m, 0), 1), v = point(s) + aside * (t * t * (3 - 2 * t))
             out.append(GeoPoint(latitude: car.latitude + v.y / 111_195, longitude: car.longitude + v.x / k))

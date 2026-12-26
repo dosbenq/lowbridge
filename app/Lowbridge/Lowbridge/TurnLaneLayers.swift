@@ -128,7 +128,9 @@ enum TurnLaneLayers {
         if b.path.count > 1 {
             line(b.path, ["role": "path"])
             if slow { line(b.approach, ["role": "slow"]) }
-            let arrow = tail(b.path, arrow_m)
+            // the white arrow is for the corner: it starts just before the stop line, not on the way across to the lane
+            let corner = TurnLanes.length(b.path) - TurnLanes.length(b.approach) + 6
+            let arrow = tail(b.path, min(arrow_m, corner))
             line(arrow, ["role": "turn"])
             let end = arrow[arrow.count - 1], before = arrow[arrow.count - 2], k = cos(end[1] * .pi / 180)
             let bearing = (atan2((end[0] - before[0]) * k, end[1] - before[1]) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
