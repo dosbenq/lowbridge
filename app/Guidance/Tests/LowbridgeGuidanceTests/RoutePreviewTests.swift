@@ -37,8 +37,13 @@ final class RoutePreviewTests: XCTestCase {
     }
 
     func testWords() {
-        let h = HardMoment(exit: true, exitNumber: "4A", road: "NC-147", after_m: 700, afterMerge: true, lanes: "right lane", side: "right")
+        let h = HardMoment(exit: true, exitNumber: "4A", road: "NC-147", after_m: 700, prior: "merge", lanes: "right lane", side: "right")
         XCTAssertEqual(h.title, "A quick exit on NC-147")
         XCTAssertEqual(h.text(distance: "0.4 mi"), "Exit 4A is only 0.4 mi after you merge. It uses the right lane.")
+        var after = h
+        after.prior = "off_ramp"
+        XCTAssertEqual(after.text(distance: "0.4 mi"), "Exit 4A is only 0.4 mi after the exit before it. It uses the right lane.")
+        after.prior = "turn"
+        XCTAssertEqual(after.text(distance: "0.4 mi"), "Exit 4A is only 0.4 mi after your turn. It uses the right lane.")
     }
 }

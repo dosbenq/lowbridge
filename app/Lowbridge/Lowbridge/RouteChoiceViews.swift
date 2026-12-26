@@ -117,14 +117,36 @@ struct HardMomentRow: View {
             let w = size.width, h = size.height, left = moment.side == "left"
             let x = { (share: Double) in w * (left ? 1 - share : share) }
             var road = Path()
-            road.addRect(CGRect(x: w * 0.32, y: 0, width: w * 0.36, height: h))
+            road.addRect(CGRect(x: w * 0.22, y: 0, width: w * 0.56, height: h))
             ctx.fill(road, with: .color(Theme.laneAsphalt.color))
+            var dashes = Path()  // the lane line beside the one to be in
+            dashes.move(to: CGPoint(x: x(0.45), y: 0)); dashes.addLine(to: CGPoint(x: x(0.45), y: h))
+            ctx.stroke(dashes, with: .color(Theme.laneMarking.color), style: StrokeStyle(lineWidth: 1.5, dash: [7, 6]))
             var way = Path()
             way.move(to: CGPoint(x: x(0.57), y: h * 0.96))
             way.addLine(to: CGPoint(x: x(0.57), y: h * 0.62))
             if moment.side == "middle" { way.addLine(to: CGPoint(x: x(0.57), y: h * 0.16)) }
             else { way.addQuadCurve(to: CGPoint(x: x(0.88), y: h * 0.18), control: CGPoint(x: x(0.57), y: h * 0.32)) }
-            ctx.stroke(way, with: .color(Theme.go.color), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
+            ctx.stroke(way, with: .color(Theme.go.color), style: StrokeStyle(lineWidth: 15, lineCap: .round, lineJoin: .round))
+            // the white arrow inside the violet way, pointing the way it goes
+            var arrow = Path()
+            let tip: CGPoint, back: CGVector
+            arrow.move(to: CGPoint(x: x(0.57), y: h * 0.84))
+            arrow.addLine(to: CGPoint(x: x(0.57), y: h * 0.62))
+            if moment.side == "middle" { tip = CGPoint(x: x(0.57), y: h * 0.24); back = CGVector(dx: 0, dy: 1); arrow.addLine(to: tip) }
+            else {
+                tip = CGPoint(x: x(0.82), y: h * 0.25)
+                let control = CGPoint(x: x(0.59), y: h * 0.34)
+                arrow.addQuadCurve(to: tip, control: control)
+                let d = CGVector(dx: control.x - tip.x, dy: control.y - tip.y), l = max(hypot(d.dx, d.dy), 1)
+                back = CGVector(dx: d.dx / l, dy: d.dy / l)
+            }
+            for turn in [0.7, -0.7] {  // the two strokes of the head, 40 degrees either side of the way back
+                let c = cos(turn), s = sin(turn)
+                arrow.move(to: tip)
+                arrow.addLine(to: CGPoint(x: tip.x + 9 * (back.dx * c - back.dy * s), y: tip.y + 9 * (back.dx * s + back.dy * c)))
+            }
+            ctx.stroke(arrow, with: .color(.white), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
         }
     }
 }

@@ -39,7 +39,8 @@ public struct HardMoment: Equatable {
     public var exitNumber: String
     public var road: String           // the road it is on; "" unknown
     public var after_m: Double        // from the move before it
-    public var afterMerge: Bool
+    public var prior: String          // that move's maneuver type: "merge", "off_ramp", …
+    public var afterMerge: Bool { prior == "merge" }
     public var lanes: String          // "right lane", "two left lanes"
     public var side: String           // "left", "right" or "middle"
 
@@ -53,7 +54,7 @@ public struct HardMoment: Equatable {
             guard k > 0, ms.indices.contains(k), ms[k].distance_before_m <= soon_m, ["merge", "on_ramp", "off_ramp", "fork", "keep", "turn"].contains(ms[k - 1].type),
                   let lanes = moment.phrase.components(separatedBy: " from ").first, !lanes.isEmpty else { continue }
             return HardMoment(exit: moment.kind == "exit", exitNumber: moment.exit_ref, road: ms[k - 1].road, after_m: ms[k].distance_before_m,
-                              afterMerge: ms[k - 1].type == "merge", lanes: lanes, side: moment.side)
+                              prior: ms[k - 1].type, lanes: lanes, side: moment.side)
         }
         return nil
     }
@@ -66,6 +67,13 @@ public struct HardMoment: Equatable {
     /// `distance`: `after_m` as the app shows distances.
     public func text(distance: String) -> String {
         let what = exit ? (exitNumber.isEmpty ? "The exit" : "Exit \(exitNumber)") : "The fork"
-        return "\(what) is only \(distance) after \(afterMerge ? "you merge" : "the move before it"). It uses the \(lanes)."
+        let move = switch prior {
+        case "merge": "you merge"
+        case "on_ramp": "you get on"
+        case "off_ramp": "the exit before it"
+        case "fork", "keep": "the split before it"
+        default: "your turn"
+        }
+        return "\(what) is only \(distance) after \(move). It uses the \(lanes)."
     }
 }
