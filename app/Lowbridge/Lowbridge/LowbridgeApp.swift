@@ -147,7 +147,7 @@ extension MapScreen {
                         .id(s.id)
                 } else if homeIdle || (results.active && picker.current == nil && model.route == nil && !model.addingStop) {
                     HStack(alignment: .top) {
-                        DrivingHelpButton { showHelp = true }
+                        BrandPill()
                         if showFPS { fpsButton }
                         Spacer(minLength: 8)
                         mapMenu
@@ -218,7 +218,8 @@ extension MapScreen {
             } else if homeIdle {
                 HomeSheet(model: model, voice: voice, search: { search = $0 },
                           browse: { c in results.start(.init(title: c.title, symbol: c.symbol, tint: c.tint, queries: c.queries)) }, planTrip: { trip.open() },
-                          walk: { results.start(.init(title: "Walk to", symbol: "figure.walk", tint: Theme.catWalk, queries: [], walk: true)) })
+                          walk: { results.start(.init(title: "Walk to", symbol: "figure.walk", tint: Theme.catWalk, queries: [], walk: true)) },
+                          help: { showHelp = true })
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { homeHeight = $0 }
             } else if model.navigating || model.route != nil || model.destination != nil || model.busy || model.error != nil || model.addingStop || model.isPreparing {
                 RoutePanel(model: model, screenHeight: screenHeight).padding(.horizontal, model.route != nil || model.navigating ? 0 : 8)
@@ -243,9 +244,12 @@ extension MapScreen {
     }
 
     private var overlay: MapView.RouteOverlay {
-        .init(line: walk.active ? walk.line : model.line, start: model.navigating || walk.walking ? nil : model.origin, end: walk.destination ?? model.destination, stops: model.stops.map(\.coord), alts: model.altLines, times: walk.active ? [] : model.timeLabels,
+        // A start dot only where there is something to start from: with nothing chosen it would ring the location dot.
+        let from = model.navigating || walk.walking || (model.start == nil && model.destination == nil && walk.destination == nil) ? nil : model.origin
+        return .init(line: walk.active ? walk.line : model.line, start: from, end: walk.destination ?? model.destination, stops: model.stops.map(\.coord), alts: model.altLines, times: walk.active ? [] : model.timeLabels,
               signs: model.mapSigns, country: model.country, lightFix: walk.walking ? nil : model.lightFix, next: model.nextManeuverIndex, moments: model.momentPins, version: (model.overlayVersion &* 31 &+ picker.version) &* 31 &+ walk.version, camera: model.camera, follow: model.arrivalSession.latched ? nil : model.progress,  // NAV-24: at the arrival the camera frames the car and the pin
               followUser: (walk.walking || model.freeDrive) && !model.navigating && !GPXDrive.shared.active, onFoot: walk.walking,
+              idle: !model.navigating && !model.freeDrive && !walk.walking,
               lanes: model.laneStageOverlay, turnLanes: model.turnLaneOverlay, crossing: model.crossingCheck,
               onCrossing: { model.crosswalkID = $0 }, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
               onLongPress: { model.longPress($0) }, onTap: { picker.tap($0) }, pin: picker.current.map(\.coord), slow: model.slowShare, onChoose: { model.choose($0) },

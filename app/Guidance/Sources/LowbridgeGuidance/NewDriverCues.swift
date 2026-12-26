@@ -6,7 +6,7 @@ public enum DriverLevel: String, CaseIterable, Equatable {
     public var title: String { switch self { case .proficient: "Proficient"; case .newToUS: "New to US driving"; case .beginner: "Beginner" } }
     public var blurb: String {
         switch self {
-        case .proficient: "No coaching."
+        case .proficient: "No coaching sounds or cards. Lane tips and a short \u{201C}Look for\u{201D} line on screen."
         case .newToUS: "I can drive, but not in the US. Reminders only for what is different here: right on red, all-way stops, left turns on a green light."
         case .beginner: "I am learning to drive. Sounds, short lines and picture cards at every turn and sign: what to do, then where to look. Plus a look at the tricky parts before and after a drive."
         }
