@@ -137,8 +137,20 @@ struct HomeSheet: View {
     }
 
     @ViewBuilder private var recents: some View {
-        let rows = Array(store.places.displayEntries.filter { $0.place.id != store.places.home?.id && $0.place.id != store.places.work?.id }.prefix(2))
-        if !rows.isEmpty { Text("Recent").font(Theme.Text.heading).accessibilityAddTraits(.isHeader) }
+        let others = store.places.displayEntries.filter { $0.place.id != store.places.home?.id && $0.place.id != store.places.work?.id }
+        let rows = Array(others.prefix(2))
+        if !rows.isEmpty {
+            HStack {
+                Text(rows.contains { $0.kind == "Favourite" } ? "Saved and recent" : "Recent").font(Theme.Text.heading).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if others.count > rows.count {  // the search lists the saved places while nothing is typed
+                    Button("See more") { search(HomeSearch()) }
+                        .font(Theme.Text.secondary.weight(.semibold)).foregroundStyle(Theme.go.color)
+                        .frame(minWidth: Theme.Size.minTap, minHeight: Theme.Size.minTap)
+                        .accessibilityIdentifier("home-see-more")
+                }
+            }
+        }
         ForEach(rows) { row in
             Button { model.setDestination(row.place.coord, name: row.place.name) } label: {
                 HStack(spacing: 12) {
