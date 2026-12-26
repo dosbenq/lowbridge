@@ -102,15 +102,16 @@ public enum TurnLanes {
         let geo = route.geometry.coordinates, i = route.maneuvers[guide.maneuverIndex].geometry_index
         if !round.isEmpty, targets[0].count > 1 {
             let behind = Array(geo[max(0, i - window)...i]), lane = targets[0]
-            // The join leaves the route line at the car and takes up to `join_m` to reach the lane, so the move across is gentle;
-            // it is in the lane `settled_m` before the stop line at the latest.
+            // The route line is followed until `join_m` before the lanes, then the join takes that long to reach the lane, so the
+            // move across is gentle. Closer than that it leaves at the car and reaches the lane further along it, `settled_m`
+            // before the stop line at the latest.
             let starts = metresFromEnd(lane[0], behind), latest = starts - length(lane) + settled_m
-            let meets = max(min(starts, toStep_m - join_m), min(latest, starts))
+            let leaves = min(toStep_m, starts + join_m), meets = max(min(starts, leaves - join_m), min(latest, starts))
             let rest = last(lane, max(length(lane) - (starts - meets), 1))
-            let join = sideways(from: last(behind, toStep_m)[0], to: rest[0], along: rest[1])
+            let join = sideways(from: last(behind, leaves)[0], to: rest[0], along: rest[1])
             approach = join + rest
             path = approach + round.dropFirst(lane.count)
-            cut = TurnLaneCut(index: i, before_m: toStep_m, after_m: min(length(Array(geo[i..<min(geo.count, i + window)])), intoRoad_m))
+            cut = TurnLaneCut(index: i, before_m: leaves, after_m: min(length(Array(geo[i..<min(geo.count, i + window)])), intoRoad_m))
         }
         return TurnLaneBlock(length_m: len, lanes: lanes.filter { !usable($0) }.map { last($0.centerline, len) }, targets: targets, marks: marks,
                              arrows: arrows, path: path, approach: approach, cut: cut)

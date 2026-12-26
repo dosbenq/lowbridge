@@ -9,7 +9,7 @@ struct TurnLaneOverlay: Equatable {
     var id: String                // route and maneuver
     var block: TurnLaneBlock?     // nil once the car is too close for the lanes to be ahead of it; the closer camera stays
     var slow = false              // a Beginner is slowing down for this turn: the way into the lane is amber, as the route is
-    static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.block?.length_m == b.block?.length_m && a.slow == b.slow }
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.block?.length_m == b.block?.length_m && a.block?.cut == b.block?.cut && a.slow == b.slow }
 }
 
 /// A turn whose way out might cross a mapped crossing, to be looked up in the loaded map tiles.
@@ -118,7 +118,7 @@ enum TurnLaneLayers {
             let f = MLNPointFeature(); f.coordinate = ll(p); f.attributes = attrs; features.append(f)
         }
         for l in b.lanes + b.targets { line(l, ["role": "lane"]) }  // asphalt under every lane, violet on top of it
-        for l in b.targets { line(l, ["role": "target"]) }
+        if b.path.isEmpty { for l in b.targets { line(l, ["role": "target"]) } }  // with one lane the path is its violet
         for m in b.marks { line(m.line, ["role": "mark", "dashed": m.dashed, "color": m.yellow ? "yellow" : "white"]) }
         for a in b.arrows {
             let name = "lane-arrow-\(a.indications.joined(separator: "+"))-\(a.active_indication ?? "-")\(a.target ? "-t" : "")"

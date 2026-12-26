@@ -64,21 +64,22 @@ final class TurnLanesTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(TurnLanes.block(route: r, guide: g, toStep_m: 200)).length_m, 39)
     }
 
-    /// The path leaves the route line at the car, takes its time across into the turn lane, and the route line is left out from
-    /// there to where the path rejoins it.
+    /// The path leaves the route line 30 m before the lanes (at the car when that is closer), takes its time across into the turn
+    /// lane, and the route line is left out from there to where the path rejoins it.
     func testThePathStandsInForTheRouteLine() throws {
         let r = try route(), g = try XCTUnwrap(TurnLanes.guide(route: r, step: 1))
         for toStep in [200.0, 60, 34] {
             let b = try XCTUnwrap(TurnLanes.block(route: r, guide: g, toStep_m: toStep)), cut = try XCTUnwrap(b.cut)
             XCTAssertEqual(cut.index, 1); XCTAssertEqual(cut.after_m, 30, accuracy: 0.5)
-            XCTAssertEqual(cut.before_m, toStep, accuracy: 0.6, "the line stops at the car")
+            let leaves = min(toStep, g.setback_m + b.length_m + TurnLanes.join_m)
+            XCTAssertEqual(cut.before_m, leaves, accuracy: 0.8, "where the line stops at \(toStep)")
             func x(_ p: [Double]) -> Double { (p[0] - Self.lon) / Self.mx }
             func before(_ p: [Double]) -> Double { -(p[1] - Self.lat) / Self.my }
             XCTAssertEqual(x(b.path[0]), 0, accuracy: 0.1)                                  // on the route line
-            XCTAssertEqual(before(b.path[0]), min(toStep, 200), accuracy: 0.6)              // where the line stops
+            XCTAssertEqual(before(b.path[0]), cut.before_m, accuracy: 0.6)
             let inLane = try XCTUnwrap(b.path.first { x($0) > 8.9 })
             XCTAssertGreaterThanOrEqual(before(inLane), g.setback_m + TurnLanes.settled_m - 0.6, "across before the stop line at \(toStep)")
-            XCTAssertGreaterThanOrEqual(toStep - before(inLane), min(TurnLanes.join_m, toStep - g.setback_m - TurnLanes.settled_m) - 0.6)
+            XCTAssertGreaterThanOrEqual(leaves - before(inLane), min(TurnLanes.join_m, toStep - g.setback_m - TurnLanes.settled_m) - 0.6)
             XCTAssertTrue(zip(b.path, b.path.dropFirst()).allSatisfy { before($1) <= before($0) + 0.2 || x($1) > 9.5 }, "never doubles back")
             XCTAssertEqual(x(b.approach.last!), 9, accuracy: 0.1)                           // and ends in the turn lane
         }
