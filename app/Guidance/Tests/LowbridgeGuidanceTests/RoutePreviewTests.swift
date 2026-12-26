@@ -16,14 +16,26 @@ final class RoutePreviewTests: XCTestCase {
 
     func testFourLabelsDoNotStack() throws {
         // four routes that run almost together, a few metres apart: without care their labels land on one spot
-        let lines = (0..<4).map { i in [[-78.90 + Double(i) * 0.0001, 36.00], [-78.86 + Double(i) * 0.0001, 36.04]] }
+        let lines = (0..<4).map { i in [[-78.90 + Double(i) * 0.0001, 36.00], [-78.74 + Double(i) * 0.0001, 36.04]] }
         let places = RouteLabel.points(lines).compactMap { $0 }
         XCTAssertEqual(places.count, 4)
-        // metres a screen point stands for when all four are fitted: here the height decides
-        let scale = TurnLanes.meters([-78.90, 36.00], [-78.90, 36.04]) / RouteLabel.fitted.height
+        // metres a screen point stands for when all four are fitted: here the width decides
+        let scale = TurnLanes.meters([-78.90 - RouteLabel.pad, 36.00], [-78.7397 + RouteLabel.pad, 36.00]) / RouteLabel.fitted.width
         for (i, a) in places.enumerated() {
             XCTAssertGreaterThanOrEqual(RouteLabel.clearance(a, of: Array(places[(i + 1)...]), metresPerPoint: scale), 0.99)
         }
+    }
+
+    func testALabelDoesNotCoverTheDestinationPin() throws {
+        // out to the east and back again, ending just beside the middle of the way out
+        let line = [[-78.90, 36.00], [-78.86, 36.00], [-78.875, 36.0005]]
+        let end = line[2]
+        let scale = TurnLanes.meters([-78.90 - RouteLabel.pad, 36.00], [-78.86 + RouteLabel.pad, 36.00]) / RouteLabel.fitted.width
+        let pin = [RouteLabel.Mark.destination(end), .start(line[0])]
+        let alone = try XCTUnwrap(RouteLabel.point(line, apartFrom: []))
+        XCTAssertLessThan(RouteLabel.clearance(alone, of: pin, metresPerPoint: scale), 1, "the middle of this line is under the pin")
+        let placed = try XCTUnwrap(RouteLabel.points([line])[0])
+        XCTAssertGreaterThanOrEqual(RouteLabel.clearance(placed, of: pin, metresPerPoint: scale), 0.99)
     }
 
     func testLabelsThatAreAlreadyApartStayWhereTheRoutesPart() throws {
