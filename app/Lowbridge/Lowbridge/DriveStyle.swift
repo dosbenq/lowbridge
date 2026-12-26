@@ -45,6 +45,10 @@ extension View {
 }
 
 extension Theme.Text {
+    /// The time on a route's card.
+    static let cardTime = Font.system(size: 24, weight: .bold).monospacedDigit()
+    /// The destination at the head of the route sheet.
+    static let routeTitle = Font.system(size: 26, weight: .bold)
     /// The time in the route sheet and the ETA bar ("14 min").
     static let sheetTitle = Font.system(size: 28, weight: .bold, design: .rounded).monospacedDigit()
 }

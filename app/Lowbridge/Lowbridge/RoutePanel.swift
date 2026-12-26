@@ -1,4 +1,5 @@
 import LowbridgeEngine
+import LowbridgeGuidance
 import LowbridgeRegions
 import SwiftUI
 
@@ -35,7 +36,7 @@ struct RoutePanel: View {
             if let r = model.route, !model.navigating {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        if let n = model.destinationName { Text("To \(n)").font(Theme.Text.heading).lineLimit(1) }
+                        if let n = model.destinationName { Text("To \(n)").font(Theme.Text.routeTitle).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true) }
                         let more = model.stretch  // the rest of a long trip is an estimate until it is planned
                         let s = r.duration_s + (more?.rest_s ?? 0)
                         let time = Text((more == nil ? "" : "About ") + Self.duration(s)).font(Theme.Text.sheetTitle).foregroundStyle(Theme.go.color)
@@ -44,19 +45,27 @@ struct RoutePanel: View {
                         let when = s < 20 * 3600 ? at.formatted(date: .omitted, time: .shortened) : at.formatted(.dateTime.weekday(.abbreviated).hour().minute())
                         let rest = Text("\(Self.distance(r.distance_m + (more?.rest_m ?? 0))) · arrive \(more == nil ? "" : "about ")\(when)")
                             .font(Theme.Text.secondary).foregroundStyle(.secondary)
-                        ViewThatFits(in: .horizontal) {  // a long trip ("40 h 14 min") puts the distance under the time
-                            HStack(alignment: .firstTextBaseline, spacing: 10) { time.lineLimit(1).fixedSize(); rest.lineLimit(1).fixedSize() }
-                            VStack(alignment: .leading, spacing: 0) { time.lineLimit(1).minimumScaleFactor(0.7); rest.lineLimit(1).minimumScaleFactor(0.8) }
+                        if model.routes.count > 1, !model.searching, more == nil {  // the chosen route's card below has its time
+                            rest.lineLimit(1).minimumScaleFactor(0.8)
+                        } else {
+                            ViewThatFits(in: .horizontal) {  // a long trip ("40 h 14 min") puts the distance under the time
+                                HStack(alignment: .firstTextBaseline, spacing: 10) { time.lineLimit(1).fixedSize(); rest.lineLimit(1).fixedSize() }
+                                VStack(alignment: .leading, spacing: 0) { time.lineLimit(1).minimumScaleFactor(0.7); rest.lineLimit(1).minimumScaleFactor(0.8) }
+                            }
                         }
                     }
                     Spacer(minLength: 4)
-                    Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").font(.title2).minTap() }.foregroundStyle(.secondary).accessibilityLabel("Clear route")
+                    Button { model.reset() } label: {
+                        Image(systemName: "xmark").font(.headline).frame(width: 37, height: 37).background(Theme.panelInset.color, in: .circle).minTap()
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Clear route")
                 }
                 CappedScroll(maxHeight: max(100, screenHeight - 440 - (details ? 200 : 0))) { VStack(alignment: .leading, spacing: 8) {
                 if let c = model.destinationCredit { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084
                 if let t = r.traffic { TrafficCredit(delay_s: t.delay_s) }  // LB-199: TomTom attribution whenever live traffic was used
                 if !model.searching && model.stretch == nil { RouteChoiceBlock(model: model) }  // NAV-22: depart/arrive, cards, tags, why
                 TripWarnings(model: model, route: r)  // what changes the trip is read before Start, not behind Trip details
+                if !model.searching, let h = HardMoment.first(route: r) { HardMomentRow(moment: h) }
                 if model.voice.settings.level.coaches {
                     Label("Guided drive: I'll say what to look for at each turn.", systemImage: "graduationcap.fill")
                         .font(Theme.Text.secondary.weight(.semibold)).foregroundStyle(Theme.act.color).fixedSize(horizontal: false, vertical: true)
@@ -65,11 +74,11 @@ struct RoutePanel: View {
                 } }
                 HStack(spacing: 10) {
                     Button { model.startNavigation() } label: { Label("Start driving", systemImage: "location.north.fill").frame(maxWidth: .infinity) }
-                        .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("start-driving")
+                        .buttonStyle(DriveButtonStyle(wide: true, radius: 18)).accessibilityIdentifier("start-driving")
                     Button { model.addingStop.toggle() } label: {
                         Image(systemName: model.addingStop ? "xmark" : "plus").font(.title3.bold()).foregroundStyle(Theme.go.color)
                             .frame(width: Theme.Size.driveButton, height: Theme.Size.driveButton)
-                            .background(Theme.panelInset.color, in: .circle)
+                            .background(Theme.go.color.opacity(0.1), in: .rect(cornerRadius: 18, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(model.addingStop ? "Cancel adding a stop" : "Add stop").accessibilityIdentifier("add-stop")
@@ -87,9 +96,6 @@ struct RoutePanel: View {
                         CoachBriefing(model: model)  // ND-4: Beginner: what is on the route, with the rule cards
                         stopList(r)
                         if model.stretch == nil { SaveTripRow(model: model) }  // NAV-5
-                        ForEach(Array(r.warnings.filter { !TripWarnings.codes.contains($0.code) }.enumerated()), id: \.offset) { _, w in
-                            Label(w.message, systemImage: "exclamationmark.triangle.fill").font(Theme.Text.minimum).foregroundStyle(Theme.act.color)
-                        }
                         RouteWarningSummary(model: model)  // LB-041: signs, crossings and vehicle limits on this route
                         sheetList(r)
                         VehicleChip(model: model)
@@ -236,27 +242,23 @@ private struct EndButtonStyle: ButtonStyle {
     }
 }
 
-/// The route warnings that change the trip, and the vehicle limits it only just fits under, above Start driving.
+/// The vehicle limits the route only just fits under and all of the route's warnings, above Start driving.
 struct TripWarnings: View {
     var model: RouteModel
     var route: Route
     static let codes: Set<String> = ["toll_not_avoided", "highway_not_avoided", "ferry_not_avoided", "traffic_closure", "destination_only",
                                      "conditional_window", "conditional_assumed", "unverified_limits", "roads_left_out"]
-    @State private var all = false
-
     var body: some View {
         let imperial = RoadWarningSettings.imperial(model.country)
         let tight = model.roadWarningList.filter { $0.kind.isLimit && $0.emphasis == .tight }
             .map { w in "Tight fit: " + RoadWarningText.title(w, imperial: imperial) + (RoadWarningText.spare(w, imperial: imperial).map { ", \($0) to spare" } ?? "") }
-        let lines = tight + route.warnings.filter { Self.codes.contains($0.code) }.map(\.message)
+        // every warning of the route before Start: the ones that change the trip first
+        let lines = tight + (route.warnings.filter { Self.codes.contains($0.code) } + route.warnings.filter { !Self.codes.contains($0.code) }).map(\.message)
         if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(lines.prefix(all ? lines.count : 2).enumerated()), id: \.offset) { _, t in
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, t in  // every one in full: nothing behind "more"
                     Label { Text(t).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
                         .font(Theme.Text.secondary.weight(.semibold))
-                }
-                if lines.count > 2 && !all {
-                    Button(lines.count == 3 ? "1 more warning" : "\(lines.count - 2) more warnings") { all = true }.font(Theme.Text.tile).frame(minHeight: Theme.Size.minTap)
                 }
             }
             .foregroundStyle(Theme.lookInk.color)
@@ -265,7 +267,6 @@ struct TripWarnings: View {
             .background(Theme.lookFill.color, in: .rect(cornerRadius: 14, style: .continuous))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("trip-warnings")
-            .onChange(of: model.routeID) { all = false }
         }
     }
 }
