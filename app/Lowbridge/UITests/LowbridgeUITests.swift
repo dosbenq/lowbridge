@@ -828,3 +828,42 @@ final class DrivingScreenshots: LowbridgeUITestCase {
         status.split(separator: " ").first { $0.hasPrefix(key + "=") }.map { String($0.dropFirst(key.count + 1)) }
     }
 }
+
+/// Pictures of the route screen (the Inlay design), day and night, on the fixture region: the hard moment before Start, two or
+/// more choices, and a route with several warnings. Run by hand with DrivingScreenshots; it uses the network for map tiles.
+final class RouteScreenshots: LowbridgeUITestCase {
+    static let exit4a = "36.004622,-78.919453,35.996907,-78.912971"
+    static let choices = "36.01333,-78.97977,36.00720,-78.91300"
+    static let warned = "35.97378,-78.87206,35.97400,-78.89900"  // with Avoid highways: three it cannot avoid
+
+    func testExitDay() { pictures(Self.exit4a, "Isaac's Bagels", "exit", "light") }
+    func testExitNight() { pictures(Self.exit4a, "Isaac's Bagels", "exit", "dark") }
+    func testChoicesDay() { pictures(Self.choices, "Test destination", "choices", "light", routes: 2) }
+    func testChoicesNight() { pictures(Self.choices, "Test destination", "choices", "dark", routes: 2) }
+    func testWarningsDay() { pictures(Self.warned, "Test destination", "warnings", "light", routes: 2, avoidHighways: true) }
+    func testWarningsNight() { pictures(Self.warned, "Test destination", "warnings", "dark", routes: 2, avoidHighways: true) }
+
+    private func pictures(_ pair: String, _ to: String, _ what: String, _ appearance: String, routes: Int = 1, avoidHighways: Bool = false) {
+        let avoid = avoidHighways ? ["-avoid", #"{"tolls":false,"highways":true,"ferries":false}"#] : []
+        launch(["-route", pair, "-routeName", to, "-driverLevel", "proficient", "-uiAppearance", appearance] + avoid, realMap: true)
+        let ready = status.waitFor(timeout: 180) { v in
+            v.contains("route=1") && (routes == 1 || ["routes=2", "routes=3", "routes=4"].contains { v.contains($0) })
+        }
+        XCTAssertTrue(ready, "no route: \(status.value ?? "")")
+        if avoidHighways { XCTAssertTrue(app.descendants(matching: .any)["trip-warnings"].firstMatch.waitForExistence(timeout: 30), "warnings") }
+        _ = status.waitFor(timeout: 30) { $0.contains("preview=fits") }
+        let name = "route-\(what)-\(appearance == "dark" ? "night" : "day")"
+        Thread.sleep(forTimeInterval: 8)  // the map tiles
+        keep(name)
+        if routes > 1, app.buttons["route-card-1"].exists {
+            app.buttons["route-card-1"].tap()
+            _ = status.waitFor(timeout: 15) { $0.contains("selected=1") }
+            Thread.sleep(forTimeInterval: 4)
+            keep(name + "-second")
+        }
+    }
+
+    private func keep(_ name: String) {
+        let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+    }
+}
