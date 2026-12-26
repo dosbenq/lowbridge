@@ -143,6 +143,9 @@ enum TurnLaneLayers {
         return out.reversed()
     }
 
+    /// What the last look found, for the UI tests: crossings in the loaded tiles, those near the turn, whether one is crossed.
+    static var lastCrossingQuery = "none"
+
     /// True when a crossing in the loaded map tiles (footway=crossing ways) crosses `path`.
     static func crosses(_ map: MLNMapView, _ path: [[Double]]) -> Bool {
         guard path.count > 1, let source = map.style?.source(withIdentifier: "pm") as? MLNVectorTileSource else { return false }
@@ -155,7 +158,9 @@ enum TurnLaneLayers {
             if let m = f as? MLNMultiPolyline { return m.polylines.map(coords) }
             return []
         }
-        return Crosswalk.onPath(lines, path: path)
+        let hit = Crosswalk.onPath(lines, path: path)
+        lastCrossingQuery = "\(features.count)/\(lines.count)/\(hit ? 1 : 0)"
+        return hit
     }
 }
 

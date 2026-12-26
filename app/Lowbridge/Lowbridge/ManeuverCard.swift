@@ -61,7 +61,7 @@ struct ManeuverCard: View {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     turn(m, p: p, arrived: arrived)
-                    extras(r, i: i, p: p, arrived: arrived)
+                    extras(r, i: i, p: p, arrived: arrived, looking: look != nil)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.colorScheme, .dark)  // the header is navy day and night: what stands on it takes the dark values
@@ -162,7 +162,7 @@ struct ManeuverCard: View {
     }
 
     /// The lane line (map lane data, LB-029), "Then" with the following turn, the lane heads-up and the rerouting line, when there are any.
-    @ViewBuilder private func extras(_ r: Route, i: Int, p: GuidanceProgress, arrived: Bool) -> some View {
+    @ViewBuilder private func extras(_ r: Route, i: Int, p: GuidanceProgress, arrived: Bool, looking: Bool) -> some View {
         let m = r.maneuvers[i]
         let lanes = !arrived && p.toStep_m <= LaneStrip.showWithin_m ? m.lane_guidance : nil
         let after: Maneuver? = !arrived && p.stopArrival == nil && !model.rerouting && i + 1 < r.maneuvers.count
@@ -171,7 +171,9 @@ struct ManeuverCard: View {
         let phrase = lanes.flatMap { LaneRow.phrase($0, type: m.type, modifier: m.modifier) }
         // One lane prompt: the "move lanes" pill under the header, or the lane line's own words about this same maneuver, replaces
         // "Exit 4A uses the right lane". Arrows without words, or a moment at a later maneuver, keep it.
-        let headsRow = heads.map { !$0.inStage || (model.lanesToMove == nil && !(phrase != nil && $0.moment.maneuver_index == p.step)) } ?? false
+        // While the "Look for" line is up the road ahead needs the room: a heads-up about a place well past this turn waits.
+        let headsRow = heads.map { h in h.inStage ? model.lanesToMove == nil && !(phrase != nil && h.moment.maneuver_index == p.step)
+            : !(looking && h.moment.maneuver_index != p.step && h.distance_m - p.toStep_m > Self.thenWithin_m) } ?? false
         if lanes != nil || after != nil || headsRow || model.rerouting {
             VStack(alignment: .leading, spacing: 8) {
                 Rectangle().fill(Theme.driveHeaderInk.color.opacity(0.15)).frame(height: 1)
