@@ -55,7 +55,7 @@ enum RouteSource {
         for t in times {
             let name = "route-time-\(t.text)-\(t.selected)-\(dark)"
             if style.image(forName: name) == nil { style.setImage(timeBubble(t.text, selected: t.selected, dark: dark), forName: name) }
-            point(t.coordinate, ["role": "time", "icon": name, "index": t.index])
+            point(t.coordinate, ["role": "time", "icon": name, "index": t.index, "order": t.selected ? 1 : 0])
         }
         src.shape = MLNShapeCollectionFeature(shapes: features)
     }

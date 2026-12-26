@@ -125,7 +125,8 @@ enum Look: String, CaseIterable, Identifiable {
                        "circle-stroke-color": ["match", ["get", "role"], "start", Theme.startDotRing.hex(dark: dark), Theme.startDot.hex(dark: dark)],
                        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 8, 2, 16, 4]]],
             ["id": "route_time", "type": "symbol", "source": "route", "filter": role("time"),
-             "layout": ["icon-image": ["get", "icon"], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true] as [String: Any]],
+             "layout": ["icon-image": ["get", "icon"], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true,
+                        "symbol-sort-key": ["get", "order"]] as [String: Any]],  // the chosen route's time on top where they meet
             // NAV-21: the place the card shows (a tapped place or a dropped pin): a larger ring than the route's ends
             ["id": "place_pin", "type": "circle", "source": "route", "filter": role("pin"),
              "paint": ["circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 7, 16, 12], "circle-color": Theme.stop.hex(dark: dark),
