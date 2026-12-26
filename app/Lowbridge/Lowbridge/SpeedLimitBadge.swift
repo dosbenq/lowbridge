@@ -29,10 +29,18 @@ struct SpeedLimitBadge: View {
             }
             .opacity(b.inferred ? 0.6 : 1)  // US-15: a limit carried from the last sign on this road is drawn lighter
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Speed limit \(b.limit) \(b.unit == "mph" ? "miles per hour" : "kilometres per hour")"
-                                + (b.conditional ? ", timed limit" : "") + (b.inferred ? ", estimated, no sign is mapped here" : "") + (b.speed.map { ", you are doing \($0)" + (b.over ? ", over the limit" : "") } ?? ""))
+            .accessibilityLabel(Self.spoken(b))
             .accessibilityIdentifier("speed-limit-badge")
         }
+    }
+
+    /// The sign in words for VoiceOver. Built in steps: Xcode 26 gives up type-checking it as one expression.
+    private static func spoken(_ b: SpeedBadge) -> String {
+        var words = "Speed limit \(b.limit) \(b.unit == "mph" ? "miles per hour" : "kilometres per hour")"
+        if b.conditional { words += ", timed limit" }
+        if b.inferred { words += ", estimated, no sign is mapped here" }
+        if let speed = b.speed { words += ", you are doing \(speed)" + (b.over ? ", over the limit" : "") }
+        return words
     }
 
     @ViewBuilder private func sign(_ b: SpeedBadge) -> some View {
