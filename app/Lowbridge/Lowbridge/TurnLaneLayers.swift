@@ -151,13 +151,14 @@ enum TurnLaneLayers {
         guard path.count > 1, let source = map.style?.source(withIdentifier: "pm") as? MLNVectorTileSource else { return false }
         let features = source.features(sourceLayerIdentifiers: ["roads"], predicate: NSPredicate(format: "kind_detail == 'crossing'"))
         func coords(_ l: MLNPolyline) -> [[Double]] { (0..<Int(l.pointCount)).map { [l.coordinates[$0].longitude, l.coordinates[$0].latitude] } }
-        // only the ones about the turn (within about 300 m): the loaded tiles hold a neighbourhood's worth
-        func near(_ f: MLNFeature) -> Bool { abs(f.coordinate.latitude - path[0][1]) < 0.003 && abs(f.coordinate.longitude - path[0][0]) < 0.004 }
-        let lines = features.filter(near).flatMap { f -> [[[Double]]] in
+        // The tiles merge a tile's crossings into one feature of many lines, so "near the turn" is asked of each line, not of the feature.
+        let all = features.flatMap { f -> [[[Double]]] in
             if let l = f as? MLNPolyline { return [coords(l)] }
             if let m = f as? MLNMultiPolyline { return m.polylines.map(coords) }
             return []
         }
+        // only the ones about the turn (within about 300 m): the loaded tiles hold a neighbourhood's worth
+        let lines = all.filter { $0.contains { abs($0[1] - path[0][1]) < 0.003 && abs($0[0] - path[0][0]) < 0.004 } }
         let hit = Crosswalk.onPath(lines, path: path)
         lastCrossingQuery = "\(features.count)/\(lines.count)/\(hit ? 1 : 0)"
         return hit
