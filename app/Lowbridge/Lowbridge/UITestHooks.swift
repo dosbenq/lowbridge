@@ -1,6 +1,7 @@
 import Foundation
 import LowbridgeEngine
 import LowbridgeGuidance
+import LowbridgePlaces
 import SwiftUI
 
 /// US-44: what the UI tests (`app/Lowbridge/UITests`) need from the app, all off unless the test passes the launch argument.
@@ -14,6 +15,7 @@ import SwiftUI
 /// - `-uiHideSimControls YES`: no simulated-drive badge and buttons over the map in a screenshot.
 /// - `-uiSlowDown <camera m>,<police m>`: a speed camera and a three-week-old police spot that far along the route, so the
 ///   screenshot test has both cards (the fixture region has neither). Nothing is saved.
+/// - `-uiSeedPlaces YES` (with `-uiFixture`): an invented Home, Work and three recent places, after the saved places are cleared.
 enum UITestHooks {
     static let regionID = "uitest-durham"
 
@@ -47,6 +49,15 @@ enum UITestHooks {
         return [camera]
     }
 
+    @MainActor private static func seedPlaces() {
+        let store = PlacesStore.shared
+        store.setHome(Place(name: "Test home", lat: 36.0105, lon: -78.9210))
+        store.setWork(Place(name: "Test office", lat: 35.9960, lon: -78.9030))
+        for (name, lat, lon) in [("Test gym", 36.0070, -78.9260), ("Test library", 36.0030, -78.9300), ("Test bagel shop", 36.0010, -78.9145)] {
+            store.addRecent(Place(name: name, lat: lat, lon: lon))  // the last added is shown first
+        }
+    }
+
     /// Called first in `didFinishLaunching`.
     static func install() {
         guard let dir = argument("-uiFixture") else { return }
@@ -66,7 +77,10 @@ enum UITestHooks {
         let entry: [String: Any] = ["id": regionID, "name": "Durham (UI tests)", "bbox": [-79.0, 35.94, -78.84, 36.06], "data_version": "local", "files": files]
         if let d = try? JSONSerialization.data(withJSONObject: entry) { try? d.write(to: region.appending(path: "installed.json")) }
         ParkedSpotStore.standard.clear()  // NAV-24
-        MainActor.assumeIsolated { PlacesStore.shared.clearAll() }  // launch runs on the main thread
+        MainActor.assumeIsolated {  // launch runs on the main thread
+            PlacesStore.shared.clearAll()
+            if argument("-uiSeedPlaces") != nil { seedPlaces() }
+        }
     }
 }
 

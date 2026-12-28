@@ -3,12 +3,12 @@ name: UI tests
 # US-44: the app's XCUITest suite on an iOS Simulator (app/Lowbridge/UITests, app/scripts/ui_tests.sh).
 # The Apple-only Swift package tests (swift-apple) run in the same nightly run, so a starved macOS queue sends one email a day, not one per pull request.
 # macOS runners are scarce (LB-085, #242), so this never runs on pull requests: by hand (Actions > UI tests > Run workflow) and once
-# a night. It uses no network of its own: the fixture is built from files in the repo and the app is launched with its servers cut. The exception is DrivingScreenshots and RouteScreenshots, which fetch map tiles and run only by hand with `screenshots` ticked.
+# a night. It uses no network of its own: the fixture is built from files in the repo and the app is launched with its servers cut. The exception is DrivingScreenshots, RouteScreenshots and HomeScreenshots, which fetch map tiles and run only by hand with `screenshots` ticked.
 on:
   workflow_dispatch:
     inputs:
       screenshots:
-        description: 'Only take the screen pictures (DrivingScreenshots and RouteScreenshots; uses the network for map tiles)'
+        description: 'Only take the screen pictures (DrivingScreenshots, RouteScreenshots and HomeScreenshots; uses the network for map tiles)'
         type: boolean
         default: false
   schedule:
@@ -33,7 +33,7 @@ jobs:
         # Creates its own simulator on the newest installed iOS runtime and deletes it at the end.
         run: |
           if [ "$SCREENSHOTS" = "true" ]; then pick=-only-testing; else pick=-skip-testing; fi
-          app/scripts/ui_tests.sh "$pick:LowbridgeUITests/DrivingScreenshots" "$pick:LowbridgeUITests/RouteScreenshots"
+          app/scripts/ui_tests.sh "$pick:LowbridgeUITests/DrivingScreenshots" "$pick:LowbridgeUITests/RouteScreenshots" "$pick:LowbridgeUITests/HomeScreenshots"
         env:
           OUT: ${{ runner.temp }}/ui-tests.xcresult
           SCREENSHOTS: ${{ inputs.screenshots }}
