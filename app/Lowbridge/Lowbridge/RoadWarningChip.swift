@@ -22,8 +22,56 @@ enum RoadWarningSettings {
     static func usStyle(_ country: String) -> Bool { ["US", "CA"].contains(country.uppercased()) }
 }
 
+/// The police spots the driver saved (SlowDownSpots.swift), in Application Support, left out of backups. Nothing is sent anywhere.
+@MainActor @Observable final class PoliceReportStore {
+    static let shared = PoliceReportStore()
+    private(set) var reports: PoliceReports
+    private(set) var version = 0
+    /// The newest position, for the button.
+    @ObservationIgnored private var fix: (location: CLLocation, at: Date)?
+    @ObservationIgnored private var cached: (version: Int, minute: Int, spots: [PoliceSpot])?
+    private let url = URL.applicationSupportDirectory.appending(path: "police-reports.json")
+
+    private init() { reports = PoliceReports.load(url) }
+
+    /// Not offered where camera warnings are not allowed.
+    static func offered(_ country: String) -> Bool { ![.banned, .dangerZonesOnly].contains(SpeedCameraAlerts.legality(country)) }
+
+    func note(_ loc: CLLocation) { fix = (loc, Date()) }
+    var lastFix: CLLocation? { fix.flatMap { Date().timeIntervalSince($0.at) < 15 ? $0.location : nil } }
+
+    func spots(country: String) -> [PoliceSpot] {
+        guard Self.offered(country) else { return [] }
+        let now = Date(), minute = Int(now.timeIntervalSinceReferenceDate / 60)
+        if let c = cached, c.version == version, c.minute == minute { return c.spots }
+        let s = reports.spots(now: now)
+        cached = (version, minute, s)
+        return s
+    }
+
+    func add(at p: GeoPoint, course: Double?) -> UUID {
+        let id = reports.add(at: p, course: course, now: Date()).id
+        changed()
+        return id
+    }
+    func otherSide(_ id: UUID) { reports.setOtherSide(id, true); changed() }
+    func remove(_ id: UUID) { reports.remove(id); changed() }
+    func clear() { reports.clear(); changed() }
+
+    private func changed() {
+        version += 1
+        var dir = url.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        do {
+            try reports.save(url)
+            var file = url, rv = URLResourceValues(); rv.isExcludedFromBackup = true
+            try file.setResourceValues(rv)
+        } catch { NSLog("POLICE_REPORTS not saved: %@", "\(error)") }
+    }
+}
+
 @MainActor private enum RoadWarningCache {
-    static var key: (route: Int, vehicle: VehicleProfile, cameras: Bool)?
+    static var key: (route: Int, vehicle: VehicleProfile, cameras: Bool, police: Int)?
     static var warnings: [RoadWarning] = []
 }
 
@@ -35,9 +83,13 @@ extension RouteModel {
     var roadWarningList: [RoadWarning] {
         guard let r = route else { return [] }
         let cams = SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting)
-        if let k = RoadWarningCache.key, k.route == routeID, k.vehicle == vehicle, k.cameras == cams { return RoadWarningCache.warnings }
-        RoadWarningCache.warnings = RoadWarnings.all(route: r, vehicle: vehicle.request, cameras: cams)
-        RoadWarningCache.key = (routeID, vehicle, cams)
+        let police = PoliceReportStore.shared
+        if let k = RoadWarningCache.key, k.route == routeID, k.vehicle == vehicle, k.cameras == cams, k.police == police.version { return RoadWarningCache.warnings }
+        var spots = police.spots(country: country)
+        var all = UITestHooks.demoWarnings(route: r, police: &spots)
+        all += RoadWarnings.all(route: r, vehicle: vehicle.request, cameras: cams, police: spots)
+        RoadWarningCache.warnings = all.sorted { $0.at_m < $1.at_m }
+        RoadWarningCache.key = (routeID, vehicle, cams, police.version)
         return RoadWarningCache.warnings
     }
 
@@ -63,11 +115,24 @@ extension RouteModel {
     /// Once per fix (after the progress is published): a spoken alert for the chip's warning, if one is due and no turn
     /// prompt is near (`RoadWarningAnnouncer`).
     func announceRoadWarning(speed_mps: Double) {
-        guard let s = roadWarnings, let p = progress, let ms = route?.maneuvers, p.step > 0, p.step < ms.count, !rerouting else { return }
+        let s = roadWarnings
+        // The stretch to be at the limit by, amber on the map, while a camera, police spot or lower limit is in view.
+        let zone = s?.chip.flatMap { $0.kind.isSlowDown ? SlowDown.zone($0) : nil }
+        if zone != spotZone { spotZone = zone; overlayVersion += 1 }
+        guard let s, let p = progress, let ms = route?.maneuvers, p.step > 0, p.step < ms.count, !rerouting else { return }
         let traveled = max((route?.distance_m ?? 0) - p.remaining_m, 0)
         voice.announce(s, traveled_m: traveled, route: routeID, step: p.step, maneuvers: ms, features: route?.road_features, toStep_m: p.toStep_m,
                        legSpeed: legSpeed, speed_mps: speed_mps >= 0 ? speed_mps : legSpeed,
-                       enabled: RoadWarningSettings.spoken, metric: voice.settings.metric(imperialCountry: RoadWarningSettings.imperial(country)))
+                       enabled: RoadWarningSettings.spoken, metric: voice.settings.metric(imperialCountry: RoadWarningSettings.imperial(country)),
+                       measured_mps: speed_mps >= 0 ? speed_mps : nil)
+    }
+
+    /// The police button: saves where the car is and which way it is heading. nil when there is no position yet.
+    func reportPolice() -> UUID? {
+        guard let loc = PoliceReportStore.shared.lastFix else { return nil }
+        var p = GeoPoint(loc.coordinate)
+        if navigating, let g = progress, g.offset_m < 30 { p = g.snappedPoint }  // on the road, not beside it
+        return PoliceReportStore.shared.add(at: p, course: loc.course >= 0 && loc.speed > 2 ? loc.course : nil)
     }
 }
 
@@ -150,6 +215,8 @@ enum RoadWarningText {
         case .calming: return ["table": "Speed table", "bump": "Speed bump", "chicane": "Chicane", "choker": "Road narrows"][w.detail] ?? "Speed hump"
         case .hazard: return w.detail.isEmpty ? "Hazard" : w.detail.replacingOccurrences(of: "_", with: " ").capitalized(with: nil)
         case .speedCamera: return "Speed camera" + (w.detail.isEmpty ? "" : " · \(w.detail)")
+        case .speedDrop: return "Limit drops to \(w.limit ?? 0)"
+        case .policeSeen: return "Police seen before"
         case .schoolZone: return "School zone"
         case .height: return w.emphasis == .avoided ? "Low clearance avoided" : "Clearance \(v ?? "")"
         case .width: return w.emphasis == .avoided ? "Width limit avoided" : "Width limit \(v ?? "")"
@@ -179,6 +246,103 @@ enum RoadWarningText {
         return w.kind == .height || w.kind == .width
             ? (imperial ? "\(Int((lim / 0.0254).rounded()) - Int((mine / 0.0254).rounded())) in" : "\(Int((room * 100).rounded(.down))) cm")  // inches as the two values are shown
             : RoadWarningFormat.sign(w.kind, room, metric: !imperial)
+    }
+}
+
+// MARK: slow-down card
+
+/// A camera, police spot or lower limit: what it is, how far, the limit there, and a bar that fills as the car comes up to it.
+struct SlowDownRow: View {
+    var warning: RoadWarning
+    var distance_m: Double
+    var model: RouteModel
+
+    var body: some View {
+        let country = model.country, us = RoadWarningSettings.usStyle(country), imperial = RoadWarningSettings.imperial(country)
+        let t = SlowDownCardText.make(warning, distance_m: distance_m, speed_mps: model.speechSpeed,
+                                      roadSpeed_mps: model.navigating ? model.legSpeed : model.speechSpeed ?? 0, margin: SpeedBadge.margin, now: Date())
+        let distance = distance_m < 15 ? "Now" : RoutePanel.distance(distance_m)
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                WarningSign(warning: warning, us: us, imperial: imperial).frame(width: 40, height: 40)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(t.title).font(Theme.Text.cue)
+                    if let line = t.line { Text(line).font(Theme.Text.secondary.weight(t.over ? .bold : .regular)).foregroundStyle(t.over ? Theme.stop.color : .secondary) }
+                    if let note = t.note { Text(note).font(Theme.Text.minimum).foregroundStyle(.secondary) }
+                }
+                .lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                Text(distance).font(.system(size: 28, weight: .bold).monospacedDigit()).lineLimit(1).fixedSize()
+            }
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.25))
+                    Capsule().fill(t.over ? Theme.stop.color : Theme.act.color).frame(width: max(g.size.width * t.progress, 6))
+                }
+            }
+            .frame(height: 6)
+            .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .drivePanel(radius: Theme.Size.cardRadius)
+        .overlay { if t.over { RoundedRectangle(cornerRadius: Theme.Size.cardRadius).strokeBorder(Theme.stop.color, lineWidth: 2) } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken(t, distance))
+        .accessibilityIdentifier("slow-down-card")
+    }
+
+    private func spoken(_ t: SlowDownCardText, _ distance: String) -> String {
+        let parts: [String?] = [t.title, "in " + distance, t.line, t.note]
+        return parts.compactMap { $0 }.joined(separator: ". ")
+    }
+}
+
+/// One tap: "police are here". For a few seconds after it, the spot can be moved across the road or taken back.
+struct PoliceReportButton: View {
+    var model: RouteModel
+    @State private var saved: UUID?
+    @State private var across = false
+    @State private var taps = 0
+
+    var body: some View {
+        if PoliceReportStore.offered(model.country) {
+            HStack(spacing: 8) {
+                if taps > 0 { note }
+                Button {
+                    saved = model.reportPolice(); across = false; taps += 1
+                } label: {
+                    VStack(spacing: 0) {
+                        Image(systemName: "shield.lefthalf.filled").font(.title3)
+                        Text("Police").font(.caption2.bold())
+                    }
+                    .foregroundStyle(.primary)
+                    .frame(width: 56, height: 56)
+                    .background(Theme.panel.color, in: .circle)
+                    .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
+                    .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Save a police spot here")
+                .accessibilityIdentifier("police-report")
+            }
+            .task(id: taps) { if taps > 0 { try? await Task.sleep(for: .seconds(8)); if !Task.isCancelled { taps = 0 } } }
+        }
+    }
+
+    @ViewBuilder private var note: some View {
+        HStack(spacing: 4) {
+            if let id = saved {
+                Text(across ? "Saved, other side" : "Saved").font(Theme.Text.cue)
+                if !across {
+                    Button("Other side") { PoliceReportStore.shared.otherSide(id); across = true }.minTap()
+                }
+                Button("Undo") { PoliceReportStore.shared.remove(id); taps = 0 }.minTap()
+            } else {
+                Text("No position yet").font(Theme.Text.cue)
+            }
+        }
+        .padding(.horizontal, 12).frame(minHeight: Theme.Size.minTap)
+        .background(.regularMaterial, in: .capsule)
     }
 }
 
@@ -215,6 +379,19 @@ struct WarningSign: View {
             RoundedRectangle(cornerRadius: s * 0.1).fill(us ? Theme.warnFace.color : Theme.warnBlue.color)
                 .overlay(RoundedRectangle(cornerRadius: s * 0.1).stroke(us ? ink : Theme.warnFace.color, lineWidth: s * 0.05))
                 .overlay(Image(systemName: "camera.fill").font(.system(size: s * 0.42)).foregroundStyle(us ? ink : Theme.warnFace.color))
+        case .policeSeen:
+            Circle().fill(Theme.warnBlue.color).overlay(Circle().stroke(Theme.warnFace.color, lineWidth: s * 0.05))
+                .overlay(Image(systemName: "shield.lefthalf.filled").font(.system(size: s * 0.5)).foregroundStyle(Theme.warnFace.color))
+        case .speedDrop where us:
+            RoundedRectangle(cornerRadius: s * 0.08).fill(Theme.warnFace.color)
+                .overlay(RoundedRectangle(cornerRadius: s * 0.08).stroke(ink, lineWidth: s * 0.05))
+                .overlay(VStack(spacing: 0) {
+                    Text("LIMIT").font(.system(size: s * 0.18, weight: .heavy))
+                    Text("\(warning.limit ?? 0)").font(.system(size: s * 0.46, weight: .heavy))
+                }.foregroundStyle(ink))
+        case .speedDrop:
+            Circle().fill(Theme.warnFace.color).overlay(Circle().stroke(Theme.warnRed.color, lineWidth: s * 0.12))
+                .overlay(Text("\(warning.limit ?? 0)").font(.system(size: s * 0.38, weight: .heavy)).foregroundStyle(ink))
         case .schoolZone where us:
             Pentagon().fill(Theme.warnSchool.color).overlay(Pentagon().stroke(ink, lineWidth: s * 0.05))
                 .overlay(glyph(s * 0.5).offset(y: s * 0.06))
@@ -334,7 +511,7 @@ struct RouteWarningSummary: View {
         let ws = model.roadWarningList, country = model.country, us = RoadWarningSettings.usStyle(country), imperial = RoadWarningSettings.imperial(country)
         let limits = ws.filter { $0.kind.isLimit && $0.emphasis != .avoided }
         let counts = Dictionary(grouping: ws.filter { !$0.kind.isLimit }, by: \.kind)
-        let kinds = RoadWarning.Kind.allCases.filter { counts[$0] != nil }
+        let kinds = RoadWarning.Kind.allCases.filter { $0 != .speedDrop && counts[$0] != nil }
         if !ws.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
@@ -370,18 +547,27 @@ struct RoadWarningSettingsSection: View {
     var country: String
     @AppStorage(RoadWarningSettings.spokenKey) private var spoken = true
     @AppStorage(RoadWarningSettings.camerasKey) private var cameras = ""
+    @State private var police = PoliceReportStore.shared
 
     var body: some View {
         let legal = SpeedCameraAlerts.legality(country)
         Section("Road warnings") {
             Toggle("Spoken road warnings", isOn: $spoken)
-            Text("Rail crossings, hazards, school zones, speed cameras and your vehicle's limits are said aloud when no turn instruction is near. Mute on the guidance card silences them too.")
+            Text("Rail crossings, hazards, school zones, speed cameras, lower speed limits, your police spots and your vehicle's limits are said aloud when no turn instruction is near. Mute on the guidance card silences them too.")
                 .font(.footnote).foregroundStyle(.secondary)
             Toggle("Speed camera alerts", isOn: Binding(
                 get: { SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting) },
                 set: { cameras = $0 ? "on" : "off" }))
                 .disabled(legal == .banned || legal == .dangerZonesOnly)
             Text(cameraNote(legal)).font(.footnote).foregroundStyle(.secondary)
+        }
+        if PoliceReportStore.offered(country) {
+            Section("Police spots") {
+                Text("Tap Police while driving to save where you saw them. A later drive past that place, the same way, warns you as your own memory: Lowbridge has no live police reports. Kept on this phone only, for 180 days.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button("Clear \(police.reports.all.count) saved spots", role: .destructive) { police.clear() }
+                    .disabled(police.reports.all.isEmpty)
+            }
         }
     }
 

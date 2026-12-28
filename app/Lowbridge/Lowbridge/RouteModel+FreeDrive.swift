@@ -39,16 +39,19 @@ extension RouteModel {
                  history: src.matcher === matcher ? DrivingHistoryStore.shared.history : nil)  // the learned turns are keyed to the region graph
         publishBadge(loc, graph: g, ahead: a)  // NAV-17: the window's own horizon when the cells answer
         let country = g.metadata["country"] as? String ?? "US", v = speed ?? -1
+        let police = PoliceReportStore.shared.spots(country: country), here = GeoPoint(loc.coordinate), course = loc.course >= 0 ? loc.course : nil
         let sel = FreeDriveAlerts.selection(a.state, speed_mps: v, vehicle: vehicle.request,
-                                            cameras: SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting))
+                                            cameras: SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting),
+                                            police: police, here: here, course: course)
         let alert = sel.chip.map { FreeDriveAlert(warning: $0, distance_m: ($0.at_m / 5).rounded() * 5) }
         let all = FreeDriveAlerts.warnings(a.state, speed_mps: v >= 0 ? v : a.state.speedLimit?.limit_mps ?? 0, vehicle: vehicle.request,
-                                           cameras: SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting))
+                                           cameras: SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting),
+                                           police: police, here: here, course: course)
         let signs = MapSigns.visible(all, traveled_m: 0, laneStage: false)  // LB-099
         if signs.map(\.id) != freeSigns.map(\.id) { freeSigns = signs }
         freeSignal = MapSigns.nextSignal(all, traveled_m: 0, laneStage: false, chip: sel.chip).map { ($0.warning, ($0.distance_m / 5).rounded() * 5) }
         if alert != freeAlert { freeAlert = alert }  // the distance moves in steps of 5 m: a fix that shows the same draws nothing
-        voice.announceFree(sel, speed_mps: v >= 0 ? v : a.state.speedLimit?.limit_mps ?? 0, enabled: RoadWarningSettings.spoken, metric: !RoadWarningSettings.imperial(country))
+        voice.announceFree(sel, speed_mps: v >= 0 ? v : a.state.speedLimit?.limit_mps ?? 0, measured_mps: v >= 0 ? v : nil, enabled: RoadWarningSettings.spoken, metric: !RoadWarningSettings.imperial(country))
     }
 
     /// NAV-17: the matcher under the car in free drive: the region graph's while it has a road for the fix, else the cell window's

@@ -30,6 +30,10 @@ public struct PoliceSpot: Equatable {
     public var times: Int
     public var last: Date
     public var otherSide: Bool
+
+    public init(location: GeoPoint, course: Double?, times: Int, last: Date, otherSide: Bool) {
+        self.location = location; self.course = course; self.times = times; self.last = last; self.otherSide = otherSide
+    }
 }
 
 /// The driver's own reports. Kept on the phone only.
