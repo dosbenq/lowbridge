@@ -65,6 +65,7 @@ struct RoutePanel: View {
                 if let t = r.traffic { TrafficCredit(delay_s: t.delay_s) }  // LB-199: TomTom attribution whenever live traffic was used
                 if !model.searching && model.stretch == nil { RouteChoiceBlock(model: model) }  // NAV-22: depart/arrive, cards, tags, why
                 TripWarnings(model: model, route: r)  // what changes the trip is read before Start, not behind Trip details
+                if !model.searching { ParkingRow(model: model) }  // where to leave the car, before setting off
                 if !model.searching, let h = HardMoment.first(route: r) { HardMomentRow(moment: h) }
                 if model.voice.settings.level.coaches {
                     Label("Guided drive: I'll say what to look for at each turn.", systemImage: "graduationcap.fill")

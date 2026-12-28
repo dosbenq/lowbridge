@@ -48,6 +48,7 @@ struct MapView: UIViewRepresentable {
         var bottomCover: CGFloat = 0  // the Home sheet's height: the first position fix is centred above it
         var results = ResultPins.Overlay()  // what a search found, as numbered pins
         var onResult: (Int) -> Void = { _ in }
+        var parking = ParkingOverlay()  // where to leave the car near the destination (Parking.swift)
         var homeTick = 0  // bumped when Home comes back from a route or a result list: centre on you again
         /// Nothing on the map to look at but the drive itself: no route or destination, no results, no place.
         var plain: Bool { line.isEmpty && end == nil && results.coords.isEmpty && pin == nil }
@@ -117,6 +118,7 @@ struct MapView: UIViewRepresentable {
         c.route = route
         if old.version != route.version || old.times != route.times, let style = map.style { c.drawRoute(style) }
         if old.results.version != route.results.version, let style = map.style { ResultPins.draw(style, route.results) }
+        if old.parking != route.parking, let style = map.style { ParkingLayer.draw(style, route.parking, dark: c.night) }
         if let i = route.results.selected, i != old.results.selected, route.results.coords.indices.contains(i) { c.reveal(map, route.results.coords[i]) }
         if c.turnLanes.update(map, route.turnLanes), let style = map.style { c.drawRoute(style) }  // before the lane stage, which fades the same turn arrow out
         c.lanes.update(map, route.lanes)
@@ -232,6 +234,7 @@ struct MapView: UIViewRepresentable {
             freeMap = [:]  // a new style starts as the free map
             if puck != nil { setRouteWidth(style, Self.guidingWidth); setDrivingMap(style, !route.onFoot) }
             ResultPins.draw(style, route.results)
+            if route.parking.version != 0 { ParkingLayer.draw(style, route.parking, dark: night) }
             lanes.reapply(style)  // LB-068
             turnLanes.reapply(style)
             PenMapLayer.install(style)  // PL-1

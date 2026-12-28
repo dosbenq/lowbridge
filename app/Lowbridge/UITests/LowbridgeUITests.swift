@@ -728,6 +728,23 @@ final class WalkUITests: LowbridgeUITestCase {
         return (parts[0], parts[1])
     }
 
+    /// Parking before setting off: the route screen's row opens the lots and the streets, and a street becomes the destination.
+    func testParkOnAStreetNearTheDestination() {
+        launch(["-walkTiles", Self.tiles, "-route", Self.drive])
+        waitStatus(["engine=ready", "route=1"], timeout: 180)
+        let row = app.buttons["route-parking"]
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "parking on the route screen")
+        row.tap()
+        let street = app.buttons.matching(identifier: "parking-street").firstMatch
+        XCTAssertTrue(street.waitForExistence(timeout: 60), "a street to try")
+        XCTAssertFalse(street.label.lowercased().contains("free"), "never says a space is free: \(street.label)")
+        XCTAssertEqual(app.buttons.matching(identifier: "arrival-parking-option").count, 2, "the fixture's two lots")
+        shot("parking-sheet-fixture")
+        street.tap()
+        let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'To Parking on'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 60), "the route now ends at the street")
+    }
+
     /// The Walk tile shows where there is walking data, lists somewhere to walk to, and a row plans the walk.
     func testWalkTileListsPlacesAndPlans() {
         place(35.9936, -78.9040)
@@ -872,5 +889,48 @@ final class RouteScreenshots: LowbridgeUITestCase {
 
     private func keep(_ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+    }
+}
+
+/// Pictures of parking: the route screen's row and sheet, the button near the end of a drive and the arrival card, day and night, on
+/// the real map and the published walking data (network). Run by hand with DrivingScreenshots.
+final class ParkingScreenshots: LowbridgeUITestCase {
+    static let ninthStreet = "36.004622,-78.919453,36.0090,-78.9215"
+
+    func testPreviewDay() { preview("light") }
+    func testPreviewNight() { preview("dark") }
+    func testDrivingDay() { driving("light") }
+    func testDrivingNight() { driving("dark") }
+
+    private func preview(_ appearance: String) {
+        let name = "parking-\(appearance == "dark" ? "night" : "day")"
+        launch(["-route", Self.ninthStreet, "-routeName", "Test destination", "-uiAppearance", appearance], realMap: true)
+        let row = app.buttons["route-parking"]
+        XCTAssertTrue(row.waitForExistence(timeout: 180), "parking on the route screen: \(status.value ?? "")")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Street parking'")).firstMatch.waitForExistence(timeout: 90))
+        Thread.sleep(forTimeInterval: 6)  // map tiles
+        shot("\(name)-1-route")
+        row.tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "parking-street").firstMatch.waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 6)
+        shot("\(name)-2-sheet")
+    }
+
+    private func driving(_ appearance: String) {
+        let name = "parking-\(appearance == "dark" ? "night" : "day")"
+        launch(["-route", Self.ninthStreet, "-routeName", "Test destination", "-simDrive", "1", "-simSpeed", "3",
+                "-uiAppearance", appearance, "-uiHideSimControls", "YES"], realMap: true)
+        waitStatus(["navigating=1", "sim=1"], timeout: 180)
+        let button = app.buttons["drive-parking"]
+        XCTAssertTrue(button.waitForExistence(timeout: 300), "the Parking button near the end: \(status.value ?? "")")
+        Thread.sleep(forTimeInterval: 3)
+        shot("\(name)-3-near-the-end")
+        button.tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "parking-street").firstMatch.waitForExistence(timeout: 60))
+        shot("\(name)-4-sheet-driving")
+        app.buttons["parking-close"].tap()
+        waitStatus(["arrived=1"], timeout: 300)
+        Thread.sleep(forTimeInterval: 3)
+        shot("\(name)-5-arrived")
     }
 }

@@ -88,7 +88,8 @@ public struct ParkingCandidate: Equatable, Sendable {
     public var id: Int
     public var name: String
     public var location: GeoPoint
-    public init(id: Int, name: String, location: GeoPoint) { self.id = id; self.name = name; self.location = location }
+    public var note: String   // "Garage · Paid", or "" when the map says nothing
+    public init(id: Int, name: String, location: GeoPoint, note: String = "") { self.id = id; self.name = name; self.location = location; self.note = note }
 }
 
 public struct ParkingOption: Equatable, Sendable, Identifiable {
@@ -96,6 +97,7 @@ public struct ParkingOption: Equatable, Sendable, Identifiable {
     public var name: String            // "Parking" when the data has no name
     public var location: GeoPoint
     public var distance_m: Double      // straight line to the destination
+    public var note: String = ""
 }
 
 /// What the card can say about parking: three different truths, never mixed up.
@@ -116,7 +118,7 @@ public enum ParkingRanker {
     public static func rank(_ candidates: [ParkingCandidate], near destination: GeoPoint, maxDistance_m: Double = walkRange_m, limit: Int = limit) -> [ParkingOption] {
         let all = candidates.map { c in
             ParkingOption(id: c.id, name: c.name.trimmingCharacters(in: .whitespaces).isEmpty ? "Parking" : c.name, location: c.location,
-                          distance_m: RouteTracker.meters(c.location, destination))
+                          distance_m: RouteTracker.meters(c.location, destination), note: c.note)
         }
         .filter { $0.distance_m <= maxDistance_m }
         .sorted { ($0.distance_m, $0.id) < ($1.distance_m, $1.id) }
