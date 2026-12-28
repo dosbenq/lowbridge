@@ -200,6 +200,7 @@ struct ManeuverCard: View {
     /// when there is time.
     private func then(_ t: NextTurns.Then, _ n: Maneuver) -> some View {
         let gap = t.rightAway ? "right after" : "\(RoutePanel.distance(t.gap_m)) later"
+        let fill = t.close ? Theme.thenFill.color : Color.white.opacity(0.1)
         return HStack(spacing: 8) {
             Text("Then").fontWeight(.bold)
             Image(systemName: n.symbol).frame(width: 24)
@@ -209,7 +210,7 @@ struct ManeuverCard: View {
         }
         .font(Theme.Text.cue).foregroundStyle(.white)
         .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 38)
-        .background(t.close ? Theme.thenFill.color : .white.opacity(0.1), in: .rect(cornerRadius: 12))
+        .background(fill, in: .rect(cornerRadius: 12))
         .accessibilityElement(children: .ignore).accessibilityLabel("Then \(n.instruction), \(gap)").accessibilityIdentifier("then-turn")
     }
 }
