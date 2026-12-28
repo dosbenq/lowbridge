@@ -14,13 +14,15 @@ public struct LaneAdvice: Codable, Equatable {
 /// Lanes that a driver going straight on has to be out of: they turn off or exit ("turns_off") or merge away ("ends").
 public struct LaneTrap: Codable, Equatable {
     public var distance_m: Double       // from the route start to where the lanes leave the route
+    public var geometry_index: Int      // and the same place in the route's geometry
     public var location: Coordinate
     public var kind: String             // "turns_off" or "ends"
     public var side: String             // "left" or "right"
     public var count: Int               // how many lanes, counted from that side
     public var lanes: [[String]]        // all the lanes there, left to right, as indications (graph.md LANES)
-    public init(distance_m: Double, location: Coordinate, kind: String, side: String, count: Int, lanes: [[String]]) {
-        (self.distance_m, self.location, self.kind, self.side, self.count, self.lanes) = (distance_m, location, kind, side, count, lanes)
+    public init(distance_m: Double, geometry_index: Int, location: Coordinate, kind: String, side: String, count: Int, lanes: [[String]]) {
+        (self.distance_m, self.geometry_index, self.location) = (distance_m, geometry_index, location)
+        (self.kind, self.side, self.count, self.lanes) = (kind, side, count, lanes)
     }
 }
 
@@ -103,7 +105,7 @@ func laneTraps(_ g: Graph, _ mans: [Maneuver], _ pieces: [(e: Int, pts: [LL], pa
         guard let f = found, along > 40 else { continue }
         if let last = out.last, last.side == f.side, along - last.distance_m < trapApartM { continue }
         let p = g.coord(node: g.target(a))
-        out.append(LaneTrap(distance_m: (along * 10).rounded() / 10,
+        out.append(LaneTrap(distance_m: (along * 10).rounded() / 10, geometry_index: startIdx[j + 1],
                             location: Coordinate(lat: (p.lat * 1e6).rounded() / 1e6, lon: (p.lon * 1e6).rounded() / 1e6),
                             kind: f.kind, side: f.side, count: f.count, lanes: lanes))
     }

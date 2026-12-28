@@ -32,11 +32,10 @@ public struct LaneCue: Equatable {
     /// A turn to the trap's own side this soon after it: the driver is told to move over after the lane has left.
     static let turnAfterTrap_m = 250.0
 
-    /// `step` and `toStep_m`: the next turn that is spoken about and the distance to it. `traveled_m`: from the route start.
-    public static func of(route: Route, step: Int, toStep_m d: Double, traveled_m t: Double, speed_mps: Double = 0) -> LaneCue? {
+    static func of(route: Route, step: Int, toStep_m d: Double, trap: (LaneTrap, ahead_m: Double)?, speed_mps: Double) -> LaneCue? {
         guard route.maneuvers.indices.contains(step) else { return nil }
         let m = route.maneuvers[step]
-        if let c = trap(route: route, m: m, toStep_m: d, traveled_m: t, speed_mps: speed_mps) { return c }
+        if let t = trap, let c = leaving(t.0, ahead_m: t.ahead_m, m: m, toStep_m: d, speed_mps: speed_mps) { return c }
         let after = d <= afterShow_m ? m.lane_after.map { "After the turn, move \($0)" } : nil
         if d <= show_m, let g = m.lane_guidance {
             let cells = g.lanes.map { l in Cell(l.indications, l.preferred && l.valid ? .take : l.valid ? .also : .other, active: l.active_indication) }
@@ -67,28 +66,49 @@ public struct LaneCue: Equatable {
         return LaneCue(cells: cells, words: "Get in the \(a.side) lane", detail: "Check the arrows on the road", spoken: "Get in the \(a.side) lane.")
     }
 
-    private static func trap(route: Route, m: Maneuver, toStep_m d: Double, traveled_m t: Double, speed_mps: Double) -> LaneCue? {
-        let show = max(trapShow_m, speed_mps * trapShow_s)
+    private static func leaving(_ x: LaneTrap, ahead_m: Double, m: Maneuver, toStep_m d: Double, speed_mps: Double) -> LaneCue? {
         // only lanes that leave before the turn: at the turn itself the lane line says where to be
-        guard let x = (route.lane_traps ?? []).first(where: { $0.distance_m > t - 5 }), x.distance_m - t <= show,
-              x.distance_m < t + d - 15, x.count < x.lanes.count else { return nil }
+        guard ahead_m <= max(trapShow_m, speed_mps * trapShow_s), ahead_m < d - 15, x.count < x.lanes.count else { return nil }
         let left = x.side == "left"
         let cells = x.lanes.indices.map { i in Cell(x.lanes[i], (left ? i < x.count : i >= x.lanes.count - x.count) ? .avoid : .also) }
         let which = x.count == 1 ? "the \(x.side) lane" : "the \(x.count) \(x.side) lanes"
         let ends = x.kind == "ends", one = x.count == 1
         let happens = ends ? "\(one ? "It ends" : "They end") ahead" : "\(one ? "It turns" : "They turn") off ahead"
         let side = sideOfTurn(m)
-        let turnSoon = side == x.side && t + d - x.distance_m <= turnAfterTrap_m
+        let turnSoon = side == x.side && d - ahead_m <= turnAfterTrap_m
         return LaneCue(cells: cells, words: "Stay out of \(which)", detail: turnSoon ? "\(happens), before your \(x.side) turn" : happens,
                        warns: true,
                        spoken: ends ? "\(which.prefix(1).uppercased() + which.dropFirst()) \(one ? "ends" : "end") ahead."
                                     : "Stay out of \(which). \(one ? "It turns" : "They turn") off ahead.",
-                       key: "trap \(Int(x.distance_m)) \(x.side)", away_m: x.distance_m - t, say_m: max(trapSay_m, speed_mps * trapSay_s))
+                       key: "trap \(Int(x.distance_m)) \(x.side)", away_m: ahead_m, say_m: max(trapSay_m, speed_mps * trapSay_s))
     }
 
     private static func sideOfTurn(_ m: Maneuver) -> String? {
         guard ["turn", "end of road", "on_ramp", "off_ramp"].contains(m.type), let mod = m.modifier else { return nil }
         return mod.hasSuffix("left") ? "left" : mod.hasSuffix("right") ? "right" : nil
+    }
+}
+
+/// The lane cues of one route, built once: where each lane that leaves or ends is, measured on the route line as
+/// `GuidanceProgress.remaining_m` is (the engine's own metres drift from it on a long route).
+public struct LaneCues {
+    private let route: Route
+    private let traps: [(trap: LaneTrap, toEnd_m: Double)]
+
+    public init(route: Route) {
+        self.route = route
+        let c = route.geometry.coordinates
+        var toEnd = [Double](repeating: 0, count: c.count)
+        for i in stride(from: c.count - 2, through: 0, by: -1) {
+            toEnd[i] = toEnd[i + 1] + RouteTracker.meters(GeoPoint(latitude: c[i][1], longitude: c[i][0]), GeoPoint(latitude: c[i + 1][1], longitude: c[i + 1][0]))
+        }
+        traps = (route.lane_traps ?? []).compactMap { t in toEnd.indices.contains(t.geometry_index) ? (t, toEnd[t.geometry_index]) : nil }
+    }
+
+    /// `step` and `toStep_m`: the next turn that is spoken about and the distance to it.
+    public func cue(step: Int, toStep_m: Double, remaining_m: Double, speed_mps: Double = 0) -> LaneCue? {
+        let next = traps.first { remaining_m - $0.toEnd_m > -5 }
+        return LaneCue.of(route: route, step: step, toStep_m: toStep_m, trap: next.map { ($0.trap, ahead_m: remaining_m - $0.toEnd_m) }, speed_mps: speed_mps)
     }
 }
 

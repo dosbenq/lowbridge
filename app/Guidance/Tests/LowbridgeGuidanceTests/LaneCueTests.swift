@@ -5,25 +5,27 @@ import XCTest
 
 final class LaneCueTests: XCTestCase {
     /// A route with one turn at 1000 m from the start, built from JSON as the engine writes it.
-    private func route(turn: String = "right", lanes: String = "null", advice: String = "null", after: String = "null", traps: String = "[]") throws -> Route {
+    private func route(turn: String = "right", lanes: String = "null", advice: String = "null", after: String = "null", traps: String = "[]", trapAt: Double = 0) throws -> Route {
+        let geo = [0, trapAt, 2000].map { "[-78.9,\(35.9 + $0 / 111_195)]" }.joined(separator: ",")  // metres north along the line
         func man(_ type: String, _ mod: String, _ extra: String = "") -> String {
             "{\"type\":\"\(type)\",\"modifier\":\"\(mod)\",\"location\":{\"lat\":35.9,\"lon\":-78.9},\"geometry_index\":0,\"bearing_before_deg\":0,\"bearing_after_deg\":0," +
             "\"distance_m\":1000,\"duration_s\":90,\"street_name\":\"\",\"ref\":\"\",\"destination\":\"\",\"destination_ref\":\"\",\"exit_ref\":\"\",\"instruction\":\"Turn\",\"road\":\"\",\"distance_before_m\":1000\(extra)}"
         }
         let turnExtra = ",\"lane_guidance\":\(lanes),\"lane_advice\":\(advice),\"lane_after\":\(after)"
-        let json = "{\"distance_m\":2000,\"duration_s\":180,\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[-78.9,35.9],[-78.9,35.92]]}," +
+        let json = "{\"distance_m\":2000,\"duration_s\":180,\"geometry\":{\"type\":\"LineString\",\"coordinates\":[\(geo)]}," +
             "\"snapped_origin\":{\"lat\":35.9,\"lon\":-78.9},\"snapped_destination\":{\"lat\":35.92,\"lon\":-78.9},\"warnings\":[],\"lane_traps\":\(traps)," +
             "\"maneuvers\":[\(man("depart", "straight")),\(man("turn", turn, turnExtra)),\(man("arrive", "straight"))]}"
         return try JSONDecoder().decode(Route.self, from: Data(json.utf8))
     }
+    /// The line runs 0.018 degrees north (2001.5 m by the route line); a trap `at` metres along it, as a vertex of that line.
     private func trap(at: Double, side: String = "right", kind: String = "turns_off") -> String {
-        "[{\"distance_m\":\(at),\"location\":{\"lat\":35.9,\"lon\":-78.9},\"kind\":\"\(kind)\",\"side\":\"\(side)\",\"count\":1,\"lanes\":[[\"through\"],[\"through\"],[\"right\"]]}]"
+        "[{\"distance_m\":\(at),\"geometry_index\":1,\"location\":{\"lat\":35.9,\"lon\":-78.9},\"kind\":\"\(kind)\",\"side\":\"\(side)\",\"count\":1,\"lanes\":[[\"through\"],[\"through\"],[\"right\"]]}]"
     }
     private let turnLanes = """
         {"lanes":[{"indications":["through"],"valid":false,"preferred":false,"active_indication":null},{"indications":["right"],"valid":true,"preferred":true,"active_indication":"right"},{"indications":["right"],"valid":true,"preferred":false,"active_indication":"right"}],"starts_at_m":200,"source":"osm_turn_lanes"}
         """
     private func cue(_ r: Route, travelled t: Double, speed: Double = 0) -> LaneCue? {
-        LaneCue.of(route: r, step: 1, toStep_m: 1000 - t, traveled_m: t, speed_mps: speed)
+        LaneCues(route: r).cue(step: 1, toStep_m: 1000 - t, remaining_m: 2000 - t, speed_mps: speed)
     }
 
     func testPaintedLanesMarkTheOneToTake() throws {
@@ -55,27 +57,27 @@ final class LaneCueTests: XCTestCase {
     }
 
     func testALaneThatLeavesComesBeforeTheTurnsLanes() throws {
-        let r = try route(turn: "left", lanes: turnLanes, traps: trap(at: 600))
+        let r = try route(turn: "left", lanes: turnLanes, traps: trap(at: 600), trapAt: 600)
         let c = try XCTUnwrap(cue(r, travelled: 400))
         XCTAssertTrue(c.warns)
         XCTAssertEqual(c.cells.map(\.use), [.also, .also, .avoid])
         XCTAssertEqual(c.words, "Stay out of the right lane")
         XCTAssertEqual(c.detail, "It turns off ahead")
-        XCTAssertEqual(c.away_m, 200)
+        XCTAssertEqual(c.away_m, 200, accuracy: 1)
         XCTAssertFalse(try XCTUnwrap(cue(r, travelled: 250)).warns, "350 m off at walking pace: not yet")
         XCTAssertTrue(try XCTUnwrap(cue(r, travelled: 250, speed: 25)).warns, "at highway speed it is time")
         XCTAssertFalse(try XCTUnwrap(cue(r, travelled: 620)).warns, "passed")
     }
 
     func testALaneThatLeavesBeforeATurnToThatSide() throws {
-        let c = try XCTUnwrap(cue(try route(traps: trap(at: 850)), travelled: 700))
+        let c = try XCTUnwrap(cue(try route(traps: trap(at: 850), trapAt: 850), travelled: 700))
         XCTAssertEqual(c.detail, "It turns off ahead, before your right turn")
-        XCTAssertNil(cue(try route(traps: trap(at: 995)), travelled: 900), "it leaves at the turn itself")
-        XCTAssertEqual(cue(try route(traps: trap(at: 850, kind: "ends")), travelled: 700)?.spoken, "The right lane ends ahead.")
+        XCTAssertNil(cue(try route(traps: trap(at: 995), trapAt: 995), travelled: 900), "it leaves at the turn itself")
+        XCTAssertEqual(cue(try route(traps: trap(at: 850, kind: "ends"), trapAt: 850), travelled: 700)?.spoken, "The right lane ends ahead.")
     }
 
     func testEachCueIsSaidOnceWhenNearAndNotOverAnotherPrompt() throws {
-        let r = try route(turn: "left", traps: trap(at: 600))
+        let r = try route(turn: "left", traps: trap(at: 600), trapAt: 600)
         var v = LaneCueVoice()
         XCTAssertNil(v.due(cue(r, travelled: 320), route: 1, busy: false), "shown from 300 m, said from 200 m")
         XCTAssertNil(v.due(cue(r, travelled: 420), route: 1, busy: true))

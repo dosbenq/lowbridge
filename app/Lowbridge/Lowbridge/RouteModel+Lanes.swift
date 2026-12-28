@@ -9,6 +9,16 @@ import QuartzCore
 
 /// Lane estimate (LB-091) and lane stage (LB-068): fed from every fix. Split out of Routing.swift (NAV-16); no behaviour change.
 extension RouteModel {
+    // MARK: the header's lane line
+
+    /// What to show about lanes now (app/Guidance `LaneCue`), for the same turn the header shows.
+    var laneCue: LaneCue? {
+        guard let r = route, let p = progress, !p.arrived, p.stopArrival == nil, !rerouting,
+              let next = NextTurns.of(r.maneuvers, step: p.step, toStep_m: p.toStep_m, endIsDestination: !routeIsPartial) else { return nil }
+        if laneCues?.route != routeID { laneCues = (routeID, LaneCues(route: r)) }
+        return laneCues?.cues.cue(step: next.index, toStep_m: next.toTurn_m, remaining_m: p.remaining_m, speed_mps: speechSpeed ?? 0)
+    }
+
     // MARK: lane estimate (LB-091)
 
     /// Every fix: the lane estimator takes the fix's lateral offset, the anchors and lane-count changes the route gives, and the

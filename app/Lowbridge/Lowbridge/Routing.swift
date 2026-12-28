@@ -86,6 +86,7 @@ final class RouteModel {
     @ObservationIgnored var switching = false
     @ObservationIgnored private(set) var slowZone: ClosedRange<Double>?  // where a Beginner slows down, metres along the route: amber on the map
     @ObservationIgnored var driveSpeed = 0.0  // m/s, of the last fix
+    @ObservationIgnored var laneCues: (route: Int, cues: LaneCues)?
     @ObservationIgnored var speechSpeed: Double?  // the same for the voice: nil when the fix has no speed
     @ObservationIgnored var stretchWanted: Int?  // the request (`seq`) a first stretch may still be shown for
     @ObservationIgnored var cellCancel: RouteService.Cancel?
@@ -318,6 +319,7 @@ final class RouteModel {
                                   moments: { DriveMoment.all(maneuvers: ms, warnings: self.roadWarningList) }) : nil
         voice.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: speechSpeed, at: p.snappedPoint,
                     features: route?.road_features, arrivalSide: side, endIsDestination: !routeIsPartial, coaching: coaching)
+        voice.sayLane(laneCue, route: routeID, toStep_m: p.toStep_m)  // after the turn prompt of the same fix, which goes first
         if slowZone != voice.player.slowZone { slowZone = voice.player.slowZone; overlayVersion += 1 }
         if p.step > 0, ms[p.step].type == "arrive", !routeIsPartial {  // "In a quarter mile, your destination will be on the right"
             let prev = ms[p.step - 1]

@@ -59,7 +59,7 @@ extension Engine {
             out.warnings += l.warnings.filter { w in !(w.code == "cost_model_fallback" && out.warnings.contains { $0.code == w.code }) }
                 .map { var w = $0; w.maneuver_index = w.maneuver_index.map { $0 + out.maneuvers.count }; return w }
             out.lane_moments! += (l.lane_moments ?? []).map { var x = $0; x.maneuver_index += out.maneuvers.count; return x }
-            if let lt = l.lane_traps, out.lane_traps != nil { out.lane_traps! += lt.map { var x = $0; x.distance_m += before; return x } }
+            if let lt = l.lane_traps, out.lane_traps != nil { out.lane_traps! += lt.map { var x = $0; x.distance_m += before; x.geometry_index += shift; return x } }
             if let lc = l.lane_corridors { out.lane_corridors = (out.lane_corridors ?? []) + lc.map { var x = $0; x.maneuver_index += out.maneuvers.count; return x } }
             if let h = l.hard_turns, out.hard_turns != nil { out.hard_turns! += h.map { var x = $0; x.geometry_index += shift; x.maneuver_index = x.maneuver_index.map { $0 + out.maneuvers.count }; return x } }
             out.maneuvers += ms

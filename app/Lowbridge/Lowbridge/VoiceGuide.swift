@@ -165,6 +165,7 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         synth.stopSpeaking(at: .immediate)
         prompter.stop()
         warner.reset()  // LB-041: a new drive says each warning place again
+        laneVoice = LaneCueVoice()
         coach.reset(); player.reset(); coachRoom_s = .infinity
         arrivalCue.reset(); rerouteCue.reset(); rerouteUntil = .distantPast
         end()
@@ -207,6 +208,17 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, willSpeakRangeOfSpeechString r: NSRange, utterance u: AVSpeechUtterance) {
         Task { @MainActor in if u === cueUtterance { player.spoke(r.location) } }  // the check being named is lit
     }
+
+    // MARK: lane cues
+
+    /// Once per fix, after the turn prompt: the lane line's words where no turn prompt names the lane (a lane to get out of, or the
+    /// side to turn from without painted lanes). Waits for anything being said, and is not said at all with alerts only.
+    func sayLane(_ cue: LaneCue?, route: Int, toStep_m d: Double) {
+        let busy = synth.isSpeaking || player.sounding || coachRoom_s < 4 || Date().timeIntervalSince(lastTurnDue) < RoadWarningAnnouncer.clearAfter_s
+        guard !muted, !settings.alertsOnly, let text = laneVoice.due(cue, route: route, busy: busy) else { return }
+        speak(text, audible: true, d: d)
+    }
+    @ObservationIgnored private var laneVoice = LaneCueVoice()
 
     // MARK: road warnings (LB-041)
     // A separate path from the turn prompts: it never interrupts what is being spoken and holds while a turn prompt is near
