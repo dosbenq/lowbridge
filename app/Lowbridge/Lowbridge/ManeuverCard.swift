@@ -3,8 +3,8 @@ import LowbridgeGuidance
 import SwiftUI
 
 /// The header of the driving screen (LB-072, redrawn for the Inlay design): a dark navy panel at the top with the upcoming
-/// maneuver, the distance to it and the road; under a divider the lane line, "Then" and the lane heads-up; at its foot the amber
-/// "Look for" line. Under the header stays one thing at most: a picture card, a lane move or a road warning (LB-041).
+/// maneuver, the distance to it and the road; under a divider the lane line, the lane heads-up and "Then", the turn after it, which is
+/// there all the way (NextTurns); at its foot the amber "Look for" line. A tap says both turns again. Under the header stays one thing at most: a picture card, a lane move or a road warning (LB-041).
 /// Updates on every fix from `RouteModel.progress`.
 struct ManeuverCard: View {
     var model: RouteModel
@@ -53,21 +53,25 @@ struct ManeuverCard: View {
     private func coach(_ c: CoachCard) -> some View { CoachCardView(card: c, active: model.voice.player.active, country: model.country).transition(.opacity) }
 
     @ViewBuilder private var header: some View {
-        if let r = model.route, let p = model.progress, !r.maneuvers.isEmpty {
-            let i = min(p.step, r.maneuvers.count - 1)
+        if let r = model.route, let p = model.progress,
+           let next = NextTurns.of(r.maneuvers, step: p.step, toStep_m: p.toStep_m, endIsDestination: !model.routeIsPartial) {
+            let i = next.index  // a road changing its name is not shown in place of the next turn
             let m = r.maneuvers[i]
             let arrived = (p.arrived || model.arrivalSession.latched) && !model.routeIsPartial  // NAV-24: stays once reached; NAV-1b: the end of a first stretch is not the end of the trip
-            let look = lookFor(r, p: p, arrived: arrived)
+            let look = lookFor(r, p: p, next: next, arrived: arrived)
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    turn(m, p: p, arrived: arrived)
-                    extras(r, i: i, p: p, arrived: arrived, looking: coachCard != nil || nearLook(r, p: p, arrived: arrived) != nil)
+                    turn(m, p: p, next: next, arrived: arrived)
+                    extras(r, p: p, next: next, arrived: arrived, looking: coachCard != nil || nearLook(r, p: p, next: next, arrived: arrived) != nil)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.colorScheme, .dark)  // the header is navy day and night: what stands on it takes the dark values
                 if let look { LookForLine(text: look) }
             }
             .background { HeaderShape() }
+            .contentShape(Rectangle())
+            .onTapGesture { model.sayAgain() }
+            .accessibilityAction(named: "Say the next turns again") { model.sayAgain() }
         } else {
             Label("Waiting for your location…", systemImage: "location").font(Theme.Text.instruction)
                 .foregroundStyle(Theme.driveHeaderInk.color).padding(.horizontal, 20).padding(.vertical, 18)
@@ -78,20 +82,20 @@ struct ManeuverCard: View {
 
     /// The "Look for" line (app/Guidance `LookLine`): for a driver with no picture card up, near the turn or exit. Not for a Beginner,
     /// who gets a card at every such place, and only where traffic keeps to the right (the words assume it).
-    private func lookFor(_ r: Route, p: GuidanceProgress, arrived: Bool) -> String? {
-        model.voice.settings.level == .beginner || coachCard != nil ? nil : nearLook(r, p: p, arrived: arrived)
+    private func lookFor(_ r: Route, p: GuidanceProgress, next: NextTurns, arrived: Bool) -> String? {
+        model.voice.settings.level == .beginner || coachCard != nil ? nil : nearLook(r, p: p, next: next, arrived: arrived)
     }
 
     /// The same words for any driver: not nil means the turn or exit is close, and the road ahead needs the room.
-    private func nearLook(_ r: Route, p: GuidanceProgress, arrived: Bool) -> String? {
-        guard !arrived, p.stopArrival == nil, p.toStep_m <= LookLine.exitWithin_m, !model.rerouting,
+    private func nearLook(_ r: Route, p: GuidanceProgress, next: NextTurns, arrived: Bool) -> String? {
+        guard !arrived, p.stopArrival == nil, next.toTurn_m <= LookLine.exitWithin_m, !model.rerouting,
               RoadWarningSettings.usStyle(model.country) else { return nil }
-        return LookLine.text(moments: DriveMoment.all(maneuvers: r.maneuvers, warnings: model.roadWarningList), step: p.step, toStep_m: p.toStep_m,
-                             crosswalk: model.crosswalkID == "\(model.routeID)-\(p.step)")
+        return LookLine.text(moments: DriveMoment.all(maneuvers: r.maneuvers, warnings: model.roadWarningList), step: next.index, toStep_m: next.toTurn_m,
+                             crosswalk: model.crosswalkID == "\(model.routeID)-\(next.index)")
     }
 
     /// The arrow, then the distance (and the exit's sign) over the instruction, with the road name large and only once.
-    private func turn(_ m: Maneuver, p: GuidanceProgress, arrived: Bool) -> some View {
+    private func turn(_ m: Maneuver, p: GuidanceProgress, next: NextTurns, arrived: Bool) -> some View {
         HStack(alignment: .center, spacing: 16) {
             Image(systemName: arrived || p.stopArrival != nil ? "flag.checkered" : m.symbol)
                 .font(.system(size: 52, weight: .semibold)).frame(width: 66)
@@ -101,8 +105,8 @@ struct ManeuverCard: View {
                 HStack(alignment: .center, spacing: 12) {
                     if arrived { Text("You have arrived").font(Theme.Text.distance).lineLimit(1).minimumScaleFactor(0.6) }
                     else if let s = p.stopArrival { Text("Stop \(s)").font(Theme.Text.turnDistance).lineLimit(1).minimumScaleFactor(0.6) }
-                    else { distance(p.toStep_m) }
-                    if !arrived, p.stopArrival == nil, let exit = exitRef(m, step: p.step) { ExitBadge(ref: exit) }
+                    else { distance(next.toTurn_m) }
+                    if !arrived, p.stopArrival == nil, let exit = exitRef(m, step: next.index) { ExitBadge(ref: exit) }
                 }
                 if !arrived {
                     if p.stopArrival == nil { instruction(m) } else { Text(VoicePrompt.arrivalLine(m.instruction)).font(Theme.Text.instruction).fixedSize(horizontal: false, vertical: true) }
@@ -166,44 +170,48 @@ struct ManeuverCard: View {
         return model.laneMoments.first { $0.kind == "exit" && $0.maneuver_index == step && !$0.exit_ref.isEmpty }?.exit_ref
     }
 
-    /// The lane line (map lane data, LB-029), "Then" with the following turn, the lane heads-up and the rerouting line, when there are any.
-    @ViewBuilder private func extras(_ r: Route, i: Int, p: GuidanceProgress, arrived: Bool, looking: Bool) -> some View {
-        let m = r.maneuvers[i]
-        let lanes = !arrived && p.toStep_m <= LaneStrip.showWithin_m ? m.lane_guidance : nil
-        let after: Maneuver? = !arrived && p.stopArrival == nil && !model.rerouting && i + 1 < r.maneuvers.count
-            && r.maneuvers[i + 1].distance_before_m <= Self.thenWithin_m ? r.maneuvers[i + 1] : nil
+    /// The lane line (map lane data, LB-029), the lane heads-up, "Then" with the following turn and the rerouting line, when there are any.
+    @ViewBuilder private func extras(_ r: Route, p: GuidanceProgress, next: NextTurns, arrived: Bool, looking: Bool) -> some View {
+        let i = next.index, m = r.maneuvers[i]
+        let lanes = !arrived && next.toTurn_m <= LaneStrip.showWithin_m ? m.lane_guidance : nil
+        let after = !arrived && p.stopArrival == nil && !model.rerouting ? next.then : nil
         let heads = arrived ? nil : model.laneHeadsUp
         let phrase = lanes.flatMap { LaneRow.phrase($0, type: m.type, modifier: m.modifier) }
         // One lane prompt: the "move lanes" pill under the header, or the lane line's own words about this same maneuver, replaces
         // "Exit 4A uses the right lane". Arrows without words, or a moment at a later maneuver, keep it.
         // Close to the turn or exit, or with a picture card up, the road ahead needs the room: a heads-up about a place well past it waits.
-        let headsRow = heads.map { h in h.inStage ? model.lanesToMove == nil && !(phrase != nil && h.moment.maneuver_index == p.step)
-            : !(looking && h.moment.maneuver_index != p.step && h.distance_m - p.toStep_m > Self.thenWithin_m) } ?? false
+        let headsRow = heads.map { h in h.inStage ? model.lanesToMove == nil && !(phrase != nil && h.moment.maneuver_index == i)
+            : !(looking && h.moment.maneuver_index != i && h.distance_m - next.toTurn_m > NextTurns.closeWithin_m) } ?? false
         if lanes != nil || after != nil || headsRow || model.rerouting {
             VStack(alignment: .leading, spacing: 8) {
                 Rectangle().fill(Theme.driveHeaderInk.color.opacity(0.15)).frame(height: 1)
                 if let g = lanes { HeaderLanes(guidance: g, phrase: phrase) }
                 if headsRow, let h = heads {
-                    if h.inStage { LaneNowRow(heads: h) } else { LaneHeadsUpRow(heads: h, isCardManeuver: h.moment.maneuver_index == p.step) }
+                    if h.inStage { LaneNowRow(heads: h) } else { LaneHeadsUpRow(heads: h, isCardManeuver: h.moment.maneuver_index == i) }
                 }
-                if let n = after { then(n) }
+                if let t = after { then(t, r.maneuvers[t.index]) }
                 if model.rerouting { Label(model.voice.settings.level == .beginner ? "Finding a new way…" : "Rerouting…", systemImage: "arrow.triangle.2.circlepath").font(Theme.Text.cue).foregroundStyle(Theme.driveHeaderInk.color) }
             }
             .padding(.horizontal, 18).padding(.bottom, 10)
         }
     }
 
-    private static let thenWithin_m = 400.0
-
-    private func then(_ n: Maneuver) -> some View {
-        HStack(spacing: 8) {
-            Text("Then")
-            Image(systemName: n.symbol)
+    /// "Then ↰ Left on Oak Street · 0.6 mi later": violet when it comes so soon that both turns have to be planned together, quiet
+    /// when there is time.
+    private func then(_ t: NextTurns.Then, _ n: Maneuver) -> some View {
+        let gap = t.rightAway ? "right after" : "\(RoutePanel.distance(t.gap_m)) later"
+        let fill = t.close ? Theme.thenFill.color : Color.white.opacity(0.1)
+        return HStack(spacing: 8) {
+            Text("Then").fontWeight(.bold)
+            Image(systemName: n.symbol).frame(width: 24)
+            Text(t.words).lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 6)
+            Text(gap).monospacedDigit().lineLimit(1).fixedSize().opacity(0.85)
         }
         .font(Theme.Text.cue).foregroundStyle(.white)
-        .padding(.horizontal, 12).frame(minHeight: 34)
-        .background(Theme.thenFill.color, in: .capsule)
-        .accessibilityElement(children: .ignore).accessibilityLabel("Then \(n.instruction)")
+        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 38)
+        .background(fill, in: .rect(cornerRadius: 12))
+        .accessibilityElement(children: .ignore).accessibilityLabel("Then \(n.instruction), \(gap)").accessibilityIdentifier("then-turn")
     }
 }
 
