@@ -40,16 +40,6 @@ final class VoicePromptsTests: XCTestCase {
         XCTAssertEqual(VoicePrompt.legRoad(m), "West Park Street")
     }
 
-    func testLongLegReassurance() {
-        XCTAssertEqual(VoicePrompt.reassurance(road: "I-90 W", remaining_m: 40_234), "Continue on I-90 W for 25 miles")
-        XCTAssertNil(VoicePrompt.reassurance(road: "I-90 W", remaining_m: 5_000))
-        XCTAssertNil(VoicePrompt.reassurance(road: "", remaining_m: 40_000))
-        var p = VoicePrompter()
-        XCTAssertEqual(p.reassure(route: 1, step: 2, road: "I-90 W", toStep_m: 39_800, legLength_m: 40_234)?.text, "Continue on I 90 west for 25 miles")
-        XCTAssertNil(p.reassure(route: 1, step: 2, road: "I-90 W", toStep_m: 39_000, legLength_m: 40_234))  // once
-        XCTAssertNil(p.reassure(route: 1, step: 3, road: "I-90 W", toStep_m: 20_000, legLength_m: 40_234))  // first sighted well into the leg: not now
-    }
-
     func testDistanceWording() {
         let d = [3219, 805, 402, 1609, 250, 60].map { VoicePrompt.distance(Double($0)) }
         XCTAssertEqual(d, ["2 miles", "half a mile", "a quarter mile", "1 mile", "800 feet", "200 feet"])

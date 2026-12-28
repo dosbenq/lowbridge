@@ -162,7 +162,7 @@ final class RouteModel {
     /// Geometry index of the upcoming maneuver: from the live position while navigating, else the first after `depart`.
     var nextManeuverIndex: Int? {
         guard let r = route, r.maneuvers.count > 2 else { return nil }
-        return r.maneuvers[min(progress?.step ?? 1, r.maneuvers.count - 1)].geometry_index
+        return r.maneuvers[VoicePrompt.spokenStep(r.maneuvers, from: min(progress?.step ?? 1, r.maneuvers.count - 1))].geometry_index  // the turn the header shows
     }
 
     /// Opens the active region's graph and builds the snap index. False: nothing to route on (`engineState` says why).
@@ -317,13 +317,19 @@ final class RouteModel {
             ? VoiceGuide.CoachFix(traveled_m: max((route?.distance_m ?? 0) - p.remaining_m, 0), speed_mps: speechSpeed ?? legSpeed, offset_m: p.offset_m, lanesToMove: lanesToMove,
                                   moments: { DriveMoment.all(maneuvers: ms, warnings: self.roadWarningList) }) : nil
         voice.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: speechSpeed, at: p.snappedPoint,
-                    features: route?.road_features, arrivalSide: side, coaching: coaching)
+                    features: route?.road_features, arrivalSide: side, endIsDestination: !routeIsPartial, coaching: coaching)
         if slowZone != voice.player.slowZone { slowZone = voice.player.slowZone; overlayVersion += 1 }
         if p.step > 0, ms[p.step].type == "arrive", !routeIsPartial {  // "In a quarter mile, your destination will be on the right"
             let prev = ms[p.step - 1]
             voice.arrivalAhead(route: routeID, side: side, toStep_m: p.toStep_m, legLength_m: prev.distance_m,
                                legSpeed: prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0, speed_mps: driveSpeed, at: p.snappedPoint)
         }
+    }
+
+    /// A tap on the driving header: the turn ahead and the one after it, said again.
+    func sayAgain() {
+        guard navigating, let ms = route?.maneuvers, let p = progress, !p.arrived, p.stopArrival == nil, !rerouting else { return }
+        voice.sayAgain(maneuvers: ms, step: p.step, toStep_m: p.toStep_m, endIsDestination: !routeIsPartial)
     }
 
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.

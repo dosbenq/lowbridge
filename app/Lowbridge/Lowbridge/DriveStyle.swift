@@ -17,7 +17,7 @@ extension Theme {
     static let rulerTargetStroke = Token(light: "#3426B8", dark: "#AAA4FF")
     /// Secondary text on the driving panels: 4.5:1 or better on `panel`, unlike the system's secondary grey.
     static let inkSoft = Token(light: "#4B5563", dark: "#B4BECF")
-    /// The "Then" capsule on the navy driving header, under white text.
+    /// The "Then" row on the navy driving header when the turn after comes soon, under white text.
     static let thenFill = Token(light: "#2E3358", dark: "#2B2F52")
 }
 
