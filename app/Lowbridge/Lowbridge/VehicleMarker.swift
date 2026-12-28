@@ -105,8 +105,8 @@ final class VehicleMarkerView: UIView {
 
 /// MapLibre's own location dot, as the marker: it turns to the course of the fix (relative to the map's own rotation). While guiding, the
 /// fixed marker is the car and this is hidden, so there is one marker, not two. While the driver looks around during guidance the fixed
-/// marker is gone, and this shows the position as a small dot (also always with `-debugRawFix YES`). While a route is previewed it is a
-/// plain location dot, and nothing at all where you are the route's start, which has its own dot.
+/// marker is gone, and this shows the position as a small dot (also always with `-debugRawFix YES`). Off the road (not driving and not
+/// walking) it is a plain location dot, and nothing at all where you are the start of a route on screen, which has its own dot.
 final class VehicleUserLocationView: MLNUserLocationAnnotationView {
     private(set) static var guiding = false
     static func setGuiding(_ on: Bool) {
@@ -126,10 +126,11 @@ final class VehicleUserLocationView: MLNUserLocationAnnotationView {
         driving = on
         NotificationCenter.default.post(name: VehicleMarkerSettings.changed, object: nil)
     }
-    private(set) static var previewStart: CLLocationCoordinate2D?
-    static func setPreview(_ start: CLLocationCoordinate2D?) {
-        guard start?.latitude != previewStart?.latitude || start?.longitude != previewStart?.longitude else { return }
-        previewStart = start
+    private(set) static var idle = false
+    private(set) static var routeStart: CLLocationCoordinate2D?  // of a route on screen that is not being driven
+    static func setIdle(_ on: Bool, routeStart start: CLLocationCoordinate2D?) {
+        guard on != idle || start?.latitude != routeStart?.latitude || start?.longitude != routeStart?.longitude else { return }
+        (idle, routeStart) = (on, start)
         NotificationCenter.default.post(name: VehicleMarkerSettings.changed, object: nil)
     }
     private let car = VehicleMarkerView(frame: .zero)
@@ -153,8 +154,8 @@ final class VehicleUserLocationView: MLNUserLocationAnnotationView {
     required init?(coder: NSCoder) { fatalError() }
 
     override func update() {
-        let start = Self.guiding ? nil : Self.previewStart
-        car.isHidden = Self.guiding || start != nil; here.isHidden = start == nil || atStart(start!); dot.isHidden = !(Self.guiding && (Self.lookingAround || UserDefaults.standard.bool(forKey: "debugRawFix")))
+        let plain = Self.idle && !Self.guiding
+        car.isHidden = Self.guiding || plain; here.isHidden = !plain || Self.routeStart.map(atStart) == true; dot.isHidden = !(Self.guiding && (Self.lookingAround || UserDefaults.standard.bool(forKey: "debugRawFix")))
         car.idle = !Self.driving
         car.center = CGPoint(x: bounds.midX, y: bounds.midY); dot.center = car.center; here.center = car.center
         guard !Self.guiding else { return }
