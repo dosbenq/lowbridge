@@ -35,14 +35,23 @@ public func laneDisplay(_ m: LaneMoment, confidence: Double?, threshold: Double 
     return .spokenOnly(m.phrase)
 }
 
-/// Narrows each maneuver's valid lanes to the preferred ones, given the next maneuver (within the lane window).
-/// If the next maneuver needs the left (right) side of its road, the leftmost (rightmost) valid lane is preferred;
-/// with no side needed, or no lane data on the next maneuver, every valid lane stays preferred.
+/// Narrows each maneuver's valid lanes to the preferred ones, given the next maneuver that asks something (a change of road
+/// name does not): by the next one's lanes within the lane window, and where it has none, by the side it turns to when it is
+/// within `nextTurnWindowM`. If that needs the left (right) side of the road, the leftmost (rightmost) valid lane is
+/// preferred; otherwise every valid lane stays preferred.
 func applyLaneLookahead(_ mans: inout [Maneuver]) {
     for k in mans.indices.dropLast() {
-        guard var g = mans[k].lane_guidance, mans[k].distance_m <= laneMomentWindowM,
-              let next = mans[k + 1].lane_guidance else { continue }
-        let want = laneSideNeeded(next)
+        guard var g = mans[k].lane_guidance else { continue }
+        var j = k + 1, gap = mans[k].distance_m
+        while j + 1 < mans.count && mans[j].type == "continue" { gap += mans[j].distance_m; j += 1 }
+        let want: String
+        if let next = mans[j].lane_guidance {
+            guard gap <= laneMomentWindowM else { continue }
+            want = laneSideNeeded(next)
+        } else {
+            guard gap <= nextTurnWindowM, let side = sideTaken(mans[j]) else { continue }
+            want = side
+        }
         let valid = g.lanes.indices.filter { g.lanes[$0].valid }
         guard want != "any", let pick = want == "left" ? valid.first : valid.last else { continue }
         for i in g.lanes.indices { g.lanes[i].preferred = i == pick }

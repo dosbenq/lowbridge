@@ -51,6 +51,13 @@ final class TurnLanesTests: XCTestCase {
         XCTAssertNil(TurnLanes.guide(route: try route(), step: 0))
     }
 
+    /// Two lanes turn right and the next turn sets the left one apart: it is painted to be in, the other faintly.
+    func testTheLaneToBeInIsSetApartFromTheOtherTurnLane() throws {
+        let r = try route(valid: [false, true, true], tags: ["through", "right", "right"], preferred: [false, true, false])
+        let b = try XCTUnwrap(TurnLanes.block(route: r, guide: try XCTUnwrap(TurnLanes.guide(route: r, step: 1)), toStep_m: 100))
+        XCTAssertEqual([b.targets.count, b.also.count, b.lanes.count], [1, 1, 1])
+    }
+
     /// The stretch is always ahead of the car, and gone before the car would be on it.
     func testNothingIsPaintedUnderTheCar() throws {
         let r = try route(), g = try XCTUnwrap(TurnLanes.guide(route: r, step: 1))
@@ -112,11 +119,12 @@ final class TurnLanesTests: XCTestCase {
         XCTAssertEqual(TurnLanes.block(route: two, guide: g2, toStep_m: 200)?.path, [])
     }
 
-    /// The map paints the lanes the header marks, even where the corridor prefers one of them.
-    func testVioletLanesAreTheUsableOnes() throws {
+    /// The map paints violet what the header marks to be in, and draws the way into it.
+    func testVioletIsThePreferredLane() throws {
         let r = try route(valid: [false, true, true], tags: ["left", "right", "right"], preferred: [false, false, true])
-        let g = try XCTUnwrap(TurnLanes.guide(route: r, step: 1))
-        XCTAssertEqual(try XCTUnwrap(TurnLanes.block(route: r, guide: g, toStep_m: 200)).targets.count, 2)
+        let b = try XCTUnwrap(TurnLanes.block(route: r, guide: try XCTUnwrap(TurnLanes.guide(route: r, step: 1)), toStep_m: 200))
+        XCTAssertEqual([b.targets.count, b.also.count], [1, 1])
+        XCTAssertFalse(b.path.isEmpty)
     }
 
     func testACrosswalkCountsOnlyWhenTheRouteRunsOverIt() throws {
