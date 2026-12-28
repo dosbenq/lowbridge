@@ -47,10 +47,12 @@ public enum RoadWarnings {
     public static let avoidedNear_m = 300.0
     /// Features of one kind closer than this are one warning (signals mapped on both carriageways of a junction).
     public static let mergeWithin_m = 40.0
+    /// Wider for cameras: the map and an official list place one camera some way apart.
+    public static let sameCamera_m = 120.0
 
     /// Every warning on `route`, in route order. `cameras`: speed cameras allowed and wanted here (`SpeedCameraAlerts.enabled`).
     /// `vehicle`: the profile sent with the request (nil for a car, which gets no limits from the engine either).
-    public static func all(route: Route, vehicle: Vehicle?, cameras: Bool, police: [PoliceSpot] = []) -> [RoadWarning] {
+    public static func all(route: Route, vehicle: Vehicle?, cameras: Bool, police: [PoliceSpot] = [], listed: [ListedCamera] = []) -> [RoadWarning] {
         var out: [RoadWarning] = []
         for f in route.road_features ?? [] {
             guard let kind = kind(f.type), kind != .speedCamera || cameras else { continue }
@@ -83,13 +85,18 @@ public enum RoadWarnings {
         }
         let limits = route.speed_limits ?? []
         out += SlowDown.drops(limits, line: line) + SlowDown.police(police, line: line)
+        if cameras { out += CameraList.along(listed, line: line) }
         for i in out.indices where out[i].kind.isEnforcement {
             if let l = SlowDown.limit(at: out[i].at_m, limits) ?? SlowDown.taggedLimit(out[i].detail) { out[i].limit = l.0; out[i].limitUnit = l.1 }
         }
         out.sort { $0.at_m < $1.at_m }
         var merged: [RoadWarning] = []
         for w in out {
-            if !w.kind.isLimit, merged.contains(where: { $0.kind == w.kind && w.at_m - $0.at_m < mergeWithin_m }) { continue }
+            let within = w.kind == .speedCamera ? sameCamera_m : mergeWithin_m
+            if !w.kind.isLimit, let i = merged.lastIndex(where: { $0.kind == w.kind && w.at_m - $0.at_m < within }) {
+                if merged[i].limit == nil { merged[i].limit = w.limit; merged[i].limitUnit = w.limitUnit }
+                continue
+            }
             merged.append(w)
         }
         return merged

@@ -159,3 +159,50 @@ final class SlowDownSpotsTests: XCTestCase {
         XCTAssertNil(say(&a, spot(.policeSeen, 1000), at: 850, measured: 20))
     }
 }
+
+/// The official camera lists shipped with the app.
+final class CameraListTests: XCTestCase {
+    let north = (0...20).map { GeoPoint(latitude: 36 + Double($0) * 0.001, longitude: -79) }
+    func camera(_ m: Double, east: Double = 0, _ headings: [Double], limit: Int? = 30) -> ListedCamera {
+        ListedCamera(location: GeoPoint(latitude: 36 + m / 111_320, longitude: -79 + east / (111_320 * cos(36 * .pi / 180))), headings: headings, limit_mph: limit)
+    }
+
+    func testTheBundledListLoads() {
+        let all = CameraList.bundled
+        XCTAssertGreaterThan(all.count, 500)
+        XCTAssertTrue(all.allSatisfy { $0.location.latitude > 24 && $0.location.latitude < 50 && $0.location.longitude < -66 })
+        XCTAssertTrue(all.allSatisfy { $0.headings.allSatisfy { $0 >= 0 && $0 < 360 } })
+    }
+
+    func testOnlyAWatchedDirectionOnThisRoadCounts() {
+        let ws = CameraList.along([camera(500, [0]), camera(900, [180]), camera(1300, east: 25, []), camera(1500, east: 10, []),
+                                   camera(1700, east: 60, [0]), camera(1900, [90, 270])], line: north)
+        XCTAssertEqual(ws.count, 2)
+        XCTAssertEqual(ws.first?.at_m ?? 0, 500, accuracy: 3)
+        XCTAssertEqual(ws.last?.at_m ?? 0, 1500, accuracy: 3)
+        XCTAssertEqual(ws.first?.limit, 30)
+    }
+
+    func testARealListedCameraIsFoundFromTheRoadItWatches() throws {
+        let c = try XCTUnwrap(CameraList.bundled.first { $0.headings == [0] })
+        let line = [-300.0, 300].map { GeoPoint(latitude: c.location.latitude + $0 / 111_320, longitude: c.location.longitude) }
+        XCTAssertEqual(CameraList.along(CameraList.bundled, line: line).first?.at_m ?? 0, 300, accuracy: 60)
+    }
+
+    func testFreeDriveSeesOnlyWhatIsAhead() {
+        let c = camera(800, [0])
+        let from = { (m: Double) in GeoPoint(latitude: 36 + m / 111_320, longitude: -79) }
+        XCTAssertEqual(CameraList.ahead([c], from: from(300), course: 0).first?.at_m ?? 0, 500, accuracy: 3)
+        XCTAssertTrue(CameraList.ahead([c], from: from(900), course: 0).isEmpty)
+        XCTAssertTrue(CameraList.ahead([c], from: from(1300), course: 180).isEmpty, "watches the other direction")
+    }
+
+    func testTheMapAndTheListAreOneCameraAndTheLimitIsKept() throws {
+        var route: Route = try JSONDecoder().decode(Route.self, from: Data(#"{"distance_m":2200,"duration_s":100,"geometry":{"type":"LineString","coordinates":[]},"snapped_origin":{"lat":36,"lon":-79},"snapped_destination":{"lat":36.02,"lon":-79},"maneuvers":[],"warnings":[],"road_features":[{"type":"speed_camera","distance_m":720,"length_m":0,"location":{"lat":36.0065,"lon":-79},"applies_to":"all","detail":"","osm_way_id":1}]}"#.utf8))
+        route.geometry.coordinates = north.map { [$0.longitude, $0.latitude] }
+        let ws = RoadWarnings.all(route: route, vehicle: nil, cameras: true, listed: [camera(780, [0])])
+        XCTAssertEqual(ws.map(\.kind), [.speedCamera])
+        XCTAssertEqual(ws.first?.limit, 30)
+        XCTAssertTrue(RoadWarnings.all(route: route, vehicle: nil, cameras: false, listed: [camera(780, [0])]).isEmpty)
+    }
+}

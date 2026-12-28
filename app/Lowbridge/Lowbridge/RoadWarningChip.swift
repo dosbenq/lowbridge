@@ -87,7 +87,7 @@ extension RouteModel {
         if let k = RoadWarningCache.key, k.route == routeID, k.vehicle == vehicle, k.cameras == cams, k.police == police.version { return RoadWarningCache.warnings }
         var spots = police.spots(country: country)
         var all = UITestHooks.demoWarnings(route: r, police: &spots)
-        all += RoadWarnings.all(route: r, vehicle: vehicle.request, cameras: cams, police: spots)
+        all += RoadWarnings.all(route: r, vehicle: vehicle.request, cameras: cams, police: spots, listed: CameraList.bundled)
         RoadWarningCache.warnings = all.sorted { $0.at_m < $1.at_m }
         RoadWarningCache.key = (routeID, vehicle, cams, police.version)
         return RoadWarningCache.warnings
@@ -560,6 +560,10 @@ struct RoadWarningSettingsSection: View {
                 set: { cameras = $0 ? "on" : "off" }))
                 .disabled(legal == .banned || legal == .dangerZonesOnly)
             Text(cameraNote(legal)).font(.footnote).foregroundStyle(.secondary)
+            if country == "US" {
+                Text("Cameras come from OpenStreetMap and the open data of Chicago (www.cityofchicago.org, modified; the City makes no claim as to its accuracy), Montgomery County, MD and Baltimore. Lists can be out of date, and most places have none.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
         }
         if PoliceReportStore.offered(country) {
             Section("Police spots") {

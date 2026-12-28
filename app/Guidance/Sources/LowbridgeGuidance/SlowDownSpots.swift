@@ -92,6 +92,14 @@ enum Geo {
         let d = atan2((b.longitude - a.longitude) * k, b.latitude - a.latitude) * 180 / .pi
         return d < 0 ? d + 360 : d
     }
+    /// The nearest point of the segment a-b to `p`: how far off it is (m, on a flat patch) and where along the segment (0 to 1).
+    static func nearest(_ p: GeoPoint, _ a: GeoPoint, _ b: GeoPoint) -> (off: Double, t: Double) {
+        let m = 111_320.0, k = cos(a.latitude * .pi / 180) * m
+        let bx = (b.longitude - a.longitude) * k, by = (b.latitude - a.latitude) * m
+        let px = (p.longitude - a.longitude) * k, py = (p.latitude - a.latitude) * m
+        let t = min(max((px * bx + py * by) / max(bx * bx + by * by, 1e-9), 0), 1)
+        return (hypot(px - t * bx, py - t * by), t)
+    }
     static func turn(_ a: Double, _ b: Double) -> Double { abs((a - b + 540).truncatingRemainder(dividingBy: 360) - 180) }
     /// An unknown heading matches either way: the spot is only "seen near here".
     static func sameWay(_ a: Double?, _ b: Double?, within: Double) -> Bool {
@@ -115,13 +123,8 @@ public enum SlowDown {
                 let a = line[i - 1], b = line[i], len = RouteTracker.meters(a, b)
                 defer { d += len }
                 guard len > 0, Geo.sameWay(s.course, Geo.bearing(a, b), within: PoliceReports.sameCourse_deg) else { continue }
-                // Nearest point of the segment, in metres on a flat patch.
-                let k = cos(a.latitude * .pi / 180) * 111_320, m = 111_320.0
-                let bx = (b.longitude - a.longitude) * k, by = (b.latitude - a.latitude) * m
-                let px = (s.location.longitude - a.longitude) * k, py = (s.location.latitude - a.latitude) * m
-                let t = Swift.min(Swift.max((px * bx + py * by) / Swift.max(bx * bx + by * by, 1e-9), 0), 1)
-                let off = hypot(px - t * bx, py - t * by)
-                if off <= best { best = off; at = d + t * len }
+                let n = Geo.nearest(s.location, a, b)
+                if n.off <= best { best = n.off; at = d + n.t * len }
             }
             return at.map { warning(s, at_m: $0) }
         }

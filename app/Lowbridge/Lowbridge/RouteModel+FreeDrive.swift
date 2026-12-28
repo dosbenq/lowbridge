@@ -42,11 +42,11 @@ extension RouteModel {
         let police = PoliceReportStore.shared.spots(country: country), here = GeoPoint(loc.coordinate), course = loc.course >= 0 ? loc.course : nil
         let sel = FreeDriveAlerts.selection(a.state, speed_mps: v, vehicle: vehicle.request,
                                             cameras: SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting),
-                                            police: police, here: here, course: course)
+                                            police: police, here: here, course: course, listed: CameraList.bundled)
         let alert = sel.chip.map { FreeDriveAlert(warning: $0, distance_m: ($0.at_m / 5).rounded() * 5) }
         let all = FreeDriveAlerts.warnings(a.state, speed_mps: v >= 0 ? v : a.state.speedLimit?.limit_mps ?? 0, vehicle: vehicle.request,
                                            cameras: SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting),
-                                           police: police, here: here, course: course)
+                                           police: police, here: here, course: course, listed: CameraList.bundled)
         let signs = MapSigns.visible(all, traveled_m: 0, laneStage: false)  // LB-099
         if signs.map(\.id) != freeSigns.map(\.id) { freeSigns = signs }
         freeSignal = MapSigns.nextSignal(all, traveled_m: 0, laneStage: false, chip: sel.chip).map { ($0.warning, ($0.distance_m / 5).rounded() * 5) }
