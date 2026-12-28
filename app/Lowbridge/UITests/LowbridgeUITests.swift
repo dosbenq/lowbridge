@@ -23,12 +23,13 @@ class LowbridgeUITestCase: XCTestCase {
     }
 
     @discardableResult
-    func launch(_ extra: [String] = [], realMap: Bool = false) -> XCUIApplication {
+    func launch(_ extra: [String] = [], realMap: Bool = false, camera: Bool = true) -> XCUIApplication {
         app = XCUIApplication()
         app.launchArguments = ["-uiTest", "YES", "-uiFixture", Self.fixture, "-activeRegion", "uitest-durham",
                                "-voiceMuted", "YES",                              // never any sound, and the mute is not saved
                                "-cellbase", Self.deadServer, "-nocells", "YES",  // network cut
-                               "-camera", "35.9985,-78.9100,12"] + (realMap ? [] : ["-tilebase", Self.deadServer]) + extra  // map tiles only for pictures
+                              ] + (camera ? ["-camera", "35.9985,-78.9100,12"] : [])  // without it the map comes to where you are
+            + (realMap ? [] : ["-tilebase", Self.deadServer]) + extra  // map tiles only for pictures
         app.launch()
         return app
     }
@@ -868,6 +869,51 @@ final class RouteScreenshots: LowbridgeUITestCase {
             keep(name + "-second")
         }
         if avoidHighways, chip.exists, chip.isSelected { chip.tap() }  // leave it off
+    }
+
+    private func keep(_ name: String) {
+        let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+    }
+}
+
+/// Pictures of the Home screen (the Inlay design), day and night: the first launch with nothing saved, with saved places and recents,
+/// without walking data, at another driving help level and with the sheet pulled down. Run by hand with the other screenshot tests;
+/// it uses the network for map tiles.
+final class HomeScreenshots: LowbridgeUITestCase {
+    func testFirstDay() { pictures("first", "light") }
+    func testFirstNight() { pictures("first", "dark") }
+    func testPlacesDay() { pictures("places", "light", seeded: true) }
+    func testPlacesNight() { pictures("places", "dark", seeded: true) }
+    func testNoWalkingData() { pictures("nowalk", "light", seeded: true, walking: false) }
+    func testNewToTheUS() { pictures("newtous", "light", seeded: true, level: "newToUS") }
+    func testSmallSheet() { pictures("small", "light", seeded: true, extra: ["-homeSheet", "small"]) }
+
+    private func pictures(_ what: String, _ appearance: String, seeded: Bool = false, walking: Bool = true,
+                          level: String = "proficient", extra: [String] = []) {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 36.004622, longitude: -78.919453))
+        let walk: [String] = walking ? ["-walkTiles", WalkUITests.tiles] : ["-walkversion", "none"]
+        let places: [String] = seeded ? ["-uiSeedPlaces", "YES"] : []
+        let args: [String] = walk + places + ["-driverLevel", level, "-uiAppearance", appearance] + extra
+        launch(args, realMap: true, camera: false)
+        waitStatus(["engine=ready"], timeout: 120)
+        XCTAssertTrue(whereTo.waitForExistence(timeout: 30), "Where to?")
+        let resume = app.buttons["Not now"]  // a drive an earlier picture test left unfinished is offered again
+        if resume.waitForExistence(timeout: 3) { resume.tap() }
+        for id in ["saved-home", "saved-work", "driving-help"] { XCTAssertTrue(app.buttons[id].exists, id) }
+        if extra.isEmpty {
+            for id in ["food", "grocery", "fuel", "things", "trip"] { XCTAssertTrue(app.buttons["tile-" + id].exists, id) }
+            XCTAssertEqual(app.buttons["tile-walk"].waitForExistence(timeout: walking ? 30 : 5), walking, "the Walk tile")
+        }
+        Thread.sleep(forTimeInterval: 8)  // the map tiles
+        let name = "home-\(what)-\(appearance == "dark" ? "night" : "day")"
+        keep(name)
+        if seeded && extra.isEmpty && level == "proficient" && walking {
+            let more = app.buttons["home-see-more"]
+            XCTAssertTrue(more.exists, "a third recent place, so See more")
+            more.tap()
+            XCTAssertTrue(app.staticTexts["Test gym"].waitForExistence(timeout: 10) || app.buttons["Test gym"].exists, "the saved places are listed")
+            keep(name + "-more")
+        }
     }
 
     private func keep(_ name: String) {
