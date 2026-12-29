@@ -74,7 +74,7 @@ struct DriveHistoryView: View {
                 LabeledContent("Time driving", value: DriveWords.time(this.totals.driving_s))
                 if this.totals.slow_s >= 60 { LabeledContent("Slow or stopped", value: DriveWords.time(this.totals.slow_s)) }
                 if let f = DriveWords.fuel(this.totals.distance_m) { LabeledContent("Fuel", value: f) }
-                if w.count > 1 { LabeledContent("Last week", value: "\(DriveWords.miles(w[w.count - 2].totals.distance_m)) · \(DriveWords.time(w[w.count - 2].totals.driving_s))") }
+                if w.count > 1 { LabeledContent("Last week", value: milesAndTime(w[w.count - 2].totals)) }
             }
         }
         if w.filter({ $0.totals.drives > 0 }).count > 1 {
@@ -86,6 +86,11 @@ struct DriveHistoryView: View {
                 .frame(height: 140)
             }
         }
+    }
+
+    private func milesAndTime(_ t: DriveStats.Totals) -> String {
+        let miles: String = DriveWords.miles(t.distance_m), time: String = DriveWords.time(t.driving_s)
+        return miles + " · " + time
     }
 
     @ViewBuilder private var commute: some View {
@@ -161,9 +166,16 @@ private struct DriveRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(DriveWords.title(record)).lineLimit(1)
-            Text("\(DriveWords.date(record.start).formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())), \(DriveWords.clock(record.start)) · \(DriveWords.miles(record.distance_m)) · \(DriveWords.time(record.driving_s))\(record.purpose == .personal ? "" : " · \(record.purpose.title)")")
-                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
+    }
+
+    /// "Mon, Dec 28, 8:02 AM · 6.1 mi · 24 min · Commute"
+    private var details: String {
+        let day: String = DriveWords.date(record.start).formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        var parts: [String] = [day + ", " + DriveWords.clock(record.start), DriveWords.miles(record.distance_m), DriveWords.time(record.driving_s)]
+        if record.purpose != .personal { parts.append(record.purpose.title) }
+        return parts.joined(separator: " · ")
     }
 }
 

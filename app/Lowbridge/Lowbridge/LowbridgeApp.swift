@@ -129,8 +129,9 @@ struct MapScreen: View {
 extension MapScreen {
     /// Nothing is chosen yet and nothing else has the bottom of the screen: the Home sheet's time.
     private var homeIdle: Bool {
-        !model.navigating && model.route == nil && model.destination == nil && !model.busy && model.error == nil
-            && picker.current == nil && !pen.active && !voice.isActive && !model.addingStop && !results.active && !walk.active && drivePreview.record == nil
+        if drivePreview.record != nil { return false }  // an old drive is on the map
+        return !model.navigating && model.route == nil && model.destination == nil && !model.busy && model.error == nil
+            && picker.current == nil && !pen.active && !voice.isActive && !model.addingStop && !results.active && !walk.active
     }
 
     private var mapMenu: some View {
