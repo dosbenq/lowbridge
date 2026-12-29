@@ -110,7 +110,7 @@ final class RouteModel {
     let arrivalSession = ArrivalSession()  // NAV-24 (US-27): side of street, summary, parking, park here
     @ObservationIgnored var ahead: AheadGuidance?  // LB-047: what's ahead, read from the horizon; no view reads it yet (#71, #72)
     var arrival: Date?  // smoothed arrival time, updated every fix
-    var speedBadge: SpeedBadge?  // LB-040: the limit in force and the GPS speed; nil where the limit is unknown or not navigating
+    var speedBadge: SpeedBadge?  // LB-040: the GPS speed and the limit in force; nil when neither is known, or not driving
     // Free drive (LB-046): the horizon without a route. `FreeDriveTrigger` (app/Guidance) says when it is on.
     var freeDrive = false                      // on: the limit, warnings and curve alerts of the most probable path
     var freeSigns: [RoadWarning] = []              // LB-099: signs and lights ahead, drawn on the map in free drive
@@ -272,7 +272,7 @@ final class RouteModel {
         carFix = loc
         guard navigating else { freeDriveFix(loc); return }
         latestFix = loc
-        guard let m = tracker?.update(GPSFix(loc), accuracy_m: loc.horizontalAccuracy) else { return }
+        guard let m = tracker?.update(GPSFix(loc), accuracy_m: loc.horizontalAccuracy) else { publishBadge(loc, graph: nil); return }
         if cellEngine == nil { DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: matcher?.graph) }  // the history is keyed to the region graph  // LB-048: the turn actually taken
         let p = m.progress
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
@@ -291,8 +291,8 @@ final class RouteModel {
             ahead = ahead ?? AheadGuidance(graph: g)
             ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road,
                            history: DrivingHistoryStore.shared.history)  // #171: the learned turns, empty after Clear
-            publishBadge(loc, graph: g)
         }
+        publishBadge(loc, graph: matcher?.graph)
         let deviated = !arrivalSession.latched && offRoute.record(offset_m: m.offRouteOffset_m, at: GeoPoint(loc.coordinate), speed_mps: loc.speed,
                                         accuracy_m: loc.horizontalAccuracy)  // LB-049: on another road, or far off the line; LB-081: only while moving
         // in a car park or on a private drive there is no road to start a new route on: keep this one until there is
