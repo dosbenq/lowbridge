@@ -26,3 +26,6 @@ scripts/release/release.env
 /build/
 *.xcarchive
 *.ipa
+
+# The road report server's address (server/reports); it names the owner's account
+app/Lowbridge/Lowbridge/MapAssets/report-server.txt

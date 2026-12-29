@@ -1,0 +1,13 @@
+# Deployed to the owner's account on the free plan (see README.md).
+name = "lowbridge-reports"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# No request logs: a log line would hold a sender's address beside a place.
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lowbridge-reports"
+database_id = "ba52271a-8b8c-405e-8c44-23626b84c2bf"

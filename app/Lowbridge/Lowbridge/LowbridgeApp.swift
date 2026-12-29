@@ -199,14 +199,14 @@ extension MapScreen {
                         VStack(alignment: .trailing, spacing: 8) {
                             if model.nearParkingEnd && !model.arrivalSession.latched && model.standingStill { ParkingButton(model: model) }
                             if freeCamera { RecenterButton { recenterTick += 1; freeCamera = false } }
-                            if !model.arrivalSession.latched { PoliceReportButton(model: model) }
+                            if !model.arrivalSession.latched { ReportButton(model: model) }
                             GuidanceSoundButton(model: model)
                         }
                         .padding(.trailing, 12)
                     }
                     if model.freeDrive {
                         VStack(alignment: .trailing, spacing: 8) {
-                            PoliceReportButton(model: model)
+                            ReportButton(model: model)
                             FreeDriveButton(model: model)  // LB-046: while on, to end or mute it (it starts from the menu)
                         }
                         .padding(.trailing, 12)

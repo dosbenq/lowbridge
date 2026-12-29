@@ -22,7 +22,10 @@ struct PrivacyView: View {
                 Text("While you follow a route or use free drive, the app saves each drive: where and when it started and ended, the line you drove, speeds and stops. It stays on this iPhone, is left out of backups and leaves only if you share the spreadsheet. Turn it off or delete drives in Your drives.")
             }
             Section("Microphone and speech") {
-                Text("Only when you tap the microphone button to plan a trip by voice. Your speech is turned into text on this iPhone and read into a trip by Apple's on-device model. No audio or text is sent anywhere or kept after the plan card closes. If either is unavailable, the app says so and you enter the trip by hand.")
+                Text("When you tap the microphone button to plan a trip by voice, and for a few seconds when you report something on the road or the app asks if a report is still there. Your speech is turned into text on this iPhone; a trip is read by Apple's on-device model. No audio or text is sent anywhere or kept. If either is unavailable, the app says so.")
+            }
+            Section("Road reports") {
+                Text("When a report server is set up, a report you make sends its kind, place, heading and time, and while you drive the app asks for the reports in the map squares around you and ahead on your route. No name, account or identifier is sent. The server sees your IP address and does not keep it. Voice is recognised on this phone. With no server, nothing is sent.")
             }
             Section("Siri") {
                 Text("So that Siri can start a drive, iOS gets the names of your Home, Work and favourite places, not their positions. What you say to Siri is handled by Apple under your Siri settings.")
@@ -35,7 +38,7 @@ struct PrivacyView: View {
                 Text("The pieces kept from earlier are in the map cache (About, Map cache): a size limit you can change, and a Clear button.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Text("Weather ahead (on unless you turn it off in Settings): for a route on screen, the US National Weather Service is asked about places along it, each rounded to about 7 miles, with no account or identifier. It sees those places and your IP address.")
-                Text("Besides the map pieces (above), the weather and live traffic (below), the only request the app makes itself is to the region manifest URL you set under Regions, and to the file addresses that manifest lists. There is none by default. Those requests carry no location, and your IP address is visible to that server.")
+                Text("Besides the map pieces and road reports (above), the weather and live traffic (below), the only request the app makes itself is to the region manifest URL you set under Regions, and to the file addresses that manifest lists. There is none by default. Those requests carry no location, and your IP address is visible to that server.")
                 Text("Live traffic is off unless you save your own TomTom key under Live traffic. Then each route asks TomTom for traffic map squares (about 8 km across) along its first 40 minutes, with your key and no position or identifier. They are kept in memory for about a minute at most and never stored. The traffic layer on the map asks for the squares in view too, about once a minute each while you drive or use the map (up to a few hundred an hour), and drops what it drew when TomTom's minute is up. No key or no connection: typical speeds, nothing sent.")
                 Text("Tapping a credit link opens that page in Safari.")
                     .font(.footnote).foregroundStyle(.secondary)

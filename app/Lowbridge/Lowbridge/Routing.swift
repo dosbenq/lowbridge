@@ -285,11 +285,11 @@ final class RouteModel {
     func handle(_ loc: CLLocation) {
         let t0 = CACurrentMediaTime()
         setHere(loc.coordinate)
-        PoliceReportStore.shared.note(loc)
+        ReportStore.shared.note(loc)
         if loc.course >= 0 { heading = loc.course }
         carFix = loc
         if !positioning.approximate { arrivalSession.watchCar(loc, model: self) }  // parking saved by itself; also just after the drive
-        guard navigating else { freeDriveFix(loc); return }
+        guard navigating else { freeDriveFix(loc); reportsTick(loc); return }
         latestFix = loc
         guard let m = tracker?.update(GPSFix(loc), accuracy_m: loc.horizontalAccuracy) else { publishBadge(loc, graph: nil); return }
         DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: tracker?.matcher?.graph)  // LB-048: the turn actually taken (keyed by OSM ids, so any graph)
@@ -308,6 +308,7 @@ final class RouteModel {
         DriveActivity.shared.sync(self)  // the Lock Screen and the Dynamic Island
         TripResume.shared.note(self, loc: loc, cells: cellEngine != nil, stopsReached: stopsReached)  // NAV-14: saved for a kill or crash
         announceRoadWarning(speed_mps: loc.speed)  // LB-041: spoken road warnings, never over a turn prompt
+        reportsTick(loc)
         if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
             ahead = ahead ?? AheadGuidance(graph: g)
             ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road,

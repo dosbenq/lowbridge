@@ -14,7 +14,7 @@ public struct RoadWarningAnnouncer {
     /// A car still too fast this close to a slow-down spot is told once more; a first alert closer than `nearSaid_s` counts as it.
     public static let near_s = 10.0, nearSaid_s = 14.0
     /// Kinds worth a spoken alert. Signals, stop and give-way signs and speed humps are too frequent in town to speak.
-    public static let spoken: Set<RoadWarning.Kind> = [.railCrossing, .hazard, .speedCamera, .speedDrop, .policeSeen, .schoolZone, .height, .width, .length, .weight, .axleLoad, .curve]
+    public static let spoken: Set<RoadWarning.Kind> = [.railCrossing, .hazard, .speedCamera, .speedDrop, .policeSeen, .roadReport, .schoolZone, .height, .width, .length, .weight, .axleLoad, .curve]
 
     public init() {}
 
@@ -49,7 +49,7 @@ public struct RoadWarningAnnouncer {
 
     /// "Slow to 35. Speed camera just ahead."
     public static func nearText(_ w: RoadWarning) -> String {
-        "Slow to \(w.limit ?? 0). " + (w.kind == .speedCamera ? "Speed camera" : w.kind == .policeSeen ? "Past police spot" : "Lower limit") + " just ahead."
+        "Slow to \(w.limit ?? 0). " + (w.kind == .speedCamera ? "Speed camera" : w.kind == .policeSeen ? "Police reported" : "Lower limit") + " just ahead."
     }
 
     /// No turn prompt due in the next `clearBefore_s`, none crossed in the last `clearAfter_s`, and the car is not in the turn itself.
@@ -72,6 +72,9 @@ public struct RoadWarningAnnouncer {
             return (w.emphasis == .tight ? "Sharp curve " : "Curve ") + w.detail + " " + when + ", slow to \(RoadWarningFormat.speed(w.value ?? 0, metric: metric))"
         }
         if w.kind == .speedDrop { return "Speed limit drops to \(w.limit ?? 0) \(when)" }
+        if let r = w.report {  // "Police reported in a quarter mile, not confirmed. Limit 35"
+            return ReportText.spoken(r.kind) + " " + when + ", " + ReportText.sureness(r) + (w.kind.isEnforcement ? w.limit.map { ". Limit \($0)" } ?? "" : "")
+        }
         let limit = w.kind.isEnforcement ? w.limit.map { ". Limit \($0)" } ?? "" : ""
         var s = name(w.kind)
         if w.kind == .hazard, !w.detail.isEmpty { s = "Hazard, " + w.detail.replacingOccurrences(of: "_", with: " ") }
@@ -85,7 +88,8 @@ public struct RoadWarningAnnouncer {
         case .hazard: "Hazard"
         case .speedCamera: "Speed camera"
         case .speedDrop: "Lower speed limit"
-        case .policeSeen: "Past police spot"
+        case .policeSeen: "Police report"
+        case .roadReport: "Road report"
         case .schoolZone: "School zone"
         case .height: "Low clearance"
         case .width: "Width limit"

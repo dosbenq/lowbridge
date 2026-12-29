@@ -2,7 +2,7 @@ import XCTest
 import LowbridgeEngine
 @testable import LowbridgeGuidance
 
-/// Speed cameras, posted limit drops and the driver's own police spots.
+/// Speed cameras, posted limit drops and reported police.
 final class SlowDownSpotsTests: XCTestCase {
     /// A straight road north, one vertex every ~111 m.
     let north = (0...20).map { GeoPoint(latitude: 36 + Double($0) * 0.001, longitude: -79) }
@@ -14,63 +14,25 @@ final class SlowDownSpotsTests: XCTestCase {
     func decode<T: Decodable>(_ json: String) -> T { try! JSONDecoder().decode(T.self, from: Data(json.utf8)) }
     func limit(_ from: Double, _ to: Double, _ v: Int) -> SpeedLimit { decode(#"{"from_m":\#(from),"to_m":\#(to),"value":\#(v),"unit":"mph","source":"maxspeed","conditions":[]}"#) }
 
-    func testAFreshReportIsNotPlayedBackAndAnOldOneExpires() {
-        var r = PoliceReports()
-        r.add(at: point(500), course: 0, now: ago(60))
-        XCTAssertTrue(r.spots(now: now).isEmpty)
-        XCTAssertEqual(r.spots(now: now.addingTimeInterval(600)).count, 1)
-        XCTAssertTrue(r.spots(now: now.addingTimeInterval(PoliceReports.maxAge_s + 100)).isEmpty)
-    }
+    func police(_ p: GeoPoint, _ course: Double?) -> RoadReport { RoadReport(kind: .police, at: p, course: course, now: now) }
 
-    func testReportsAtOnePlaceTheSameWayAreOneSpot() throws {
-        var r = PoliceReports()
-        r.add(at: point(500), course: 2, now: ago(3000))
-        r.add(at: point(560), course: 355, now: ago(900))
-        r.add(at: point(520), course: 180, now: ago(700))  // the other direction
-        let spots = r.spots(now: now)
-        XCTAssertEqual(spots.count, 2)
-        let mine = try XCTUnwrap(spots.first { $0.course == 355 })
-        XCTAssertEqual(mine.times, 2)
-        XCTAssertEqual(mine.last, ago(900))
-    }
-
-    func testUndoOtherSideAndClear() {
-        var r = PoliceReports()
-        let a = r.add(at: point(500), course: 0, now: ago(900)), b = r.add(at: point(900), course: 0, now: ago(900))
-        r.setOtherSide(a.id, true)
-        XCTAssertEqual(r.spots(now: now).filter(\.otherSide).count, 1)
-        r.remove(b.id)
-        XCTAssertEqual(r.all.map(\.id), [a.id])
-        r.clear()
-        XCTAssertTrue(r.all.isEmpty)
-    }
-
-    func testSavedAndLoaded() throws {
-        var r = PoliceReports()
-        r.add(at: point(500), course: nil, now: ago(900))
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("police-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: url) }
-        try r.save(url)
-        XCTAssertEqual(PoliceReports.load(url), r)
-        XCTAssertTrue(PoliceReports.load(url.appendingPathExtension("none")).all.isEmpty)
-    }
-
-    func testASpotIsPlacedOnlyWhereTheRoutePassesItTheSameWay() throws {
-        func spot(_ p: GeoPoint, _ course: Double?) -> PoliceSpot { PoliceSpot(location: p, course: course, times: 1, last: now, otherSide: false) }
-        let w = try XCTUnwrap(SlowDown.police([spot(point(750, east: 20), 0)], line: north).first)
+    func testAReportIsPlacedOnlyWhereTheRoutePassesItTheSameWay() throws {
+        let w = try XCTUnwrap(SlowDown.reports([police(point(750, east: 20), 0)], line: north).first)
         XCTAssertEqual(w.at_m, 750, accuracy: 3)  // between two vertices
         XCTAssertEqual(w.kind, .policeSeen)
-        XCTAssertTrue(SlowDown.police([spot(point(750), 180)], line: north).isEmpty, "seen heading the other way")
-        XCTAssertTrue(SlowDown.police([spot(point(750, east: 80), 0)], line: north).isEmpty, "a parallel road")
-        XCTAssertEqual(SlowDown.police([spot(point(750), nil)], line: north).count, 1)
+        XCTAssertTrue(SlowDown.reports([police(point(750), 180)], line: north).isEmpty, "seen heading the other way")
+        XCTAssertTrue(SlowDown.reports([police(point(750, east: 80), 0)], line: north).isEmpty, "a parallel road")
+        XCTAssertEqual(SlowDown.reports([police(point(750), nil)], line: north).count, 1)
+        let crash = RoadReport(kind: .crash, at: point(750), course: 0, now: now)
+        XCTAssertEqual(SlowDown.reports([crash], line: north).first?.kind, .roadReport)
     }
 
-    func testFreeDriveCountsOnlyASpotAhead() {
-        let s = PoliceSpot(location: point(800), course: 0, times: 1, last: now, otherSide: false)
-        XCTAssertEqual(SlowDown.police([s], from: point(300), course: 0).first?.at_m ?? 0, 500, accuracy: 3)
-        XCTAssertTrue(SlowDown.police([s], from: point(1000), course: 0).isEmpty, "behind")
-        XCTAssertTrue(SlowDown.police([s], from: point(300, east: 60), course: 0).isEmpty, "off to the side")
-        XCTAssertTrue(SlowDown.police([s], from: point(1300), course: 180).isEmpty, "seen heading the other way")
+    func testFreeDriveCountsOnlyAReportAhead() {
+        let r = police(point(800), 0)
+        XCTAssertEqual(SlowDown.reports([r], from: point(300), course: 0).first?.at_m ?? 0, 500, accuracy: 3)
+        XCTAssertTrue(SlowDown.reports([r], from: point(1000), course: 0).isEmpty, "behind")
+        XCTAssertTrue(SlowDown.reports([r], from: point(300, east: 60), course: 0).isEmpty, "off to the side")
+        XCTAssertTrue(SlowDown.reports([r], from: point(1300), course: 180).isEmpty, "seen heading the other way")
     }
 
     func testOnlyARealDropInThePostedLimitCounts() {
@@ -84,11 +46,10 @@ final class SlowDownSpotsTests: XCTestCase {
         var route: Route = decode(#"{"distance_m":2200,"duration_s":100,"geometry":{"type":"LineString","coordinates":[]},"snapped_origin":{"lat":36,"lon":-79},"snapped_destination":{"lat":36.02,"lon":-79},"maneuvers":[],"warnings":[]}"#)
         route.geometry.coordinates = north.map { [$0.longitude, $0.latitude] }
         route.speed_limits = [limit(0, 600, 55), limit(600, 2200, 35)]
-        let spot = PoliceSpot(location: point(900), course: 0, times: 2, last: ago(86400), otherSide: false)
-        let ws = RoadWarnings.all(route: route, vehicle: nil, cameras: true, police: [spot])
+        let ws = RoadWarnings.all(route: route, vehicle: nil, cameras: true, reports: [police(point(900), 0)])
         XCTAssertEqual(ws.map(\.kind), [.speedDrop, .policeSeen])
         XCTAssertEqual(ws[1].limit, 35)
-        XCTAssertEqual(ws[1].times, 2)
+        XCTAssertEqual(ws[1].report?.kind, .police)
     }
 
     private func spot(_ k: RoadWarning.Kind, _ at: Double, limit: Int? = 35) -> RoadWarning {
@@ -113,13 +74,14 @@ final class SlowDownSpotsTests: XCTestCase {
         XCTAssertEqual(MapSigns.visible(ws + [spot(.stop, 400)], traveled_m: 0, laneStage: true).map(\.kind), [.policeSeen])
     }
 
-    func testWordsNeverSayPoliceAreThereNow() {
+    func testPoliceAreSaidAsAReportWithItsAge() {
         var w = spot(.policeSeen, 400)
-        w.times = 1; w.reportedAt = ago(25 * 60)
-        XCTAssertEqual(RoadWarningAnnouncer.text(w, distance_m: 402), "Past police spot in a quarter mile. Limit 35")
+        w.report = police(point(400), 0)
+        w.report?.created = ago(4 * 60); w.report?.seen = ago(4 * 60)
+        XCTAssertEqual(RoadWarningAnnouncer.text(w, distance_m: 402), "Police reported in a quarter mile, not confirmed. Limit 35")
         let c = SlowDownCardText.make(w, distance_m: 402, speed_mps: 20, roadSpeed_mps: 29, margin: 5, now: now)
-        XCTAssertEqual(c.title, "Your police report")
-        XCTAssertEqual(c.note, "You, 25 min ago. Not shared.")
+        XCTAssertEqual(c.title, "Police reported")
+        XCTAssertEqual(c.note, "Reported 4 min ago · not confirmed")
         XCTAssertEqual(c.line, "Limit 35 · you're at 45")
         XCTAssertTrue(c.over)
         XCTAssertGreaterThan(c.progress, 0.3); XCTAssertLessThan(c.progress, 0.7)
