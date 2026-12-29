@@ -1,5 +1,6 @@
 import AppIntents
 import CoreLocation
+import LowbridgeGuidance
 import LowbridgePlaces
 import LowbridgeTripPlanner
 
@@ -68,6 +69,33 @@ struct StopNavigationIntent: AppIntent {
     }
 }
 
+/// "Report police in Lowbridge": the hands-free way to file a road report. It does not open the app or need a look.
+enum ReportChoice: String, AppEnum {
+    case police, crash, hazard, closed, construction
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Road report"
+    static var caseDisplayRepresentations: [ReportChoice: DisplayRepresentation] = [
+        .police: "police", .crash: "a crash", .hazard: "a hazard", .closed: "a closed road", .construction: "construction",
+    ]
+    var kind: ReportKind { ReportKind(rawValue: rawValue) ?? .hazard }
+}
+
+struct ReportIntent: AppIntent {
+    static var title: LocalizedStringResource = "Report on the road"
+    static var description = IntentDescription("Reports police, a crash, a hazard, a closed road or construction where you are.")
+    static var openAppWhenRun = false
+    @Parameter(title: "What", requestValueDialog: "What do you see?") var what: ReportChoice
+    static var parameterSummary: some ParameterSummary { Summary("Report \(\.$what)") }
+    /// Siri has been listening for a few seconds by the time this runs: the report goes where the car was before that.
+    static let heard_s = 5.0
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        let model = RouteModel.shared, kind = what.kind
+        let said = !ReportStore.offered(kind, country: model.country) ? "That report isn't offered here."
+            : model.report(kind, at: Date(timeIntervalSinceNow: -Self.heard_s)) != nil ? "\(kind.title) reported."
+            : "Open Lowbridge and start a drive first. I don't have your position."
+        return .result(dialog: IntentDialog(stringLiteral: said))
+    }
+}
+
 /// The phrases Siri knows without any setup. Each has to name the app.
 struct LowbridgeShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
@@ -88,6 +116,10 @@ struct LowbridgeShortcuts: AppShortcutsProvider {
             "Stop navigation in \(.applicationName)", "Stop navigation with \(.applicationName)", "End navigation in \(.applicationName)",
             "Stop navigating with \(.applicationName)", "Stop \(.applicationName) navigation",
         ], shortTitle: "Stop navigation", systemImageName: "xmark.circle.fill")
+        AppShortcut(intent: ReportIntent(), phrases: [
+            "Report \(\.$what) in \(.applicationName)", "Report \(\.$what) with \(.applicationName)",
+            "Report something in \(.applicationName)", "Report on the road with \(.applicationName)",
+        ], shortTitle: "Report", systemImageName: "exclamationmark.bubble.fill")
     }
 }
 

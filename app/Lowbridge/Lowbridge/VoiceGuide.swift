@@ -50,6 +50,7 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         atKnownTurn = known.contains(VoicePrompt.spokenStep(maneuvers, from: step))
         guard let c = coaching else { if let p = plan { speak(p.text, audible: p.audible, d: d) }; return }
         let now = Date().timeIntervalSinceReferenceDate, said = VoicePrompt.spokenStep(maneuvers, from: step)
+        coach.metric = prompter.metric
         coach.follow(route: route, now: now, moments: c.moments())
         let out = coach.update(traveled_m: c.traveled_m, speed_mps: c.speed_mps, now: now, speaking: synth.isSpeaking || player.sounding, plan: plan, planStep: said,
                                arrival: maneuvers[said].type.hasPrefix("arrive"), step: step, offset_m: c.offset_m, lanesToMove: c.lanesToMove)
@@ -110,6 +111,8 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
 
     /// LB-065: the one-sentence read-back of a voice plan. Honors the mute like every prompt (and is printed either way, so a
     /// muted run shows what would have been said). Returns whether it was spoken.
+    var speaking: Bool { synth.isSpeaking || player.sounding }
+
     @discardableResult func readBack(_ text: String) -> Bool {
         print("VOICE_READBACK muted=\(muted ? 1 : 0): \(text)")
         fflush(stdout)

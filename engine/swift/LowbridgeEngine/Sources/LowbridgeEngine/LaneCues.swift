@@ -125,3 +125,18 @@ private func lanesBefore(_ g: Graph, _ pieces: [(e: Int, pts: [LL], part: Double
     let n = marked.isEmpty ? g.lanesTag(p) : marked.filter { $0 == 0 || $0 & 0x0401 != 0 }.count
     return n > 0 ? n : nil
 }
+
+/// A lane that leaves or ends on a moment's own side inside its window: the advice starts only past it, so "right lane from
+/// 0.5 mi" is never said over a right lane that the driver is being warned out of.
+func startAfterTraps(_ moments: [LaneMoment], _ mans: [Maneuver], _ traps: [LaneTrap]) -> [LaneMoment] {
+    moments.map { moment in
+        let at = mans[..<moment.maneuver_index].reduce(0) { $0 + $1.distance_m }
+        let clear = traps.filter { $0.side == moment.side && $0.distance_m < at }.map { at - $0.distance_m }.min() ?? .infinity
+        guard clear < moment.start_before_m else { return moment }
+        var out = moment
+        out.start_before_m = (clear / 10).rounded(.down) * 10
+        out.lanes_from_m = out.lanes_from_m.map { min($0, out.start_before_m) }
+        out.phrase = "\(lanePhrase(out.target_lanes, of: out.lane_count)) from \(distancePhrase(out.start_before_m))"
+        return out
+    }
+}

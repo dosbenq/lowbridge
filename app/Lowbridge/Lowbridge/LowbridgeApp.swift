@@ -199,14 +199,14 @@ extension MapScreen {
                         VStack(alignment: .trailing, spacing: 8) {
                             if model.nearParkingEnd && !model.arrivalSession.latched && model.standingStill { ParkingButton(model: model) }
                             if freeCamera { RecenterButton { recenterTick += 1; freeCamera = false } }
-                            if !model.arrivalSession.latched { PoliceReportButton(model: model) }
+                            if !model.arrivalSession.latched { ReportButton(model: model) }
                             GuidanceSoundButton(model: model)
                         }
                         .padding(.trailing, 12)
                     }
                     if model.freeDrive {
                         VStack(alignment: .trailing, spacing: 8) {
-                            PoliceReportButton(model: model)
+                            ReportButton(model: model)
                             FreeDriveButton(model: model)  // LB-046: while on, to end or mute it (it starts from the menu)
                         }
                         .padding(.trailing, 12)
@@ -286,6 +286,7 @@ extension MapScreen {
               onLocation: { NavBackground.shared.deliver($0, into: model) },  // LB-092: dropped while a simulated drive runs
               marker: model.positionMarker,
               driven_m: driven_m,
+              trail: walk.active || !model.navigating ? [] : model.drivenTrail,
               pen: pen.overlay, bottomCover: homeHeight,
               results: .init(coords: results.hits.map(\.coord), selected: results.selected, tint: results.kind?.tint ?? Theme.catTrip, version: results.version),
               onResult: { picker.clear(); results.select($0) },

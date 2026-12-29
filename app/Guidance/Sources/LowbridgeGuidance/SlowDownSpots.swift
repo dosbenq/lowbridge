@@ -1,9 +1,8 @@
 import Foundation
 import LowbridgeEngine
 
-// Where to slow down: speed cameras, drops in the posted limit, and spots where the driver themselves saw police before.
-// Lowbridge has no live police reports (no source it may use), so nothing here is ever a police car "ahead now": a saved
-// spot is the driver's own memory of a place, and is worded as one. Pure values, so `swift test` covers it.
+// Where to slow down: speed cameras, drops in the posted limit, and police that drivers reported (RoadReports.swift). A report
+// is always worded as a report, with its age and how many drivers said so: never as something the app knows. Pure values.
 
 extension RoadWarning.Kind {
     /// A place to be at the limit by. These get the distance card with a progress bar and the "Slow to" call.
@@ -14,79 +13,6 @@ extension RoadWarning.Kind {
     public var staysWithCards: Bool { isSlowDown || self == .railCrossing || self == .hazard }
     /// Frequent roadside signs that the map icons and the signal pill already show.
     var isMinorSign: Bool { self == .signals || self == .stop || self == .giveWay || self == .calming }
-}
-
-/// One tap of the police button: where the car was, which way it was heading, when.
-public struct PoliceReport: Codable, Equatable, Identifiable {
-    public var id = UUID()
-    public var lat: Double, lon: Double
-    public var course: Double?  // degrees from north; nil when the GPS had none
-    public var date: Date
-    public var otherSide = false
-}
-
-/// Saved reports at one place, seen driving one way.
-public struct PoliceSpot: Equatable {
-    public var location: GeoPoint
-    public var course: Double?
-    public var times: Int
-    public var last: Date
-    public var otherSide: Bool
-
-    public init(location: GeoPoint, course: Double?, times: Int, last: Date, otherSide: Bool) {
-        self.location = location; self.course = course; self.times = times; self.last = last; self.otherSide = otherSide
-    }
-}
-
-/// The driver's own reports. Kept on the phone only.
-public struct PoliceReports: Codable, Equatable {
-    public private(set) var all: [PoliceReport] = []
-    /// Police move on: after this long a saved spot says nothing.
-    public static let maxAge_s = 3600.0, max = 500
-    /// Reports this close, the same way and the same side, are one spot.
-    public static let sameSpot_m = 150.0, sameCourse_deg = 45.0
-    /// A report is not played back on the drive it was made on.
-    public static let quiet_s = 600.0
-
-    public init() {}
-
-    @discardableResult public mutating func add(at p: GeoPoint, course: Double?, now: Date) -> PoliceReport {
-        let r = PoliceReport(lat: p.latitude, lon: p.longitude, course: course, date: now)
-        all.removeAll { now.timeIntervalSince($0.date) > Self.maxAge_s }
-        all.append(r)
-        if all.count > Self.max { all.removeFirst(all.count - Self.max) }
-        return r
-    }
-
-    public mutating func setOtherSide(_ id: UUID, _ other: Bool) {
-        if let i = all.firstIndex(where: { $0.id == id }) { all[i].otherSide = other }
-    }
-    public mutating func remove(_ id: UUID) { all.removeAll { $0.id == id } }
-    public mutating func clear() { all = [] }
-
-    /// The places worth showing now, newest report first: old ones gone, the last ten minutes' left out.
-    public func spots(now: Date) -> [PoliceSpot] {
-        var out: [PoliceSpot] = []
-        for r in all.sorted(by: { $0.date > $1.date }) {
-            let age = now.timeIntervalSince(r.date)
-            guard age >= Self.quiet_s, age <= Self.maxAge_s else { continue }
-            let p = GeoPoint(latitude: r.lat, longitude: r.lon)
-            if let i = out.firstIndex(where: {
-                $0.otherSide == r.otherSide && RouteTracker.meters($0.location, p) <= Self.sameSpot_m && Geo.sameWay($0.course, r.course, within: Self.sameCourse_deg)
-            }) {
-                out[i].times += 1
-            } else {
-                out.append(PoliceSpot(location: p, course: r.course, times: 1, last: r.date, otherSide: r.otherSide))
-            }
-        }
-        return out
-    }
-
-    public static func load(_ url: URL) -> PoliceReports {
-        guard let d = try? Data(contentsOf: url), let r = try? JSONDecoder().decode(PoliceReports.self, from: d) else { return PoliceReports() }
-        return r
-    }
-    public func save(_ url: URL) throws { try JSONEncoder().encode(self).write(to: url, options: .atomic) }
 }
 
 enum Geo {
@@ -118,34 +44,34 @@ public enum SlowDown {
     /// more than this much road of unknown limit before it.
     public static let drop_mph = 10, drop_kmh = 20, dropLength_m = 100.0, dropGap_m = 150.0
 
-    /// Where the route passes each saved spot heading the way it was seen.
-    public static func police(_ spots: [PoliceSpot], line: [GeoPoint]) -> [RoadWarning] {
-        spots.compactMap { s in
+    /// Where the route passes each report heading the way it was made.
+    public static func reports(_ reports: [RoadReport], line: [GeoPoint]) -> [RoadWarning] {
+        reports.compactMap { r in
             var best = onRoute_m, at: Double?, d = 0.0
             for i in line.indices.dropFirst() {
                 let a = line[i - 1], b = line[i], len = RouteTracker.meters(a, b)
                 defer { d += len }
-                guard len > 0, Geo.sameWay(s.course, Geo.bearing(a, b), within: PoliceReports.sameCourse_deg) else { continue }
-                let n = Geo.nearest(s.location, a, b)
+                guard len > 0, Geo.sameWay(r.course, Geo.bearing(a, b), within: ReportRules.sameCourse_deg) else { continue }
+                let n = Geo.nearest(r.location, a, b)
                 if n.off <= best { best = n.off; at = d + n.t * len }
             }
-            return at.map { warning(s, at_m: $0) }
+            return at.map { warning(r, at_m: $0) }
         }
     }
 
-    /// Free drive has no route: a spot counts when it is nearly dead ahead, close to the line the car is on, and was seen
+    /// Free drive has no route: a report counts when it is nearly dead ahead, close to the line the car is on, and was made
     /// heading this way.
-    public static func police(_ spots: [PoliceSpot], from here: GeoPoint, course: Double) -> [RoadWarning] {
-        spots.compactMap { s in
-            let d = RouteTracker.meters(here, s.location), off = Geo.turn(course, Geo.bearing(here, s.location))
-            guard d <= 1200, off <= 25, d * sin(off * .pi / 180) <= 30, Geo.sameWay(s.course, course, within: PoliceReports.sameCourse_deg) else { return nil }
-            return warning(s, at_m: d)
+    public static func reports(_ reports: [RoadReport], from here: GeoPoint, course: Double) -> [RoadWarning] {
+        reports.compactMap { r in
+            let d = RouteTracker.meters(here, r.location), off = Geo.turn(course, Geo.bearing(here, r.location))
+            guard d <= 1200, off <= 25, d * sin(off * .pi / 180) <= 30, Geo.sameWay(r.course, course, within: ReportRules.sameCourse_deg) else { return nil }
+            return warning(r, at_m: d)
         }
     }
 
-    static func warning(_ s: PoliceSpot, at_m: Double) -> RoadWarning {
-        var w = RoadWarning(kind: .policeSeen, at_m: at_m, location: s.location)
-        w.times = s.times; w.reportedAt = s.last; w.otherSide = s.otherSide
+    static func warning(_ r: RoadReport, at_m: Double) -> RoadWarning {
+        var w = RoadWarning(kind: r.kind == .police ? .policeSeen : .roadReport, at_m: at_m, location: r.location)
+        w.report = r; w.detail = r.kind.title; w.key = "report:" + r.id
         return w
     }
 
@@ -214,17 +140,10 @@ public struct SlowDownCardText: Equatable {
         var title = "Speed camera", note: String?
         if w.kind == .speedDrop { title = "Limit drops to \(w.limit ?? 0)"; if !over { line = nil } }
         if w.kind == .policeSeen {
-            title = "Your police report"
-            let when = w.reportedAt.map { ago($0, now: now) } ?? ""
-            note = "You, \(when). Not shared."
-            if w.otherSide { note = "Other side of the road. " + (note ?? "") }
+            title = "Police reported"
+            note = w.report.map { ReportText.status($0, now: now) }
         }
         let run = RoadWarnings.lookahead_m(speed_mps: roadSpeed_mps, kind: w.kind)
         return SlowDownCardText(title: title, line: line, note: note, over: over, progress: min(max(1 - distance_m / run, 0), 1))
-    }
-
-    public static func ago(_ date: Date, now: Date) -> String {
-        let min = Int(max(now.timeIntervalSince(date), 0) / 60)
-        return min < 1 ? "just now" : "\(min) min ago"
     }
 }

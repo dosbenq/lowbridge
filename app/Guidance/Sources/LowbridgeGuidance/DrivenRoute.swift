@@ -20,6 +20,22 @@ public struct DrivenRoute: Equatable, Sendable {
         return (along_m / step).rounded(.down) * step
     }
 
+    /// The first `metres` of a line: what was driven of a route that is being replaced, kept on the map. Empty when nothing was.
+    public static func prefix(_ line: [GeoPoint], metres: Double) -> [GeoPoint] {
+        guard metres > 0, line.count > 1 else { return [] }
+        var out = [line[0]], left = metres
+        for (a, b) in zip(line, line.dropFirst()) {
+            let d = RouteTracker.meters(a, b)
+            if d >= left {
+                let t = d > 0 ? left / d : 0
+                out.append(GeoPoint(latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: a.longitude + (b.longitude - a.longitude) * t))
+                return out
+            }
+            out.append(b); left -= d
+        }
+        return out
+    }
+
     /// The parts of the line to draw (shares of its length), divided at `share`: what is behind the car and what is ahead.
     public static func split(_ parts: [ClosedRange<Double>], at share: Double) -> (done: [ClosedRange<Double>], ahead: [ClosedRange<Double>]) {
         (parts.compactMap { $0.lowerBound < share ? $0.lowerBound...min($0.upperBound, share) : nil },

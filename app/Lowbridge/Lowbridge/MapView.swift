@@ -47,6 +47,7 @@ struct MapView: UIViewRepresentable {
         var onLocation: (CLLocation) -> Void = { _ in }
         var marker: PositionMarker?  // NAV-17: the dead-reckoned position, or a simulated GPX drive's
         var driven_m = 0.0  // metres of the line behind the car, drawn grey
+        var trail: [[CLLocationCoordinate2D]] = []  // driven on routes since replaced, grey too
         var pen = PenOverlay()  // PL-1: freehand sketch capture (SketchPen.swift)
         var bottomCover: CGFloat = 0  // the Home sheet's height: the first position fix is centred above it
         var results = ResultPins.Overlay()  // what a search found, as numbered pins
@@ -119,7 +120,7 @@ struct MapView: UIViewRepresentable {
         c.landmarks?.dark = c.night
         let old = c.route
         c.route = route
-        if old.version != route.version || old.times != route.times || old.driven_m != route.driven_m, let style = map.style { c.drawRoute(style) }
+        if old.version != route.version || old.times != route.times || old.driven_m != route.driven_m || old.trail.count != route.trail.count, let style = map.style { c.drawRoute(style) }
         if old.results.version != route.results.version, let style = map.style { ResultPins.draw(style, route.results) }
         if old.parking != route.parking, let style = map.style { ParkingLayer.draw(style, route.parking, dark: c.night) }
         if let i = route.results.selected, i != old.results.selected, route.results.coords.indices.contains(i) { c.reveal(map, route.results.coords[i]) }
@@ -288,7 +289,7 @@ struct MapView: UIViewRepresentable {
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
             RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments, pin: route.pin, slow: route.slow,
-                              cut: turnLanes.cut, times: route.times, dark: night, preview: route.preview, driven_m: route.driven_m)
+                              cut: turnLanes.cut, times: route.times, dark: night, preview: route.preview, driven_m: route.driven_m, trail: route.trail)
         }
 
         func mapView(_ map: MLNMapView, viewFor annotation: MLNAnnotation) -> MLNAnnotationView? {

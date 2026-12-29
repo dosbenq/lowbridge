@@ -2,12 +2,13 @@ import Foundation
 import LowbridgeEngine
 
 /// Upcoming road warnings (LB-041): stops, signals, rail crossings, school zones, hazards, legal speed cameras, drops in
-/// the posted limit, the driver's own police spots (SlowDownSpots.swift) and the vehicle's limits, read from the route (route.md `road_features`, `speed_limits` and `warnings`). Pure functions of
+/// the posted limit, drivers' reports (RoadReports.swift) and the vehicle's limits, read from the route (route.md `road_features`, `speed_limits` and `warnings`). Pure functions of
 /// plain values; the app's chip and the spoken alerts only show or say what these return.
 public struct RoadWarning: Equatable, Identifiable {
     public enum Kind: String, CaseIterable {
         case stop, giveWay, signals, railCrossing, calming, hazard, speedCamera, schoolZone
         case speedDrop, policeSeen
+        case roadReport  // a crash, hazard, closure or roadwork that drivers reported (police are `policeSeen`)
         case height, width, length, weight, axleLoad
         case curve  // free drive (LB-046): a bend the car takes faster than its advisory speed; `value` is that speed (m/s), `detail` the side
         public var isLimit: Bool { [.height, .width, .length, .weight, .axleLoad].contains(self) }
@@ -29,9 +30,7 @@ public struct RoadWarning: Equatable, Identifiable {
     public var road = ""             // avoided limits: the road the route went around
     public var limit: Int?           // the posted limit at a slow-down spot, as posted; nil where unknown
     public var limitUnit: String?
-    public var reportedAt: Date?     // police spot: the driver's latest report there
-    public var times = 0             // police spot: how many of their reports
-    public var otherSide = false     // police spot: across the road
+    public var report: RoadReport?   // what drivers said (RoadReports.swift)
     public var key: String?          // free drive: where it is on the ground, when `location` is not known (a curve, a limit)
     public var id: String { "\(kind.rawValue)@\(Int(at_m.rounded()))" }
     /// Where on the ground: survives a reroute, so a warning is spoken once per place.
@@ -52,7 +51,7 @@ public enum RoadWarnings {
 
     /// Every warning on `route`, in route order. `cameras`: speed cameras allowed and wanted here (`SpeedCameraAlerts.enabled`).
     /// `vehicle`: the profile sent with the request (nil for a car, which gets no limits from the engine either).
-    public static func all(route: Route, vehicle: Vehicle?, cameras: Bool, police: [PoliceSpot] = [], listed: [ListedCamera] = []) -> [RoadWarning] {
+    public static func all(route: Route, vehicle: Vehicle?, cameras: Bool, reports: [RoadReport] = [], listed: [ListedCamera] = []) -> [RoadWarning] {
         var out: [RoadWarning] = []
         for f in route.road_features ?? [] {
             guard let kind = kind(f.type), kind != .speedCamera || cameras else { continue }
@@ -84,7 +83,7 @@ public enum RoadWarnings {
             out.append(a)
         }
         let limits = route.speed_limits ?? []
-        out += SlowDown.drops(limits, line: line) + SlowDown.police(police, line: line)
+        out += SlowDown.drops(limits, line: line) + SlowDown.reports(reports, line: line)
         if cameras { out += CameraList.along(listed, line: line) }
         for i in out.indices where out[i].kind.isEnforcement {
             if let l = SlowDown.limit(at: out[i].at_m, limits) ?? SlowDown.taggedLimit(out[i].detail) { out[i].limit = l.0; out[i].limitUnit = l.1 }

@@ -950,8 +950,8 @@ final class DrivingScreenshots: LowbridgeUITestCase {
     func testSlowDownCardsDay() { slowDown("light") }
     func testSlowDownCardsNight() { slowDown("dark") }
 
-    /// The camera and police-spot cards on a driving screen, and the police button's note. The two spots are made up for the
-    /// picture (`-uiSlowDown`).
+    /// The camera and police-report cards on a driving screen, and the report picker. The camera and the report are made up
+    /// for the picture (`-uiSlowDown`).
     private func slowDown(_ appearance: String) {
         launch(["-route", Self.exit4a, "-simDrive", "1", "-simSpeed", "1", "-driverLevel", "proficient", "-uiSlowDown", "500,1300",
                 "-uiAppearance", appearance, "-uiHideSimControls", "YES"], realMap: true)
@@ -971,12 +971,12 @@ final class DrivingScreenshots: LowbridgeUITestCase {
             let title = String((cardLabel() ?? "").prefix { $0 != "." })
             _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in cardLabel()?.hasPrefix(title) != true }, object: nil)], timeout: 120)
         }
-        let button = app.buttons["police-report"]
-        XCTAssertTrue(button.exists, "no police button")
-        button.tap()
-        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5), "no note after saving a spot")
-        picture("3-saved")
-        app.buttons["Undo"].tap()
+        XCTAssertTrue(app.buttons["road-report"].exists, "no report button")
+        app.terminate()
+        launch(["-route", Self.exit4a, "-simDrive", "1", "-simSpeed", "1", "-driverLevel", "proficient", "-uiReportPicker", "YES",
+                "-uiAppearance", appearance, "-uiHideSimControls", "YES"], realMap: true)
+        XCTAssertTrue(app.staticTexts["What do you see?"].waitForExistence(timeout: 120), "no report picker")
+        picture("3-picker")
     }
 
     private static func word(_ key: String, _ status: String) -> String? {

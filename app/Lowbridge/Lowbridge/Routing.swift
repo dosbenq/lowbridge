@@ -100,7 +100,12 @@ final class RouteModel {
     @ObservationIgnored private var carFix: CLLocation?  // the newest fix, navigating or not
     @ObservationIgnored var latestFix: CLLocation?  // the newest fix guidance has seen, for work that took a while
     // Live guidance (LB-027): `progress` changes on every fix while navigating.
-    private(set) var navigating = false { didSet { DepartureOverride.shared.suspended = navigating } }  // NAV-22: a drive leaves now
+    private(set) var navigating = false {
+        didSet {
+            DepartureOverride.shared.suspended = navigating  // NAV-22: a drive leaves now
+            if !navigating { drivenTrail = [] }  // the drive is over: nothing of it stays grey
+        }
+    }
     var progress: GuidanceProgress? {
         didSet {
             if let p = progress { driven.note(routeID: routeID, along_m: p.along_m, offset_m: p.offset_m) }
@@ -108,6 +113,8 @@ final class RouteModel {
         }
     }
     private var driven = DrivenRoute()  // what the map draws grey
+    /// What was driven of the routes this drive has left behind (a reroute, a new stop): stays grey on the map.
+    @ObservationIgnored private(set) var drivenTrail: [[CLLocationCoordinate2D]] = []
     /// Metres of the route line already driven; 0 when not guiding.
     var drivenDrawn_m: Double { navigating ? driven.drawn(routeID: routeID, points: line.count) : 0 }
     /// Which way the car faces at the start of a drive is not known until it has moved (app/Guidance `SetOff`).
@@ -285,11 +292,11 @@ final class RouteModel {
     func handle(_ loc: CLLocation) {
         let t0 = CACurrentMediaTime()
         setHere(loc.coordinate)
-        PoliceReportStore.shared.note(loc)
+        ReportStore.shared.note(loc)
         if loc.course >= 0 { heading = loc.course }
         carFix = loc
         if !positioning.approximate { arrivalSession.watchCar(loc, model: self) }  // parking saved by itself; also just after the drive
-        guard navigating else { freeDriveFix(loc); return }
+        guard navigating else { freeDriveFix(loc); reportsTick(loc); return }
         latestFix = loc
         guard let m = tracker?.update(GPSFix(loc), accuracy_m: loc.horizontalAccuracy) else { publishBadge(loc, graph: nil); return }
         DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: tracker?.matcher?.graph)  // LB-048: the turn actually taken (keyed by OSM ids, so any graph)
@@ -308,6 +315,7 @@ final class RouteModel {
         DriveActivity.shared.sync(self)  // the Lock Screen and the Dynamic Island
         TripResume.shared.note(self, loc: loc, cells: cellEngine != nil, stopsReached: stopsReached)  // NAV-14: saved for a kill or crash
         announceRoadWarning(speed_mps: loc.speed)  // LB-041: spoken road warnings, never over a turn prompt
+        reportsTick(loc)
         if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
             ahead = ahead ?? AheadGuidance(graph: g)
             ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road,
@@ -431,6 +439,8 @@ final class RouteModel {
 
     func setRoute(_ r: Route) {
         dropFasterRoute()  // it was a way out of the route being replaced
+        let behind = DrivenRoute.prefix(line.map(GeoPoint.init), metres: drivenDrawn_m)  // of the old line, before it goes
+        if behind.count > 1 { drivenTrail.append(behind.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }) }
         route = r
         estimator.traffic = TrafficDelay(route: r, requestedAt: Date().timeIntervalSince1970, expiresAt: trafficExpires)?.hook()  // LB-053 hook: the live delay still ahead, until its max-age ends (NAV-23b)
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }

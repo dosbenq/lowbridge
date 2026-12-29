@@ -166,7 +166,9 @@ struct ManeuverCard: View {
                 .foregroundStyle(Theme.driveGlow.color).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.rerouting ? new : "Off the route").font(Theme.Text.turnRoad)
-                if !model.rerouting { Text("Head back to the line on the map.").font(Theme.Text.cue) }
+                if !model.rerouting {  // after a failed reroute the old line is not the advice: the reason is shown below
+                    Text(model.rerouteError == nil ? "Head back to the line on the map." : "No new route yet. Drive on safely; I'll try again.").font(Theme.Text.cue)
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -309,19 +311,32 @@ struct ManeuverCard: View {
     }
 
     /// "Then ↰ Left on Oak Street · 0.6 mi later": violet when it comes so soon that both turns have to be planned together, quiet
-    /// when there is time.
+    /// when there is time. When that does not fit on one line, the turn's words get the whole width and how much later goes under them,
+    /// rather than a road name broken in two beside the distance.
     private func then(_ t: NextTurns.Then, _ n: Maneuver) -> some View {
         let gap = t.rightAway ? "right after" : "\(RoutePanel.distance(t.gap_m)) later"
         let fill = t.close ? Theme.thenFill.color : Color.white.opacity(0.1)
-        return HStack(spacing: 8) {
-            Text("Then").fontWeight(.bold).lineLimit(1).fixedSize()  // never gives up room: a long road name squeezed it to "T…"
-            Image(systemName: n.symbol).frame(width: 24)
-            Text(t.words).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true).layoutPriority(1)  // a long name takes a second line
-            Spacer(minLength: 0)
-            Text(gap).font(Theme.Text.thenGap).monospacedDigit().lineLimit(1).fixedSize().opacity(0.85)
+        let lead = Text("Then").fontWeight(.bold).lineLimit(1).fixedSize()  // never gives up room: a long road name squeezed it to "T…"
+        let arrow = Image(systemName: n.symbol).frame(width: 24)
+        let later = Text(gap).font(Theme.Text.thenGap).monospacedDigit().lineLimit(1).fixedSize().opacity(0.85)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                lead; arrow
+                Text(t.words).lineLimit(1)
+                Spacer(minLength: 8)
+                later
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                lead; arrow
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(NextTurns.wrapping(t.words)).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+                    later
+                }
+                Spacer(minLength: 0)
+            }
         }
         .font(Theme.Text.cue).foregroundStyle(.white)
-        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 38)
+        .padding(.horizontal, 12).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 38)
         .background(fill, in: .rect(cornerRadius: 12))
         .accessibilityElement(children: .ignore).accessibilityLabel("Then \(n.instruction), \(gap)").accessibilityIdentifier("then-turn")
     }

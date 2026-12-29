@@ -104,6 +104,8 @@ public enum VoicePrompt {
             let say = letters + " " + g[1]! + (g[2].map { " " + dirs[$0]! } ?? "")
             out.replaceSubrange(Range(m.range, in: out)!, with: say)
         }
+        // "Mass Pike W", "US-90 Business E": a letter at the end of such a name is its direction. Not "County Highway E", which is a name
+        while let r = out.range(of: #"(?<=\b(Business|Pike|Parkway|Expressway|Turnpike|Freeway) )[NSEW](?=$|[,.]| (and|toward|for|then)\b)"#, options: .regularExpression) { out.replaceSubrange(r, with: dirs[String(out[r])]!) }
         if let r = out.range(of: #"(?<=[Ee]xit )(\d+)([A-Z])-([A-Z])\b"#, options: .regularExpression) {
             let parts = out[r].split(separator: "-"), n = parts[0]
             out.replaceSubrange(r, with: "\(n.dropLast()) \(n.last!) through \(parts[1])")
@@ -137,11 +139,30 @@ public enum VoicePrompt {
 
     static func lowered(_ s: String) -> String { s.prefix(1).lowercased() + s.dropFirst() }
 
+    /// "the I-85 / US-15 ramp" is the I-85 ramp.
+    static func oneRamp(_ s: String) -> String { s.replacingOccurrences(of: #"( the [^/,]+?)(?: / [^/,]+?)+ ramp\b"#, with: "$1 ramp", options: .regularExpression) }
+
+    /// "1 and a half miles", not "one point five miles".
+    static func halfMiles(_ s: String) -> String { s.replacingOccurrences(of: #"\b(\d+)\.5 miles\b"#, with: "$1 and a half miles", options: .regularExpression) }
+
+    /// For a new driver, who can hold one thing at a time: what follows ", then" is the way alone, without its lanes and signs, and once the
+    /// sign of an exit, ramp or split has been said (`again`) it is not read out again, unless it is all there is to tell the exit by:
+    /// "In 1 mile, take exit 67". The street behind ", then" is named when its own turn comes up.
+    static func plain(_ text: String, again: Bool) -> String {
+        guard ["In ", "Head ", "Continue "].contains(where: text.hasPrefix) else { return text }
+        func cut(_ s: String, _ marks: [String]) -> String { marks.compactMap { s.range(of: $0)?.lowerBound }.min().map { String(s[..<$0]) } ?? s }
+        let parts = halfMiles(text).components(separatedBy: ", then ")
+        var head = parts[0]
+        if again, text.hasPrefix("In ") { head = cut(cut(head, [" toward "]), head.range(of: #"\bexit \d"#, options: .regularExpression) != nil ? [" for "] : []) }
+        guard parts.count > 1 else { return head }
+        let way = cut(parts[1].replacingOccurrences(of: #"\buse the [^,]*? lanes?( from the (left|right))? to "#, with: "", options: .regularExpression), [" for ", " toward ", " onto ", " to stay on "])
+        return head + ", then " + way
+    }
+
     /// A sign can list four names; a driver can take in two, and "slash" is not a word on the road: "toward Santa Monica and
     /// Sacramento", "onto I-395 S". For speech only; the card keeps the whole list.
     public static func brief(_ instruction: String) -> String {
-        // "the I-85 / US-15 ramp" is the I-85 ramp.
-        let line = instruction.replacingOccurrences(of: #"( the [^/,]+?)(?: / [^/,]+?)+ ramp\b"#, with: "$1 ramp", options: .regularExpression)
+        let line = oneRamp(instruction)
         let markers = [" onto ", " stay on ", " for ", " toward "]
         let cuts = markers.compactMap { line.range(of: $0) }.sorted { $0.lowerBound < $1.lowerBound }
         guard let first = cuts.first else { return line }

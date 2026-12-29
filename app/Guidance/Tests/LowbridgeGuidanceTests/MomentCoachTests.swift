@@ -35,8 +35,8 @@ final class MomentCoachTests: XCTestCase {
         let s = drive([moment(.turn, .right, .light)], stopAt: 990)
         XCTAssertEqual(beats(s), ["ready", "look", "standing", "moving", "onTrack"])
         XCTAssertEqual(s.map(\.cue?.sound), [.ready, .lookRight, nil, .lookRight, .onTrack])
-        XCTAssertEqual(s[0].d / 11, 9, accuracy: 1.1); XCTAssertEqual(s[1].d / 11, 5, accuracy: 1.1)
-        XCTAssertEqual(s[1].cue?.line, "People first. Then cars from the left.")
+        XCTAssertEqual(s[0].d / 11, 9.5, accuracy: 1.1); XCTAssertEqual(s[1].d / 11, 5, accuracy: 1.1)
+        XCTAssertEqual(s[1].cue?.line, "Watch for people crossing, then cars from the left.")
         XCTAssertNil(s[3].cue?.line)                       // moving off: sounds only
         XCTAssertLessThan(s[4].d, -25)                     // nothing in the turn itself
         XCTAssertEqual(s[0].card, .act(.signalRight, title: "Signal right", note: "Slow down"))
@@ -68,13 +68,69 @@ final class MomentCoachTests: XCTestCase {
         let late = drive([moment(.turn, .left)], plans: [(at: ready_m - 22, text: "In 800 feet, turn right onto Elm Street", step: 2, arrival: false)])
         XCTAssertTrue(late.compactMap(\.plan).isEmpty)
         let arrival = drive([moment(.turn, .left)], plans: [(at: ready_m - 22, text: "You have arrived", step: 2, arrival: true)])
-        XCTAssertEqual(arrival.compactMap(\.plan), ["You have arrived"])
+        XCTAssertEqual(arrival.compactMap(\.plan), ["You have arrived. Signal before you pull over."])
     }
 
     func testTwoTurnsCloseTogetherStillSayWhichWay() {
         let s = drive([moment(.turn, .left, at: 1000, step: 1), moment(.turn, .right, at: 1035, step: 2)])
         let lines = s.compactMap(\.cue?.line)
-        XCTAssertTrue(lines.contains { $0.hasPrefix("Turn left") }, "\(lines)"); XCTAssertTrue(lines.contains { $0.hasPrefix("Turn right.") }, "\(lines)")
+        XCTAssertTrue(lines[0].contains("turn left, then turn right."), "\(lines)"); XCTAssertTrue(lines.contains { $0.hasPrefix("Turn right.") }, "\(lines)")
+    }
+
+    /// Two that come at once are told together before the first, and the second still says its way.
+    func testTwoTurnsCloseTogetherAreToldTogether() {
+        let s = drive([moment(.turn, .left, at: 1000, step: 1), moment(.turn, .left, at: 1070, step: 2)])
+        XCTAssertEqual(s.first?.cue?.line, "In 400 feet, turn left, then turn left again. Signal, and slow down.")
+        let apart = drive([moment(.turn, .left, at: 1000, step: 1), moment(.turn, .left, at: 1150, step: 2)])
+        XCTAssertFalse(apart.first?.cue?.line?.contains("then") ?? true)
+    }
+
+    /// The street is named at the turn, unless the prompt before it has just named it.
+    func testTheStreetIsNamedOnce() {
+        var m = moment(.turn, .left); m.onto = "Main Street"
+        XCTAssertTrue(drive([m]).first!.cue!.line!.contains("turn left onto Main Street."))
+        let named = drive([m], plans: [(at: 760, text: "In 800 feet, turn left onto Main Street", step: 1, arrival: false)])
+        XCTAssertFalse(named.first { $0.cue?.beat == .ready }!.cue!.line!.contains("Main Street"))
+        XCTAssertEqual(drive([m], plans: [(at: 100, text: "In 1.5 miles, turn left onto Main Street", step: 1, arrival: false)]).first?.plan, "In 1 and a half miles, turn left onto Main Street")
+        let longAgo = drive([m], plans: [(at: 100, text: "In half a mile, turn left onto Main Street", step: 1, arrival: false)])
+        XCTAssertTrue(longAgo.first { $0.cue?.beat == .ready }!.cue!.line!.contains("Main Street"))
+    }
+
+    /// "Get ready" is over before "look" is due, however long the street's name is.
+    func testALongLineStartsSoonerAndLeavesRoomForWhereToLook() {
+        var m = moment(.turn, .right, .light); m.onto = "West Lake Sammamish Parkway Southeast"
+        for v in [6.0, 11, 18, 24] {
+            let s = drive([m], speed: v)
+            XCTAssertEqual(beats(s).prefix(2), ["ready", "look"], "\(v)")
+            XCTAssertGreaterThan(s[1].d / v, 3.4, "\(v)")
+        }
+    }
+
+    /// The same lesson is said whole three times on a drive, then in its short form. The card keeps its words.
+    func testWordsGetShorterAsTheDriveGoesOn() {
+        let turns = (1...5).map { moment(.turn, .right, at: Double($0) * 1000, step: $0) }
+        let s = drive(turns, length: 5200), looks = s.compactMap(\.cue).filter { $0.beat == .look }
+        XCTAssertEqual(looks.count, 5)
+        XCTAssertEqual(looks[2].line, "Watch for people crossing, then cars from the left."); XCTAssertEqual(looks[3].line, "People, then cars from the left.")
+        XCTAssertEqual(looks[0].checks.map(\.label), looks[4].checks.map(\.label))
+        for l in looks { for k in l.checks { XCTAssertTrue(l.line!.contains(k.words)) } }  // the app lights a check when it hears its words
+        XCTAssertTrue(s.compactMap(\.cue).filter { $0.beat == .ready }.last!.line!.hasSuffix("turn right. Signal."))
+    }
+
+    /// Slowing down belongs on the ramp, not on the highway, and is said there only to a car that is still fast.
+    func testTheSpeedOfAnExitRampIsToldOnTheRamp() {
+        let fast = drive([moment(.exit, .right)], speed: 27, length: 1600)
+        XCTAssertEqual(fast.last?.cue?.line, CoachScript.rampSpeed); XCTAssertLessThan(fast.last!.d, -150)
+        XCTAssertNil(drive([moment(.exit, .right)], speed: 13, length: 1600).last?.cue?.line)
+        XCTAssertNil(drive([moment(.exit, .right), moment(.turn, .right, .light, at: 1330, step: 2)], speed: 27, length: 1300).last { $0.cue?.beat == .onTrack }?.cue?.line)  // no room
+    }
+
+    /// At the start of a drive the car is slow but soon will not be: a line that fits only at this speed would run into "look".
+    func testTheFirstTurnOfADriveGetsAShortLine() {
+        var c = MomentCoach(); c.level = .beginner
+        var m = moment(.turn, .left, at: 59); m.endOfRoad = true
+        c.follow(route: 1, now: 0, moments: [m])
+        XCTAssertEqual(c.update(traveled_m: 0, speed_mps: 5.4, now: 3, speaking: false).cue?.line, "Turn left. Signal, and slow down.")
     }
 
     func testStandingInALineOfCarsIsToldOnce() {
@@ -101,28 +157,28 @@ final class MomentCoachTests: XCTestCase {
 
     func testLaneMoveIsToldOnceThenWhereToLook() {
         let s = drive([], lanes: { $0 > 300 ? 1 : nil })
-        XCTAssertEqual(s.compactMap(\.cue?.line), ["Move one lane right.", "Mirror. Then over your shoulder."])
+        XCTAssertEqual(s.compactMap(\.cue?.line), ["Get ready to move one lane right. Signal first.", "Check your mirror, then look over your right shoulder."])
         XCTAssertEqual(s[1].cue?.sound, .lookRight)
     }
 
     /// A lane move right after "mirror, then over your shoulder" for the same side does not say the check again.
     func testALaneMoveJustAfterTheShoulderCheckDoesNotRepeatIt() {
         let same = drive([moment(.split, .right)], speed: 29, length: 1100, lanes: { $0 > 820 ? 1 : nil })
-        XCTAssertEqual(same.compactMap(\.cue?.line), ["Keep right at the split.", "Mirror. Then over your shoulder.", "Move one lane right."])
+        XCTAssertEqual(same.compactMap(\.cue?.line), ["The road splits ahead. Keep right.", "Check your mirror, then look over your right shoulder.", "Get ready to move one lane right. Signal first."])
         let other = drive([moment(.split, .right)], speed: 29, length: 1100, lanes: { $0 > 820 ? -1 : nil })
-        XCTAssertEqual(other.compactMap(\.cue?.line).suffix(2), ["Move one lane left.", "Mirror. Then over your shoulder."])
+        XCTAssertEqual(other.compactMap(\.cue?.line).suffix(2), ["Get ready to move one lane left. Signal first.", "Check your mirror, then look over your left shoulder."])
     }
 
     /// One place at a time: a left split right after a right-hand exit is not said, or shown, before the exit is behind the car.
     func testTheNextPlaceWaitsUntilTheOneBeforeItIsPassed() {
-        for (gap, words) in [(350.0, "Keep left at the split."), (150.0, "Keep left. Mirror. Then over your shoulder.")] {
+        for (gap, words) in [(350.0, "The road splits ahead. Keep left."), (150.0, "Keep left. Check your mirror, then look over your left shoulder.")] {
             let s = drive([moment(.exit, .right), moment(.split, .left, at: 1000 + gap, step: 2)], speed: 25, length: 1500)
-            XCTAssertEqual(s.compactMap(\.cue?.line).prefix(3), ["Your exit is next. Signal right.", "Mirror. Then over your shoulder.", words])
+            XCTAssertEqual(s.compactMap(\.cue?.line).prefix(3), ["Your exit is next. Signal right." + (gap < 250 ? " Then keep left." : ""), "Check your mirror, then look over your right shoulder.", words])
             for x in s where x.d > 1 { XCTAssertNotEqual(x.card, .act(.signalLeft, title: "Keep left", note: "The road splits")) }
             XCTAssertLessThanOrEqual(s.first { $0.cue?.line == words }!.d, 1)
         }
         let turns = drive([moment(.turn, .right), moment(.turn, .left, at: 1040, step: 2)], speed: 8, length: 1200)
-        XCTAssertEqual(turns.compactMap(\.cue?.line).last, "Turn left. Oncoming cars first. Then people.")
+        XCTAssertEqual(turns.compactMap(\.cue?.line).last, "Turn left. Watch for oncoming cars, then people crossing.")
     }
 
     func testADistancePromptForAPlaceAlreadyToldIsDropped() {
@@ -189,7 +245,7 @@ final class MomentCoachTests: XCTestCase {
     func testRoadWarningsKeepOutOfItsWay() {
         var c = MomentCoach(); c.level = .beginner
         c.follow(route: 1, now: 0, moments: [moment(.turn, .right)])
-        XCTAssertEqual(c.roomBefore(traveled_m: 1000 - 11 * 9 - 33, speed_mps: 11), 3, accuracy: 0.1)
+        XCTAssertEqual(c.roomBefore(traveled_m: 1000 - 11 * 9 - 33, speed_mps: 11), 1.95, accuracy: 0.1)  // this line takes 4 s, so it starts 10 s before the turn
         c.level = .newToUS
         XCTAssertEqual(c.roomBefore(traveled_m: 900, speed_mps: 11), .infinity)
         var a = RoadWarningAnnouncer(), sel = RoadWarnings.Selection()
