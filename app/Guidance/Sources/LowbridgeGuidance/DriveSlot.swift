@@ -29,13 +29,16 @@ public enum DriveSlot {
     }
 
     /// `lookUp`: the "Look for" line is in the header, so the turn is close and the light there needs no row of its own.
-    public static func pick(_ wanted: Set<Card>, toTurn_m: Double, speed_mps: Double, lookUp: Bool, offRoute: Bool) -> Shown {
+    /// `warningStays`: the road warning is one that keeps a line under a card (`RoadWarning.Kind.staysWithCards`); a minor
+    /// one waits, so that it cannot take the line from the weather.
+    public static func pick(_ wanted: Set<Card>, toTurn_m: Double, speed_mps: Double, lookUp: Bool, offRoute: Bool, warningStays: Bool = true) -> Shown {
         guard !offRoute else { return Shown() }
         var may = wanted
         if lookUp || toTurn_m <= max(offerClear_m, speed_mps * offerClear_s) { may.remove(.fasterRoute) }
         if lookUp { may.remove(.signal) }
         guard let card = may.min() else { return Shown() }
         let coachedOrLanes = card == .checks || card == .moveLanes || card == .coach
-        return Shown(card: card, line: coachedOrLanes ? may.intersection(lineCards).min() : nil)
+        let lines = may.intersection(warningStays ? lineCards : lineCards.subtracting([.warning]))
+        return Shown(card: card, line: coachedOrLanes ? lines.min() : nil)
     }
 }

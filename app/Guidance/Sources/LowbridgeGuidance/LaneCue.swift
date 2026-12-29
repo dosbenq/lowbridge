@@ -73,8 +73,10 @@ public struct LaneCue: Equatable {
     }
 
     private static func leaving(_ x: LaneTrap, ahead_m: Double, m: Maneuver, toStep_m d: Double, speed_mps: Double) -> LaneCue? {
-        // only lanes that leave before the turn: at the turn itself the lane line says where to be
-        guard ahead_m <= max(trapShow_m, speed_mps * trapShow_s), ahead_m < d - 15, x.count < x.lanes.count else { return nil }
+        // only lanes that leave before the turn: at the turn itself the lane line says where to be. Where the turn's own cue would
+        // send the driver into the lane that leaves first, the warning takes its place as soon as that cue would show.
+        let near = ahead_m <= max(trapShow_m, speed_mps * trapShow_s) || (d <= show_m && laneSide(m) == x.side)
+        guard near, ahead_m < d - 15, x.count < x.lanes.count else { return nil }
         let left = x.side == "left"
         let cells = x.lanes.indices.map { i in Cell(x.lanes[i], (left ? i < x.count : i >= x.lanes.count - x.count) ? .avoid : .also) }
         let which = x.count == 1 ? "the \(x.side) lane" : "the \(x.count) \(x.side) lanes"
@@ -87,6 +89,12 @@ public struct LaneCue: Equatable {
                        spoken: ends ? "\(which.prefix(1).uppercased() + which.dropFirst()) \(one ? "ends" : "end") ahead."
                                     : "Stay out of \(which). \(one ? "It turns" : "They turn") off ahead.",
                        key: "trap \(Int(x.distance_m)) \(x.side)", away_m: ahead_m, say_m: max(trapSay_m, speed_mps * trapSay_s))
+    }
+
+    /// The side the turn's lane cue points the driver to: the painted lanes' side, else the side from the rules of the road.
+    private static func laneSide(_ m: Maneuver) -> String? {
+        guard let g = m.lane_guidance else { return m.lane_advice?.side }
+        return VoicePrompt.lanes(g).flatMap { l in ["left", "right"].first { l.contains($0) } }
     }
 
     private static func sideOfTurn(_ m: Maneuver) -> String? {
@@ -109,6 +117,12 @@ public struct LaneCues {
             toEnd[i] = toEnd[i + 1] + RouteTracker.meters(GeoPoint(latitude: c[i][1], longitude: c[i][0]), GeoPoint(latitude: c[i + 1][1], longitude: c[i + 1][0]))
         }
         traps = (route.lane_traps ?? []).compactMap { t in toEnd.indices.contains(t.geometry_index) ? (t, toEnd[t.geometry_index]) : nil }
+    }
+
+    /// The sides with a lane that leaves or ends between the car and the turn `toStep_m` ahead: until it is past, neither the
+    /// voice nor the lane move may send the driver to that side.
+    public func trapSides(toStep_m d: Double, remaining_m: Double) -> Set<String> {
+        Set(traps.filter { let ahead = remaining_m - $0.toEnd_m; return ahead > -5 && ahead < d - 15 && $0.trap.count < $0.trap.lanes.count }.map(\.trap.side))
     }
 
     /// `step` and `toStep_m`: the next turn that is spoken about and the distance to it.

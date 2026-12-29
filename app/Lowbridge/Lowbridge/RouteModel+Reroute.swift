@@ -15,7 +15,7 @@ extension RouteModel {
     /// fix arrived; the logged time runs from then until the new route and its first progress are published.
     func reroute(from loc: CLLocation, road: RoadMatch?, since t0: Double) async {
         guard let d = destination else { return }
-        rerouting = true
+        rerouting = true; lostRoute = true
         dropFasterRoute()
         let bg = NavBackground.shared.beginTask("reroute"); NavBackground.shared.noteReroute()  // NAV-9: finish even if the app leaves the front now
         defer { rerouting = false; NavBackground.shared.endTask(bg) }
@@ -29,8 +29,10 @@ extension RouteModel {
         let heading = road?.bearing_deg ?? (loc.course >= 0 && loc.speed > 1 ? loc.course : nil)  // LB-034: no U-turn after a missed turn
         let via = remainingStops(passed: passed)  // original stop numbers (#121)
         var resp: RouteResponse?, joined: Engine?
+        let asked = seq  // a stop or destination chosen while this runs wins: its route must not be replaced by this one
         if cellEngine == nil {
             (resp, _) = await service.route(from, d, vehicle: vehicle.request, options: avoid.request, heading: heading, via: via, traffic: currentTraffic)
+            guard navigating, asked == seq else { return }
             // off the region's roads (over the state line): the graph cells answer
             if CellDirections.enabled, let code = resp?.error?.code, Self.beyondRegion.contains(code) { resp = nil } else if resp == nil { return }
         }
@@ -51,20 +53,26 @@ extension RouteModel {
             case .cancelled: return
             case .offline:
                 rerouteRetryAt = CACurrentMediaTime() + 10  // not on every fix
-                if stretch != nil { restFailed(.noConnection) } else { error = OfflineText.rerouteNeedsRoads }
+                if stretch != nil { restFailed(.noConnection) } else { rerouteFailed(OfflineText.rerouteNeedsRoads) }
                 return
             case .refused(let code, let message):
                 rerouteRetryAt = CACurrentMediaTime() + 10
-                if stretch != nil { restFailed(.refused) } else { error = CellDirections.message(code: code, message, from: (from.latitude, from.longitude), to: (d.latitude, d.longitude)) }
+                if stretch != nil { restFailed(.refused) } else { rerouteFailed(CellDirections.message(code: code, message, from: (from.latitude, from.longitude), to: (d.latitude, d.longitude))) }
                 return
             case .answer(let answer, let e):
                 resp = answer; joined = e
             }
         }
-        guard navigating, let resp, let r = resp.route else { return }
+        guard navigating, let resp else { return }
+        guard let r = resp.route else {
+            rerouteRetryAt = CACurrentMediaTime() + 10  // no route from here (a vehicle limit, say): not on every fix
+            rerouteFailed(Self.message(resp.error))
+            return
+        }
+        let mine = seq
         if let joined, joined !== cellEngine {
             await adopt(joined)
-            guard navigating else { return }
+            guard navigating, mine == seq else { return }
         }
         error = nil; rerouteRetryAt = 0
         seq += 1  // a route still being computed for the old origin must not replace this one
@@ -81,6 +89,8 @@ extension RouteModel {
         timing = String(format: "reroute %.0f ms (engine %.0f ms)", (CACurrentMediaTime() - t0) * 1000, resp.meta.compute_ms)
         print("REROUTE", timing!, "from", loc.coordinate.latitude, loc.coordinate.longitude)
     }
+
+    private func rerouteFailed(_ why: String) { error = why; rerouteError = why }
 
     /// Error codes that say the region graph does not have the roads for a request, rather than that no route exists.
     static let beyondRegion: Set<String> = ["out_of_region", "no_road_nearby", "no_route"]

@@ -2,8 +2,9 @@ import XCTest
 @testable import LowbridgeGuidance
 
 final class DriveSlotTests: XCTestCase {
-    private func pick(_ w: Set<DriveSlot.Card>, toTurn_m: Double = 2000, speed_mps: Double = 13, lookUp: Bool = false, offRoute: Bool = false) -> DriveSlot.Shown {
-        DriveSlot.pick(w, toTurn_m: toTurn_m, speed_mps: speed_mps, lookUp: lookUp, offRoute: offRoute)
+    private func pick(_ w: Set<DriveSlot.Card>, toTurn_m: Double = 2000, speed_mps: Double = 13, lookUp: Bool = false, offRoute: Bool = false,
+                      warningStays: Bool = true) -> DriveSlot.Shown {
+        DriveSlot.pick(w, toTurn_m: toTurn_m, speed_mps: speed_mps, lookUp: lookUp, offRoute: offRoute, warningStays: warningStays)
     }
 
     func testOneCardAndAWarningItWouldHide() {
@@ -11,6 +12,12 @@ final class DriveSlotTests: XCTestCase {
         XCTAssertEqual(pick([.checks, .warning]), .init(card: .checks, line: .warning))
         XCTAssertEqual(pick([.coach, .weather, .fasterRoute]), .init(card: .coach, line: .weather))
         XCTAssertEqual(pick([.slowDown, .warning]), .init(card: .slowDown), "two warnings: the first only")
+    }
+
+    func testAMinorWarningDoesNotStandUnderACard() {
+        XCTAssertEqual(pick([.coach, .warning], warningStays: false), .init(card: .coach))
+        XCTAssertEqual(pick([.coach, .warning, .weather], warningStays: false), .init(card: .coach, line: .weather))
+        XCTAssertEqual(pick([.warning], warningStays: false), .init(card: .warning), "with nothing above it, it has the card")
     }
 
     func testOffersWaitForAQuietStretch() {
