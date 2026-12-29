@@ -216,7 +216,7 @@ enum RoadWarningText {
         case .hazard: return w.detail.isEmpty ? "Hazard" : w.detail.replacingOccurrences(of: "_", with: " ").capitalized(with: nil)
         case .speedCamera: return "Speed camera" + (w.detail.isEmpty ? "" : " · \(w.detail)")
         case .speedDrop: return "Limit drops to \(w.limit ?? 0)"
-        case .policeSeen: return "Police seen before"
+        case .policeSeen: return "Your police report"
         case .schoolZone: return "School zone"
         case .height: return w.emphasis == .avoided ? "Low clearance avoided" : "Clearance \(v ?? "")"
         case .width: return w.emphasis == .avoided ? "Width limit avoided" : "Width limit \(v ?? "")"
@@ -567,7 +567,7 @@ struct RoadWarningSettingsSection: View {
         }
         if PoliceReportStore.offered(country) {
             Section("Police spots") {
-                Text("Tap Police while driving to save where you saw them. A later drive past that place, the same way, warns you as your own memory: Lowbridge has no live police reports. Kept on this phone only, for 180 days.")
+                Text("Tap Police while driving to note where you saw them. Passing there again, the same way, within an hour warns you. After that the note expires. Kept on this phone only: nobody else's reports are shown.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Button("Clear \(police.reports.all.count) saved spots", role: .destructive) { police.clear() }
                     .disabled(police.reports.all.isEmpty)

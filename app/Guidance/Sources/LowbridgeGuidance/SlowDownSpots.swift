@@ -39,7 +39,8 @@ public struct PoliceSpot: Equatable {
 /// The driver's own reports. Kept on the phone only.
 public struct PoliceReports: Codable, Equatable {
     public private(set) var all: [PoliceReport] = []
-    public static let maxAge_s = 180.0 * 86400, max = 500
+    /// Police move on: after this long a saved spot says nothing.
+    public static let maxAge_s = 3600.0, max = 500
     /// Reports this close, the same way and the same side, are one spot.
     public static let sameSpot_m = 150.0, sameCourse_deg = 45.0
     /// A report is not played back on the drive it was made on.
@@ -211,9 +212,9 @@ public struct SlowDownCardText: Equatable {
         var title = "Speed camera", note: String?
         if w.kind == .speedDrop { title = "Limit drops to \(w.limit ?? 0)"; if !over { line = nil } }
         if w.kind == .policeSeen {
-            title = "Police seen before"
+            title = "Your police report"
             let when = w.reportedAt.map { ago($0, now: now) } ?? ""
-            note = w.times > 1 ? "You, \(w.times) times, last \(when). Not live." : "You, \(when). Not live."
+            note = "You, \(when). Not shared."
             if w.otherSide { note = "Other side of the road. " + (note ?? "") }
         }
         let run = RoadWarnings.lookahead_m(speed_mps: roadSpeed_mps, kind: w.kind)
@@ -221,13 +222,7 @@ public struct SlowDownCardText: Equatable {
     }
 
     public static func ago(_ date: Date, now: Date) -> String {
-        let days = Int(max(now.timeIntervalSince(date), 0) / 86400)
-        switch days {
-        case 0: return "in the last day"
-        case 1: return "yesterday"
-        case 2..<14: return "\(days) days ago"
-        case 14..<60: return "\(days / 7) weeks ago"
-        default: return "\(days / 30) months ago"
-        }
+        let min = Int(max(now.timeIntervalSince(date), 0) / 60)
+        return min < 1 ? "just now" : "\(min) min ago"
     }
 }
