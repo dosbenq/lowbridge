@@ -110,7 +110,7 @@ public enum StopCategories {
         f("smoothie", "Smoothies", ["smoothie", "juice", "juice bar"], cuisine: ["juice", "smoothie"], name: ["smoothie", "smoothies", "juice"]),
     ]
 
-    /// Search-only travel categories (PL-6): rest areas and attractions for corridor stops. Not in `all` (the trip planner's closed
+    /// Search-only travel categories (PL-6): rest areas and attractions for corridor stops, and malls. Not in `all` (the trip planner's closed
     /// voice list, trip_request.md), but `resolve` and `category(id:)` know them, like `food`. They match OSM `tourism` / `amenity`
     /// tags and Overture places mapped to them; parks (`leisure`) are not in the index tags, so there is no park category.
     public static let travel: [StopCategory] = [
@@ -119,6 +119,8 @@ public enum StopCategories {
         StopCategory(id: "attraction", label: "Attraction", phrases: ["attraction", "tourist attraction", "sightseeing", "museum", "viewpoint", "scenic view", "zoo", "theme park"],
                      amenities: [], shops: [], cuisines: [],
                      tourisms: ["attraction", "museum", "viewpoint", "zoo", "theme_park", "aquarium", "gallery"]),
+        StopCategory(id: "mall", label: "Mall", phrases: ["mall", "shopping mall", "shopping center", "shopping centre"],
+                     amenities: [], shops: ["mall"], cuisines: [], tourisms: []),
     ]
 
     /// A food category; the name words default to its id-like phrase words (a single-word phrase is a name word).
@@ -150,13 +152,7 @@ public enum StopCategories {
     /// "durham station" and "starbucks" do not. A plural ("burgers", "restaurants", "sandwiches") and a generic word after a
     /// kind of food ("thai food", "mexican restaurant") resolve like the phrase itself (LB-079).
     public static func resolve(_ text: String) -> StopCategory? {
-        var t = normalise(text)
-        var changed = true
-        while changed && t.count > 1 {
-            changed = false
-            for f in leadingFiller where t.count > f.count && Array(t.prefix(f.count)) == f { t.removeFirst(f.count); changed = true; break }
-            for f in trailingFiller where t.count > f.count && Array(t.suffix(f.count)) == f { t.removeLast(f.count); changed = true; break }
-        }
+        let t = core(text)
         func lookup(_ w: [String]) -> StopCategory? {
             guard let last = w.last else { return nil }
             if let c = byPhrase[w.joined(separator: " ")] { return c }
@@ -171,6 +167,22 @@ public enum StopCategories {
             return c
         }
         return nil
+    }
+
+    /// "airport", "nearest airport", "airports near me". Airports are not a category: the search data has no tag to find them by,
+    /// so `PlaceFinder` lists them from the bundled places (`Landmarks.airports`).
+    static func asksForAirports(_ text: String) -> Bool { let t = core(text); return t == ["airport"] || t == ["airports"] }
+
+    /// The words of `text` without the filler around them ("nearest", "near me").
+    private static func core(_ text: String) -> [String] {
+        var t = normalise(text)
+        var changed = true
+        while changed && t.count > 1 {
+            changed = false
+            for f in leadingFiller where t.count > f.count && Array(t.prefix(f.count)) == f { t.removeFirst(f.count); changed = true; break }
+            for f in trailingFiller where t.count > f.count && Array(t.suffix(f.count)) == f { t.removeLast(f.count); changed = true; break }
+        }
+        return t
     }
 
     /// Lowercase ASCII words of `text` (what `resolve` matches on).

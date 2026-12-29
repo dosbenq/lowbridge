@@ -275,6 +275,7 @@ public final class PlaceFinder: @unchecked Sendable {
             // well-known places that are on the phone, with or without a connection
             if usesLandmarks(q), let table = landmarks?.now {
                 out = Landmarks.merge(table.matches(words, focus: q.focus, bbox: q.bbox), into: out, words: words)
+                if let f = q.focus, q.bbox == nil, StopCategories.asksForAirports(q.text) { out = Landmarks.lead(table.airports(near: f), into: out) }
             }
             // the text is the name of a city: the city first, unless it is a small far one that shares its name with something here
             func isListed(_ t: Gazetteer.Town) -> Bool {

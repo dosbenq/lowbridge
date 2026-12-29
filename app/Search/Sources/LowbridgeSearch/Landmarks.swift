@@ -155,6 +155,44 @@ public final class Landmarks: @unchecked Sendable {
         return Array(Set(lists.prefix(2).joined()))
     }
 
+    // MARK: airports
+
+    /// The airports a driver asking for "airport" means, within 250 km, best first. Nearness decides, but a small field has to be
+    /// much nearer than an airport with flights to come first, and only the name tells them apart: the table's fame does not
+    /// (Reagan National's is 1). Military fields and seaplane bases are left to a search by name.
+    func airports(near focus: Coordinate, limit: Int = 6) -> [SearchResult] {
+        func has(_ p: Place, _ words: [String]) -> Bool { words.contains { p.name.contains($0) } }
+        var found: [(cost: Double, distance: Double, index: Int)] = []
+        for (i, p) in places.enumerated() where p.kind == "aeroway=aerodrome" {
+            if has(p, ["Air Force", "Army", "Naval", "Marine Corp", "Joint Base", "Space Force", "Reserve Base", "Air Base", "Seaplane"]) { continue }
+            let d = SearchIndex.haversine(focus, p.location)
+            guard d <= 250_000 else { continue }
+            let major = p.fame >= 3 || has(p, ["International", "National"])
+            let small = p.fame < 2 || has(p, ["Municipal", "Executive", "County", "Airpark", "Air Park", "Airfield", "Memorial"])
+            found.append((d * (major ? 1 : small ? 3 : 1.5), d, i))
+        }
+        var names = Set<String>()   // one field mapped twice
+        return found.sorted { ($0.cost, $0.index) < ($1.cost, $1.index) }.filter { names.insert(places[$0.index].name).inserted }.prefix(limit).map { f in
+            let p = places[f.index], rank = 60 + 4 * p.fame
+            var r = SearchResult(id: Self.idBit | f.index, kind: .poi, name: p.name, context: p.town, location: p.location, distanceM: f.distance,
+                                 score: SearchIndex.score(text: 1, near: f.distance, rank: rank), osm: p.osm)
+            r.rank = rank
+            return r
+        }
+    }
+
+    /// `airports` first, then what the words found: not the same airport again, and not the gates, lounges and airline desks that
+    /// Overture files at one.
+    static func lead(_ airports: [SearchResult], into results: [SearchResult]) -> [SearchResult] {
+        airports + results.filter { r in
+            !airports.contains { a in
+                guard r.kind == .poi, r.id & idBit == 0 else { return r.id == a.id }
+                return r.osm == a.osm || (SearchIndex.haversine(r.location, a.location) < 3000
+                                          && (r.source == "overture" || SearchIndex.tokens(r.name) == SearchIndex.tokens(a.name)))
+            }
+        }
+    }
+
     // MARK: with what the search data found
 
     /// Puts `matches` into `results`. The search data's copy of a place replaces the one here (it has the place's tags), other
