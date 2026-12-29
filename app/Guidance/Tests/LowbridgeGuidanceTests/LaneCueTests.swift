@@ -76,6 +76,24 @@ final class LaneCueTests: XCTestCase {
         XCTAssertEqual(cue(try route(traps: trap(at: 850, kind: "ends"), trapAt: 850), travelled: 700)?.spoken, "The right lane ends ahead.")
     }
 
+    func testNothingSendsTheDriverIntoALaneThatLeavesBeforeTheTurn() throws {
+        let rightLane = """
+            {"lanes":[{"indications":["through"],"valid":false,"preferred":false,"active_indication":null},{"indications":["through"],"valid":false,"preferred":false,"active_indication":null},{"indications":["right"],"valid":true,"preferred":true,"active_indication":"right"}],"starts_at_m":400,"source":"osm_turn_lanes"}
+            """
+        let r = try route(lanes: rightLane, traps: trap(at: 600), trapAt: 600)
+        // 750 m from a right turn, the right lane leaves in 350 m: the warning, not "right lane"
+        XCTAssertTrue(try XCTUnwrap(cue(r, travelled: 250)).warns)
+        XCTAssertEqual(LaneCues(route: r).trapSides(toStep_m: 750, remaining_m: 1750), ["right"])
+        let m = r.maneuvers[1]
+        XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 15, d: 750), "Use the right lane to turn")
+        XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 15, d: 750, avoid: ["right"]), "Turn")
+        XCTAssertEqual(VoicePrompt.sentence(m, next: nil, legSpeed: 15, d: 750, avoid: ["left"]), "Use the right lane to turn")
+        XCTAssertEqual(VoicePrompt.again(r.maneuvers, step: 1, toStep_m: 750, avoid: ["right"])?.contains("right lane"), false)
+        // past it, the turn's lanes are back
+        XCTAssertEqual(LaneCues(route: r).trapSides(toStep_m: 380, remaining_m: 1380), [])
+        XCTAssertEqual(try XCTUnwrap(cue(r, travelled: 620)).cells.map(\.use), [.other, .other, .take])
+    }
+
     func testEachCueIsSaidOnceWhenNearAndNotOverAnotherPrompt() throws {
         let r = try route(turn: "left", traps: trap(at: 600), trapAt: 600)
         var v = LaneCueVoice()

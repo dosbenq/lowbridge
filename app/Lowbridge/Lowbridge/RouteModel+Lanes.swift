@@ -13,10 +13,23 @@ extension RouteModel {
 
     /// What to show about lanes now (app/Guidance `LaneCue`), for the same turn the header shows.
     var laneCue: LaneCue? {
-        guard let r = route, let p = progress, !p.arrived, p.stopArrival == nil, !rerouting,
+        guard let r = route, let p = progress, !p.arrived, p.stopArrival == nil, !rerouting, !lostRoute,
               let next = NextTurns.of(r.maneuvers, step: p.step, toStep_m: p.toStep_m, endIsDestination: !routeIsPartial) else { return nil }
-        if laneCues?.route != routeID { laneCues = (routeID, LaneCues(route: r)) }
-        return laneCues?.cues.cue(step: next.index, toStep_m: next.toTurn_m, remaining_m: p.remaining_m, speed_mps: speechSpeed ?? 0)
+        return cues(r).cue(step: next.index, toStep_m: next.toTurn_m, remaining_m: p.remaining_m, speed_mps: speechSpeed ?? 0)
+    }
+
+    /// The sides with a lane that leaves or ends between the car and the next turn: nothing may send the driver into one.
+    func trapSides(_ p: GuidanceProgress) -> Set<String> {
+        guard let r = route,
+              let next = NextTurns.of(r.maneuvers, step: p.step, toStep_m: p.toStep_m, endIsDestination: !routeIsPartial) else { return [] }
+        return cues(r).trapSides(toStep_m: next.toTurn_m, remaining_m: p.remaining_m)
+    }
+
+    private func cues(_ r: Route) -> LaneCues {
+        if let c = laneCues, c.route == routeID { return c.cues }
+        let c = LaneCues(route: r)
+        laneCues = (routeID, c)
+        return c
     }
 
     // MARK: lane estimate (LB-091)

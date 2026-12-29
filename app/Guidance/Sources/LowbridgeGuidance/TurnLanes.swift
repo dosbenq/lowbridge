@@ -120,7 +120,7 @@ public enum TurnLanes {
                              arrows: arrows, path: path, approach: approach, cut: cut)
     }
 
-    static let intoRoad_m = 30.0, join_m = 30.0, settled_m = 4.0
+    static let intoRoad_m = 30.0, join_m = 30.0, settled_m = 4.0, past_m = 6.0
 
     /// The points of a short S from `a` to (not including) `b`: forwards evenly, sideways by a smoothstep. `next` gives the way
     /// the lane runs from `b`.
@@ -164,7 +164,9 @@ public enum TurnLanes {
     }
 
     /// The lane's centre line, on round the corner to 30 m along the road taken: a curve whose corner is where the lane, carried straight
-    /// on, passes the maneuver point. Empty when the route has no 15 m after the turn.
+    /// on, meets the line of that road. The curve joins the road far enough past the corner: a lane on the inside of a sharp turn
+    /// meets it well before the maneuver point, and a curve aimed at the point there drew a loop. Empty when the route has no 15 m
+    /// after the turn.
     static func intoRoad(_ lane: [[Double]], route: Route, maneuver: Int) -> [[Double]] {
         let geo = route.geometry.coordinates, i = route.maneuvers[maneuver].geometry_index
         guard lane.count > 1, geo.indices.contains(i), i + 1 < geo.count else { return [] }
@@ -177,8 +179,15 @@ public enum TurnLanes {
         let l = (dir * dir).sum().squareRoot()
         guard l > 0 else { return [] }
         dir /= l
-        let reach = min(max((xy(geo[i]) * dir).sum(), 3), 30)  // how far on the lane meets the maneuver point
-        let corner = dir * reach, p2 = xy(out)
+        // How far on the lane meets the road taken; where the two run nearly the same way, how far on it passes the maneuver point.
+        let a = xy(out), road = xy(end) - a, len = (road * road).sum().squareRoot()
+        let way = len > 0 ? road / len : dir
+        let cross = dir.x * way.y - dir.y * way.x
+        let meets = abs(cross) > 0.3 ? (a.x * way.y - a.y * way.x) / cross : (xy(geo[i]) * dir).sum()
+        let corner = dir * min(max(meets, 3), 30)
+        var join = 12.0
+        while join + 3 < far, ((xy(point(after, at: join)) - corner) * way).sum() < past_m { join += 3 }
+        let p2 = xy(point(after, at: join))
         let curve = (0...12).map { n -> [Double] in
             let t = Double(n) / 12, a = corner * (2 * t * (1 - t)), b = p2 * (t * t), v = a + b
             return [start[0] + v.x / k, start[1] + v.y / 111_195]
