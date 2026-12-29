@@ -42,10 +42,10 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     /// Once per fix. A new route (a reroute) starts with nothing spoken. `coaching`: at a coached level, where the car is; the coach then
     /// decides when the turn prompt is said, so that the two never talk over each other.
     func guide(route: Int, maneuvers: [Maneuver], step: Int, toStep_m d: Double, speed_mps: Double?, at: GeoPoint, features: [RoadFeature]?, arrivalSide: StreetSide?,
-               endIsDestination: Bool = true, coaching: CoachFix? = nil, avoid: Set<String> = []) {
+               endIsDestination: Bool = true, coaching: CoachFix? = nil, avoid: Set<String> = [], start: String? = nil) {
         prompter.metric = settings.metric(imperialCountry: RoadWarningSettings.imperial(RouteModel.shared.country))  // NAV-14: the units follow the setting
         let plan = prompter.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: at, features: features, arrivalSide: arrivalSide,
-                                  endIsDestination: endIsDestination, avoid: avoid)
+                                  endIsDestination: endIsDestination, avoid: avoid, start: start)
         guard let c = coaching else { if let p = plan { speak(p.text, audible: p.audible, d: d) }; return }
         let now = Date().timeIntervalSinceReferenceDate, said = VoicePrompt.spokenStep(maneuvers, from: step)
         coach.follow(route: route, now: now, moments: c.moments())

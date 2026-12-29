@@ -6,6 +6,7 @@
 public enum DriveSlot {
     /// Most important first. The first one wanted gets the card.
     public enum Card: Int, CaseIterable, Comparable, Sendable {
+        case setOff       // the start of a drive: which way to set off (SetOff)
         case checks       // coached: where to look, now
         case moveLanes    // act now
         case coach        // coached: what to do with the car

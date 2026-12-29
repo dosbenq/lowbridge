@@ -29,6 +29,7 @@ struct MapView: UIViewRepresentable {
         var version = 0
         var camera: CameraCommand?
         var follow: GuidanceProgress?  // navigating: the camera follows this snapped position, heading up
+        var facingUnknown = false  // the start of a drive: the marker is a dot until the car has moved (`SetOff`)
         var followUser = false  // free drive (LB-046): the map follows the car's location and heading until the driver pans
         var onFoot = false  // walking: the map follows, but the marker stays a person's arrow, not the car
         var idle = false  // not driving and not walking: the marker is a plain location dot
@@ -147,6 +148,7 @@ struct MapView: UIViewRepresentable {
         VehicleUserLocationView.setGuiding(route.follow != nil || route.marker != nil)  // then the system dot is the small raw-fix dot
         VehicleUserLocationView.setIdle(route.idle, routeStart: route.preview ? route.start : nil)  // off the road: a plain dot
         c.puck?.estimated = route.marker?.approximate == true || UserDefaults.standard.bool(forKey: "debugMarkerEstimated")  // the debug flag shows the estimated look without a real dropout  // an estimated position is drawn orange and dashed, not as sure as a fix
+        c.puck?.unsure = route.facingUnknown
         ApproxPositionLayer.setHidden(map, c.puck.map { !$0.isHidden } ?? false)
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
         if route.followUser != old.followUser, route.follow == nil {

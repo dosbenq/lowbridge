@@ -59,6 +59,8 @@ enum VehicleGlyph {
 /// on the free map.
 final class VehicleMarkerView: UIView {
     var estimated = false { didSet { if estimated != oldValue { rebuild() } } }
+    /// Which way the car faces is not known yet (the start of a drive): a round dot, which points nowhere.
+    var unsure = false { didSet { if unsure != oldValue { rebuild() } } }
     private var shown = 0.0
     /// Set while not driving: a plain arrow, whatever marker the driver picked for the road.
     var idle = false { didSet { if idle != oldValue { settingsChanged() } } }
@@ -87,10 +89,17 @@ final class VehicleMarkerView: UIView {
     }
 
     private func rebuild() {
-        picture.image = VehicleGlyph.image(kind: kind, color: color, angle: angle, traits: traitCollection, estimated: estimated)
+        picture.image = unsure && !estimated ? Self.dot : VehicleGlyph.image(kind: kind, color: color, angle: angle, traits: traitCollection, estimated: estimated)
         picture.sizeToFit()
         picture.center = CGPoint(x: bounds.midX, y: bounds.midY)
         accessibilityLabel = estimated ? "Your approximate position" : "Your position"
+    }
+
+    private static let dot = UIGraphicsImageRenderer(size: CGSize(width: 30, height: 30)).image { c in
+        c.cgContext.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.35).cgColor)
+        UIColor.white.setFill(); c.cgContext.fillEllipse(in: CGRect(x: 3, y: 3, width: 24, height: 24))
+        c.cgContext.setShadow(offset: .zero, blur: 0, color: nil)
+        UIColor.systemBlue.setFill(); c.cgContext.fillEllipse(in: CGRect(x: 7, y: 7, width: 16, height: 16))
     }
 
     /// Turn to `degrees` (0 = up) by the shorter way round, smoothly.

@@ -47,6 +47,7 @@ struct ManeuverCard: View {
     /// Everything that has something to say under the header now; `DriveSlot` picks.
     private func wanted(_ warning: UpWarning?, vehicle: Bool) -> Set<DriveSlot.Card> {
         var w: Set<DriveSlot.Card> = []
+        if model.startCard != nil { w.insert(.setOff) }
         if let c = coachCard { if case .checks = c { w.insert(.checks) } else { w.insert(.coach) } }
         if model.lanesToMove != nil { w.insert(.moveLanes) }
         if let chip = warning?.chip, !vehicle { w.insert(chip.kind.isSlowDown ? .slowDown : chip.kind == .signals ? .signal : .warning) }
@@ -78,6 +79,8 @@ struct ManeuverCard: View {
 
     @ViewBuilder private func card(_ kind: DriveSlot.Card, warning: UpWarning?) -> some View {
         switch kind {
+        case .setOff:
+            if let words = model.startCard { SetOffCard(words: words) }
         case .checks, .coach:
             if let c = coachCard { coach(c) }
         case .moveLanes:
@@ -335,6 +338,25 @@ private struct HeaderShape: View {
             .fill(Theme.driveHeader.color)
             .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
             .ignoresSafeArea(edges: scheme == .dark ? .top : [])
+    }
+}
+
+/// "Start toward Ninth Street": what to look for while the way the car faces is not known (app/Guidance `SetOffWords`).
+private struct SetOffCard: View {
+    var words: SetOffWords
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "signpost.right").font(.title2.weight(.semibold)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(words.title).font(Theme.Text.instruction.weight(.bold))
+                if let detail = words.detail { Text(detail).font(Theme.Text.cue) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10).frame(minHeight: 46)
+        .drivePanel(radius: Theme.Size.cardRadius)
+        .accessibilityElement(children: .combine).accessibilityIdentifier("set-off")
     }
 }
 
