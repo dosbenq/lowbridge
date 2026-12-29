@@ -37,7 +37,8 @@ public struct NextTurns: Equatable {
     /// The way and the road in a few words. The arrow beside them shows the way too; the words are for a driver who is not sure of it.
     public static func words(_ ms: [Maneuver], _ i: Int) -> String {
         let m = ms[i], mod = m.modifier ?? "", side = mod.hasSuffix("left") ? "left" : "right"
-        let on = m.road.isEmpty ? "" : " on \(m.road)"
+        let road = RoadName.onCard(m.road)
+        let on = road.isEmpty ? "" : " on \(road)"
         switch m.type {
         case "arrive": return "Your destination"
         case "arrive_waypoint": return "Stop \(stopNumber(ms, i))"
@@ -46,9 +47,9 @@ public struct NextTurns: Equatable {
             let way = mod.hasPrefix("slight") ? "Bear \(side)" : mod.hasPrefix("sharp") ? "Sharp \(side)" : side.prefix(1).uppercased() + side.dropFirst()
             return way + on
         case "keep", "fork": return m.exit_ref.isEmpty ? "Keep \(side)" + on : "Keep \(side), exit \(m.exit_ref)"
-        case "off_ramp": return m.exit_ref.isEmpty ? "Take the exit" + (m.road.isEmpty ? "" : " to \(m.road)") : "Exit \(m.exit_ref)"
+        case "off_ramp": return m.exit_ref.isEmpty ? "Take the exit" + (road.isEmpty ? "" : " to \(road)") : "Exit \(m.exit_ref)"
         case "on_ramp": return mod.contains("left") || mod.contains("right") ? "Ramp on the \(side)" : "Take the ramp"
-        case "merge": return "Merge" + (m.road.isEmpty ? "" : " onto \(m.road)")
+        case "merge": return "Merge" + (road.isEmpty ? "" : " onto \(road)")
         case "roundabout": return (m.roundabout_exit ?? 0) > 0 ? "Roundabout, exit \(m.roundabout_exit!)" : "Roundabout"
         default: return VoicePrompt.directionOnly(m.instruction)
         }
