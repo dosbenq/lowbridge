@@ -239,7 +239,7 @@ final class TileURLProtocol: URLProtocol {
     }
 }
 
-/// About > Map cache: what the streamed map keeps on this phone, its limit, and Clear.
+/// Settings > Advanced > Map cache: what the streamed map keeps on this phone, its limit, and Clear.
 struct TileCacheSection: View {
     @State private var used: Int64 = 0
     @State private var limit = TileSource.cacheLimitMB

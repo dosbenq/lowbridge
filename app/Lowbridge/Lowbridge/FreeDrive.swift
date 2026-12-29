@@ -64,7 +64,7 @@ struct FreeDriveButton: View {
     }
 }
 
-/// About > Free drive.
+/// Settings > Free drive.
 struct FreeDriveSettingsSection: View {
     @AppStorage(FreeDriveSettings.autoKey) private var auto = true
     var body: some View {

@@ -5,7 +5,7 @@ import UIKit
 
 /// WW-0 debug setting "Stream map tiles from URL" (off by default). When on, the basemap reads the same NC
 /// PMTiles file over HTTPS range requests instead of from Documents. `-streamtiles YES` at launch, or the switch in
-/// About › Debug (applies on the next launch); `-streamurl <url>` points it at another copy.
+/// Settings › Advanced › Debug (applies on the next launch); `-streamurl <url>` points it at another copy.
 enum TileStream {
     static let defaultURL = "https://github.com/dosbenq/lowbridge/releases/download/test-tiles-nc/nc-z14.pmtiles"
     static var enabled: Bool { UserDefaults.standard.bool(forKey: "streamtiles") }

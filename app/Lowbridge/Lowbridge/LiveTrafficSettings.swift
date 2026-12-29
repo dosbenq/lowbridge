@@ -87,7 +87,7 @@ struct TrafficCredit: View {
     }
 }
 
-/// About > Live traffic: the toggle and the owner's key (SecureField, saved to the Keychain; empty until he enters one).
+/// Settings > Live traffic: the toggle and the owner's key (SecureField, saved to the Keychain; empty until he enters one).
 struct LiveTrafficSection: View {
     @AppStorage(TrafficFeed.enabledKey) private var enabled = true
     @State private var entry = ""

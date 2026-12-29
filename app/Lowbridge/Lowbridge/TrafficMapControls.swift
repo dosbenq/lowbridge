@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// NAV-23: the legend of the traffic layer; its toggle is in the map's menu (`MapMenuButton`). Both exist only
-/// when a TomTom key is saved and live traffic is on in About (`TrafficMapDriver.available`); without one the map is exactly as before.
+/// when a TomTom key is saved and live traffic is on in Settings (`TrafficMapDriver.available`); without one the map is exactly as before.
 struct TrafficMapControls: View {
     var driver: TrafficMapDriver
 

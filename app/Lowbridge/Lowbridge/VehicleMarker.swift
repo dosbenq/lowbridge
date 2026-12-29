@@ -2,7 +2,7 @@ import MapLibre
 import SwiftUI
 
 /// The driver's own marker on the map: an arrow or a car, in a colour they pick, instead of a dot. Each is a picture rendered from a 3D
-/// model (Artwork/car): the sports car from "Car Concept" (CC BY 4.0, credited in About > Licences), the others from our own models. No car
+/// model (Artwork/car): the sports car from "Car Concept" (CC BY 4.0, credited in Settings > About Lowbridge > Licences), the others from our own models. No car
 /// maker's name, badge or design is shown.
 enum VehicleMarkerKind: String, CaseIterable, Identifiable {
     case arrow, sport, sedan, suv

@@ -3,7 +3,7 @@ import LowbridgeEngine
 import LowbridgeGuidance
 import SwiftUI
 
-/// NAV-14 (US-26): the voices the phone has, and About > Voice.
+/// NAV-14 (US-26): the voices the phone has, and Settings > Voice.
 enum VoiceCatalog {
     static func choices() -> [VoiceChoice] {
         VoiceChoice.english(AVSpeechSynthesisVoice.speechVoices().map {
@@ -29,7 +29,7 @@ enum VoiceCatalog {
     }
 }
 
-/// ND-1: About > Driving help. How much coaching the driver wants; Proficient (the default) adds nothing. Saved at once.
+/// ND-1: Settings > Driving help. How much coaching the driver wants; Proficient (the default) adds nothing. Saved at once.
 struct DriverLevelSection: View {
     @State private var voice = RouteModel.shared.voice
     @State private var showCards = false
@@ -87,7 +87,7 @@ struct CoachSoundRow: View {
     }
 }
 
-/// About > Voice: voice, volume, alerts only, units, and what happens during calls. Saved at once.
+/// Settings > Voice: voice, volume, alerts only, units, and what happens during calls. Saved at once.
 struct VoiceSettingsSection: View {
     @State private var voice = RouteModel.shared.voice
     @State private var voices: [VoiceChoice] = []  // loaded once, off the main thread: listing the phone's voices is slow

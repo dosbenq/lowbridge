@@ -2,7 +2,7 @@ import LowbridgeGuidance
 import SwiftUI
 
 extension SpeedBadge {
-    /// How far over the limit (in the limit's unit) before the speed turns red; the driver sets it in About. Default 5.
+    /// How far over the limit (in the limit's unit) before the speed turns red; the driver sets it in Settings. Default 5.
     static let marginKey = "speedMargin"
     static var margin: Int { UserDefaults.standard.object(forKey: marginKey) as? Int ?? 5 }
 }

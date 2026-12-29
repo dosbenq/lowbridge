@@ -2,7 +2,7 @@ import CoreLocation
 import LowbridgeRegions
 import SwiftUI
 
-/// About > Offline maps: saved areas and trips, saving a new area, the Wi-Fi rule and what is stored.
+/// Settings > Offline maps: saved areas and trips, saving a new area, the Wi-Fi rule and what is stored.
 struct OfflineMapsView: View {
     @State private var saver = OfflineSaver.shared
     @State private var net = NetState.shared
@@ -155,7 +155,7 @@ struct SaveTripRow: View {
                 Task { await saver.saveTrip(name: model.destinationName.map { "Trip to \($0)" } ?? "Saved trip", line: model.line, request: model.savedTripRequest(), usesCells: model.usesCells) }
             }
         } message: {
-            Text("The map along the road and around both ends, and the roads for routing and rerouting. About \(mbString(Int64(plan?.totalBytes ?? 0))). It stays until you delete it in About > Offline maps.")
+            Text("The map along the road and around both ends, and the roads for routing and rerouting. About \(mbString(Int64(plan?.totalBytes ?? 0))). It stays until you delete it in Settings > Offline maps.")
         }
         .onChange(of: model.line.count) { saved = false }
     }
