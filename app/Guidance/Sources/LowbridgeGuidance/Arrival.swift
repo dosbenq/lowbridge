@@ -82,6 +82,29 @@ public struct ArrivalLatch: Equatable, Sendable {
     public static func accuracy(approximate: Bool, horizontalAccuracy: Double) -> Double { approximate ? -1 : horizontalAccuracy }
 }
 
+/// Waits for the car to stop before the arrival card takes over: `ArrivalLatch` says the end is reached, this says the drive is over.
+/// A car that goes on past the end, or keeps creeping there, is let go after `passed_m` or `longest_s`, so guidance never chases it round.
+public struct ArrivalStop: Sendable {
+    public static let stopped_mps = 2.5, passed_m = 30.0, longest_s = 20.0
+    private var reached: (route: Int, closest_m: Double, at: Date)?
+    public init() {}
+
+    /// Once per fix. `atEnd`: the latch counts this fix as arrived. `usable`: a real fix, not an estimate. `speed_mps` below zero: unknown.
+    public mutating func latches(route: Int, atEnd: Bool, usable: Bool, speed_mps: Double, fromEnd_m: Double, at: Date) -> Bool {
+        if reached?.route != route { reached = nil }
+        if reached == nil {
+            guard atEnd else { return false }
+            reached = (route, fromEnd_m, at)
+        }
+        guard usable, var r = reached else { return false }
+        r.closest_m = min(r.closest_m, fromEnd_m)
+        reached = r
+        return speed_mps <= Self.stopped_mps || fromEnd_m - r.closest_m >= Self.passed_m || at.timeIntervalSince(r.at) >= Self.longest_s
+    }
+    public mutating func reset() { reached = nil }
+
+}
+
 // MARK: parking
 
 public struct ParkingCandidate: Equatable, Sendable {

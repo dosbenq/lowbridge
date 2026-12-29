@@ -164,5 +164,5 @@ final class CellDirections: @unchecked Sendable {
         }
     }
     static let offlineMessage = "Can't get the roads for this trip. Check your internet connection and try again."
-    static let offlineRerouteMessage = "You're off the route, and there's no connection to get roads for a new one. Head back to the route if you can."
+    static let offlineRerouteMessage = "You're off the route, and there's no connection to get roads for a new one. Drive on safely and follow the road signs."
 }
