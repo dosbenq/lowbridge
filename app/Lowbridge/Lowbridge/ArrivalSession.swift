@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreLocation
 import LowbridgeGuidance
 import LowbridgeSearch
@@ -9,7 +10,8 @@ import SwiftUI
 /// NAV-24 (US-27): what happens at the end of a drive. The first fix within 20 m of the end latches the arrival, as do slow fixes in a
 /// car park by the pin just short of it (`NearArrival`). It stays even if the car then creeps off the line, and no reroute starts from
 /// there. Then: which side of the street the destination is on, the trip summary, parking near it, "Park here", and the walk from the
-/// car (WalkSession; Apple Maps is offered only when the walk cannot be planned here). The logic is in `LowbridgeGuidance` (Arrival.swift, RouteTracker.swift); this is the state the views read.
+/// car (WalkSession; Apple Maps is offered only when the walk cannot be planned here). The spot is also saved by itself when the
+/// car's audio goes away near the destination (CarParkWatch.swift). The logic is in `LowbridgeGuidance` (Arrival.swift, CarParkWatch.swift, RouteTracker.swift); this is the state the views read.
 @MainActor @Observable
 final class ArrivalSession {
     private(set) var latched = false
@@ -18,6 +20,10 @@ final class ArrivalSession {
     private(set) var summary: TripSummary?
     /// The car's saved spot (one, kept on this device only); survives the app.
     private(set) var parked = ParkedSpotStore.standard.load()
+    /// The spot was saved during this drive. An older one does not count: the car has moved since.
+    private(set) var savedThisDrive = false
+    @ObservationIgnored private var car = CarParkWatch()
+    @ObservationIgnored private var autoSavedAt: Date?
     private(set) var destinationName: String?
     @ObservationIgnored private(set) var destination: CLLocationCoordinate2D?
     @ObservationIgnored private var odometer = TripOdometer()
@@ -26,11 +32,23 @@ final class ArrivalSession {
     @ObservationIgnored private var lastFix: CLLocation?
     @ObservationIgnored private var routeID = -1
 
+    init() {
+        // iOS also says when an output goes, which reaches us when no GPS fix does (a garage).
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
+            guard (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init) == .oldDeviceUnavailable,
+                  let was = n.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription else { return }
+            let still = Set(Self.outputs(AVAudioSession.sharedInstance().currentRoute).map(\.name))
+            let gone = Self.outputs(was).filter { !still.contains($0.name) }  // a car that only changed profile has not gone
+            MainActor.assumeIsolated { self?.carAudioGone(gone) }
+        }
+    }
+
     /// Guidance started: a new trip, nothing latched.
-    func begin() { reset() }
+    func begin() { reset(); car.begin(); driveName = nil }
 
     /// Guidance ended or the route was cleared.
     func reset() {
+        car.end(at: .now); savedThisDrive = false
         gate.reset(); lot.reset(); lastFix = nil; latched = false; reading = nil; cached = nil; summary = nil; destinationName = nil; destination = nil
         odometer.reset()
     }
@@ -89,10 +107,60 @@ final class ArrivalSession {
 
     /// Saves where the car is now (the phone's position), not where the destination is.
     func parkHere(at c: CLLocationCoordinate2D, note: String?) {
-        let s = ParkedSpot(point: GeoPoint(latitude: c.latitude, longitude: c.longitude), savedAt: .now, note: note ?? "")
-        ParkedSpotStore.standard.save(s); parked = s
+        car.standDown()
+        save(GeoPoint(latitude: c.latitude, longitude: c.longitude), note: note)
     }
-    func forgetParked() { ParkedSpotStore.standard.clear(); parked = nil }
+    func forgetParked() { car.standDown(); clearSpot() }
+
+    private func save(_ point: GeoPoint, note: String?) {
+        let s = ParkedSpot(point: point, savedAt: .now, note: note ?? "")
+        ParkedSpotStore.standard.save(s); parked = s; savedThisDrive = true
+    }
+    private func clearSpot() { ParkedSpotStore.standard.clear(); parked = nil; savedThisDrive = false }
+
+    // MARK: park by itself
+
+    /// Every real GPS fix, during a drive and after it, with where the sound is playing now.
+    func watchCar(_ loc: CLLocation, model: RouteModel) {
+        guard !NavAudio.shared.micInUse else { return }  // recording changes the outputs
+        let d = model.navigating ? model.destination : nil
+        if model.navigating { driveName = model.destinationName }  // kept for a switch-off just after Done
+        apply(car.fix(GeoPoint(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude), speed_mps: loc.speed, accuracy_m: loc.horizontalAccuracy,
+                      outputs: Self.outputs(AVAudioSession.sharedInstance().currentRoute),
+                      destination: d.map { GeoPoint(latitude: $0.latitude, longitude: $0.longitude) }, arrived: latched, at: loc.timestamp))
+    }
+
+    private func carAudioGone(_ outputs: [AudioOutput]) {
+        guard !NavAudio.shared.micInUse else { return }
+        apply(car.removed(outputs, at: .now))
+    }
+
+    private func apply(_ event: CarParkWatch.Event?) {
+        switch event {
+        case .parked(let p):
+            save(p, note: driveName)
+            autoSavedAt = parked?.savedAt
+            NSLog("PARKING saved by itself")
+        case .droveOff:
+            if let at = autoSavedAt, parked?.savedAt == at { clearSpot() }
+            autoSavedAt = nil
+            NSLog("PARKING taken back: the car drove on")
+        case nil: break
+        }
+    }
+    @ObservationIgnored private var driveName: String?
+
+    private nonisolated static func outputs(_ route: AVAudioSessionRouteDescription) -> [AudioOutput] {
+        route.outputs.map { o in
+            let kind: AudioOutput.Kind = switch o.portType {
+            case .carAudio: .carPlay
+            case .bluetoothA2DP, .bluetoothHFP, .bluetoothLE: .bluetooth
+            case .usbAudio: .usb
+            default: .other
+            }
+            return AudioOutput(kind: kind, name: o.portName)
+        }
+    }
 
     // MARK: walking handoff, for where there is no walking data
 
@@ -160,7 +228,7 @@ struct ArrivalPanel: View {
             let behind = ParkingSession.shared.walkTarget(for: a.destination)  // parked away from the place: it is still where you are going
             let walkWords: String = behind.map { "Walk to \($0.name)" } ?? "Walk there"
             Button { model.arrivalSession.parkHere(at: model.here ?? a.destination ?? .init(), note: a.destinationName) } label: {
-                Label(a.parked == nil ? "Remember where I parked" : "Parking spot saved", systemImage: a.parked == nil ? "parkingsign.circle.fill" : "checkmark.circle.fill")
+                Label(a.savedThisDrive ? "Parking spot saved" : "Remember where I parked", systemImage: a.savedThisDrive ? "checkmark.circle.fill" : "parkingsign.circle.fill")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("arrival-park-here")
@@ -168,7 +236,7 @@ struct ArrivalPanel: View {
                 if let d = behind?.coord ?? a.destination {
                     Button {
                         let n = behind?.name ?? a.destinationName
-                        if behind != nil, let here = model.here { model.arrivalSession.parkHere(at: here, note: n) }  // so the way back to the car is kept
+                        if behind != nil, !a.savedThisDrive, let here = model.here { model.arrivalSession.parkHere(at: here, note: n) }  // so the way back to the car is kept
                         model.stopNavigation(); WalkSession.shared.plan(to: d, name: n, fromHere: true)
                     } label: { Label(walkWords, systemImage: "figure.walk") }
                         .buttonStyle(ArrivalButtonStyle(fill: Theme.catTrip)).accessibilityLabel("Walk the last bit").accessibilityIdentifier("arrival-walk")

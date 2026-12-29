@@ -268,6 +268,7 @@ final class RouteModel {
         setHere(loc.coordinate)
         PoliceReportStore.shared.note(loc)
         if loc.course >= 0 { heading = loc.course }
+        if !positioning.approximate { arrivalSession.watchCar(loc, model: self) }  // parking saved by itself; also just after the drive
         guard navigating else { freeDriveFix(loc); return }
         latestFix = loc
         guard let m = tracker?.update(GPSFix(loc), accuracy_m: loc.horizontalAccuracy) else { return }
