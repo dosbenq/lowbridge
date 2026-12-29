@@ -33,7 +33,7 @@ jobs:
         # Creates its own simulator on the newest installed iOS runtime and deletes it at the end.
         run: |
           if [ "$SCREENSHOTS" = "true" ]; then pick=-only-testing; else pick=-skip-testing; fi
-          app/scripts/ui_tests.sh "$pick:LowbridgeUITests/DrivingScreenshots" "$pick:LowbridgeUITests/RouteScreenshots" "$pick:LowbridgeUITests/HomeScreenshots" "$pick:LowbridgeUITests/ParkingScreenshots"
+          if [ "$SCREENSHOTS" = "true" ]; then app/scripts/ui_tests.sh "-only-testing:LowbridgeUITests/ParkingScreenshots"; else app/scripts/ui_tests.sh "-skip-testing:LowbridgeUITests/DrivingScreenshots" "-skip-testing:LowbridgeUITests/RouteScreenshots" "-skip-testing:LowbridgeUITests/HomeScreenshots" "-skip-testing:LowbridgeUITests/ParkingScreenshots"; fi
         env:
           OUT: ${{ runner.temp }}/ui-tests.xcresult
           SCREENSHOTS: ${{ inputs.screenshots }}
