@@ -274,6 +274,7 @@ extension MapScreen {
         let shownLine: [CLLocationCoordinate2D] = old ?? (walk.active ? walk.line : model.line)
         let startDot: CLLocationCoordinate2D? = old?.first ?? from
         let endPin: CLLocationCoordinate2D? = old?.last ?? walk.destination ?? model.destination
+        let driven_m: Double = walk.active ? 0 : model.drivenDrawn_m
         return .init(line: shownLine, start: startDot, end: endPin, stops: model.stops.map(\.coord), alts: model.altLines, times: walk.active ? [] : model.timeLabels,
               signs: model.mapSigns, country: model.country, lightFix: walk.walking ? nil : model.lightFix, next: model.nextManeuverIndex, moments: model.momentPins, version: (model.overlayVersion &* 31 &+ picker.version) &* 31 &+ walk.version, camera: model.camera, follow: model.arrivalSession.latched ? nil : model.progress,  // NAV-24: at the arrival the camera frames the car and the pin
               facingUnknown: model.facingUnknown,
@@ -284,6 +285,7 @@ extension MapScreen {
               onLongPress: { model.longPress($0) }, onTap: { picker.tap($0) }, pin: picker.current.map(\.coord), slow: model.slowShare, onChoose: { model.choose($0) },
               onLocation: { NavBackground.shared.deliver($0, into: model) },  // LB-092: dropped while a simulated drive runs
               marker: model.positionMarker,
+              driven_m: driven_m,
               pen: pen.overlay, bottomCover: homeHeight,
               results: .init(coords: results.hits.map(\.coord), selected: results.selected, tint: results.kind?.tint ?? Theme.catTrip, version: results.version),
               onResult: { picker.clear(); results.select($0) },

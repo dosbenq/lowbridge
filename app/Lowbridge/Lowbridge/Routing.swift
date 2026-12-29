@@ -101,7 +101,15 @@ final class RouteModel {
     @ObservationIgnored var latestFix: CLLocation?  // the newest fix guidance has seen, for work that took a while
     // Live guidance (LB-027): `progress` changes on every fix while navigating.
     private(set) var navigating = false { didSet { DepartureOverride.shared.suspended = navigating } }  // NAV-22: a drive leaves now
-    var progress: GuidanceProgress?
+    var progress: GuidanceProgress? {
+        didSet {
+            if let p = progress { driven.note(routeID: routeID, along_m: p.along_m, offset_m: p.offset_m) }
+            else { driven = DrivenRoute() }
+        }
+    }
+    private var driven = DrivenRoute()  // what the map draws grey
+    /// Metres of the route line already driven; 0 when not guiding.
+    var drivenDrawn_m: Double { navigating ? driven.drawn(routeID: routeID, points: line.count) : 0 }
     /// Which way the car faces at the start of a drive is not known until it has moved (app/Guidance `SetOff`).
     var setOff = SetOff()
     var setOffWords: SetOffWords?

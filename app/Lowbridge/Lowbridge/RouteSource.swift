@@ -3,14 +3,14 @@ import LowbridgeRegions
 import MapLibre
 
 /// Fills the looks' signature route source (`route` in Looks.swift, `lineMetrics: true`) with the live route:
-/// features by `role`: `route` (whole line), `maneuver` (the short arrow through the upcoming turn), `arrow` (its head,
+/// features by `role`: `route` (the line still ahead; all of it before a drive), `done` (the part behind the car), `maneuver` (the short arrow through the upcoming turn), `arrow` (its head,
 /// with `bearing`), `start`, `end` (while a route is previewed: `from`, a violet dot, and `goal`, a pin), `alt` (an alternative route, with its `index`; LB-050), `time` (a route's time bubble, with `index`), `moment` (a lane moment pin, with its number `n`; LB-072), `slow` (the stretch on which a Beginner slows down). Call again after every
 /// style load: a look switch reloads the source. The `route`, `alt` and `maneuver` lines are drawn with their corners rounded.
 enum RouteSource {
     static func apply(_ style: MLNStyle, line: [CLLocationCoordinate2D], next: Int?, start: CLLocationCoordinate2D?,
                       end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = [], alts: [(index: Int, line: [CLLocationCoordinate2D])] = [],
                       moments: [(coord: CLLocationCoordinate2D, n: Int)] = [], pin: CLLocationCoordinate2D? = nil, slow: ClosedRange<Double>? = nil,
-                      cut: TurnLaneCut? = nil, times: [MapView.TimeLabel] = [], dark: Bool = false, preview: Bool = false) {
+                      cut: TurnLaneCut? = nil, times: [MapView.TimeLabel] = [], dark: Bool = false, preview: Bool = false, driven_m: Double = 0) {
         guard let src = style.source(withIdentifier: "route") as? MLNShapeSource else { return }
         var features: [MLNShape & MLNFeature] = []
         func polyline(_ c: [CLLocationCoordinate2D], _ role: String, _ index: Int = 0) {
@@ -27,10 +27,17 @@ enum RouteSource {
             // At a city turn with lanes the lane path stands in for a stretch of the line, which is left out so it is not drawn twice.
             let gap = cut.flatMap { share(of: line, $0) }
             let kept: [ClosedRange<Double>] = gap.map { [0...$0.lowerBound, $0.upperBound...1] } ?? [0...1]
-            if gap == nil { polyline(drawn.line, "route") }
-            else { for k in kept { if let p = part(of: line, k, drawn: drawn) { polyline(p, "route") } } }
+            var toDrive = kept
+            let total: Double = driven_m > 0 ? zip(line, line.dropFirst()).reduce(0.0) { $0 + meters($1.0, $1.1) } : 0
+            if total > 0 {
+                let split = DrivenRoute.split(kept, at: min(driven_m / total, 1))
+                toDrive = split.ahead
+                for k in split.done { if let p = part(of: line, k, drawn: drawn) { polyline(p, "done") } }
+            }
+            if gap == nil && total == 0 { polyline(drawn.line, "route") }
+            else { for k in toDrive { if let p = part(of: line, k, drawn: drawn) { polyline(p, "route") } } }
             if let slow {
-                for k in kept where max(k.lowerBound, slow.lowerBound) < min(k.upperBound, slow.upperBound) {
+                for k in toDrive where max(k.lowerBound, slow.lowerBound) < min(k.upperBound, slow.upperBound) {
                     guard let p = part(of: line, max(k.lowerBound, slow.lowerBound)...min(k.upperBound, slow.upperBound), drawn: drawn) else { continue }
                     if style.image(forName: "route-slow-mark") == nil { style.setImage(slowMark(), forName: "route-slow-mark") }
                     polyline(p, "slow")

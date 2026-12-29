@@ -15,6 +15,7 @@ public struct GuidanceProgress: Equatable {
     public var step: Int               // index of the upcoming maneuver
     public var toStep_m: Double, toStep_s: Double
     public var remaining_m: Double, remaining_s: Double
+    public var along_m = 0.0              // along the line from its start to the snap
     /// Near the end along the route and near it across: a car on a road beside the destination snaps to the end too.
     public var arrived: Bool { toStep_m < 20 && remaining_m < 20 && offset_m < 40 }
     public var stopArrival: Int?       // 1-based stop (of the whole trip, LB-105) whose arrival maneuver is within 20 m (LB-051)
@@ -156,6 +157,7 @@ public struct RouteTracker {
         var p = GuidanceProgress(snappedPoint: snapped, bearing: Self.bearing(a, b), offset_m: best.d, step: step,
                                  toStep_m: max(toStep, 0), toStep_s: toStep_s, remaining_m: along[along.count - 1] - at,
                                  remaining_s: toStep_s + later)
+        p.along_m = at
         if ms[step].type == "arrive_waypoint" && toStep < 20 { p.stopArrival = ms[step].waypoint_number ?? ms[...step].filter { $0.type == "arrive_waypoint" }.count }  // the engine's trip number (#121)
         return p
     }
