@@ -85,6 +85,7 @@ final class RouteModel {
     @ObservationIgnored var restLoaded = false
     @ObservationIgnored var switching = false
     @ObservationIgnored private(set) var slowZone: ClosedRange<Double>?  // where a Beginner slows down, metres along the route: amber on the map
+    @ObservationIgnored var spotZone: ClosedRange<Double>?  // the run-up to a camera, police spot or lower limit: amber too
     @ObservationIgnored var driveSpeed = 0.0  // m/s, of the last fix
     @ObservationIgnored var speechSpeed: Double?  // the same for the voice: nil when the fix has no speed
     @ObservationIgnored var stretchWanted: Int?  // the request (`seq`) a first stretch may still be shown for
@@ -257,6 +258,7 @@ final class RouteModel {
     func handle(_ loc: CLLocation) {
         let t0 = CACurrentMediaTime()
         setHere(loc.coordinate)
+        PoliceReportStore.shared.note(loc)
         if loc.course >= 0 { heading = loc.course }
         guard navigating else { freeDriveFix(loc); return }
         latestFix = loc
@@ -303,7 +305,7 @@ final class RouteModel {
 
     /// `slowZone` as shares of the route's length, for the map: its line is measured a little differently from the engine's distances.
     var slowShare: ClosedRange<Double>? {
-        guard navigating, let z = slowZone, let m = route?.distance_m, m > 0 else { return nil }
+        guard navigating, let z = slowZone ?? spotZone, let m = route?.distance_m, m > 0 else { return nil }
         return min(z.lowerBound / m, 1)...min(z.upperBound / m, 1)
     }
 

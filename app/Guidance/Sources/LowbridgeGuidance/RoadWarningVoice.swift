@@ -11,8 +11,10 @@ public struct RoadWarningAnnouncer {
     public var coached: Set<RoadWarning.Kind> = []  // kinds `MomentCoach` tells the driver about: not spoken here too
     private var said = Set<String>()           // `placeKey`s already spoken: survives reroutes, so a place is said once
     public static let clearBefore_s = 8.0, clearAfter_s = 5.0, latest_s = 4.0
+    /// A car still too fast this close to a slow-down spot is told once more; a first alert closer than `nearSaid_s` counts as it.
+    public static let near_s = 10.0, nearSaid_s = 14.0
     /// Kinds worth a spoken alert. Signals, stop and give-way signs and speed humps are too frequent in town to speak.
-    public static let spoken: Set<RoadWarning.Kind> = [.railCrossing, .hazard, .speedCamera, .schoolZone, .height, .width, .length, .weight, .axleLoad, .curve]
+    public static let spoken: Set<RoadWarning.Kind> = [.railCrossing, .hazard, .speedCamera, .speedDrop, .policeSeen, .schoolZone, .height, .width, .length, .weight, .axleLoad, .curve]
 
     public init() {}
 
@@ -20,14 +22,34 @@ public struct RoadWarningAnnouncer {
     /// `legSpeed`: the turn prompt schedule; `speed_mps`: how fast the car closes on both. Returns the alert to say now, if any:
     /// the nearest warning worth saying that was not said yet.
     public mutating func update(_ sel: RoadWarnings.Selection, traveled_m t: Double, toStep_m d: Double, legSpeed: Double, speed_mps: Double,
-                                busy: Bool, metric: Bool = false) -> SpokenPrompt? {
+                                busy: Bool, metric: Bool = false, measured_mps: Double? = nil, margin: Int = 5) -> SpokenPrompt? {
         guard enabled else { return nil }
         let v = max(speed_mps, 3)
-        let todo = sel.inView.filter { !coached.contains($0.kind) && (Self.spoken.contains($0.kind) || $0.emphasis != .normal) && !said.contains($0.placeKey) }
+        // "Over" is only ever judged on the GPS speed, never on the road's.
+        let over = { (w: RoadWarning) in SlowDown.over(w, speed_mps: measured_mps, margin: margin) }
+        let todo = sel.inView.filter {
+            // A lower limit is only worth saying to a car that is faster than it.
+            !coached.contains($0.kind) && (Self.spoken.contains($0.kind) || $0.emphasis != .normal) && ($0.kind != .speedDrop || over($0)) && !said.contains($0.placeKey)
+        }
         for w in todo where (w.at_m - t) / v < Self.latest_s { said.insert(w.placeKey) }  // too late to be useful: dropped
-        guard let w = todo.first(where: { !said.contains($0.placeKey) }), !busy, Self.turnQuiet(toStep_m: d, legSpeed: legSpeed, speed_mps: v) else { return nil }
-        said.insert(w.placeKey)
-        return SpokenPrompt(text: Self.text(w, distance_m: max(w.at_m - t, 0), metric: metric), audible: !muted)
+        let quiet = !busy && Self.turnQuiet(toStep_m: d, legSpeed: legSpeed, speed_mps: v)
+        if let w = todo.first(where: { !said.contains($0.placeKey) }), quiet {
+            said.insert(w.placeKey)
+            if (w.at_m - t) / v <= Self.nearSaid_s { said.insert(w.placeKey + "#near") }
+            return SpokenPrompt(text: Self.text(w, distance_m: max(w.at_m - t, 0), metric: metric), audible: !muted)
+        }
+        let near = sel.inView.first {
+            let s = ($0.at_m - t) / v
+            return $0.kind.isSlowDown && over($0) && s <= Self.near_s && s >= Self.latest_s && said.contains($0.placeKey) && !said.contains($0.placeKey + "#near")
+        }
+        guard let w = near, quiet else { return nil }
+        said.insert(w.placeKey + "#near")
+        return SpokenPrompt(text: Self.nearText(w), audible: !muted)
+    }
+
+    /// "Slow to 35. Speed camera just ahead."
+    public static func nearText(_ w: RoadWarning) -> String {
+        "Slow to \(w.limit ?? 0). " + (w.kind == .speedCamera ? "Speed camera" : w.kind == .policeSeen ? "Past police spot" : "Lower limit") + " just ahead."
     }
 
     /// No turn prompt due in the next `clearBefore_s`, none crossed in the last `clearAfter_s`, and the car is not in the turn itself.
@@ -49,10 +71,12 @@ public struct RoadWarningAnnouncer {
         if w.kind == .curve {  // "Sharp curve left in 800 feet, slow to 25"
             return (w.emphasis == .tight ? "Sharp curve " : "Curve ") + w.detail + " " + when + ", slow to \(RoadWarningFormat.speed(w.value ?? 0, metric: metric))"
         }
+        if w.kind == .speedDrop { return "Speed limit drops to \(w.limit ?? 0) \(when)" }
+        let limit = w.kind.isEnforcement ? w.limit.map { ". Limit \($0)" } ?? "" : ""
         var s = name(w.kind)
         if w.kind == .hazard, !w.detail.isEmpty { s = "Hazard, " + w.detail.replacingOccurrences(of: "_", with: " ") }
         if w.kind.isLimit, let v = w.value { s += ", " + RoadWarningFormat.spokenValue(w.kind, v, metric: metric) + "," }
-        return s + " " + when
+        return s + " " + when + limit
     }
 
     static func name(_ k: RoadWarning.Kind) -> String {
@@ -60,6 +84,8 @@ public struct RoadWarningAnnouncer {
         case .railCrossing: "Railroad crossing"
         case .hazard: "Hazard"
         case .speedCamera: "Speed camera"
+        case .speedDrop: "Lower speed limit"
+        case .policeSeen: "Past police spot"
         case .schoolZone: "School zone"
         case .height: "Low clearance"
         case .width: "Width limit"

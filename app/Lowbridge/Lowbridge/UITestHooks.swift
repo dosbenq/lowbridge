@@ -1,4 +1,5 @@
 import Foundation
+import LowbridgeEngine
 import LowbridgeGuidance
 import LowbridgePlaces
 import SwiftUI
@@ -12,6 +13,8 @@ import SwiftUI
 ///   "guidance on", "a new route since the start (a reroute)" and "arrived" instead of reading transient banners.
 /// - `-uiAppearance dark|light`: the app in that appearance (the screenshot tests' night pictures).
 /// - `-uiHideSimControls YES`: no simulated-drive badge and buttons over the map in a screenshot.
+/// - `-uiSlowDown <camera m>,<police m>`: a speed camera and a three-week-old police spot that far along the route, so the
+///   screenshot test has both cards (the fixture region has neither). Nothing is saved.
 /// - `-uiSeedPlaces YES` (with `-uiFixture`): an invented Home, Work and three recent places, after the saved places are cleared.
 enum UITestHooks {
     static let regionID = "uitest-durham"
@@ -24,6 +27,27 @@ enum UITestHooks {
     static var enabled: Bool { argument("-uiTest") != nil }
     static var colorScheme: ColorScheme? { switch argument("-uiAppearance") { case "dark": .dark; case "light": .light; default: nil } }
     static var hidesSimControls: Bool { argument("-uiHideSimControls") != nil }
+
+    static func demoWarnings(route r: Route, police: inout [PoliceSpot]) -> [RoadWarning] {
+        let m = (argument("-uiSlowDown") ?? "").split(separator: ",").compactMap { Double($0) }
+        guard m.count == 2 else { return [] }
+        let line = r.geometry.coordinates.map { GeoPoint(latitude: $0[1], longitude: $0[0]) }
+        /// The point that far along the line, and nothing past its end.
+        func point(_ x: Double) -> GeoPoint? {
+            var d = 0.0
+            for i in line.indices.dropFirst() {
+                d += RouteTracker.meters(line[i - 1], line[i])
+                if d >= x { return line[i] }
+            }
+            return nil
+        }
+        if let p = point(m[1]) { police.append(PoliceSpot(location: p, course: nil, times: 2, last: Date(timeIntervalSinceNow: -21 * 86400), otherSide: false)) }
+        guard let p = point(m[0]) else { return [] }
+        var camera = RoadWarning(kind: .speedCamera, at_m: m[0], location: p)
+        let posted = r.speed_limits?.first { m[0] >= $0.from_m && m[0] < $0.to_m }
+        camera.limit = posted?.value; camera.limitUnit = posted?.unit
+        return [camera]
+    }
 
     @MainActor private static func seedPlaces() {
         let store = PlacesStore.shared

@@ -189,11 +189,18 @@ extension MapScreen {
                     if model.navigating {  // the speaker, and LB-097's Recenter above it: bottom-right, clear of the card and the warning chip
                         VStack(alignment: .trailing, spacing: 8) {
                             if freeCamera { RecenterButton { recenterTick += 1; freeCamera = false } }
+                            if !model.arrivalSession.latched { PoliceReportButton(model: model) }
                             GuidanceSoundButton(model: model)
                         }
                         .padding(.trailing, 12)
                     }
-                    if model.freeDrive { FreeDriveButton(model: model).padding(.trailing, 12) }  // LB-046: while on, to end or mute it (it starts from the menu)
+                    if model.freeDrive {
+                        VStack(alignment: .trailing, spacing: 8) {
+                            PoliceReportButton(model: model)
+                            FreeDriveButton(model: model)  // LB-046: while on, to end or mute it (it starts from the menu)
+                        }
+                        .padding(.trailing, 12)
+                    }
                 }
                 .overlay(alignment: .bottom) { if let road = model.currentRoad { CurrentRoadPill(name: road) } }
                 if model.navigating { Credits.link(terrain: look.usesTerrain) }

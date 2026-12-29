@@ -65,10 +65,11 @@ final class RoadWarningsTests: XCTestCase {
         func w(_ k: RoadWarning.Kind, _ at: Double) -> RoadWarning { RoadWarning(kind: k, at_m: at, location: GeoPoint(latitude: 0, longitude: at / 1e5)) }
         let ws = [w(.railCrossing, 300), w(.speedCamera, 400), w(.signals, 700), w(.signals, 1200)]
         let s = RoadWarnings.select(ws, traveled_m: 100, speed_mps: 29, laneStage: true, toStep_m: 700)  // maneuver at 800 m
-        XCTAssertNil(s.chip)
+        XCTAssertEqual(s.chip?.kind, .speedCamera)  // before the maneuver: it would be passed while it waited
+        XCTAssertTrue(s.compact)
         XCTAssertTrue(s.laneStage)
         XCTAssertEqual(s.laneMarkers.map(\.kind), [.railCrossing, .signals])
-        XCTAssertEqual(s.held.map(\.kind), [.speedCamera])
+        XCTAssertTrue(s.held.isEmpty)
         XCTAssertTrue(RoadWarnings.inLaneStage(hasLaneData: true, toStep_m: 805))
         XCTAssertFalse(RoadWarnings.inLaneStage(hasLaneData: true, toStep_m: 806))
         XCTAssertFalse(RoadWarnings.inLaneStage(hasLaneData: false, toStep_m: 100))  // no lane data: no lane stage, the chip keeps its slot

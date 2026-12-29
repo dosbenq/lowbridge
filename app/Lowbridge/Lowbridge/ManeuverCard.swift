@@ -35,7 +35,9 @@ struct ManeuverCard: View {
         } else if let c = coachCard {
             coach(c)
         } else if let w = warning, !vehicle {
-            if w.chip.emphasis == .normal && !w.chip.kind.isLimit {  // a limit keeps its line about the vehicle
+            if w.chip.kind.isSlowDown {
+                SlowDownRow(warning: w.chip, distance_m: w.selection.distance_m, model: model)
+            } else if w.chip.emphasis == .normal && !w.chip.kind.isLimit {  // a limit keeps its line about the vehicle
                 WarningRow(warning: w.chip, distance_m: w.selection.distance_m, country: model.country)
             } else {
                 RoadWarningSlot(model: model)

@@ -146,9 +146,10 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     private func silence() { synth.stopSpeaking(at: .immediate); end() }
 
     /// Free drive (LB-046): spoken alerts with no route, so no turn prompt to wait for. Same rules, mute and log line as `announce`.
-    func announceFree(_ sel: RoadWarnings.Selection, speed_mps: Double, enabled: Bool, metric: Bool) {
+    func announceFree(_ sel: RoadWarnings.Selection, speed_mps: Double, measured_mps: Double?, enabled: Bool, metric: Bool) {
         warner.enabled = enabled; warner.muted = muted; warner.coached = []  // the coach needs a route
-        guard let p = warner.update(sel, traveled_m: 0, toStep_m: .infinity, legSpeed: 0, speed_mps: speed_mps, busy: synth.isSpeaking, metric: metric) else { return }
+        guard let p = warner.update(sel, traveled_m: 0, toStep_m: .infinity, legSpeed: 0, speed_mps: speed_mps, busy: synth.isSpeaking, metric: metric,
+                                    measured_mps: measured_mps, margin: SpeedBadge.margin) else { return }
         print(String(format: "VOICE_WARN t=%.1fs free muted=%d: %@", Date().timeIntervalSince(t0), p.audible ? 0 : 1, p.text))
         fflush(stdout)
         guard p.audible else { return }
@@ -226,7 +227,7 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
 
     /// Once per fix, before the turn prompt of the same fix. `route`...`instruction`: the upcoming maneuver, as given to `update`.
     func announce(_ sel: RoadWarnings.Selection, traveled_m t: Double, route: Int, step: Int, maneuvers: [Maneuver], features: [RoadFeature]?, toStep_m d: Double,
-                  legSpeed: Double, speed_mps: Double, enabled: Bool, metric: Bool) {
+                  legSpeed: Double, speed_mps: Double, enabled: Bool, metric: Bool, measured_mps: Double?) {
         // Is a turn prompt due on this fix (a copy of the turn prompter, so nothing is used up)? A new step's first prompt is
         // due at once, which the thresholds alone cannot tell. Then hold for `clearAfter_s`, even while muted.
         var peek = prompter
@@ -236,7 +237,8 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         let d = d + maneuvers[step..<VoicePrompt.spokenStep(maneuvers, from: step)].reduce(0) { $0 + $1.distance_m }
         warner.enabled = enabled; warner.muted = muted
         warner.coached = settings.level == .beginner ? [.railCrossing, .schoolZone] : []  // the coach tells a Beginner what to look for there
-        guard let p = warner.update(sel, traveled_m: t, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: busy, metric: metric) else { return }
+        guard let p = warner.update(sel, traveled_m: t, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: busy, metric: metric,
+                                    measured_mps: measured_mps, margin: SpeedBadge.margin) else { return }
         print(String(format: "VOICE_WARN t=%.1fs toStep=%.0f m muted=%d: %@", Date().timeIntervalSince(t0), d, p.audible ? 0 : 1, p.text))
         fflush(stdout)
         guard p.audible else { return }
