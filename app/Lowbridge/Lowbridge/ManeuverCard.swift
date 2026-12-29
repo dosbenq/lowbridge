@@ -166,7 +166,9 @@ struct ManeuverCard: View {
                 .foregroundStyle(Theme.driveGlow.color).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.rerouting ? new : "Off the route").font(Theme.Text.turnRoad)
-                if !model.rerouting { Text("Head back to the line on the map.").font(Theme.Text.cue) }
+                if !model.rerouting {  // after a failed reroute the old line is not the advice: the reason is shown below
+                    Text(model.rerouteError == nil ? "Head back to the line on the map." : "No new route yet. Drive on safely; I'll try again.").font(Theme.Text.cue)
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

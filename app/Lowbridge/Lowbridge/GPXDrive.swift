@@ -62,6 +62,10 @@ final class GPXDrive {
                                                  course: course, courseAccuracy: course >= 0 ? 5 : -1, speed: speed, speedAccuracy: speed >= 0 ? 0.5 : -1, timestamp: Date()))
                 prev = p
             }
+            if !Task.isCancelled, let p = prev {  // the recording ends with the car stopped, as far as arrival is concerned
+                RouteModel.shared.fix(CLLocation(coordinate: .init(latitude: p.lat, longitude: p.lon), altitude: 0, horizontalAccuracy: p.acc, verticalAccuracy: -1,
+                                                 course: -1, courseAccuracy: -1, speed: 0, speedAccuracy: 0.5, timestamp: Date()))
+            }
             NSLog("GPX_DRIVE end")
             active = false
         }

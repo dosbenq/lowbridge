@@ -1,6 +1,38 @@
 import XCTest
 @testable import LowbridgeGuidance
 
+final class ArrivalStopTests: XCTestCase {
+    private let t = Date(timeIntervalSince1970: 0)
+    private func fix(_ s: inout ArrivalStop, route: Int = 1, atEnd: Bool = true, usable: Bool = true, speed: Double, from: Double, after: Double = 0) -> Bool {
+        s.latches(route: route, atEnd: atEnd, usable: usable, speed_mps: speed, fromEnd_m: from, at: t.addingTimeInterval(after))
+    }
+
+    func testWaitsForTheCarToStop() {
+        var s = ArrivalStop()
+        XCTAssertFalse(fix(&s, atEnd: false, speed: 0, from: 200), "not there yet")
+        XCTAssertFalse(fix(&s, speed: 9, from: 18))
+        XCTAssertFalse(fix(&s, speed: 5, from: 8, after: 1))
+        XCTAssertTrue(fix(&s, speed: 1, from: 4, after: 3))
+    }
+
+    func testLetsGoOfACarThatDrivesOnOrCreeps() {
+        var s = ArrivalStop()
+        XCTAssertFalse(fix(&s, speed: 12, from: 15))
+        XCTAssertFalse(fix(&s, atEnd: false, speed: 12, from: 30, after: 2))
+        XCTAssertTrue(fix(&s, atEnd: false, speed: 12, from: 46, after: 3), "30 m past the closest point")
+        var q = ArrivalStop()
+        XCTAssertFalse(fix(&q, speed: 3, from: 15))
+        XCTAssertTrue(fix(&q, speed: 3, from: 10, after: 20))
+    }
+
+    func testAnEstimateOrANewRouteDoesNotCount() {
+        var s = ArrivalStop()
+        XCTAssertFalse(fix(&s, speed: 9, from: 15))
+        XCTAssertFalse(fix(&s, usable: false, speed: 0, from: 15, after: 1))
+        XCTAssertFalse(fix(&s, route: 2, atEnd: false, speed: 0, from: 500, after: 2))
+    }
+}
+
 final class DriveSlotTests: XCTestCase {
     private func pick(_ w: Set<DriveSlot.Card>, toTurn_m: Double = 2000, speed_mps: Double = 13, lookUp: Bool = false, offRoute: Bool = false,
                       warningStays: Bool = true) -> DriveSlot.Shown {

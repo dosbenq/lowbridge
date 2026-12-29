@@ -29,6 +29,7 @@ final class ArrivalSession {
     @ObservationIgnored private(set) var destination: CLLocationCoordinate2D?
     @ObservationIgnored private var odometer = TripOdometer()
     @ObservationIgnored private var gate = ArrivalLatch()  // NAV-24b: one bad fix near the end does not latch
+    @ObservationIgnored private var halt = ArrivalStop()   // the card waits until the car stops
     @ObservationIgnored private var lot = NearArrival()
     @ObservationIgnored private var lastFix: CLLocation?
     @ObservationIgnored private var routeID = -1
@@ -50,7 +51,7 @@ final class ArrivalSession {
     /// Guidance ended or the route was cleared.
     func reset() {
         car.end(at: .now); savedThisDrive = false
-        gate.reset(); lot.reset(); lastFix = nil; latched = false; reading = nil; cached = nil; summary = nil; destinationName = nil; destination = nil
+        gate.reset(); halt.reset(); lot.reset(); lastFix = nil; latched = false; reading = nil; cached = nil; summary = nil; destinationName = nil; destination = nil
         odometer.reset()
     }
 
@@ -69,7 +70,10 @@ final class ArrivalSession {
         let inLot = lot.latches(lastLeg: !r.maneuvers.dropFirst(p.step).contains { $0.type == "arrive_waypoint" }, remaining_m: p.remaining_m, offset_m: p.offset_m,
                                 pin_m: lastFix?.distance(from: CLLocation(latitude: d.latitude, longitude: d.longitude)) ?? .infinity,
                                 speed_mps: lastFix?.speed ?? -1, accuracy_m: accuracy_m)
-        guard atEnd || inLot else { return }
+        let end = r.geometry.coordinates.last.map { CLLocation(latitude: $0[1], longitude: $0[0]) }
+        let stopped = halt.latches(route: model.routeID, atEnd: atEnd, usable: accuracy_m >= 0 && accuracy_m <= ArrivalLatch.usable_m, speed_mps: lastFix?.speed ?? -1,
+                                   fromEnd_m: end.flatMap { lastFix?.distance(from: $0) } ?? 0, at: at)
+        guard stopped || inLot else { return }
         latched = true
         destination = d; destinationName = model.destinationName
         reading = sideOfStreet(model: model)

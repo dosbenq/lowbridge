@@ -49,6 +49,7 @@ final class SimDrive {
     var motionOn = true
     private var laneSeed: UInt64 = 1
     private var lanes: SimulatedLaneDrive?
+    private var last: SimulatedFix?  // where the drive ends
     private var detector = LaneChangeDetector()
     private var sampling = false
     private var laneCost = (samples: 0, sum: 0.0)
@@ -172,7 +173,11 @@ final class SimDrive {
             sim?.attach(route: r, line: model.line.map(GeoPoint.init))
             makeLanes(for: r)
         }
-        guard let f = sim?.step() else { note = "Arrived"; running = false; return }
+        guard let f = sim?.step() else {
+            if let l = last { deliver(SimulatedFix(point: l.point, course_deg: l.course_deg, speed_mps: 0, accuracy_m: l.accuracy_m, t: l.t + 1)) }  // and it stops there
+            note = "Arrived"; running = false; return
+        }
+        last = f
         deliver(f)
         if sim?.offRoute == true { note = model.rerouting ? "Missed the turn: rerouting" : "Missed the turn" } else if note?.hasPrefix("Missed") == true { note = nil }
     }
