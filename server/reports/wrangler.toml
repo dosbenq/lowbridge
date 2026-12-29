@@ -1,6 +1,6 @@
 # Not deployed. Deploying needs the owner's go-ahead (see README.md).
 name = "lowbridge-reports"
-main = "src/worker.js"
+main = "src/index.js"
 compatibility_date = "2026-01-01"
 
 # No request logs: a log line would hold a sender's address beside a place.
