@@ -546,9 +546,14 @@ final class CellsRouteChoiceUITests: XCTestCase {
         while Date() < end, !((st.value as? String)?.contains("preview=fits") ?? false) { Thread.sleep(forTimeInterval: 1) }
         XCTAssertTrue((st.value as? String)?.contains("preview=fits") ?? false, "route cut off: \(st.value ?? "")")
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = "cells-choice-first"; a.lifetime = .keepAlways; add(a)
-        app.buttons["route-card-1"].tap()
-        Thread.sleep(forTimeInterval: 3)
-        XCTAssertTrue((st.value as? String)?.contains("selected=1") ?? false)
+        // The rows under the cards (parking) fill in after the route does and move them: tap once the card has stopped moving.
+        let card = app.buttons["route-card-1"]
+        var frame = CGRect.zero
+        for _ in 0..<15 where card.frame != frame { frame = card.frame; Thread.sleep(forTimeInterval: 2) }
+        card.tap()
+        let picked = Date().addingTimeInterval(15)
+        while Date() < picked, !((st.value as? String)?.contains("selected=1") ?? false) { Thread.sleep(forTimeInterval: 1) }
+        XCTAssertTrue((st.value as? String)?.contains("selected=1") ?? false, "card tap did not select: \(st.value ?? "")")
         let b = XCTAttachment(screenshot: app.screenshot()); b.name = "cells-choice-second"; b.lifetime = .keepAlways; add(b)
     }
 }
@@ -605,6 +610,25 @@ final class AlongRouteUITests: LowbridgeUITestCase {
         shot("us32-2-brand-chip")
         waitStatus(["along=\(id.dropFirst("along-chip-".count)):"], timeout: 60)
         XCTAssertTrue(any("along-row-0").waitForExistence(timeout: 20) || any("along-nothing").exists, "rows or a plain nothing line")
+    }
+
+    /// A route on the freeway has an Exits chip: each exit ahead with its gas and food, one tap adds one (exit_stops.md).
+    func testExitsAheadAndAddOne() {
+        launch(["-route", "35.999,-78.912,36.0211,-78.9061"])  // NC-147 to exit 7A, then US-15/501 and I-85
+        openSheet()
+        waitStatus(["along=fuel:rows="], timeout: 90)  // before the drive the sheet still opens on Gas
+        any("along-chip-exits").tap()
+        waitStatus(["along=exits:rows="], timeout: 60)
+        XCTAssertFalse((status.value as? String ?? "").contains("exits:rows=0"))
+        XCTAssertTrue(any("exit-0").waitForExistence(timeout: 10), "first exit")
+        shot("exits-1-sheet")
+        let add = app.buttons["exit-add-0-0"]  // the first exit's gas
+        XCTAssertTrue(add.exists)
+        XCTAssertGreaterThanOrEqual(add.frame.height, 44, "a stop is a driving button")
+        add.tap()
+        waitStatus(["route=1", "along=closed"], timeout: 60)
+        XCTAssertTrue(status.waitFor(timeout: 60) { v in !v.hasSuffix("stops=") }, "the stop is in the trip: \(status.value ?? "")")
+        shot("exits-2-after-add")
     }
 
     /// While driving: guidance stays on, the route is made again with the stop in it.

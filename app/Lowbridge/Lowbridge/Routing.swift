@@ -97,6 +97,7 @@ final class RouteModel {
     @ObservationIgnored var stretchWanted: Int?  // the request (`seq`) a first stretch may still be shown for
     @ObservationIgnored var cellCancel: RouteService.Cancel?
     @ObservationIgnored var rerouteRetryAt = 0.0
+    @ObservationIgnored private var carFix: CLLocation?  // the newest fix, navigating or not
     @ObservationIgnored var latestFix: CLLocation?  // the newest fix guidance has seen, for work that took a while
     // Live guidance (LB-027): `progress` changes on every fix while navigating.
     private(set) var navigating = false { didSet { DepartureOverride.shared.suspended = navigating } }  // NAV-22: a drive leaves now
@@ -114,7 +115,7 @@ final class RouteModel {
     let arrivalSession = ArrivalSession()  // NAV-24 (US-27): side of street, summary, parking, park here
     @ObservationIgnored var ahead: AheadGuidance?  // LB-047: what's ahead, read from the horizon; no view reads it yet (#71, #72)
     var arrival: Date?  // smoothed arrival time, updated every fix
-    var speedBadge: SpeedBadge?  // LB-040: the limit in force and the GPS speed; nil where the limit is unknown or not navigating
+    var speedBadge: SpeedBadge?  // LB-040: the GPS speed and the limit in force; nil when neither is known, or not driving
     // Free drive (LB-046): the horizon without a route. `FreeDriveTrigger` (app/Guidance) says when it is on.
     var freeDrive = false                      // on: the limit, warnings and curve alerts of the most probable path
     var freeSigns: [RoadWarning] = []              // LB-099: signs and lights ahead, drawn on the map in free drive
@@ -273,9 +274,10 @@ final class RouteModel {
         setHere(loc.coordinate)
         PoliceReportStore.shared.note(loc)
         if loc.course >= 0 { heading = loc.course }
+        carFix = loc
         guard navigating else { freeDriveFix(loc); return }
         latestFix = loc
-        guard let m = tracker?.update(GPSFix(loc), accuracy_m: loc.horizontalAccuracy) else { return }
+        guard let m = tracker?.update(GPSFix(loc), accuracy_m: loc.horizontalAccuracy) else { publishBadge(loc, graph: nil); return }
         DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: tracker?.matcher?.graph)  // LB-048: the turn actually taken (keyed by OSM ids, so any graph)
         let p = m.progress
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
@@ -294,8 +296,8 @@ final class RouteModel {
             ahead = ahead ?? AheadGuidance(graph: g)
             ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road,
                            history: DrivingHistoryStore.shared.history)  // #171: the learned turns, empty after Clear
-            publishBadge(loc, graph: g)
         }
+        publishBadge(loc, graph: matcher?.graph)
         let deviated = !arrivalSession.latched && offRoute.record(offset_m: m.offRouteOffset_m, at: GeoPoint(loc.coordinate), speed_mps: loc.speed,
                                         accuracy_m: loc.horizontalAccuracy)  // LB-049: on another road, or far off the line; LB-081: only while moving
         // in a car park or on a private drive there is no road to start a new route on: keep this one until there is
@@ -461,8 +463,10 @@ final class RouteModel {
         // #145: the best route first, without alternatives; they follow in the background.
         // #161: while navigating, stops already reached are not routed again and the rest keep their original numbers.
         let via = remainingStops(passed: passed)
-        // While moving, a stop or a parking space chosen mid-drive must not start the new route with a U-turn (LB-034).
-        let heading = navigating ? latestFix.flatMap { $0.course >= 0 && $0.speed > 1 ? $0.course : nil } : nil
+        // A route asked for on the move, or a stop added mid-drive, must not start with a U-turn (LB-034). Not from a chosen point,
+        // nor for a later departure.
+        let heading: Double? = start != nil || DepartureOverride.shared.departure() != nil ? nil : carFix.flatMap {
+            StartHeading.of(course_deg: $0.course, speed_mps: $0.speed, age_s: -$0.timestamp.timeIntervalSinceNow, navigating: navigating) }
         var regional: RouteResponse?, wallMs = 0.0
         if regionReady || (!CellDirections.enabled) {
             let r = await service.route(o, d, vehicle: vehicle.request, options: planOptions, heading: heading, via: via, traffic: navigating && cellEngine == nil ? currentTraffic : nil)
@@ -541,11 +545,11 @@ final class RouteModel {
             if !navigating {  // NAV-2: on the graph the route was planned on, region or cells
                 Task {
                     let r = await refineArriveBy(mine, gen, r, o, d)  // NAV-22: arrive-by finds its departure first
-                    await applyLiveTraffic(mine, r, o, d)  // LB-199: then the same request again with live speeds, when there is a key
+                    await applyLiveTraffic(mine, r, o, d, heading: heading)  // LB-199: then the same request again with live speeds, when there is a key
                     // LB-050: none with stops. A calm request has no other alternatives, and asking joins every road again for nothing.
                     // A route changed to avoid hard lefts, or a usual way, already has the fastest beside it.
                     let pair = routes.count > 1 && (routes.first?.lefts?.chosen == "changed" || routes.first?.usual != nil)
-                    if stops.isEmpty && !pair && (planOptions?.calm != true || (traffic != nil && routes.count == 1)) { await addAlternatives(mine, o, d) }
+                    if stops.isEmpty && !pair && (planOptions?.calm != true || (traffic != nil && routes.count == 1)) { await addAlternatives(mine, o, d, heading: heading) }
                     else if routes.count > 1 && mine == seq { fitChoices() }
                 }
             }

@@ -390,7 +390,8 @@ struct ParkingRow: View {
                     Image(systemName: "parkingsign.circle.fill").font(.title2).foregroundStyle(Theme.curb.color)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Parking").font(Theme.Text.secondary.weight(.semibold))
-                        Text(session.summary).font(Theme.Text.minimum).foregroundStyle(Theme.inkSoft.color).lineLimit(2)
+                        // Two lines from the start: the answer comes after the route, and a row that grows then moves the route cards under a finger.
+                        Text(session.summary).font(Theme.Text.minimum).foregroundStyle(Theme.inkSoft.color).lineLimit(2, reservesSpace: true)
                     }
                     Spacer(minLength: 4)
                     Image(systemName: "chevron.right").foregroundStyle(Theme.inkSoft.color)

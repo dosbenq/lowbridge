@@ -379,7 +379,7 @@ struct SettingsView: View {
                 VoiceSettingsSection()  // NAV-14: voice, volume, alerts only, units, calls
                 Section("Speed limit") {
                     Stepper("Turn red when over by \(speedMargin)", value: $speedMargin, in: 0...15)
-                    Text("The speed next to the limit sign turns red once you are this far over the posted limit (mph or km/h, as posted).")
+                    Text("Your speed shows on the map while you drive. It turns red once you are this far over the posted limit (mph or km/h, as posted).")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 RoadWarningSettingsSection(country: RouteModel.shared.country)  // LB-041
