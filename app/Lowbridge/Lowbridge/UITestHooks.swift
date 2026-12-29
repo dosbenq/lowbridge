@@ -15,6 +15,7 @@ import SwiftUI
 /// - `-uiHideSimControls YES`: no simulated-drive badge and buttons over the map in a screenshot.
 /// - `-uiSlowDown <camera m>,<police m>`: a speed camera and a three-week-old police spot that far along the route, so the
 ///   screenshot test has both cards (the fixture region has neither). Nothing is saved.
+/// - `-uiWeather sample`: a made-up heavy rain forecast in place of the weather service (without it, UI tests have no weather or sun).
 /// - `-uiSeedPlaces YES` (with `-uiFixture`): an invented Home, Work and three recent places, after the saved places are cleared.
 enum UITestHooks {
     static let regionID = "uitest-durham"
@@ -27,6 +28,16 @@ enum UITestHooks {
     static var enabled: Bool { argument("-uiTest") != nil }
     static var colorScheme: ColorScheme? { switch argument("-uiAppearance") { case "dark": .dark; case "light": .light; default: nil } }
     static var hidesSimControls: Bool { argument("-uiHideSimControls") != nil }
+    static var sampleWeather: Bool { argument("-uiWeather") != nil }
+
+    /// The weather service's three answers, in its shape, with heavy rain for two days from now.
+    static let weatherAnswer: ForecastLoader.Fetch = { url in
+        let time = { (s: Double) in ISO8601DateFormatter().string(from: Date(timeIntervalSinceNow: s)) }
+        let s = url.absoluteString
+        if s.contains("/points/") { return Data(#"{"properties":{"forecastHourly":"https://api.weather.gov/gridpoints/XXX/1,1/forecast/hourly"}}"#.utf8) }
+        if s.contains("/alerts/") { return Data(#"{"features":[]}"#.utf8) }
+        return Data(#"{"properties":{"periods":[{"startTime":"\#(time(-3600))","endTime":"\#(time(172_800))","shortForecast":"Heavy Rain","probabilityOfPrecipitation":{"value":90}}]}}"#.utf8)
+    }
 
     static func demoWarnings(route r: Route, police: inout [PoliceSpot]) -> [RoadWarning] {
         let m = (argument("-uiSlowDown") ?? "").split(separator: ",").compactMap { Double($0) }

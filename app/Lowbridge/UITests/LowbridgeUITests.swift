@@ -470,6 +470,15 @@ final class RouteChoiceUITests: LowbridgeUITestCase {
         attach("depart-at")
     }
 
+    func testWeatherAheadOnTheRouteScreen() {
+        launch(["-route", Self.pair, "-uiWeather", "sample"])
+        waitStatus(["route=1"], timeout: 120)
+        let w = app.descendants(matching: .any)["weather-ahead"].firstMatch
+        XCTAssertTrue(w.waitForExistence(timeout: 30), "weather lines")
+        XCTAssertTrue(w.label.contains("Heavy rain: from the start"), w.label)
+        attach("weather-ahead")
+    }
+
     func testArriveBySaysWhenToLeave() {
         launch(["-route", Self.pair, "-arriveBy", Self.future])
         waitStatus(["route=1"], timeout: 120)

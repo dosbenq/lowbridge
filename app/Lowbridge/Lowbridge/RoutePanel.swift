@@ -65,6 +65,7 @@ struct RoutePanel: View {
                 if let t = r.traffic { TrafficCredit(delay_s: t.delay_s) }  // LB-199: TomTom attribution whenever live traffic was used
                 if !model.searching && model.stretch == nil { RouteChoiceBlock(model: model) }  // NAV-22: depart/arrive, cards, tags, why
                 TripWarnings(model: model, route: r)  // what changes the trip is read before Start, not behind Trip details
+                if !model.searching { WeatherAheadLines(model: model) }  // weather and low sun, timed to the drive
                 if !model.searching { ParkingRow(model: model) }  // where to leave the car, before setting off
                 if !model.searching, let h = HardMoment.first(route: r) { HardMomentRow(moment: h) }
                 if model.voice.settings.level.coaches {
@@ -121,6 +122,7 @@ struct RoutePanel: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(PanelSurface(sheet: model.route != nil || model.navigating))
+        .modifier(WeatherAheadRefresh(model: model))
         .sheet(isPresented: $alongOpen) { AlongRouteSheet(model: model, first: UserDefaults.standard.string(forKey: "alongSheet")) }
         .onChange(of: model.route != nil) { _, has in if has, UserDefaults.standard.string(forKey: "alongSheet") != nil { alongOpen = true } }  // -alongSheet gas|coffee|...: screenshots and tests
         .background(GeometryReader { g in Color.clear.onAppear { model.panelHeightChanged(g.size.height) }.onChange(of: g.size.height) { _, h in model.panelHeightChanged(h) } })  // NAV-22: the map fits the route above the panel
