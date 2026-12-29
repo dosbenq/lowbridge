@@ -53,6 +53,14 @@ Same file format. The key is the OpenStreetMap element that a search result name
 way, `2` for a relation. The byte: bit 0 multi-storey garage, bit 1 underground, bit 2 a fee, bit 3 customers only, bit 4 private,
 permit or otherwise restricted. A restricted lot is not offered; the rest are labelled. Built by `scripts/parking/lots.py`.
 
+## What a car park is called
+
+Its name in the search data, when it has one. Most have none (the search data calls those "Parking"), so the list says what the map
+does know: "Parking deck" for a multi-storey garage, "Underground parking", else "Parking", then "by" the nearest named street within
+80 m of the lot's point in the walking tiles (`StreetParking.streetNames`; driveways, bridges and tunnels do not count). "By", not
+"on": the point is on the lot, so the street is near it, not known to hold its entrance. Where two would still read the same, each
+line says which way it is from the destination ("300 ft north") instead of "away". Distances are straight lines to the destination.
+
 ## Saving the spot by itself (`CarParkWatch`, app/Guidance)
 
 The spot is saved when the car's audio goes away, with no new permission and no new button. All of these must hold:

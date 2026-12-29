@@ -56,7 +56,13 @@ import SwiftUI
             self?.lots = l  // the lots are on the phone already: they do not wait for the streets
             self?.version += 1
             let result = await street
+            var described = l
+            if case .options(let found) = l {  // most car parks have no name: say which street each is by
+                let by = found.contains(where: \.unnamed) ? await Self.streetNames(by: found.map(\.location)) : []
+                described = .options(ParkingRanker.described(found, byStreet: by, from: GeoPoint(latitude: t.latitude, longitude: t.longitude)))
+            }
             guard let self, !Task.isCancelled else { return }
+            self.lots = described
             self.streets = result ?? StreetParkingResult()
             self.failed = result == nil
             self.version += 1
@@ -67,6 +73,11 @@ import SwiftUI
     private nonisolated static func streets(near place: WalkPoint) async -> StreetParkingResult? {
         do { return try await StreetParking.find(near: place, source: AppWalkTiles.shared) }
         catch { NSLog("PARKING streets failed %@", String(describing: error)); return nil }
+    }
+
+    private nonisolated static func streetNames(by points: [GeoPoint]) async -> [String] {
+        let at = points.map { WalkPoint(lat: $0.latitude, lon: $0.longitude) }
+        return (try? await StreetParking.streetNames(by: at, source: AppWalkTiles.shared)) ?? []
     }
 
     /// Drive to a space instead of the door. While driving, the route changes and guidance carries on.
@@ -269,10 +280,10 @@ struct ParkingList: View {
             ForEach(lots) { l in
                 Button { session.drive(to: .init(latitude: l.location.latitude, longitude: l.location.longitude), name: l.name, model: model) } label: {
                     row(symbol: "parkingsign.circle.fill", title: l.name,
-                        detail: [l.note, "\(ParkingRanker.label(l.distance_m)) away"].filter { !$0.isEmpty }.joined(separator: "\n"))
+                        detail: [l.note, l.distanceText].filter { !$0.isEmpty }.joined(separator: "\n"))
                 }
                 .buttonStyle(.plain).accessibilityIdentifier("arrival-parking-option")
-                .accessibilityLabel("\(l.name). \(l.note). \(ParkingRanker.label(l.distance_m)) from the destination. Drive there")
+                .accessibilityLabel("\(l.name). \(l.note). \(ParkingRanker.label(l.distance_m)) \(l.side.isEmpty ? "from" : "\(l.side) of") the destination. Drive there")
             }
             Text("Where the map says nothing, a lot may still be paid or private.").font(Theme.Text.minimum).foregroundStyle(Theme.inkSoft.color)
                 .fixedSize(horizontal: false, vertical: true)

@@ -111,6 +111,36 @@ final class ParkingRankerTests: XCTestCase {
         XCTAssertEqual(o.map(\.id), [1, 3])  // 20 m apart is the same lot; 300 m apart is another
     }
 
+    func testLotsWithNoNameAreToldApartByWhatTheMapKnows() {
+        var deck = lot(1, "Parking", east: 80)
+        deck.what = "Parking deck"
+        let ranked = ParkingRanker.rank([deck, lot(2, "Parking", east: 0, north: 200), lot(3, "City Lot", east: 300)], near: dest)
+        XCTAssertEqual(ranked.map(\.name), ["Parking deck", "Parking", "City Lot"])
+        XCTAssertEqual(ranked.map(\.unnamed), [true, true, false])
+        let o = ParkingRanker.described(ranked, byStreet: ["Oak Street", "", "Elm Street"], from: dest)
+        XCTAssertEqual(o.map(\.name), ["Parking deck by Oak Street", "Parking", "City Lot"])  // a named lot keeps its name
+        XCTAssertEqual(o.map(\.side), ["", "", ""])
+        XCTAssertEqual(o[0].distanceText, "260 ft away")
+    }
+
+    func testTwoThatWouldReadTheSameSayWhichWayTheyAre() {
+        let ranked = ParkingRanker.rank([lot(1, "Parking", east: 100), lot(2, "Parking", east: -150), lot(3, "Parking", east: 0, north: -200)], near: dest)
+        let o = ParkingRanker.described(ranked, byStreet: ["Oak Street", "Oak Street", ""], from: dest)
+        XCTAssertEqual(o.map(\.name), ["Parking by Oak Street", "Parking by Oak Street", "Parking"])
+        XCTAssertEqual(o.map(\.side), ["east", "west", ""])
+        XCTAssertEqual(o[1].distanceText, "490 ft west")
+        XCTAssertEqual(ParkingRanker.described(ranked, byStreet: [], from: dest).map(\.side), ["east", "west", "south"])  // no street data
+    }
+
+    func testAnEntranceAndItsDeckAreOneDeck() {
+        var deck = lot(2, "Parking", east: 120)
+        deck.what = "Parking deck"
+        deck.note = "Paid"
+        let o = ParkingRanker.rank([lot(1, "Parking", east: 100), deck], near: dest)
+        XCTAssertEqual(o.map(\.name), ["Parking deck"])
+        XCTAssertEqual(o[0].note, "Paid")
+    }
+
     func testThreeStates() {
         XCTAssertEqual(ParkingRanker.result([lot(1, "Lot", east: 100)], near: dest, hasData: true), .options(ParkingRanker.rank([lot(1, "Lot", east: 100)], near: dest)))
         XCTAssertEqual(ParkingRanker.result([lot(1, "Far", east: 3000)], near: dest, hasData: true), .noneNearby(radius_m: 600))  // the finder widens its search: a far one is no answer
