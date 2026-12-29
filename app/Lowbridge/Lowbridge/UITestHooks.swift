@@ -13,7 +13,7 @@ import SwiftUI
 ///   "guidance on", "a new route since the start (a reroute)" and "arrived" instead of reading transient banners.
 /// - `-uiAppearance dark|light`: the app in that appearance (the screenshot tests' night pictures).
 /// - `-uiHideSimControls YES`: no simulated-drive badge and buttons over the map in a screenshot.
-/// - `-uiSlowDown <camera m>,<police m>`: a speed camera and a three-week-old police spot that far along the route, so the
+/// - `-uiSlowDown <camera m>,<police m>`: a speed camera and a police report that far along the route, so the
 ///   screenshot test has both cards (the fixture region has neither). Nothing is saved.
 /// - `-uiWeather sample`: a made-up heavy rain forecast in place of the weather service (without it, UI tests have no weather or sun).
 /// - `-uiSeedPlaces YES` (with `-uiFixture`): an invented Home, Work and three recent places, after the saved places are cleared.
@@ -73,7 +73,7 @@ enum UITestHooks {
         return Data(#"{"properties":{"periods":[{"startTime":"\#(time(-3600))","endTime":"\#(time(172_800))","shortForecast":"Heavy Rain","probabilityOfPrecipitation":{"value":90}}]}}"#.utf8)
     }
 
-    static func demoWarnings(route r: Route, police: inout [PoliceSpot]) -> [RoadWarning] {
+    static func demoWarnings(route r: Route, reports: inout [RoadReport]) -> [RoadWarning] {
         let m = (argument("-uiSlowDown") ?? "").split(separator: ",").compactMap { Double($0) }
         guard m.count == 2 else { return [] }
         let line = r.geometry.coordinates.map { GeoPoint(latitude: $0[1], longitude: $0[0]) }
@@ -86,7 +86,11 @@ enum UITestHooks {
             }
             return nil
         }
-        if let p = point(m[1]) { police.append(PoliceSpot(location: p, course: nil, times: 2, last: Date(timeIntervalSinceNow: -21 * 86400), otherSide: false)) }
+        if let p = point(m[1]) {
+            var report = RoadReport(id: "demo", kind: .police, at: p, course: nil, now: Date(timeIntervalSinceNow: -240))
+            report.yes = 1
+            reports.append(report)
+        }
         guard let p = point(m[0]) else { return [] }
         var camera = RoadWarning(kind: .speedCamera, at_m: m[0], location: p)
         let posted = r.speed_limits?.first { m[0] >= $0.from_m && m[0] < $0.to_m }

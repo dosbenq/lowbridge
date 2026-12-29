@@ -24,6 +24,9 @@ struct PrivacyView: View {
             Section("Microphone and speech") {
                 Text("Only when you tap the microphone button to plan a trip by voice. Your speech is turned into text on this iPhone and read into a trip by Apple's on-device model. No audio or text is sent anywhere or kept after the plan card closes. If either is unavailable, the app says so and you enter the trip by hand.")
             }
+            Section("Road reports") {
+                Text("When a report server is set up, a report you make sends its kind, place, heading and time, and while you drive the app asks for the reports in the map squares around you and ahead on your route. No name, account or identifier is sent. The server sees your IP address and does not keep it. Voice is recognised on this phone. With no server, nothing is sent.")
+            }
             Section("Siri") {
                 Text("So that Siri can start a drive, iOS gets the names of your Home, Work and favourite places, not their positions. What you say to Siri is handled by Apple under your Siri settings.")
             }

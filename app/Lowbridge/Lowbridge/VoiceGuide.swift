@@ -110,6 +110,8 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
 
     /// LB-065: the one-sentence read-back of a voice plan. Honors the mute like every prompt (and is printed either way, so a
     /// muted run shows what would have been said). Returns whether it was spoken.
+    var speaking: Bool { synth.isSpeaking || player.sounding }
+
     @discardableResult func readBack(_ text: String) -> Bool {
         print("VOICE_READBACK muted=\(muted ? 1 : 0): \(text)")
         fflush(stdout)

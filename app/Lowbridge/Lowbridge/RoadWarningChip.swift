@@ -1,6 +1,8 @@
+import AVFoundation
 import CoreLocation
 import LowbridgeEngine
 import LowbridgeGuidance
+import Speech
 import SwiftUI
 
 // Upcoming road warnings (LB-041). What to show and say comes from `RoadWarnings` and `RoadWarningAnnouncer` in
@@ -22,56 +24,254 @@ enum RoadWarningSettings {
     static func usStyle(_ country: String) -> Bool { ["US", "CA"].contains(country.uppercased()) }
 }
 
-/// The police spots the driver saved (SlowDownSpots.swift), in Application Support, left out of backups. Nothing is sent anywhere.
-@MainActor @Observable final class PoliceReportStore {
-    static let shared = PoliceReportStore()
-    private(set) var reports: PoliceReports
+/// Where reports are shared (server/reports). Empty until a server is set up: reports then stay on this phone. `reportServer`
+/// in UserDefaults overrides it.
+enum ReportServer {
+    static let deployed = ""
+    static var url: URL? {
+        let s = UserDefaults.standard.string(forKey: "reportServer") ?? deployed
+        return s.isEmpty ? nil : URL(string: s)
+    }
+}
+
+/// Drivers' road reports (RoadReports.swift): this phone's own, kept in Application Support and left out of backups, and with a
+/// report server everyone's. A request carries a report's kind, place and heading, or the map squares around the car and the
+/// route ahead: no account and no identifier.
+@MainActor @Observable final class ReportStore {
+    static let shared = ReportStore()
+    nonisolated static let askKey = "roadReportsAsk"  // Bool, default on
     private(set) var version = 0
-    /// The newest position, for the button.
-    @ObservationIgnored private var fix: (location: CLLocation, at: Date)?
-    @ObservationIgnored private var cached: (version: Int, minute: Int, spots: [PoliceSpot])?
-    private let url = URL.applicationSupportDirectory.appending(path: "police-reports.json")
+    /// Own reports not on the server: all of them without one.
+    private(set) var own: [RoadReport]
+    private var server: [RoadReport] = []
+    @ObservationIgnored private var mine = Set(UserDefaults.standard.stringArray(forKey: "roadReportsMine") ?? [])
+    @ObservationIgnored private var undoTokens: [String: String] = [:]
+    /// The last minute of positions: a report is placed where the car was when the driver began it.
+    @ObservationIgnored private var fixes: [(location: CLLocation, at: Date)] = []
+    @ObservationIgnored private var fetched = Date.distantPast
+    @ObservationIgnored private var cached: (version: Int, minute: Int, reports: [RoadReport])?
+    @ObservationIgnored private var still = StillThere()
+    private let file = URL.applicationSupportDirectory.appending(path: "road-reports.json")
+    private let session: URLSession = {
+        let c = URLSessionConfiguration.ephemeral  // no cookies, nothing cached
+        c.timeoutIntervalForRequest = 10
+        return URLSession(configuration: c)
+    }()
 
-    private init() { reports = PoliceReports.load(url) }
+    private init() {
+        own = (try? JSONDecoder().decode([RoadReport].self, from: Data(contentsOf: file))) ?? []
+        try? FileManager.default.removeItem(at: URL.applicationSupportDirectory.appending(path: "police-reports.json"))  // the old saved spots
+    }
 
-    /// Not offered where camera warnings are not allowed.
-    static func offered(_ country: String) -> Bool { ![.banned, .dangerZonesOnly].contains(SpeedCameraAlerts.legality(country)) }
+    /// Police are not reported where camera warnings are not allowed.
+    static func offered(_ kind: ReportKind, country: String) -> Bool {
+        kind != .police || ![.banned, .dangerZonesOnly].contains(SpeedCameraAlerts.legality(country))
+    }
 
-    func note(_ loc: CLLocation) { fix = (loc, Date()) }
-    var lastFix: CLLocation? { fix.flatMap { Date().timeIntervalSince($0.at) < 15 ? $0.location : nil } }
+    func note(_ loc: CLLocation) {
+        let now = Date()
+        fixes.removeAll { now.timeIntervalSince($0.at) > 60 }
+        fixes.append((loc, now))
+    }
+    var lastFix: CLLocation? { fixes.last.flatMap { Date().timeIntervalSince($0.at) < 15 ? $0.location : nil } }
+    /// Where the car was at `date`; nil when there was no position within 15 s of it.
+    func fix(at date: Date) -> CLLocation? {
+        fixes.min { abs($0.at.timeIntervalSince(date)) < abs($1.at.timeIntervalSince(date)) }
+            .flatMap { abs($0.at.timeIntervalSince(date)) < 15 ? $0.location : nil }
+    }
 
-    func spots(country: String) -> [PoliceSpot] {
-        guard Self.offered(country) else { return [] }
+    func reports(country: String) -> [RoadReport] {
         let now = Date(), minute = Int(now.timeIntervalSinceReferenceDate / 60)
-        if let c = cached, c.version == version, c.minute == minute { return c.spots }
-        let s = reports.spots(now: now)
-        cached = (version, minute, s)
-        return s
+        if let c = cached, c.version == version, c.minute == minute { return c.reports }
+        let r = ReportRules.merged(server: server, phone: own, mine: mine, now: now).filter { Self.offered($0.kind, country: country) }
+        cached = (version, minute, r)
+        return r
     }
 
-    func add(at p: GeoPoint, course: Double?) -> UUID {
-        let id = reports.add(at: p, course: course, now: Date()).id
+    /// A report of `kind` where the car was at `date`. nil when there is no position. `otherSide`: heading the other way.
+    func add(_ kind: ReportKind, otherSide: Bool = false, at date: Date = .now, snapped: GeoPoint? = nil) -> String? {
+        guard let loc = fix(at: date) else { return nil }
+        let course = loc.course >= 0 && loc.speed > 2 ? (loc.course + (otherSide ? 180 : 0)).truncatingRemainder(dividingBy: 360) : nil
+        let r = RoadReport(kind: kind, at: snapped ?? GeoPoint(loc.coordinate), course: course, now: .now, mine: true)
+        own.append(r)
         changed()
-        return id
+        Task { await send(r.id) }
+        return r.id
     }
-    func otherSide(_ id: UUID) { reports.setOtherSide(id, true); changed() }
-    func remove(_ id: UUID) { reports.remove(id); changed() }
-    func clear() { reports.clear(); changed() }
+
+    func undo(_ id: String) {
+        // The id the phone gave it may since have become the server's.
+        let id = renamed[id] ?? id
+        own.removeAll { $0.id == id }
+        server.removeAll { $0.id == id }
+        changed()
+        guard let base = ReportServer.url, let token = undoTokens[id] else { return }
+        var url = URLComponents(url: base.appending(path: "v1/reports/\(id)"), resolvingAgainstBaseURL: false)!
+        url.queryItems = [URLQueryItem(name: "undo", value: token)]
+        var req = URLRequest(url: url.url!); req.httpMethod = "DELETE"
+        Task { _ = try? await session.data(for: req) }
+    }
+
+    func vote(_ id: String, there: Bool) {
+        if let i = server.firstIndex(where: { $0.id == id }) { server[i].answer(there, now: .now) }
+        if let i = own.firstIndex(where: { $0.id == id }) { own[i].answer(there, now: .now) }
+        changed()
+        guard let base = ReportServer.url else { return }
+        Task { _ = await post(base.appending(path: "v1/reports/\(id)/votes"), ["vote": there ? "yes" : "no"]) }
+    }
+
+    func clear() { own = []; server = []; changed() }
+
+    /// The report to ask "still there?" about on this fix, if any.
+    func due(here: GeoPoint, course: Double?, quiet: Bool, country: String) -> RoadReport? {
+        still.due(reports(country: country), here: here, course: course, quiet: quiet, now: .now)
+    }
+
+    /// The reports around the car and along the route ahead, at most every 90 seconds.
+    func refresh(here: GeoPoint, ahead: () -> [GeoPoint]) {
+        guard let base = ReportServer.url, Date().timeIntervalSince(fetched) >= 90 else { return }
+        fetched = Date()
+        var url = URLComponents(url: base.appending(path: "v1/reports"), resolvingAgainstBaseURL: false)!
+        url.queryItems = [URLQueryItem(name: "tiles", value: ReportTiles.wanted(here: here, ahead: ahead()).joined(separator: ","))]
+        Task {
+            for r in own { await send(r.id) }  // any that found no connection
+            guard let (data, resp) = try? await session.data(from: url.url!), (resp as? HTTPURLResponse)?.statusCode == 200,
+                  let wire = try? JSONDecoder().decode(ReportWire.self, from: data) else { return }
+            server = (wire.reports ?? []).compactMap { $0.report(now: .now) }
+            changed()
+        }
+    }
+
+    @ObservationIgnored private var renamed: [String: String] = [:]
+    @ObservationIgnored private var sending: Set<String> = []
+
+    private func send(_ id: String) async {
+        guard let base = ReportServer.url, !sending.contains(id), let r = own.first(where: { $0.id == id }),
+              Date().timeIntervalSince(r.created) < 600 else { return }
+        sending.insert(id); defer { sending.remove(id) }
+        var body: [String: Any] = ["kind": r.kind.rawValue, "lat": r.lat, "lon": r.lon, "age_s": Int(Date().timeIntervalSince(r.created))]
+        if let c = r.course { body["course"] = c }
+        guard let wire = await post(base.appending(path: "v1/reports"), body), var sent = wire.report?.report(now: .now),
+              own.contains(where: { $0.id == id }) else { return }  // undone while it was on its way
+        sent.mine = true
+        mine.insert(sent.id)
+        UserDefaults.standard.set(Array(mine.suffix(200)), forKey: "roadReportsMine")
+        undoTokens[sent.id] = wire.undo
+        renamed[id] = sent.id
+        own.removeAll { $0.id == id }
+        server.removeAll { $0.id == sent.id }
+        server.append(sent)
+        changed()
+    }
+
+    private func post(_ url: URL, _ body: [String: Any]) async -> ReportWire? {
+        var req = URLRequest(url: url); req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (data, resp) = try? await session.data(for: req), let code = (resp as? HTTPURLResponse)?.statusCode, code < 300 else { return nil }
+        return try? JSONDecoder().decode(ReportWire.self, from: data)
+    }
 
     private func changed() {
         version += 1
-        var dir = url.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        own.removeAll { !$0.live(.now) }
         do {
-            try reports.save(url)
-            var file = url, rv = URLResourceValues(); rv.isExcludedFromBackup = true
-            try file.setResourceValues(rv)
-        } catch { NSLog("POLICE_REPORTS not saved: %@", "\(error)") }
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(own).write(to: file, options: .atomic)
+            var f = file, rv = URLResourceValues(); rv.isExcludedFromBackup = true
+            try f.setResourceValues(rv)
+        } catch { NSLog("ROAD_REPORTS not saved: %@", "\(error)") }
+    }
+}
+
+/// Reporting by voice, and "still there?": one short on-device listen, never while anything else is being said.
+@MainActor @Observable final class ReportVoice {
+    static let shared = ReportVoice()
+    enum State: Equatable { case idle, listening(String), said(String, id: String?) }
+    private(set) var state = State.idle
+    @ObservationIgnored private let listener = SpeechListener()
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    /// Already allowed: nothing here ever puts a permission prompt in front of a moving driver.
+    static var allowed: Bool {
+        SFSpeechRecognizer.authorizationStatus() == .authorized && AVAudioApplication.shared.recordPermission == .granted
+    }
+    var busy: Bool { if case .listening = state { true } else { false } }
+
+    /// "What do you see?", then the kind. The report is placed where the car was at the tap.
+    func report(_ model: RouteModel) {
+        guard !busy else { return }
+        guard Self.allowed else {
+            let how = "To report while driving, say: Siri, report police in Lowbridge."
+            model.voice.readBack(how)
+            state = .said(how, id: nil)
+            return
+        }
+        let began = Date()
+        state = .listening("Say police, crash, hazard, closed or construction")
+        task = Task {
+            model.voice.readBack("What do you see?")
+            let heard = await hear(model, seconds: 5)
+            guard !Task.isCancelled else { return }
+            guard let k = ReportKind.heard(heard), ReportStore.offered(k.kind, country: model.country) else {
+                model.voice.readBack("I didn't catch that. Nothing reported.")
+                state = .said("Didn't catch that", id: nil)
+                return
+            }
+            file(model, k.kind, otherSide: k.otherSide, at: began, aloud: true)
+        }
+    }
+
+    func file(_ model: RouteModel, _ kind: ReportKind, otherSide: Bool = false, at date: Date = .now, aloud: Bool) {
+        guard let id = model.report(kind, otherSide: otherSide, at: date) else {
+            if aloud { model.voice.readBack("I don't have your position yet.") }
+            state = .said("No position yet", id: nil)
+            return
+        }
+        if aloud { model.voice.readBack("\(kind.title) reported.") }
+        state = .said("\(kind.title) reported", id: id)
+    }
+
+    /// Asks about a report just passed. Silence, or anything but yes or no, changes nothing.
+    func ask(_ report: RoadReport, model: RouteModel) {
+        guard !busy, Self.allowed, UserDefaults.standard.object(forKey: ReportStore.askKey) as? Bool ?? true, !model.voice.muted,
+              model.voice.ask(ReportText.question(report.kind), room_s: StillThere.quietBeforeTurn_s) else { return }
+        state = .listening("Still there? Say yes or no")
+        task = Task {
+            let heard = await hear(model, seconds: 4)
+            guard !Task.isCancelled else { return }
+            if let there = ReportText.answer(heard) {
+                ReportStore.shared.vote(report.id, there: there)
+                model.voice.readBack("Thanks.")
+                state = .said(there ? "Marked still there" : "Marked gone", id: nil)
+            } else {
+                state = .idle
+            }
+        }
+    }
+
+    func dismiss() { task?.cancel(); listener.stop(); state = .idle }  // `stop` ends the listen, so `hear` returns
+
+    /// Waits for the voice to finish, then listens for at most `seconds`.
+    private func hear(_ model: RouteModel, seconds: Double) async -> String {
+        for _ in 0..<80 where model.voice.speaking { try? await Task.sleep(for: .milliseconds(100)) }
+        guard !Task.isCancelled, !model.voice.speaking else { return "" }
+        var limit: Task<Void, Never>?
+        let text: String = await withCheckedContinuation { done in
+            do {
+                try listener.start(partial: { _ in }, end: { done.resume(returning: $0) })
+                limit = Task { try? await Task.sleep(for: .seconds(seconds)); if !Task.isCancelled { listener.stop() } }
+            } catch {
+                done.resume(returning: "")
+            }
+        }
+        limit?.cancel()  // or it would cut a later listen short
+        return text
     }
 }
 
 @MainActor private enum RoadWarningCache {
-    static var key: (route: Int, vehicle: VehicleProfile, cameras: Bool, police: Int)?
+    static var key: (route: Int, vehicle: VehicleProfile, cameras: Bool, reports: Int, minute: Int)?
     static var warnings: [RoadWarning] = []
 }
 
@@ -79,7 +279,7 @@ extension RouteModel {
     /// The speed of the newest fix, m/s; nil when it says none. Read with `here`, which moves with every fix, so a view follows it.
     private var fixSpeed: Double? {
         _ = here
-        return PoliceReportStore.shared.lastFix.flatMap { $0.speed >= 0 ? $0.speed : nil }
+        return ReportStore.shared.lastFix.flatMap { $0.speed >= 0 ? $0.speed : nil }
     }
     /// Standing: what takes reading or a second tap may be offered.
     var standingStill: Bool { fixSpeed.map { $0 < 1 } ?? false }
@@ -93,13 +293,13 @@ extension RouteModel {
     var roadWarningList: [RoadWarning] {
         guard let r = route else { return [] }
         let cams = SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting)
-        let police = PoliceReportStore.shared
-        if let k = RoadWarningCache.key, k.route == routeID, k.vehicle == vehicle, k.cameras == cams, k.police == police.version { return RoadWarningCache.warnings }
-        var spots = police.spots(country: country)
-        var all = UITestHooks.demoWarnings(route: r, police: &spots)
-        all += RoadWarnings.all(route: r, vehicle: vehicle.request, cameras: cams, police: spots, listed: CameraList.bundled)
+        let store = ReportStore.shared, minute = Int(Date().timeIntervalSinceReferenceDate / 60)  // reports expire by the clock
+        if let k = RoadWarningCache.key, k.route == routeID, k.vehicle == vehicle, k.cameras == cams, k.reports == store.version, k.minute == minute { return RoadWarningCache.warnings }
+        var reports = store.reports(country: country)
+        var all = UITestHooks.demoWarnings(route: r, reports: &reports)
+        all += RoadWarnings.all(route: r, vehicle: vehicle.request, cameras: cams, reports: reports, listed: CameraList.bundled)
         RoadWarningCache.warnings = all.sorted { $0.at_m < $1.at_m }
-        RoadWarningCache.key = (routeID, vehicle, cams, police.version)
+        RoadWarningCache.key = (routeID, vehicle, cams, store.version, minute)
         return RoadWarningCache.warnings
     }
 
@@ -137,12 +337,37 @@ extension RouteModel {
                        measured_mps: speed_mps >= 0 ? speed_mps : nil)
     }
 
-    /// The police button: saves where the car is and which way it is heading. nil when there is no position yet.
-    func reportPolice() -> UUID? {
-        guard let loc = PoliceReportStore.shared.lastFix else { return nil }
-        var p = GeoPoint(loc.coordinate)
-        if navigating, let g = progress, g.offset_m < 30 { p = g.snappedPoint }  // on the road, not beside it
-        return PoliceReportStore.shared.add(at: p, course: loc.course >= 0 && loc.speed > 2 ? loc.course : nil)
+    /// A report where the car was at `date`, on the road of the route when it is on it. nil when there is no position.
+    func report(_ kind: ReportKind, otherSide: Bool = false, at date: Date) -> String? {
+        var snapped: GeoPoint?
+        if navigating, Date().timeIntervalSince(date) < 2, let g = progress, g.offset_m < 30 { snapped = g.snappedPoint }
+        return ReportStore.shared.add(kind, otherSide: otherSide, at: date, snapped: snapped)
+    }
+
+    /// Once per fix while driving: fetches what others reported, and asks "still there?" about one just passed, when nothing
+    /// else is near: no turn within 15 seconds, no lane stage, no warning in view, nothing being said.
+    func reportsTick(_ loc: CLLocation) {
+        guard navigating || freeDrive else { return }
+        let here = GeoPoint(loc.coordinate), store = ReportStore.shared
+        store.refresh(here: here) {  // the line is only built when a fetch is due
+            guard navigating, let r = route, let p = progress else { return [] }
+            let line = r.geometry.coordinates.map { GeoPoint(latitude: $0[1], longitude: $0[0]) }
+            let from = max(r.distance_m - p.remaining_m, 0)
+            var d = 0.0, out: [GeoPoint] = []
+            for i in line.indices.dropFirst() {
+                d += RouteTracker.meters(line[i - 1], line[i])
+                if d >= from { out.append(line[i]) }
+            }
+            return out
+        }
+        var quiet = !rerouting && loc.speed >= 0
+        if navigating {
+            if let s = roadWarnings { quiet = quiet && !s.laneStage && (s.chip == nil || s.distance_m > 400) }
+            if let p = progress { quiet = quiet && p.toStep_m > max(loc.speed, 3) * StillThere.quietBeforeTurn_s } else { quiet = false }
+        } else {
+            quiet = quiet && freeAlert == nil
+        }
+        if let r = store.due(here: here, course: loc.course >= 0 ? loc.course : nil, quiet: quiet, country: country) { ReportVoice.shared.ask(r, model: self) }
     }
 }
 
@@ -226,7 +451,8 @@ enum RoadWarningText {
         case .hazard: return w.detail.isEmpty ? "Hazard" : w.detail.replacingOccurrences(of: "_", with: " ").capitalized(with: nil)
         case .speedCamera: return "Speed camera" + (w.detail.isEmpty ? "" : " · \(w.detail)")
         case .speedDrop: return "Limit drops to \(w.limit ?? 0)"
-        case .policeSeen: return "Your police report"
+        case .policeSeen: return "Police reported"
+        case .roadReport: return (w.report?.kind.title ?? "Report") + (w.report.map { " · " + ReportText.short($0) } ?? "")
         case .schoolZone: return "School zone"
         case .height: return w.emphasis == .avoided ? "Low clearance avoided" : "Clearance \(v ?? "")"
         case .width: return w.emphasis == .avoided ? "Width limit avoided" : "Width limit \(v ?? "")"
@@ -239,6 +465,7 @@ enum RoadWarningText {
     /// Second line: how the vehicle fits a limit, or which road the route went around.
     static func note(_ w: RoadWarning, imperial: Bool) -> String? {
         if w.emphasis == .avoided { return "Route avoids \(w.road): \(w.detail)" }
+        if let r = w.report { return ReportText.status(r, now: Date()) }
         if w.kind == .curve { return "Slow to \(RoadWarningFormat.speed(w.value ?? 0, metric: !imperial)) \(imperial ? "mph" : "km/h")" }
         if w.emphasis == .exceeded, let lim = w.value {  // free drive: the vehicle does not clear what is ahead
             return w.vehicleValue.map { "Your vehicle \(RoadWarningFormat.sign(w.kind, $0, metric: !imperial)) does not clear" } ?? "Limit \(RoadWarningFormat.sign(w.kind, lim, metric: !imperial))"
@@ -272,8 +499,8 @@ struct SlowDownRow: View {
         let t = SlowDownCardText.make(warning, distance_m: distance_m, speed_mps: model.speechSpeed,
                                       roadSpeed_mps: model.navigating ? model.legSpeed : model.speechSpeed ?? 0, margin: SpeedBadge.margin, now: Date())
         let distance = distance_m < 15 ? "Now" : RoutePanel.distance(distance_m)
-        // Type, distance and limit. A saved spot's history is for a car that is standing; which side it is on is always said.
-        let note = model.standingStill || warning.otherSide ? t.note : nil
+        // Type, distance and limit. A report's age and count are for a car that is standing.
+        let note = model.standingStill ? t.note : nil
         HStack(spacing: 10) {
             WarningSign(warning: warning, us: us, imperial: imperial).frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 1) {
@@ -299,58 +526,107 @@ struct SlowDownRow: View {
     }
 }
 
-/// One tap: "police are here". For a few seconds after it, the spot can be taken back; standing still, also moved across the road.
-struct PoliceReportButton: View {
+/// Report something on the road. Under way, a tap listens for one word (nothing to read or choose while moving); standing
+/// still, it offers the five kinds. "Siri, report police in Lowbridge" does the same with no tap at all.
+struct ReportButton: View {
     var model: RouteModel
-    @State private var saved: UUID?
-    @State private var across = false
-    @State private var taps = 0
+    @State private var voice = ReportVoice.shared
+    /// UI tests (`-uiReportPicker YES`): the picker is up although the simulated car is moving, and nothing asks for the microphone.
+    static var testing: Bool { UserDefaults.standard.bool(forKey: "uiReportPicker") }
+    @State private var picking = ReportButton.testing
 
     var body: some View {
-        if PoliceReportStore.offered(model.country) {
-            HStack(spacing: 8) {
-                if taps > 0 { note }
-                Button {
-                    saved = model.reportPolice(); across = false; taps += 1
-                } label: {
-                    VStack(spacing: 0) {
-                        Image(systemName: "shield.lefthalf.filled").font(.title3)
-                        Text("Police").font(.caption2.bold())
-                    }
-                    .foregroundStyle(.primary)
-                    .frame(width: 56, height: 56)
-                    .background(Theme.panel.color, in: .circle)
-                    .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
-                    .contentShape(.circle)
+        HStack(spacing: 8) {
+            note
+            Button {
+                if voice.busy { voice.dismiss() }
+                else if model.standingStill { picking = true }
+                else { voice.report(model) }
+            } label: {
+                VStack(spacing: 0) {
+                    Image(systemName: voice.busy ? "mic.fill" : "exclamationmark.bubble.fill").font(.title3)
+                    Text("Report").font(.caption2.bold())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Save a police spot here")
-                .accessibilityIdentifier("police-report")
+                .foregroundStyle(voice.busy ? Color.white : Color.primary)
+                .frame(width: 56, height: 56)
+                .background(voice.busy ? Theme.goFill.color : Theme.panel.color, in: .circle)
+                .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
+                .contentShape(.circle)
             }
-            .task(id: taps) { if taps > 0 { try? await Task.sleep(for: .seconds(model.standingStill ? 8 : 5)); if !Task.isCancelled { taps = 0 } } }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Report on the road")
+            .accessibilityIdentifier("road-report")
+        }
+        .task(id: voice.state) {
+            if case .said = voice.state { try? await Task.sleep(for: .seconds(8)); if !Task.isCancelled { voice.dismiss() } }
+        }
+        .onChange(of: model.underWay) { _, moving in if moving && !Self.testing { picking = false } }
+        .sheet(isPresented: $picking) {
+            ReportPicker(country: model.country) { kind in picking = false; voice.file(model, kind, aloud: false) }
+                .presentationDetents([.height(300)])
         }
     }
 
     @ViewBuilder private var note: some View {
-        HStack(spacing: 4) {
-            if let id = saved {
-                Text(across ? "Saved, other side" : "Saved").font(Theme.Text.cue)
-                if !across && model.standingStill {
-                    Button("Other side") { PoliceReportStore.shared.otherSide(id); across = true }.minTap()
-                }
-                Button("Undo") { PoliceReportStore.shared.remove(id); taps = 0 }.minTap()
-            } else {
-                Text("No position yet").font(Theme.Text.cue)
+        switch voice.state {
+        case .idle: EmptyView()
+        case .listening(let what):
+            Text(what).font(Theme.Text.cue).lineLimit(2).padding(.horizontal, 12).frame(minHeight: Theme.Size.minTap)
+                .background(.regularMaterial, in: .capsule)
+        case .said(let what, let id):
+            HStack(spacing: 6) {
+                Text(what).font(Theme.Text.cue).lineLimit(3)
+                if let id { Button("Undo") { ReportStore.shared.undo(id); voice.dismiss() }.minTap() }
             }
+            .padding(.horizontal, 12).frame(minHeight: Theme.Size.minTap)
+            .background(.regularMaterial, in: .rect(cornerRadius: Theme.Size.cardRadius))
         }
-        .padding(.horizontal, 12).frame(minHeight: Theme.Size.minTap)
-        .background(.regularMaterial, in: .capsule)
     }
 }
 
-// MARK: signs
+/// The five kinds as large tiles, for a car that is standing.
+struct ReportPicker: View {
+    var country: String
+    var pick: (ReportKind) -> Void
 
-/// A small road sign in the local style: US diamonds, octagon and crossbuck disc; elsewhere red-bordered triangles and circles.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("What do you see?").font(.title2.bold())
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
+                ForEach(ReportKind.allCases.filter { ReportStore.offered($0, country: country) }, id: \.self) { k in
+                    Button { pick(k) } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: k.icon).font(.title)
+                            Text(k.title).font(.subheadline.bold()).lineLimit(2).multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 92)
+                        .background(Theme.panel.color, in: .rect(cornerRadius: Theme.Size.cardRadius))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.Size.cardRadius).strokeBorder(.secondary.opacity(0.4)))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Text(ReportServer.url == nil ? "Kept on this phone only." : "Shared with other drivers, without your name.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        .padding(16)
+        // Ask for the microphone now, standing still, so that reporting by voice works later while moving.
+        .task { if !ReportVoice.allowed && !ReportButton.testing { _ = await SpeechListener.authorize() } }
+    }
+}
+
+extension ReportKind {
+    var icon: String {
+        switch self {
+        case .police: "shield.lefthalf.filled"
+        case .crash: "car.2.fill"
+        case .hazard: "exclamationmark.triangle.fill"
+        case .closed: "nosign"
+        case .construction: "hammer.fill"
+        }
+    }
+}
+
 struct WarningSign: View {
     var warning: RoadWarning
     var us: Bool
@@ -427,6 +703,8 @@ struct WarningSign: View {
     @ViewBuilder private func glyph(_ size: CGFloat) -> some View {
         let ink = Theme.warnInk.color
         switch warning.kind {
+        case .roadReport:
+            Image(systemName: warning.report?.kind.icon ?? "exclamationmark").font(.system(size: size * 0.75, weight: .bold)).foregroundStyle(ink)
         case .signals:
             VStack(spacing: size * 0.06) {
                 Circle().fill(Theme.warnRed.color); Circle().fill(Theme.warnYellow.color); Circle().fill(Color(Theme.signGreen.ui))
@@ -549,13 +827,14 @@ struct RoadWarningSettingsSection: View {
     var country: String
     @AppStorage(RoadWarningSettings.spokenKey) private var spoken = true
     @AppStorage(RoadWarningSettings.camerasKey) private var cameras = ""
-    @State private var police = PoliceReportStore.shared
+    @State private var reports = ReportStore.shared
+    @AppStorage(ReportStore.askKey) private var ask = true
 
     var body: some View {
         let legal = SpeedCameraAlerts.legality(country)
         Section("Road warnings") {
             Toggle("Spoken road warnings", isOn: $spoken)
-            Text("Rail crossings, hazards, school zones, speed cameras, lower speed limits, your police spots and your vehicle's limits are said aloud when no turn instruction is near. Mute on the guidance card silences them too.")
+            Text("Rail crossings, hazards, school zones, speed cameras, lower speed limits, drivers' reports and your vehicle's limits are said aloud when no turn instruction is near. Mute on the guidance card silences them too.")
                 .font(.footnote).foregroundStyle(.secondary)
             Toggle("Speed camera alerts", isOn: Binding(
                 get: { SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting) },
@@ -567,13 +846,20 @@ struct RoadWarningSettingsSection: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
-        if PoliceReportStore.offered(country) {
-            Section("Police spots") {
-                Text("Tap Police while driving to note where you saw them. Passing there again, the same way, within an hour warns you. After that the note expires. Kept on this phone only: nobody else's reports are shown.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                Button("Clear \(police.reports.all.count) saved spots", role: .destructive) { police.clear() }
-                    .disabled(police.reports.all.isEmpty)
+        Section("Road reports") {
+            Text("Say \u{201C}Siri, report police in Lowbridge\u{201D}, or tap Report: police, crash, hazard, road closed or construction. A report shows its age and whether others agree, and expires by itself. It is never checked by us and never changes your route.")
+                .font(.footnote).foregroundStyle(.secondary)
+            Text(ReportServer.url == nil ? "No report server is set up: you only see your own reports, on this phone."
+                 : "Reports are shared with other drivers: the kind, place, heading and time, with no name or account.")
+                .font(.footnote).foregroundStyle(.secondary)
+            Toggle("Ask me if a report is still there", isOn: $ask)
+            Text("Said aloud after you pass one, only when no turn is near. Answer yes or no, or say nothing.")
+                .font(.footnote).foregroundStyle(.secondary)
+            if !ReportVoice.allowed {
+                Button("Allow the microphone for reports") { Task { _ = await SpeechListener.authorize() } }
             }
+            Button("Delete my reports from this phone", role: .destructive) { reports.clear() }
+                .disabled(reports.own.isEmpty)
         }
     }
 
