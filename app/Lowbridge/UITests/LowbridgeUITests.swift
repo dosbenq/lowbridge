@@ -925,6 +925,28 @@ final class DrivingScreenshots: LowbridgeUITestCase {
         }
     }
 
+    /// The drive on the Home Screen (the Dynamic Island) and in Notification Center, which draws the Lock Screen's card. Pictures only:
+    /// what iOS does with a Live Activity is its own business, so nothing here fails on what it shows.
+    func testLockScreenDirections() {
+        launch(["-route", Self.exit4a, "-simDrive", "1", "-simSpeed", "1", "-uiHideSimControls", "YES"], realMap: true)
+        waitStatus(["navigating=1", "sim=1"], timeout: 120)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func picture(_ name: String) {
+            Thread.sleep(forTimeInterval: 3)
+            let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = "lockscreen-\(name)"; a.lifetime = .keepAlways; add(a)
+        }
+        XCUIDevice.shared.press(.home)
+        picture("1-island")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.5)
+        picture("2-island-open")
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2)
+        let top = home.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.0))
+        top.press(forDuration: 0.2, thenDragTo: home.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.9)))
+        picture("3-notification-center")
+        app.activate()
+    }
+
     func testSlowDownCardsDay() { slowDown("light") }
     func testSlowDownCardsNight() { slowDown("dark") }
 
