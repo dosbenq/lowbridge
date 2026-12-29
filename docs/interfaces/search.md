@@ -288,6 +288,11 @@ in a growing box around `focus`, so the nearest hit is never cut off. `bbox` and
 `poi` disables the category. If fewer than `limit` places match, ordinary text results fill the list. Without a
 `poi_tag` table the text is searched as plain words (v1.0 behaviour).
 
+`mall` is a search-only category too (`shop=mall`: "mall", "shopping mall", "shopping center"). "airport" is not one, because
+the search data has no tag to find airports by: `PlaceFinder` lists up to six from the bundled places (`Landmarks.airports`) within
+250 km, above the other results. Those with "International" or "National" in the name, or well known, count at their true distance,
+others as if 1.5 times as far, and municipal, executive or little-known fields 3 times; military fields and seaplane bases are left out.
+
 Food words (LB-079): kinds of food are search-only categories, `StopCategories.food` (thai, chinese, mexican, japanese,
 sushi, ramen, indian, italian, bbq, burger, sandwich, chicken, seafood, breakfast, bagel, steak, vietnamese, korean,
 mediterranean, bubble_tea, hot_dog, smoothie). They are not in `StopCategories.all`, the trip planner's closed list (trip_request.md), but

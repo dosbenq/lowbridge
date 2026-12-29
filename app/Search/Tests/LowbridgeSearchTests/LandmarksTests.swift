@@ -67,6 +67,33 @@ final class LandmarksTests: XCTestCase {
         XCTAssertEqual(out.map(\.name), ["Durham City Hall", "City Hall Mall"])
     }
 
+    func testAirportListsTheOnesWithFlightsBeforeNearerSmallFields() {
+        let l = Landmarks(tsv: [
+            "w1\t36.08000\t-78.90000\taeroway=aerodrome\t2\tDurham\tSmalltown Municipal Airport\t",
+            "w2\t35.88000\t-78.78800\taeroway=aerodrome\t2\tMorrisville\tRaleigh-Durham International Airport\t",
+            "w3\t35.99500\t-78.89000\taeroway=aerodrome\t2\tDurham\tSeymour Air Force Base\t",
+            "w4\t40.64000\t-73.78000\taeroway=aerodrome\t5\tQueens\tJohn F. Kennedy International Airport\t",
+        ].joined(separator: "\n"))
+        XCTAssertEqual(l.airports(near: durham).map(\.name), ["Raleigh-Durham International Airport", "Smalltown Municipal Airport"],
+                       "the military field and the one 700 km away are left out")
+    }
+
+    func testAirportPutsThemFirstAndDropsWhatIsFiledAtThem() {
+        let l = Landmarks(tsv: "w2\t35.88000\t-78.78800\taeroway=aerodrome\t2\tMorrisville\tRaleigh-Durham International Airport\t")
+        let found = [row(1, "Gate B14", 35.881, -78.789, score: 0.9, osm: "o1", source: "overture"),
+                     row(2, "Raleigh-Durham International Airport", 35.882, -78.79, score: 0.8, osm: "w2"),
+                     row(3, "Airport Road", 35.93, -79.05, score: 0.7, osm: "w3")]
+        XCTAssertEqual(Landmarks.lead(l.airports(near: durham), into: found).map(\.name), ["Raleigh-Durham International Airport", "Airport Road"])
+    }
+
+    func testThePlainWordsForAirportsAndMalls() {
+        for q in ["airport", "Airports", "nearest airport", "airport near me"] { XCTAssertTrue(StopCategories.asksForAirports(q), q) }
+        for q in ["airport road", "Boise Airport", "airpor"] { XCTAssertFalse(StopCategories.asksForAirports(q), q) }
+        for q in ["mall", "malls", "shopping mall", "nearest shopping center"] { XCTAssertEqual(StopCategories.resolve(q)?.id, "mall", q) }
+        XCTAssertNil(StopCategories.resolve("mall of america"))
+        XCTAssertTrue(StopCategories.category(id: "mall")!.matches(amenity: "", shop: "mall", cuisine: ""))
+    }
+
     private func row(_ id: Int, _ name: String, _ lat: Double, _ lon: Double, score: Double, osm: String, source: String? = nil) -> SearchResult {
         var r = SearchResult(id: id, kind: .poi, name: name, context: "", location: Coordinate(lat: lat, lon: lon), distanceM: 500, score: score, osm: osm)
         if let source { r.source = source }
