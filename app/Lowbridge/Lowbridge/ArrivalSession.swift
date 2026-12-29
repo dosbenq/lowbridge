@@ -190,7 +190,10 @@ extension PlaceSearch {
             let lots = a.results.compactMap { r -> ParkingCandidate? in
                 let info = LotTable.bundled[r.osm]
                 if info?.access == .restricted { return nil }
-                return ParkingCandidate(id: r.id, name: r.name, location: GeoPoint(latitude: r.location.lat, longitude: r.location.lon), note: info?.words ?? "")
+                let what = info?.title ?? ParkingRanker.unnamed
+                let unnamed = r.name.isEmpty || r.name == ParkingRanker.unnamed
+                return ParkingCandidate(id: r.id, name: r.name, location: GeoPoint(latitude: r.location.lat, longitude: r.location.lon),
+                                        note: info?.words(kind: !unnamed) ?? "", what: what)
             }
             return ParkingRanker.result(lots, near: dest, hasData: a.isComplete && !a.isLayerMissing)
         } catch { return .noData }
@@ -198,10 +201,19 @@ extension PlaceSearch {
 }
 
 extension LotInfo {
-    /// "Garage · Paid", for the list. Empty when the map says nothing the driver needs.
-    var words: String {
-        var w: [String] = []
+    /// What a car park with no name is called.
+    var title: String {
         switch kind {
+        case .garage: "Parking deck"
+        case .underground: "Underground parking"
+        case .unsaid: ParkingRanker.unnamed
+        }
+    }
+
+    /// "Garage · Paid", for the list. Empty when the map says nothing the driver needs. `kind: false` where the title says it.
+    func words(kind saysKind: Bool) -> String {
+        var w: [String] = []
+        switch saysKind ? kind : .unsaid {
         case .garage: w.append("Garage")
         case .underground: w.append("Underground garage")
         case .unsaid: break

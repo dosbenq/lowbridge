@@ -51,6 +51,19 @@ final class StreetParkingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(abs(y(r.options[0].spot) - 100), StreetParking.signSetback_m - 0.5)
     }
 
+    func testACarParkIsToldByTheNearestNamedStreet() throws {
+        var t = Town()
+        let a = t.node(0, 0), b = t.node(0, 200), c = t.node(60, 0), d = t.node(60, 200), e = t.node(30, 0), f = t.node(30, 200)
+        t.way(.residential, "Oak Street", [a, b])
+        t.way(.primary, "Main Street", [c, d])
+        t.way(.service, "", [e, f])                                  // a lane with no name says nothing
+        t.way(.service, "Deck Ramp", [e, f], bits: WayBits.minor.rawValue)
+        t.way(.footway, "Art Walk", [e, f])
+        let points = [Town.point(20, 100), Town.point(55, 100), Town.point(300, 100)]
+        XCTAssertEqual(StreetParking.streetNames(by: points, tiles: [try WalkTile(t.tile())]), ["Oak Street", "Main Street", ""])
+        XCTAssertEqual(StreetParking.streetNames(by: points, tiles: []), ["", "", ""])
+    }
+
     func testAShortBlockBetweenCornersHoldsNoCar() throws {
         var t = Town()
         let a = t.node(0, 0, .stopSign), b = t.node(0, 20, .stopSign)
