@@ -1,5 +1,6 @@
 import CoreLocation
 import LowbridgeGuidance
+import LowbridgePlaces
 import LowbridgeSearch
 import LowbridgeWalk
 import MapKit
@@ -178,6 +179,39 @@ struct ArrivalPanel: View {
             }
             CoachBriefing(model: model, after: true)  // ND-4: the recap
             ScrollView { ParkingList(model: model) }.frame(height: 190)  // scrolls, so Done stays on screen
+        }
+    }
+}
+
+extension RouteModel {
+    /// The message for the share sheet, saying the arrival time on screen: the drive's while driving, the route's before Start.
+    /// nil when there is no time to give (no route, no fix yet, already there).
+    func arrivalMessage(now: Date = Date()) -> String? {
+        let places = PlacesStore.shared.places
+        func isAt(_ p: Place?) -> Bool {
+            guard let p, let d = destination else { return false }
+            return CLLocation(latitude: p.lat, longitude: p.lon).distance(from: CLLocation(latitude: d.latitude, longitude: d.longitude)) < 50
+        }
+        let to = ArrivalShare.Destination(name: destinationName, isHome: isAt(places.home), isWork: isAt(places.work))
+        if navigating {
+            guard let arrival, progress?.arrived == false, !arrivalSession.latched else { return nil }
+            return ArrivalShare.message(to: to, arrival: arrival, now: now)
+        }
+        guard let r = route else { return nil }
+        let leave = departureDate
+        return ArrivalShare.message(to: to, arrival: leave.addingTimeInterval(r.duration_s + (stretch?.rest_s ?? 0)), departure: leave, now: now)
+    }
+}
+
+/// Opens the iPhone's share sheet with the arrival time written out. The driver picks who gets it and sends it.
+struct ShareArrivalButton<Content: View>: View {
+    var model: RouteModel
+    @ViewBuilder var label: Content
+
+    var body: some View {
+        if let text = model.arrivalMessage() {
+            ShareLink(item: text, subject: Text("My arrival time")) { label }
+                .buttonStyle(.plain).accessibilityLabel("Share arrival time").accessibilityIdentifier("share-arrival")
         }
     }
 }
