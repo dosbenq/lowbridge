@@ -1,4 +1,4 @@
-# Not deployed. Deploying needs the owner's go-ahead (see README.md).
+# Deployed to the owner's account on the free plan (see README.md).
 name = "lowbridge-reports"
 main = "src/index.js"
 compatibility_date = "2026-01-01"
@@ -10,4 +10,4 @@ enabled = false
 [[d1_databases]]
 binding = "DB"
 database_name = "lowbridge-reports"
-database_id = "set-by-wrangler-d1-create"
+database_id = "ba52271a-8b8c-405e-8c44-23626b84c2bf"

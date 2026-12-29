@@ -3,14 +3,14 @@
 Drivers' reports of police, crashes, hazards, closed roads and construction. A Cloudflare Worker with a D1 database, sized for
 the free plan (100,000 requests and 100,000 rows written a day; past a limit requests fail, nothing is billed).
 
-**Not deployed.** It goes up only when the owner of the Cloudflare account says so.
+Deployed. Its address is not in this repository, because a workers.dev address names the account.
 
-## Deploy
+## Deploy (first time; later changes need only the last line)
     npx wrangler d1 create lowbridge-reports          # put the printed database_id in wrangler.toml
     npx wrangler d1 execute lowbridge-reports --remote --file=schema.sql
     openssl rand -hex 32 | npx wrangler secret put SECRET
     npx wrangler deploy
-Then set `ReportServer.url` in the app to the printed address.
+Then write the printed address into `app/Lowbridge/Lowbridge/MapAssets/report-server.txt` (git ignores it) before building the app.
 
 ## Test
     node --test

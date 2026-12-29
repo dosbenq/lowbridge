@@ -24,14 +24,16 @@ enum RoadWarningSettings {
     static func usStyle(_ country: String) -> Bool { ["US", "CA"].contains(country.uppercased()) }
 }
 
-/// Where reports are shared (server/reports). Empty until a server is set up: reports then stay on this phone. `reportServer`
-/// in UserDefaults overrides it.
+/// Where reports are shared (server/reports). The address is not in the repository (it names the owner's account): the build
+/// reads it from `MapAssets/report-server.txt`, a file git ignores. Without one, reports stay on this phone. `reportServer` in
+/// UserDefaults overrides it.
 enum ReportServer {
-    static let deployed = ""
-    static var url: URL? {
-        let s = UserDefaults.standard.string(forKey: "reportServer") ?? deployed
-        return s.isEmpty ? nil : URL(string: s)
-    }
+    static let url: URL? = {
+        let built = Bundle.main.url(forResource: "report-server", withExtension: "txt", subdirectory: "MapAssets")
+            .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+        let s = (UserDefaults.standard.string(forKey: "reportServer") ?? built ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return s.hasPrefix("https://") ? URL(string: s) : nil
+    }()
 }
 
 /// Drivers' road reports (RoadReports.swift): this phone's own, kept in Application Support and left out of backups, and with a
