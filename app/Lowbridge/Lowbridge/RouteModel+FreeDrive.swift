@@ -52,6 +52,7 @@ extension RouteModel {
         freeSignal = MapSigns.nextSignal(all, traveled_m: 0, laneStage: false, chip: sel.chip).map { ($0.warning, ($0.distance_m / 5).rounded() * 5) }
         if alert != freeAlert { freeAlert = alert }  // the distance moves in steps of 5 m: a fix that shows the same draws nothing
         voice.announceFree(sel, speed_mps: v >= 0 ? v : a.state.speedLimit?.limit_mps ?? 0, measured_mps: v >= 0 ? v : nil, enabled: RoadWarningSettings.spoken, metric: !RoadWarningSettings.imperial(country))
+        BreakReminder.shared.freeDrive(self, warnings: sel, speed_mps: max(v, 0))
     }
 
     /// NAV-17: the matcher under the car in free drive: the region graph's while it has a road for the fix, else the cell window's

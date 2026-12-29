@@ -92,6 +92,7 @@ struct VoiceSettingsSection: View {
     @State private var voice = RouteModel.shared.voice
     @State private var voices: [VoiceChoice] = []  // loaded once, off the main thread: listing the phone's voices is slow
     @State private var output = ""
+    @AppStorage(BreakReminder.key) private var breakReminders = true
 
     var body: some View {
         Section {
@@ -115,6 +116,9 @@ struct VoiceSettingsSection: View {
                 ForEach(VoiceSettings.Units.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             Toggle("Mute during calls", isOn: Binding(get: { voice.settings.muteOnCalls }, set: { voice.settings.muteOnCalls = $0 }))
+            Toggle("Break reminders", isOn: $breakReminders).accessibilityIdentifier("break-reminders")
+            Text("After two hours of driving without a stop of ten minutes or more, a short spoken reminder with the next rest stop, if there is one. Silent while the voice is muted.")
+                .font(.footnote).foregroundStyle(.secondary)
             LabeledContent("Plays on", value: output)
             Button("Play a sample") { if !voice.preview() { output = "Voice is muted" } else { output = VoiceCatalog.output() } }
         } header: { Text("Voice") } footer: {
