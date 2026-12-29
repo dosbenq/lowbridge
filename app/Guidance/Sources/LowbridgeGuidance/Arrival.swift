@@ -111,16 +111,24 @@ public struct ParkingCandidate: Equatable, Sendable {
     public var id: Int
     public var name: String
     public var location: GeoPoint
-    public var note: String   // "Garage · Paid", or "" when the map says nothing
-    public init(id: Int, name: String, location: GeoPoint, note: String = "") { self.id = id; self.name = name; self.location = location; self.note = note }
+    public var note: String   // "Paid", or "" when the map says nothing
+    public var what: String   // what it is called when it has no name: "Parking", or "Parking deck" where the map says so
+    public init(id: Int, name: String, location: GeoPoint, note: String = "", what: String = ParkingRanker.unnamed) {
+        self.id = id; self.name = name; self.location = location; self.note = note; self.what = what
+    }
 }
 
 public struct ParkingOption: Equatable, Sendable, Identifiable {
     public var id: Int
-    public var name: String            // "Parking" when the data has no name
+    public var name: String            // `what` it is when the data has no name
     public var location: GeoPoint
     public var distance_m: Double      // straight line to the destination
     public var note: String = ""
+    public var unnamed = false
+    public var side = ""               // "north": which way from the destination, when the name alone would not tell two apart
+
+    /// "300 ft away", or "300 ft north".
+    public var distanceText: String { "\(ParkingRanker.label(distance_m)) \(side.isEmpty ? "away" : side)" }
 }
 
 /// What the card can say about parking: three different truths, never mixed up.
@@ -136,18 +144,45 @@ public enum ParkingRanker {
     public static let limit = 3
     /// Two entries with the same name (or both unnamed) within this distance of each other are one lot mapped twice (an area and its entrance).
     public static let duplicate_m = 40.0
+    /// The search data's name for a car park the map has none for.
+    public static let unnamed = "Parking"
 
     /// The candidates within `maxDistance_m` of the destination, nearest first, duplicates dropped, at most `limit`.
     public static func rank(_ candidates: [ParkingCandidate], near destination: GeoPoint, maxDistance_m: Double = walkRange_m, limit: Int = limit) -> [ParkingOption] {
         let all = candidates.map { c in
-            ParkingOption(id: c.id, name: c.name.trimmingCharacters(in: .whitespaces).isEmpty ? "Parking" : c.name, location: c.location,
-                          distance_m: RouteTracker.meters(c.location, destination), note: c.note)
+            let name = c.name.trimmingCharacters(in: .whitespaces)
+            let none = name.isEmpty || name == unnamed
+            return ParkingOption(id: c.id, name: none ? c.what : name, location: c.location,
+                                 distance_m: RouteTracker.meters(c.location, destination), note: c.note, unnamed: none)
         }
         .filter { $0.distance_m <= maxDistance_m }
         .sorted { ($0.distance_m, $0.id) < ($1.distance_m, $1.id) }
         var kept: [ParkingOption] = []
-        for o in all where !kept.contains(where: { $0.name == o.name && RouteTracker.meters($0.location, o.location) < duplicate_m }) { kept.append(o) }
+        for o in all {
+            guard let i = kept.firstIndex(where: { ($0.unnamed && o.unnamed || $0.name == o.name) && RouteTracker.meters($0.location, o.location) < duplicate_m })
+            else { kept.append(o); continue }
+            // an entrance says nothing about what it leads into: keep what the other copy knows
+            if kept[i].unnamed && kept[i].name == unnamed { kept[i].name = o.name }
+            if kept[i].note.isEmpty { kept[i].note = o.note }
+        }
         return Array(kept.prefix(limit))
+    }
+
+    /// Car parks with no name, told apart by the street each is by (`streets`, in the same order, "" for none) and, where two
+    /// would still read the same, by which way they are from the destination. Named ones are left as the map has them.
+    public static func described(_ options: [ParkingOption], byStreet streets: [String], from destination: GeoPoint) -> [ParkingOption] {
+        var out = options
+        for i in out.indices where out[i].unnamed && i < streets.count && !streets[i].isEmpty { out[i].name += " by \(streets[i])" }
+        let count = Dictionary(out.map { ($0.name, 1) }, uniquingKeysWith: +)
+        for i in out.indices where out[i].unnamed && count[out[i].name, default: 0] > 1 { out[i].side = compass(from: destination, to: out[i].location) }
+        return out
+    }
+
+    static func compass(from a: GeoPoint, to b: GeoPoint) -> String {
+        let east = (b.longitude - a.longitude) * cos(a.latitude * .pi / 180), north = b.latitude - a.latitude
+        let turn = atan2(east, north) / (2 * .pi)  // 0 is north, a quarter is east
+        let names = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]
+        return names[(Int((turn * 8).rounded()) + 8) % 8]
     }
 
     /// `hasData`: the search ran against place data for this area (a complete answer, or any result). An empty answer without it claims nothing.

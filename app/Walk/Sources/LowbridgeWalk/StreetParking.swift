@@ -145,6 +145,37 @@ public enum StreetParking {
         return StreetParkingResult(options: Array(options.prefix(limit)), barred: barred, hasData: sawStreet)
     }
 
+    /// A car park further than this from every named street is not said to be by one.
+    public static let byStreet_m = 80.0
+
+    /// The named street closest to each point, or "" where none is close: what a car park with no name is told apart by.
+    public static func streetNames(by points: [WalkPoint], source: WalkTileSource) async throws -> [String] {
+        var tiles: [WalkTile] = []
+        for id in Set(points.flatMap { WalkRouter.tiles($0, $0, margin_m: byStreet_m) }) {
+            try Task.checkCancellation()
+            if let d = try await source.tile(id) { tiles.append(try WalkTile(d)) }
+        }
+        return streetNames(by: points, tiles: tiles)
+    }
+
+    public static func streetNames(by points: [WalkPoint], tiles: [WalkTile]) -> [String] {
+        var best = points.map { _ in (distance_m: byStreet_m, name: "") }
+        for t in tiles {
+            func at(_ n: Int32) -> WalkPoint { WalkPoint(lat: Double(t.lat[Int(n)]) / 1e6, lon: Double(t.lon[Int(n)]) / 1e6) }
+            // Not a driveway or a lane of the car park itself, and not a road that only passes over or under.
+            for w in t.ways where w.kind.isStreet && !w.name.isEmpty && w.bits.isDisjoint(with: [.minor, .bridge, .tunnel]) {
+                for (i, j) in zip(w.nodes, w.nodes.dropFirst()) {
+                    let a = at(i), b = at(j)
+                    for k in points.indices {
+                        let d = project(points[k], a, b).distance_m
+                        if d < best[k].distance_m || (d == best[k].distance_m && w.name < best[k].name) { best[k] = (d, w.name) }
+                    }
+                }
+            }
+        }
+        return best.map(\.name)
+    }
+
     /// Nearer is better, and a surer street is worth a longer walk.
     static func score(_ o: StreetParkingOption) -> Double {
         o.distance_m + (o.evidence == .marked ? 0 : o.evidence == .likely ? 60 : 180)
