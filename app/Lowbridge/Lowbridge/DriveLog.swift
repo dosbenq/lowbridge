@@ -51,8 +51,8 @@ final class DriveLogStore {
 
     /// The red-speed rule of the badge, in m/s; nil where nothing is posted.
     private static func overAbove(_ badge: SpeedBadge?) -> Double? {
-        guard let b = badge, !b.inferred else { return nil }
-        return Double(b.limit + SpeedBadge.margin) / (b.unit == "mph" ? 2.236936 : 3.6)
+        guard let b = badge, let limit = b.limit, !b.inferred else { return nil }
+        return Double(limit + SpeedBadge.margin) / (b.unit == "mph" ? 2.236936 : 3.6)
     }
 
     /// Ends a drive that has not been at driving speed for `idle_s`: nothing more may come to end it.
