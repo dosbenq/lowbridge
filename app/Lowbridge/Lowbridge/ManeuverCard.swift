@@ -203,9 +203,9 @@ struct ManeuverCard: View {
         let gap = t.rightAway ? "right after" : "\(RoutePanel.distance(t.gap_m)) later"
         let fill = t.close ? Theme.thenFill.color : Color.white.opacity(0.1)
         return HStack(spacing: 8) {
-            Text("Then").fontWeight(.bold)
+            Text("Then").fontWeight(.bold).lineLimit(1).fixedSize()  // never gives up room: a long road name squeezed it to "T…"
             Image(systemName: n.symbol).frame(width: 24)
-            Text(t.words).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
+            Text(t.words).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true).layoutPriority(1)  // a long name takes a second line
             Spacer(minLength: 0)
             Text(gap).font(Theme.Text.thenGap).monospacedDigit().lineLimit(1).fixedSize().opacity(0.85)
         }
