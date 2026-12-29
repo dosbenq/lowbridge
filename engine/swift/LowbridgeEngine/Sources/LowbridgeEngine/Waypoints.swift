@@ -37,7 +37,7 @@ extension Engine {
 
     static func join(_ legs: [Route], stops: [Coordinate]) -> Route {
         var out = legs[0]
-        out.maneuvers = []; out.warnings = []; out.speed_limits = nil; out.road_features = nil; out.lane_moments = []; out.lane_traps = legs.allSatisfy { $0.lane_traps != nil } ? [] : nil; out.hard_turns = legs.allSatisfy { $0.hard_turns != nil } ? [] : nil; out.tradeoff = nil; out.edge_ids = legs.allSatisfy { $0.edge_ids != nil } ? [] : nil
+        out.maneuvers = []; out.warnings = []; out.speed_limits = nil; out.road_features = nil; out.lane_moments = []; out.lane_traps = legs.allSatisfy { $0.lane_traps != nil } ? [] : nil; out.hard_turns = legs.allSatisfy { $0.hard_turns != nil } ? [] : nil; out.tradeoff = nil; out.curb = legs.contains { $0.curb != nil } ? CurbArrival(extra_s: legs.reduce(0) { $0 + ($1.curb?.extra_s ?? 0) }) : nil; out.edge_ids = legs.allSatisfy { $0.edge_ids != nil } ? [] : nil
         out.lane_corridors = legs[0].lane_corridors == nil ? nil : []  // LB-066: per leg, re-indexed below
         out.tolls = legs.allSatisfy { $0.tolls != nil } ? RouteTolls(has_toll: false, length_m: 0, segments: []) : nil  // NAV-12: legs' stretches, offset below
         var before = 0.0  // metres driven before this leg: limits and features are measured from the route start

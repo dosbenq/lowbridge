@@ -108,6 +108,8 @@ public final class Engine {
     public var calmParams = CalmParams() { didSet { intersectionModel?.calmVariants = [:]; intersectionModel?.calmCostCache = [] } }
     /// Values of "Avoid hard lefts" (`options.no_hard_lefts`, HardLefts.swift).
     public var hardLeftParams = HardLeftParams()
+    /// Values of "Arrive on the right side" (`options.arrive_curb_side`, CurbSide.swift).
+    public var curbParams = CurbParams()
     /// The turn and intersection model for `intersectionParams`: built by `prepare()`, else on first use (about 1 s on the NC graph).
     public var intersections: IntersectionModel {
         if let m = intersectionModel { return m }
@@ -470,11 +472,25 @@ public final class Engine {
                 e.map { Warning(code: "destination_only", message: "\(text) a destination-only road" + (roadName($0).map { ", \($0)" } ?? ""), location: start(of: $0), maneuver_index: nil, osm_way_id: graph.wayId($0)) }
             }
         }
-        func finish(_ r: SearchResult) -> Route {
+        /// The route's last stretch changed to arrive on the destination's side of a wide road, when asked and worth it (CurbSide.swift).
+        let curb = wantsCurbSide(req) ? curbTarget(sd, req.destination) : nil
+        func curbed(_ r: SearchResult) -> (SearchResult, Double?) {
+            guard let curb, let c = o.costs else { return (r, nil) }
+            func time(_ edges: [Int]) -> Int64 {  // the ordinary model's time, as `finish` reports it
+                let turns = reportTurns?.pathTurns(edges) ?? [], last = edges.count - 1
+                return edges.enumerated().reduce(0) { sum, x in
+                    let a = x.offset == 0 ? startFrac[x.element] ?? 0 : 0, b = x.offset == last ? endFrac[x.element] ?? 1 : 1
+                    return sum + c.partMs(x.element, a, max(a, b)) + (x.offset < turns.count ? turns[x.offset] : 0)
+                }
+            }
+            let changed = arrivingAtCurb(r, curb, o, time: time, startCost: { e in fs.first { $0.0 == e }?.1 ?? 0 }, endCost: { e in bs.first { $0.0 == e }?.1 ?? 0 })
+            return changed.map { ($0.result, $0.extra_s) } ?? (r, nil)
+        }
+        func finish(_ r: SearchResult, curbExtra: Double? = nil) -> Route {
             var found = r
             if o.searchCosts != nil { found.costMs -= r.edges.reduce(0) { $0 + ex($1) } }  // avoid penalties are not travel time
             if let e = r.edges.first, let p = pen[e] { found.costMs -= p }  // a U-turn start was chosen: report the real time
-            if o.choice != nil || ctx.calmScale != nil || ctx.leftMs != nil, let c = o.costs {  // chosen by other times: read the time of this path from the reported ones
+            if o.choice != nil || ctx.calmScale != nil || ctx.leftMs != nil || curbExtra != nil, let c = o.costs {  // chosen by other times: read the time of this path from the reported ones
                 let turns = reportTurns?.pathTurns(r.edges) ?? [], last = r.edges.count - 1
                 found.costMs = r.edges.enumerated().reduce(0) { sum, x in
                     let a = x.offset == 0 ? startFrac[x.element] ?? 0 : 0, b = x.offset == last ? endFrac[x.element] ?? 1 : 1
@@ -498,9 +514,12 @@ public final class Engine {
             let kept = Set(r.edges.filter { timedRoads[graph.wayId($0)] != nil }.map { roadName($0) ?? "an unnamed road" })
             extra.removeAll { w in w.code == "timed_road_avoided" && kept.contains { w.message.hasPrefix("Avoids \($0):") } }
             route.warnings += extra
+            route.curb = curbExtra.map { CurbArrival(extra_s: $0) }
             return route
         }
-        let route = finish(r)
+        /// A result as it is driven and reported: arriving on the destination's side when asked and worth it.
+        func report(_ r: SearchResult) -> Route { let (x, extra) = curbed(r); return finish(x, curbExtra: extra) }
+        let route = report(r)
         // Going round is only right while it is a reasonable way round: reversible lanes at a ferry terminal must not send a car
         // 160 km round the water. So the timed roads of the direct route are opened, and that route is kept when its time is
         // better by more than the limit (its warning says what to check). The direct route also ignores the vehicle's limits,
@@ -514,7 +533,7 @@ public final class Engine {
             }
         }
         guard let n = opt?.alternatives, n > 0 else { return Computed(route: route) }
-        return Computed(route: route, routes: [route] + (try alternatives(n, best: r, bestDuration: route.duration_s, o, fs: fs, bs: bs, run: run, finish: finish)))  // Alternatives.swift
+        return Computed(route: route, routes: [route] + (try alternatives(n, best: r, bestDuration: route.duration_s, o, fs: fs, bs: bs, run: run, finish: report)))  // Alternatives.swift
     }
 
     /// Name, else ref, of an edge's road; nil when it has neither. Messages never show a way id (NAV-12b): see `roadPhrase`.

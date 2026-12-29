@@ -38,6 +38,7 @@ struct RouteChoiceBlock: View {
                     Text(Self.matching(sentence, facts.indices.contains(other) ? Self.minutes(facts[i].duration_s) - Self.minutes(facts[other].duration_s) : nil)).font(.subheadline).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("route-why")
                 }
                 if let note = leftNote(i) { HardLeftRow(note: note) }
+                if let curb = model.routes[i].curb { CurbRow(extra_s: curb.extra_s) }
             }
         }
     }
@@ -112,6 +113,16 @@ private struct RouteCard: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("route-card-\(index)")
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// One quiet line, only when the end of the route was changed (`CurbNote`): without it the way round the block looks like a mistake.
+struct CurbRow: View {
+    var extra_s: Double
+    var body: some View {
+        Text(CurbNote.text(extra_s: extra_s))
+            .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("curb-side")
     }
 }
 

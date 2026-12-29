@@ -72,7 +72,7 @@ extension CellRouter {
             }
             guard let to = best?.p else { if next("no main road the right way") { continue }; return nil }
             var ask = req
-            ask.waypoints = nil; ask.traffic = nil; ask.options?.alternatives = nil
+            ask.waypoints = nil; ask.traffic = nil; ask.options?.alternatives = nil; ask.options?.arrive_curb_side = nil  // its end is a handover point, not a place
             ask.destination = Coordinate(lat: to.lat, lon: to.lon)
             var resp = engine.route(ask, cancel: cancel)
             if resp.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }
