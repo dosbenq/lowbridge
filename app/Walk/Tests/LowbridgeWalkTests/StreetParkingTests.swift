@@ -104,7 +104,7 @@ final class StreetParkingTests: XCTestCase {
 
     func testLotsAreLookedUpByTheElementSearchGives() throws {
         // node 7 is a paid garage, way 7 is for customers
-        let lots = LotTable(try table([(7 * 4, 1 | 4), (7 * 4 + 1, 8)]))
+        let lots = LotTable(try table([(28, 5), (29, 8)]))
         XCTAssertEqual(lots["n7"]?.kind, .garage)
         XCTAssertEqual(lots["n7"]?.paid, true)
         XCTAssertEqual(lots["w7"]?.access, .customers)
