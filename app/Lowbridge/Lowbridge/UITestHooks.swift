@@ -1,5 +1,6 @@
 import Foundation
 import LowbridgeGuidance
+import LowbridgePlaces
 import SwiftUI
 
 /// US-44: what the UI tests (`app/Lowbridge/UITests`) need from the app, all off unless the test passes the launch argument.
@@ -11,6 +12,7 @@ import SwiftUI
 ///   "guidance on", "a new route since the start (a reroute)" and "arrived" instead of reading transient banners.
 /// - `-uiAppearance dark|light`: the app in that appearance (the screenshot tests' night pictures).
 /// - `-uiHideSimControls YES`: no simulated-drive badge and buttons over the map in a screenshot.
+/// - `-uiSeedPlaces YES` (with `-uiFixture`): an invented Home, Work and three recent places, after the saved places are cleared.
 enum UITestHooks {
     static let regionID = "uitest-durham"
 
@@ -22,6 +24,15 @@ enum UITestHooks {
     static var enabled: Bool { argument("-uiTest") != nil }
     static var colorScheme: ColorScheme? { switch argument("-uiAppearance") { case "dark": .dark; case "light": .light; default: nil } }
     static var hidesSimControls: Bool { argument("-uiHideSimControls") != nil }
+
+    @MainActor private static func seedPlaces() {
+        let store = PlacesStore.shared
+        store.setHome(Place(name: "Test home", lat: 36.0105, lon: -78.9210))
+        store.setWork(Place(name: "Test office", lat: 35.9960, lon: -78.9030))
+        for (name, lat, lon) in [("Test gym", 36.0070, -78.9260), ("Test library", 36.0030, -78.9300), ("Test bagel shop", 36.0010, -78.9145)] {
+            store.addRecent(Place(name: name, lat: lat, lon: lon))  // the last added is shown first
+        }
+    }
 
     /// Called first in `didFinishLaunching`.
     static func install() {
@@ -42,7 +53,10 @@ enum UITestHooks {
         let entry: [String: Any] = ["id": regionID, "name": "Durham (UI tests)", "bbox": [-79.0, 35.94, -78.84, 36.06], "data_version": "local", "files": files]
         if let d = try? JSONSerialization.data(withJSONObject: entry) { try? d.write(to: region.appending(path: "installed.json")) }
         ParkedSpotStore.standard.clear()  // NAV-24
-        MainActor.assumeIsolated { PlacesStore.shared.clearAll() }  // launch runs on the main thread
+        MainActor.assumeIsolated {  // launch runs on the main thread
+            PlacesStore.shared.clearAll()
+            if argument("-uiSeedPlaces") != nil { seedPlaces() }
+        }
     }
 }
 

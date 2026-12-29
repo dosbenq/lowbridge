@@ -31,6 +31,7 @@ struct MapView: UIViewRepresentable {
         var follow: GuidanceProgress?  // navigating: the camera follows this snapped position, heading up
         var followUser = false  // free drive (LB-046): the map follows the car's location and heading until the driver pans
         var onFoot = false  // walking: the map follows, but the marker stays a person's arrow, not the car
+        var idle = false  // not driving and not walking: the marker is a plain location dot
         var lanes: LaneStageOverlay?  // LB-068: the lane moment the car is in (LaneStageLayers.swift)
         var turnLanes: TurnLaneOverlay?  // lanes at a city turn (TurnLaneLayers.swift)
         var crossing: CrossingCheck?  // a turn to look up in the map tiles for a crossing
@@ -140,9 +141,9 @@ struct MapView: UIViewRepresentable {
             map.setContentInset(UIEdgeInsets(top: 0, left: 0, bottom: cover, right: 0), animated: false, completionHandler: nil)
         }
         if route.onFoot != old.onFoot { map.compassViewMargins = CGPoint(x: 14, y: route.onFoot ? 120 : 68) }  // below the walk's step card
-        VehicleUserLocationView.setDriving(route.followUser && !route.onFoot)  // the car only while driving; an arrow when idle
+        VehicleUserLocationView.setDriving(route.followUser && !route.onFoot)  // the car only while driving; an arrow on foot
         VehicleUserLocationView.setGuiding(route.follow != nil || route.marker != nil)  // then the system dot is the small raw-fix dot
-        VehicleUserLocationView.setPreview(route.preview && !route.followUser ? route.start : nil)  // a route on screen, not yet driven: a plain dot
+        VehicleUserLocationView.setIdle(route.idle, routeStart: route.preview ? route.start : nil)  // off the road: a plain dot
         c.puck?.estimated = route.marker?.approximate == true || UserDefaults.standard.bool(forKey: "debugMarkerEstimated")  // the debug flag shows the estimated look without a real dropout  // an estimated position is drawn orange and dashed, not as sure as a fix
         ApproxPositionLayer.setHidden(map, c.puck.map { !$0.isHidden } ?? false)
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
