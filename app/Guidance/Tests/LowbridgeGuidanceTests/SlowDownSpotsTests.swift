@@ -24,19 +24,19 @@ final class SlowDownSpotsTests: XCTestCase {
 
     func testReportsAtOnePlaceTheSameWayAreOneSpot() throws {
         var r = PoliceReports()
-        r.add(at: point(500), course: 2, now: ago(30 * 86400))
-        r.add(at: point(560), course: 355, now: ago(3 * 86400))
-        r.add(at: point(520), course: 180, now: ago(2 * 86400))  // the other direction
+        r.add(at: point(500), course: 2, now: ago(3000))
+        r.add(at: point(560), course: 355, now: ago(900))
+        r.add(at: point(520), course: 180, now: ago(700))  // the other direction
         let spots = r.spots(now: now)
         XCTAssertEqual(spots.count, 2)
         let mine = try XCTUnwrap(spots.first { $0.course == 355 })
         XCTAssertEqual(mine.times, 2)
-        XCTAssertEqual(mine.last, ago(3 * 86400))
+        XCTAssertEqual(mine.last, ago(900))
     }
 
     func testUndoOtherSideAndClear() {
         var r = PoliceReports()
-        let a = r.add(at: point(500), course: 0, now: ago(86400)), b = r.add(at: point(900), course: 0, now: ago(86400))
+        let a = r.add(at: point(500), course: 0, now: ago(900)), b = r.add(at: point(900), course: 0, now: ago(900))
         r.setOtherSide(a.id, true)
         XCTAssertEqual(r.spots(now: now).filter(\.otherSide).count, 1)
         r.remove(b.id)
@@ -47,7 +47,7 @@ final class SlowDownSpotsTests: XCTestCase {
 
     func testSavedAndLoaded() throws {
         var r = PoliceReports()
-        r.add(at: point(500), course: nil, now: ago(86400))
+        r.add(at: point(500), course: nil, now: ago(900))
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("police-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         try r.save(url)
@@ -115,11 +115,11 @@ final class SlowDownSpotsTests: XCTestCase {
 
     func testWordsNeverSayPoliceAreThereNow() {
         var w = spot(.policeSeen, 400)
-        w.times = 1; w.reportedAt = ago(21 * 86400)
+        w.times = 1; w.reportedAt = ago(25 * 60)
         XCTAssertEqual(RoadWarningAnnouncer.text(w, distance_m: 402), "Past police spot in a quarter mile. Limit 35")
         let c = SlowDownCardText.make(w, distance_m: 402, speed_mps: 20, roadSpeed_mps: 29, margin: 5, now: now)
-        XCTAssertEqual(c.title, "Police seen before")
-        XCTAssertEqual(c.note, "You, 3 weeks ago. Not live.")
+        XCTAssertEqual(c.title, "Your police report")
+        XCTAssertEqual(c.note, "You, 25 min ago. Not shared.")
         XCTAssertEqual(c.line, "Limit 35 · you're at 45")
         XCTAssertTrue(c.over)
         XCTAssertGreaterThan(c.progress, 0.3); XCTAssertLessThan(c.progress, 0.7)
