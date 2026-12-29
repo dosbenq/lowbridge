@@ -977,7 +977,6 @@ final class DrivingScreenshots: LowbridgeUITestCase {
                 "-uiAppearance", appearance, "-uiHideSimControls", "YES"], realMap: true)
         XCTAssertTrue(app.staticTexts["What do you see?"].waitForExistence(timeout: 120), "no report picker")
         picture("3-picker")
-        app.buttons["Undo"].tap()
     }
 
     private static func word(_ key: String, _ status: String) -> String? {
