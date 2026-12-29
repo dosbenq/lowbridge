@@ -40,6 +40,7 @@ enum TrafficKey {
 enum TrafficFeed {
     static let enabledKey = "liveTraffic"  // the toggle; live traffic needs it on and a key saved
     static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+    static let automaticKey = "autoFasterRoute"  // off: a faster route found on the way is offered, not taken
     /// The key when live traffic is on, else nil (and then nothing is requested).
     static var activeKey: String? { fixture != nil ? "fixture" : enabled ? TrafficKey.read() : nil }
     /// NAV-2: `-trafficFixture "jam=20:45:35,closure=60:61.5:90"` serves made-up flow tiles on the planned route instead of TomTom's
@@ -90,6 +91,7 @@ struct TrafficCredit: View {
 /// Settings > Live traffic: the toggle and the owner's key (SecureField, saved to the Keychain; empty until he enters one).
 struct LiveTrafficSection: View {
     @AppStorage(TrafficFeed.enabledKey) private var enabled = true
+    @AppStorage(TrafficFeed.automaticKey) private var automatic = false
     @State private var entry = ""
     @State private var saved = TrafficKey.isSet
 
@@ -97,6 +99,11 @@ struct LiveTrafficSection: View {
         Section("Live traffic") {
             Toggle("Use live traffic", isOn: $enabled)
                 .onChange(of: enabled) { if !enabled { Task { await TrafficFeed.shared.clear() } } }
+            if saved && enabled {
+                Toggle("Switch to faster routes by itself", isOn: $automatic)
+                Text("Off: when traffic makes another way faster, you are asked, and no answer keeps your route. A closed road ahead is always routed around.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             if saved {
                 LabeledContent("TomTom key", value: "Saved on this device")
                 Button("Remove key", role: .destructive) { TrafficKey.delete(); saved = false; Task { await TrafficFeed.shared.clear() } }

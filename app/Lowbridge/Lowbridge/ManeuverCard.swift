@@ -91,6 +91,7 @@ struct ManeuverCard: View {
         if model.lanesToMove != nil { w.insert(.moveLanes) }
         if let chip = warning?.chip, !vehicle { w.insert(chip.kind.isSlowDown ? .slowDown : chip.kind == .signals ? .signal : .warning) }
         if warning == nil && model.signalAhead != nil { w.insert(.signal) }
+        if model.fasterRoute != nil { w.insert(.fasterRoute) }
         return w
     }
 
@@ -141,7 +142,9 @@ struct ManeuverCard: View {
             } else {
                 SignalAheadPill(model: model)
             }
-        case .weather, .fasterRoute, .exitStops:
+        case .fasterRoute:
+            FasterRouteCard(model: model)
+        case .weather, .exitStops:
             EmptyView()  // each feature puts its view here
         }
     }

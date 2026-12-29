@@ -123,6 +123,13 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
 
     /// Off-route detected (LB-036): cut any prompt being spoken and queue nothing more for the old route. Says "Rerouting" once
     /// (`RerouteCue`), and to a Beginner that it is okay to have missed a turn. Called on every fix until the new route lands, so the line itself is left alone while it is being said.
+    /// A question, not an instruction: held while anything else is being said or a turn prompt is near. False: try again shortly.
+    func ask(_ text: String) -> Bool {
+        if muted { return true }
+        guard !synth.isSpeaking, !player.sounding, coachRoom_s >= 6, Date().timeIntervalSince(lastTurnDue) >= RoadWarningAnnouncer.clearAfter_s else { return false }
+        return readBack(text)
+    }
+
     func offRoute(route: Int, at: GeoPoint) {
         prompter.onOffRoute()
         if Date() >= rerouteUntil {

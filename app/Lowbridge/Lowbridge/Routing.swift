@@ -148,6 +148,10 @@ final class RouteModel {
     @ObservationIgnored var trafficRR = TrafficRerouter()
     @ObservationIgnored var trafficLoop: Task<Void, Never>?
     var trafficNote: String?
+    /// A faster route the last traffic check found, waiting for a quiet stretch; `fasterRoute` is the one put to the driver (`FasterRouteCard`).
+    @ObservationIgnored var fasterWaiting: FasterRoute?
+    @ObservationIgnored var fasterSpoken = false
+    var fasterRoute: FasterRoute?
 
     var origin: CLLocationCoordinate2D? { start ?? here }
     var engine: Engine? { cellEngine ?? service.engine }
@@ -354,7 +358,7 @@ final class RouteModel {
 
     func stopNavigation() {
         TripResume.shared.clear()  // NAV-14: ended on purpose, nothing to resume
-        trafficLoop?.cancel(); trafficLoop = nil; trafficNote = nil
+        trafficLoop?.cancel(); trafficLoop = nil; trafficNote = nil; dropFasterRoute()
         CorridorPrefetcher.shared.stop()
         DrivingHistoryStore.shared.endTrip()
         arrivalSession.reset()
@@ -370,6 +374,7 @@ final class RouteModel {
 
 
     func setRoute(_ r: Route) {
+        dropFasterRoute()  // it was a way out of the route being replaced
         route = r
         estimator.traffic = TrafficDelay(route: r, requestedAt: Date().timeIntervalSince1970, expiresAt: trafficExpires)?.hook()  // LB-053 hook: the live delay still ahead, until its max-age ends (NAV-23b)
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
