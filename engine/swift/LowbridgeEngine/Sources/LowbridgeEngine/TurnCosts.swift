@@ -104,6 +104,8 @@ public final class IntersectionModel {
     /// Calm variants by scale, and their edge weights (CalmRoutes.swift); they live and die with this model.
     var calmVariants: [Double: IntersectionModel] = [:]
     var calmCostCache: [(key: String, costs: EdgeCosts)] = []
+    /// Which turns are hard lefts (HardLefts.swift); built on first use, only when a request asks to avoid them.
+    lazy var leftTurns = LeftTurnModel(g, rec: rec, rightHand: rightHand)
     /// The model a calm variant borrows `rec` from, kept so the bytes outlive it.
     private let owner: IntersectionModel?
     /// Fixed linear projection of the graph's nodes to metres, for the search potentials (SearchTurns.swift).
@@ -135,13 +137,8 @@ public final class IntersectionModel {
         func byte(_ a: LL, _ b: LL) -> UInt8 { UInt8(Int((bearing(a, b) / 360 * 256).rounded()) & 255) }
         for e in 0..<m {
             pts.removeAll(keepingCapacity: true)
-            let o = g.rec(4, e, 32, 0), first = g.ld(o + 12, UInt32.self), cnt = Int(g.ld(o + 24, UInt16.self))
-            pts.append(g.coord(node: Int(g.src[e])))
-            if first != NONE && cnt > 0 {
-                let rev = g.ld(o + 26, UInt16.self) & EdgeFlag.reversedShape != 0
-                for i in 0..<cnt { pts.append(g.point(g.rec(10, Int(first) + (rev ? cnt - 1 - i : i), 8, 0))) }
-            }
-            pts.append(g.coord(node: Int(g.tgt[e])))
+            let o = g.rec(4, e, 32, 0)
+            g.walk(e) { pts.append(($0, $1)) }
             let last = pts.count - 1
             var i = 1
             while i < last && dist(pts[0], pts[i]) < 10 { i += 1 }
@@ -206,13 +203,17 @@ public final class IntersectionModel {
         func cell(_ u: Int) -> Int64 { Self.densityCell(g.coord(node: u)) }
         for v in 0..<n where rd[v] >= 3 { cells[cell(v), default: 0] += 1 }
         junctionCells = cells
+        var town = [Int8](repeating: -1, count: n)  // by node, so that its edges do not each look the square up
         for e in 0..<m {
             let f = g.flags(e), rc = g.roadClass(e), u = Int(g.src[e])
             if f & EdgeFlag.ferry != 0 { continue }
             kd[e] = f & EdgeFlag.link != 0 ? 10 : min(rc, 11)
-            let km2 = 1.1132 * cos(g.coord(node: u).lat * .pi / 180) * 1.1057
-            let sq = cell(u)
-            if Double(cells[sq] ?? 0) / km2 >= p.urban_junctions_per_km2 || known?.squares.contains(sq) == true { kd[e] |= 16; nu += 1 }
+            if town[u] < 0 {
+                let km2 = 1.1132 * cos(g.coord(node: u).lat * .pi / 180) * 1.1057
+                let sq = cell(u)
+                town[u] = Double(cells[sq] ?? 0) / km2 >= p.urban_junctions_per_km2 || known?.squares.contains(sq) == true ? 1 : 0
+            }
+            if town[u] == 1 { kd[e] |= 16; nu += 1 }
         }
         kind = kd; urbanEdges = nu
         var la0 = 90.0, la1 = -90.0
@@ -263,8 +264,10 @@ public final class IntersectionModel {
 
     /// The turn cost function over raw buffers (the search passes its own views of the graph's source and target arrays).
     func fn(src: UnsafePointer<UInt32>, tgt: UnsafePointer<UInt32>) -> TurnFn {
-        TurnFn(rec: rec, tbl: tbl, tblRb: tblRb, uturn: uturnMs, service: serviceMs, src: src, tgt: tgt, edges: g.edgeBase,
-               mergeMs: calm?.mergeMs ?? 0, largeMs: calm?.largeMs ?? 0)
+        TurnFn(rec: rec, tbl: tbl, tblRb: tblRb, uturn: uturnMs, service: serviceMs + (calm?.serviceMs ?? 0), src: src, tgt: tgt, edges: g.edgeBase,
+               mergeMs: calm?.mergeMs ?? 0, largeMs: calm?.largeMs ?? 0,
+               leftMs: calm?.leftMs ?? 0, open: calm?.lefts?.open, lefts: calm?.lefts,
+               usualMs: calm?.usualMs ?? 0, usualAt: calm?.usual?.at, usual: calm?.usual)
     }
 
     /// Cost in ms of driving edge a then edge k (k leaves a's target); `TurnFn.forbidden` for a U-turn at a bend.
@@ -307,9 +310,11 @@ public final class IntersectionModel {
         }
         let m = g.edgeCount, f = factors(t)
         var wt = [UInt32](repeating: 0, count: m)
-        for e in 0..<m {
-            let x = Double(g.wt[e]) * f[Int(kind[e])] + Double(signalMs[e] ?? 0) + Double(stopMs[e] ?? 0)
-            wt[e] = UInt32(max(1, min(x.rounded(), Double(UInt32.max / 4))))
+        func weight(_ x: Double) -> UInt32 { UInt32(max(1, min(x.rounded(), Double(UInt32.max / 4)))) }
+        for e in 0..<m { wt[e] = weight(Double(g.wt[e]) * f[Int(kind[e])]) }
+        // Signals and signs are on few edges: two dictionary lookups on every edge cost more than the rest of this table.
+        for delayed in [signalMs.keys, stopMs.keys] {
+            for e in delayed { wt[e] = weight(Double(g.wt[e]) * f[Int(kind[e])] + Double(signalMs[e] ?? 0) + Double(stopMs[e] ?? 0)) }
         }
         let free = factors(Self.freeFlow(params)), kind = kind, g = g
         let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: "base", tripConstantS: 0,
@@ -330,12 +335,15 @@ public final class IntersectionModel {
         if let c = truckCache { return c }
         let m = g.edgeCount
         var wt = [UInt32](repeating: 0, count: m)
-        for e in 0..<m {
+        func weight(_ e: Int, _ delay: Double) -> UInt32 {
             let f = TruckChoice.urbanFactor(g.roadClass(e))
-            let x = Double(g.wt[e]) * (f != 1 && density(e) >= TruckChoice.urbanJunctionsPerKm2 ? Double(Float(f)) : 1)
-                + Double(signalMs[e] == nil ? 0 : TruckChoice.signalMs) + Double(stopMs[e] ?? 0)
-            wt[e] = UInt32(max(1, min(x.rounded(), Double(UInt32.max / 4))))
+            let x = Double(g.wt[e]) * (f != 1 && density(e) >= TruckChoice.urbanJunctionsPerKm2 ? Double(Float(f)) : 1) + delay
+            return UInt32(max(1, min(x.rounded(), Double(UInt32.max / 4))))
         }
+        for e in 0..<m { wt[e] = weight(e, 0) }
+        func delayed(_ e: Int) { wt[e] = weight(e, Double(signalMs[e] == nil ? 0 : TruckChoice.signalMs) + Double(stopMs[e] ?? 0)) }
+        for e in signalMs.keys { delayed(e) }
+        for e in stopMs.keys { delayed(e) }
         let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: "base", tripConstantS: 0,
                           endDelayMs: signalMs.mapValues { _ in TruckChoice.signalMs }.merging(stopMs) { $0 + $1 })
         truckCache = c
@@ -426,17 +434,23 @@ struct TurnFn {
     let src: UnsafePointer<UInt32>, tgt: UnsafePointer<UInt32>, edges: UnsafeRawPointer
     /// Calm profile only (ND-6): a ramp joining a motorway or trunk, and a turn between two primary or larger roads. 0 otherwise.
     var mergeMs: Int64 = 0, largeMs: Int64 = 0
+    /// "Avoid hard lefts" only: what a hard left and a U-turn cost on top. 0 and nil otherwise.
+    var leftMs: Int64 = 0, open: UnsafeMutablePointer<Bool>? = nil, lefts: LeftTurnModel? = nil
+    /// "Prefer my usual roads" only: what leaving a known junction another way than usual costs. 0 and nil otherwise.
+    var usualMs: Int64 = 0, usualAt: UnsafeMutablePointer<Bool>? = nil, usual: UsualTurns? = nil
     @inline(__always) func callAsFunction(_ a: Int, _ k: Int) -> Int64 {
         let ra = rec[a], rk = rec[k]
         let d = Int(UInt8(truncatingIfNeeded: rk) &- UInt8(truncatingIfNeeded: ra >> 8))
         // Back along the same road piece: the reverse edge has the same length (EDGES.length_dm).
         if tgt[k] == src[a] && edges.loadUnaligned(fromByteOffset: 32 * k + 8, as: UInt32.self) == edges.loadUnaligned(fromByteOffset: 32 * a + 8, as: UInt32.self) {
-            return ra & (3 << 17) == 0 ? TurnFn.forbidden : uturn + Int64(tbl[d])
+            return ra & (3 << 17) == 0 ? TurnFn.forbidden : uturn + Int64(tbl[d]) + leftMs
         }
         var svc = rk & ~ra & (1 << 19) != 0 ? service : 0  // onto a service road from another class
         if mergeMs != 0 && ra & (1 << 20) != 0 && rk & (1 << 21) != 0 { svc += mergeMs }  // ramp onto a motorway or trunk
+        if let usualAt, usualAt[Int(tgt[a])], let usual, usual.leaves(a, k) { svc += usualMs }
         if ra & (1 << 17) == 0 { return svc }
         if largeMs != 0 && ra & rk & (1 << 22) != 0 && abs(Int(Int8(truncatingIfNeeded: d))) >= 32 { svc += largeMs }  // a turn of 45 degrees or more between big roads
+        if let open, open[Int(tgt[a])], let lefts, lefts.isHard(a, k) { svc += leftMs }
         return svc + Int64((ra | rk) & (1 << 16) != 0 ? tblRb[d] : tbl[d])
     }
 }

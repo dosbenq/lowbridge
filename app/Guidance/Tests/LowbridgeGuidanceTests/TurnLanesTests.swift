@@ -51,6 +51,13 @@ final class TurnLanesTests: XCTestCase {
         XCTAssertNil(TurnLanes.guide(route: try route(), step: 0))
     }
 
+    /// Two lanes turn right and the next turn sets the left one apart: it is painted to be in, the other faintly.
+    func testTheLaneToBeInIsSetApartFromTheOtherTurnLane() throws {
+        let r = try route(valid: [false, true, true], tags: ["through", "right", "right"], preferred: [false, true, false])
+        let b = try XCTUnwrap(TurnLanes.block(route: r, guide: try XCTUnwrap(TurnLanes.guide(route: r, step: 1)), toStep_m: 100))
+        XCTAssertEqual([b.targets.count, b.also.count, b.lanes.count], [1, 1, 1])
+    }
+
     /// The stretch is always ahead of the car, and gone before the car would be on it.
     func testNothingIsPaintedUnderTheCar() throws {
         let r = try route(), g = try XCTUnwrap(TurnLanes.guide(route: r, step: 1))
@@ -112,11 +119,27 @@ final class TurnLanesTests: XCTestCase {
         XCTAssertEqual(TurnLanes.block(route: two, guide: g2, toStep_m: 200)?.path, [])
     }
 
-    /// The map paints the lanes the header marks, even where the corridor prefers one of them.
-    func testVioletLanesAreTheUsableOnes() throws {
+    /// A sharp turn from the lane on its inside (a ramp off a city street, as at Swift Avenue onto NC 147): the line turns one way, with
+    /// no loop back toward the junction.
+    func testTheInsideLaneOfASharpTurnDrawsNoLoop() throws {
+        var r = try route()
+        r.geometry.coordinates = [Self.p(60, 109), Self.p(0, 0), Self.p(-7.6, 11.7), Self.p(-9.6, 14.9), Self.p(-39.6, 29.5), Self.p(-65.7, 44.4)]
+        let path = TurnLanes.intoRoad([Self.p(9.4, 32.1), Self.p(-2, 11.6)], route: r, maneuver: 1)
+        let ways = zip(path, path.dropFirst()).filter { TurnLanes.meters($0, $1) > 0.05 }
+            .map { atan2(($1[0] - $0[0]) / Self.mx, ($1[1] - $0[1]) / Self.my) * 180 / .pi }
+        XCTAssertGreaterThan(ways.count, 2)
+        for (a, b) in zip(ways, ways.dropFirst()) {  // a right turn: every bend of the line is to the right, or nearly straight
+            let bend = (b - a + 540).truncatingRemainder(dividingBy: 360) - 180
+            XCTAssertGreaterThan(bend, -25, "bends back at the corner: \(ways.map { Int($0) })")
+        }
+    }
+
+    /// The map paints violet what the header marks to be in, and draws the way into it.
+    func testVioletIsThePreferredLane() throws {
         let r = try route(valid: [false, true, true], tags: ["left", "right", "right"], preferred: [false, false, true])
-        let g = try XCTUnwrap(TurnLanes.guide(route: r, step: 1))
-        XCTAssertEqual(try XCTUnwrap(TurnLanes.block(route: r, guide: g, toStep_m: 200)).targets.count, 2)
+        let b = try XCTUnwrap(TurnLanes.block(route: r, guide: try XCTUnwrap(TurnLanes.guide(route: r, step: 1)), toStep_m: 200))
+        XCTAssertEqual([b.targets.count, b.also.count], [1, 1])
+        XCTAssertFalse(b.path.isEmpty)
     }
 
     func testACrosswalkCountsOnlyWhenTheRouteRunsOverIt() throws {

@@ -5,7 +5,7 @@ import XCTest
 
 /// NAV-6: drives routes planned on the US graph cells (JSON of `lowbridge-cells route`, one per file in the folder named by `NAV6_ROUTES`)
 /// through the same pieces the app uses per fix: `RouteSimulator` (LB-092) with GPS noise, `RouteTracker`, `OffRouteDetector`, the voice prompter with
-/// chaining and reassurance, road warnings, the lane stage and the speed limit coverage. One JSON line per route goes to `NAV6_OUT`.
+/// chaining and previews, road warnings, the lane stage and the speed limit coverage. One JSON line per route goes to `NAV6_OUT`.
 /// Skipped when the variable is not set (the routes are not in the repository).
 final class CellRouteAuditTests: XCTestCase {
     func testAuditCellRoutes() throws {
@@ -36,7 +36,7 @@ final class CellRouteAuditTests: XCTestCase {
             guard p.step > 0, p.step < r.maneuvers.count, !p.arrived else { continue }
             let m = r.maneuvers[p.step], prev = r.maneuvers[p.step - 1]
             let ls = prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0
-            if let s = voice.reassure(route: 1, step: p.step, road: prev.road, toStep_m: p.toStep_m, legLength_m: prev.distance_m) { spoken.append((p.step, s.text, p.toStep_m)) }
+            if let s = voice.preview(route: 1, maneuvers: r.maneuvers, upcoming: p.step, toStep_m: p.toStep_m) { spoken.append((p.step, s.text, p.toStep_m)) }
             let next = p.step + 1 < r.maneuvers.count ? r.maneuvers[p.step + 1] : nil
             if let s = voice.update(route: 1, step: p.step, type: m.type, instruction: VoicePrompt.chained(m, next: next, legSpeed: ls), legSpeed: ls, toStep_m: p.toStep_m) {
                 spoken.append((p.step, s.text, p.toStep_m)); promptedSteps.insert(p.step)

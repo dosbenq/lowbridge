@@ -92,6 +92,7 @@ extension CellRouter {
         // roads than the normal route needed, so it adds only its searches to the memory a plain request takes (results/nav/ND-6b.md).
         var plain = req
         if req.options?.calm == true { plain.options?.calm = nil; plain.options?.alternatives = nil }
+        if req.options?.no_hard_lefts == true { plain.options?.no_hard_lefts = nil; plain.options?.alternatives = nil }
         for it in 0..<config.maxIterations {
             stats.iterations = it + 1
             if cancel?.isCancelled == true { throw RouteError(code: "cancelled", message: "the request was cancelled") }
@@ -157,11 +158,14 @@ extension CellRouter {
             if !done { continue }
             lastGraph = g; lastEngine = engine
             if resp.status == "ok" { routedLocal = local; routedFull = filter.full; routedMs = bounded; routedFloor = resp.route.map { engine!.searchFloor($0, plain) } }
-            if resp.status == "ok", engine!.wantsCalm(req) {
+            if resp.status == "ok", engine!.wantsCalm(req) || engine!.wantsNoHardLefts(req) {
                 let c0 = DispatchTime.now().uptimeNanoseconds
                 // the calm search copies the road costs and searches again: room for that is asked of the phone first
-                if let free = availableMemory?(), free < Self.calmRoom(roads: js.edges) {
-                    engine!.calmSkipped(&resp, reason: "low_memory")
+                if !engine!.wantsCalm(req), let r = resp.route, engine!.unlitLefts(r).isEmpty {
+                    engine!.leftsSkipped(&resp, req)  // no hard left to search around: says so
+                } else if let free = availableMemory?(), free < Self.calmRoom(roads: js.edges) {
+                    if engine!.wantsCalm(req) { engine!.calmSkipped(&resp, reason: "low_memory") }
+                    if engine!.wantsNoHardLefts(req) { engine!.leftsSkipped(&resp, req) }
                 } else {
                     let easier = engine!.route(req, cancel: cancel)
                     if easier.error?.code == "cancelled" { throw RouteError(code: "cancelled", message: "the request was cancelled") }

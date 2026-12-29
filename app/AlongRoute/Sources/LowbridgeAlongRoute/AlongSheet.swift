@@ -21,6 +21,10 @@ public enum AlongSheetModel {
         chip("convenience", "Convenience", "bag.fill"), chip("parking", "Parking", "parkingsign"), chip("hotel", "Hotels", "bed.double.fill"),
     ]
 
+    /// The freeway view: what is at each exit ahead, in the order reached (`AlongRoute.exitStops`). Offered when the route has
+    /// freeway exits ahead; it has its own search, so its `query` is not used.
+    public static let exitsChip = AlongChip(id: "exits", label: "Exits", icon: "signpost.right.fill", query: .text(""))
+
     /// The chip icon of a stop category id; a pin for anything else.
     public static func icon(forCategory id: String?) -> String { categoryChips.first { $0.id == id }?.icon ?? "mappin.circle.fill" }
 
@@ -46,6 +50,7 @@ public enum AlongSheetModel {
     public enum Phase: Equatable {
         case loading
         case rows([AlongRow])
+        case exits([ExitStops])
         case nothing(String)
         case failed(String)
     }

@@ -30,11 +30,12 @@ struct LaneStageOverlay: Equatable {
 extension RouteModel {
     /// Lanes to move for the exit or fork in the lane stage (positive: right); nil unless lanes are drawn and yours is known.
     var lanesToMove: Int? {
-        guard navigating, laneStage?.showLanes == true, let s = laneStage, let e = laneEstimate,
+        guard navigating, !lostRoute, laneStage?.showLanes == true, let s = laneStage, let e = laneEstimate,
               let m = route?.lane_moments?.first(where: { $0.maneuver_index == s.maneuverIndex }) else { return nil }
         guard let n = LaneMove.lanes(current: e.lane, laneCount: e.probabilities.count, moment: m), let lane = e.lane, let p = progress,
               let cs = route?.lane_corridors, cs.indices.contains(s.corridorIndex),
               !LaneMove.path(corridor: cs[s.corridorIndex], from: p.snappedPoint, move: n, current: lane).isEmpty else { return nil }  // the lane is there
+        if trapSides(p).contains(n > 0 ? "right" : "left") { return nil }  // not into a lane that leaves first
         return n
     }
 
@@ -185,7 +186,7 @@ enum LaneStageLayers {
                          "lane_marks_solid", "lane_marks_dashed", "lane_lead", "lane_arrows", "lane_road_markers", "lane_move_path",
                          "lane_turn_casing", "lane_turn", "lane_turn_head"]
     /// The route layers faded out while lanes are drawn (their own opacities are restored after).
-    static let routeLayers = ["route_glow", "route_casing", "route_line", "route_core", "maneuver_casing", "maneuver"]
+    static let routeLayers = ["route_done_casing", "route_done", "route_glow", "route_casing", "route_line", "route_core", "maneuver_casing", "maneuver"]
     private static var routeOpacity: [String: NSExpression] = [:]
     /// Road names and shields would sit on the lanes: faded out with the route line.
     static let labelLayers = ["road_label_minor", "road_label_major", "shields"]

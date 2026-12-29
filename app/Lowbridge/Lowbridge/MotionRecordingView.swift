@@ -1,7 +1,7 @@
 import LowbridgeGuidance
 import SwiftUI
 
-/// About > Lane testing > Motion recording (LB-070). Starts and stops record mode, takes the passenger's lane-change marks
+/// Settings > Advanced > Lane testing > Motion recording (LB-070). Starts and stops record mode, takes the passenger's lane-change marks
 /// (ground truth for the detector), and lists the logs with share and delete. Nothing leaves the phone unless shared here.
 struct MotionRecordingView: View {
     @State private var recorder = MotionRecorder.shared

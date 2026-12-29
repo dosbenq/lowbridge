@@ -21,9 +21,8 @@ struct CoachCardView: View {
                 words(title, note)
             case .checks(let checks, let picture):
                 image(picture.image(active))
-                VStack(alignment: .leading, spacing: 9) {
-                    ForEach(checks.indices, id: \.self) { i in row(i + 1, checks[i].label, on: i == active, done: i < active) }
-                }
+                // One check at a time, the one being said: a list was more than could be read on the way into a turn.
+                if checks.indices.contains(active) { one(active + 1, of: checks.count, checks[active].label) }
             }
             Spacer(minLength: 0)
         }
@@ -48,13 +47,15 @@ struct CoachCardView: View {
         }
     }
 
-    private func row(_ n: Int, _ text: String, on: Bool, done: Bool) -> some View {
-        HStack(spacing: 9) {
-            Text("\(n)").font(.system(size: 18, weight: .heavy)).foregroundStyle(on ? Color.white : Theme.coachFill.color)
-                .frame(width: 30, height: 30).background(on ? Theme.stopFill.color : Theme.coachInk.color, in: .circle)
-            Text(text).font(.system(size: 22, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.75)
+    private func one(_ n: Int, of count: Int, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("\(n)").font(.system(size: 18, weight: .heavy)).foregroundStyle(Color.white)
+                    .frame(width: 30, height: 30).background(Theme.stopFill.color, in: .circle)
+                if count > 1 { Text("of \(count)").font(.system(size: 17, weight: .semibold)) }
+            }
+            Text(text).font(.system(size: 27, weight: .heavy)).lineLimit(3).minimumScaleFactor(0.75).fixedSize(horizontal: false, vertical: true)
         }
-        .opacity(on ? 1 : done ? 0.8 : 0.5)
     }
 
     private var label: String {

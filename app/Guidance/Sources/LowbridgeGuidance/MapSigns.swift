@@ -5,7 +5,7 @@ import Foundation
 /// timing, so nothing here counts down to green: only where a signal is.
 public enum MapSigns {
     /// Kinds drawn as map icons. Vehicle limits stay in the chip and the route sheet (they are not roadside signs to read).
-    public static let kinds: Set<RoadWarning.Kind> = [.stop, .giveWay, .signals, .railCrossing, .speedCamera, .schoolZone, .hazard, .calming]
+    public static let kinds: Set<RoadWarning.Kind> = [.stop, .giveWay, .signals, .railCrossing, .speedCamera, .policeSeen, .schoolZone, .hazard, .calming]
     /// Only the route ahead: this far past the car.
     public static let ahead_m = 2000.0
     /// At most this many icons at once, and no two closer than `spacing_m` along the route (the more important one wins).
@@ -20,16 +20,16 @@ public enum MapSigns {
         case .giveWay: 4
         case .railCrossing: 4
         case .schoolZone: 3
-        case .speedCamera: 3
+        case .speedCamera, .policeSeen: 3
         case .hazard: 2
         default: 1
         }
     }
 
-    /// The icons for this fix, nearest first. Empty in the lane stage (the lane cue and lane markers own the road there).
+    /// The icons for this fix, nearest first. In the lane stage only cameras and police spots (the lane cue and lane markers
+    /// own the road there).
     public static func visible(_ ws: [RoadWarning], traveled_m t: Double, laneStage: Bool) -> [RoadWarning] {
-        guard !laneStage else { return [] }
-        let cands = ws.filter { kinds.contains($0.kind) && $0.at_m - t >= -10 && $0.at_m - t <= ahead_m }
+        let cands = ws.filter { kinds.contains($0.kind) && (!laneStage || $0.kind.isEnforcement) && $0.at_m - t >= -10 && $0.at_m - t <= ahead_m }
             .sorted { ($0.at_m - t) < ($1.at_m - t) }
         // Greedy by importance so a stop sign is not hidden by a speed table next to it.
         var kept: [RoadWarning] = []

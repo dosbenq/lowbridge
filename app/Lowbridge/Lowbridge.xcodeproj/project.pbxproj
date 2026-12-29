@@ -27,7 +27,12 @@
 		AB000000000000000000010B /* RouteSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000020B /* RouteSource.swift */; };
 		AB0000000000000000000127 /* Guidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000227 /* Guidance.swift */; };
 		AB0000000000000000000128 /* ManeuverCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000228 /* ManeuverCard.swift */; };
+		DA7000000000000000000101 /* DriveLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA7000000000000000000201 /* DriveLog.swift */; };
+		DA7000000000000000000102 /* DriveHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA7000000000000000000202 /* DriveHistoryView.swift */; };
 		CB2400000000000000000101 /* ArrivalSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2400000000000000000201 /* ArrivalSession.swift */; };
+		PK2600000000000000000101 /* Parking.swift in Sources */ = {isa = PBXBuildFile; fileRef = PK2600000000000000000201 /* Parking.swift */; };
+		FA1100000000000000000101 /* WeatherAhead.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1100000000000000000201 /* WeatherAhead.swift */; };
+		B7EA00000000000000000101 /* BreakReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7EA00000000000000000201 /* BreakReminder.swift */; };
 		CB4100000000000000000101 /* RoadWarningChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4100000000000000000201 /* RoadWarningChip.swift */; };
 		CB1990000000000000000101 /* LiveTrafficSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1990000000000000000201 /* LiveTrafficSettings.swift */; };
 		CB9900000000000000000101 /* RoadSignLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9900000000000000000201 /* RoadSignLayer.swift */; };
@@ -125,6 +130,11 @@
 		AB1600000000000000006A1 /* RouteModel+Alternatives.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000006A2 /* RouteModel+Alternatives.swift */; };
 		AB2501000000000000000001 /* AlongRouteSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2501000000000000000002 /* AlongRouteSheet.swift */; };
 		AB2502000000000000000001 /* TripStopsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2502000000000000000002 /* TripStopsSheet.swift */; };
+		LA1000000000000000000001 /* DriveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = LA1000000000000000000021 /* DriveActivity.swift */; };
+		LA1000000000000000000002 /* DriveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = LA1000000000000000000022 /* DriveActivityAttributes.swift */; };
+		LA1000000000000000000003 /* DriveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = LA1000000000000000000022 /* DriveActivityAttributes.swift */; };
+		LA1000000000000000000004 /* LowbridgeLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = LA1000000000000000000023 /* LowbridgeLiveActivity.swift */; };
+		LA1000000000000000000005 /* LowbridgeLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = LA1000000000000000000025 /* LowbridgeLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -135,7 +145,28 @@
 			remoteGlobalIDString = AB0000000000000000000501;
 			remoteInfo = Lowbridge;
 		};
+		LA1000000000000000000031 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AB0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = LA1000000000000000000040;
+			remoteInfo = LowbridgeLiveActivity;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		LA1000000000000000000033 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				LA1000000000000000000005 /* LowbridgeLiveActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		AB2200000000000000000022 /* RouteChoiceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteChoiceViews.swift"; sourceTree = "<group>"; };
@@ -159,7 +190,12 @@
 		AB000000000000000000020B /* RouteSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteSource.swift; sourceTree = "<group>"; };
 		AB0000000000000000000227 /* Guidance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guidance.swift; sourceTree = "<group>"; };
 		AB0000000000000000000228 /* ManeuverCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManeuverCard.swift; sourceTree = "<group>"; };
+		DA7000000000000000000201 /* DriveLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveLog.swift; sourceTree = "<group>"; };
+		DA7000000000000000000202 /* DriveHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveHistoryView.swift; sourceTree = "<group>"; };
 		CB2400000000000000000201 /* ArrivalSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArrivalSession.swift; sourceTree = "<group>"; };
+		PK2600000000000000000201 /* Parking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Parking.swift; sourceTree = "<group>"; };
+		FA1100000000000000000201 /* WeatherAhead.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherAhead.swift; sourceTree = "<group>"; };
+		B7EA00000000000000000201 /* BreakReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakReminder.swift; sourceTree = "<group>"; };
 		CB4100000000000000000201 /* RoadWarningChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadWarningChip.swift; sourceTree = "<group>"; };
 		CB1990000000000000000201 /* LiveTrafficSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTrafficSettings.swift; sourceTree = "<group>"; };
 		CB9900000000000000000201 /* RoadSignLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadSignLayer.swift; sourceTree = "<group>"; };
@@ -244,6 +280,11 @@
 		AB1600000000000000006A2 /* RouteModel+Alternatives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Alternatives.swift"; sourceTree = "<group>"; };
 		AB2501000000000000000002 /* AlongRouteSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlongRouteSheet.swift; sourceTree = "<group>"; };
 		AB2502000000000000000002 /* TripStopsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripStopsSheet.swift; sourceTree = "<group>"; };
+		LA1000000000000000000021 /* DriveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveActivity.swift; sourceTree = "<group>"; };
+		LA1000000000000000000022 /* DriveActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveActivityAttributes.swift; sourceTree = "<group>"; };
+		LA1000000000000000000023 /* LowbridgeLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LowbridgeLiveActivity.swift; sourceTree = "<group>"; };
+		LA1000000000000000000024 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		LA1000000000000000000025 /* LowbridgeLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LowbridgeLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -293,6 +334,7 @@
 			children = (
 				NV1300000000000000000501 /* UITests */,
 				AB0000000000000000000402 /* Lowbridge */,
+				LA1000000000000000000026 /* LiveActivity */,
 				AB0000000000000000000404 /* Styles */,
 				AB0000000000000000000403 /* Products */,
 			);
@@ -312,7 +354,13 @@
 				AB000000000000000000020B /* RouteSource.swift */,
 				AB0000000000000000000227 /* Guidance.swift */,
 				AB0000000000000000000228 /* ManeuverCard.swift */,
+				DA7000000000000000000201 /* DriveLog.swift */,
+				DA7000000000000000000202 /* DriveHistoryView.swift */,
+				LA1000000000000000000021 /* DriveActivity.swift */,
 				CB2400000000000000000201 /* ArrivalSession.swift */,
+				PK2600000000000000000201 /* Parking.swift */,
+				FA1100000000000000000201 /* WeatherAhead.swift */,
+				B7EA00000000000000000201 /* BreakReminder.swift */,
 				CB4100000000000000000201 /* RoadWarningChip.swift */,
 				CB1990000000000000000201 /* LiveTrafficSettings.swift */,
 				CB9900000000000000000201 /* RoadSignLayer.swift */,
@@ -416,6 +464,7 @@
 			children = (
 				AB0000000000000000000205 /* Lowbridge.app */,
 				NV1300000000000000000401 /* LowbridgeUITests.xctest */,
+				LA1000000000000000000025 /* LowbridgeLiveActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -430,6 +479,16 @@
 				CB3200000000000000000205 /* CarPlay.entitlements */,
 			);
 			path = CarPlay;
+			sourceTree = "<group>";
+		};
+		LA1000000000000000000026 /* LiveActivity */ = {
+			isa = PBXGroup;
+			children = (
+				LA1000000000000000000022 /* DriveActivityAttributes.swift */,
+				LA1000000000000000000023 /* LowbridgeLiveActivity.swift */,
+				LA1000000000000000000024 /* Info.plist */,
+			);
+			path = LiveActivity;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -462,10 +521,12 @@
 				AB0000000000000000000601 /* Sources */,
 				AB0000000000000000000301 /* Frameworks */,
 				AB0000000000000000000602 /* Resources */,
+				LA1000000000000000000033 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				LA1000000000000000000032 /* PBXTargetDependency */,
 			);
 			name = Lowbridge;
 			packageProductDependencies = (
@@ -489,6 +550,23 @@
 			productName = Lowbridge;
 			productReference = AB0000000000000000000205 /* Lowbridge.app */;
 			productType = "com.apple.product-type.application";
+		};
+		LA1000000000000000000040 /* LowbridgeLiveActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = LA1000000000000000000050 /* Build configuration list for PBXNativeTarget "LowbridgeLiveActivity" */;
+			buildPhases = (
+				LA1000000000000000000041 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LowbridgeLiveActivity;
+			packageProductDependencies = (
+			);
+			productName = LowbridgeLiveActivity;
+			productReference = LA1000000000000000000025 /* LowbridgeLiveActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -538,6 +616,7 @@
 			targets = (
 				AB0000000000000000000501 /* Lowbridge */,
 				NV1300000000000000000601 /* LowbridgeUITests */,
+				LA1000000000000000000040 /* LowbridgeLiveActivity */,
 			);
 		};
 /* End PBXProject section */
@@ -547,6 +626,11 @@
 			isa = PBXTargetDependency;
 			target = AB0000000000000000000501 /* Lowbridge */;
 			targetProxy = NV1300000000000000000902 /* PBXContainerItemProxy */;
+		};
+		LA1000000000000000000032 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = LA1000000000000000000040 /* LowbridgeLiveActivity */;
+			targetProxy = LA1000000000000000000031 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -596,7 +680,14 @@
 				AB000000000000000000010B /* RouteSource.swift in Sources */,
 				AB0000000000000000000127 /* Guidance.swift in Sources */,
 				AB0000000000000000000128 /* ManeuverCard.swift in Sources */,
+				DA7000000000000000000101 /* DriveLog.swift in Sources */,
+				DA7000000000000000000102 /* DriveHistoryView.swift in Sources */,
+				LA1000000000000000000001 /* DriveActivity.swift in Sources */,
+				LA1000000000000000000002 /* DriveActivityAttributes.swift in Sources */,
 				CB2400000000000000000101 /* ArrivalSession.swift in Sources */,
+				PK2600000000000000000101 /* Parking.swift in Sources */,
+				FA1100000000000000000101 /* WeatherAhead.swift in Sources */,
+				B7EA00000000000000000101 /* BreakReminder.swift in Sources */,
 				CB4100000000000000000101 /* RoadWarningChip.swift in Sources */,
 				CB1990000000000000000101 /* LiveTrafficSettings.swift in Sources */,
 				CB9900000000000000000101 /* RoadSignLayer.swift in Sources */,
@@ -684,6 +775,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		LA1000000000000000000041 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				LA1000000000000000000003 /* DriveActivityAttributes.swift in Sources */,
+				LA1000000000000000000004 /* LowbridgeLiveActivity.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
@@ -723,6 +823,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				LOWBRIDGE_LIVE_ACTIVITY = YES;  /* NO on the command line: build and sign without the Lock Screen extension (docs/product/lock-screen.md) */
+				LOWBRIDGE_WITHOUT_NO = "LowbridgeLiveActivity.appex";
+				LOWBRIDGE_WITHOUT_YES = "";
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
@@ -741,6 +844,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				LOWBRIDGE_LIVE_ACTIVITY = YES;  /* NO on the command line: build and sign without the Lock Screen extension (docs/product/lock-screen.md) */
+				LOWBRIDGE_WITHOUT_NO = "LowbridgeLiveActivity.appex";
+				LOWBRIDGE_WITHOUT_YES = "";
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
@@ -761,6 +867,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Lowbridge/CarPlay/CarPlay.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "$(LOWBRIDGE_DEVICE_ENTITLEMENTS)";  /* empty unless scripts/release/archive.sh --carplay (NAV-10) */
 				LOWBRIDGE_DEVICE_ENTITLEMENTS = "";
+				EXCLUDED_SOURCE_FILE_NAMES = "$(LOWBRIDGE_WITHOUT_$(LOWBRIDGE_LIVE_ACTIVITY))";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.navigation";
@@ -772,7 +879,7 @@
 				);
 				INFOPLIST_KEY_CFBundleDisplayName = Lowbridge;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lowbridge uses your location to show where you are, start routes from there and give turn-by-turn guidance. Your location stays on this iPhone.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lowbridge uses your location to show where you are, start routes from there and give turn-by-turn guidance. Your drives are saved on this iPhone (you can turn that off), and your exact location is not sent anywhere.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone listens when you tap the microphone button, so you can say where you want to go. Your voice is turned into text on this iPhone and is never sent anywhere.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Speech recognition turns what you say into a trip, such as a destination and stops. It runs on this iPhone, not on a server.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;  /* manifest with the CarPlay scene: CarPlay-Info.plist */
@@ -795,6 +902,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Lowbridge/CarPlay/CarPlay.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "$(LOWBRIDGE_DEVICE_ENTITLEMENTS)";  /* empty unless scripts/release/archive.sh --carplay (NAV-10) */
 				LOWBRIDGE_DEVICE_ENTITLEMENTS = "";
+				EXCLUDED_SOURCE_FILE_NAMES = "$(LOWBRIDGE_WITHOUT_$(LOWBRIDGE_LIVE_ACTIVITY))";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.navigation";
@@ -806,7 +914,7 @@
 				);
 				INFOPLIST_KEY_CFBundleDisplayName = Lowbridge;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lowbridge uses your location to show where you are, start routes from there and give turn-by-turn guidance. Your location stays on this iPhone.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lowbridge uses your location to show where you are, start routes from there and give turn-by-turn guidance. Your drives are saved on this iPhone (you can turn that off), and your exact location is not sent anywhere.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone listens when you tap the microphone button, so you can say where you want to go. Your voice is turned into text on this iPhone and is never sent anywhere.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Speech recognition turns what you say into a trip, such as a destination and stops. It runs on this iPhone, not on a server.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;  /* manifest with the CarPlay scene: CarPlay-Info.plist */
@@ -815,6 +923,54 @@
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.lowbridge.Lowbridge;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		LA1000000000000000000051 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = "$(LOWBRIDGE_LIVE_ACTIVITY)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LiveActivity/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Lowbridge;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.lowbridge.Lowbridge.LiveActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		LA1000000000000000000052 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = "$(LOWBRIDGE_LIVE_ACTIVITY)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LiveActivity/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Lowbridge;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.lowbridge.Lowbridge.LiveActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -846,6 +1002,15 @@
 			buildConfigurations = (
 				AB0000000000000000000721 /* Debug */,
 				AB0000000000000000000722 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		LA1000000000000000000050 /* Build configuration list for PBXNativeTarget "LowbridgeLiveActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				LA1000000000000000000051 /* Debug */,
+				LA1000000000000000000052 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

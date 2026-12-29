@@ -46,10 +46,14 @@ final class RouteModel {
         didSet { avoid.save(); if avoid != oldValue, destination != nil { Task { await compute() } } }
     }
     /// ND-6: what a trip is planned with: the avoid options and, for the Beginner level, `calm` (the calmer route first, the fastest after it, with
-    /// `route.tradeoff` for the card). Not while driving: a reroute is the ordinary search, so it stays quick.
+    /// `route.tradeoff` for the card); for the other levels, the roads the driver usually takes (`route.usual` when that way is not the
+    /// fastest). Not while driving: a reroute is the ordinary search, so it stays quick.
     var planOptions: RouteOptions? {
-        guard voice.settings.level == .beginner, !navigating else { return avoid.request }
-        var o = avoid.request ?? RouteOptions(); o.calm = true
+        guard !navigating else { return avoid.request }
+        var o = avoid.request ?? RouteOptions()
+        if voice.settings.level == .beginner { o.calm = true; return o }
+        guard let ways = DrivingHistoryStore.shared.usualWays else { return avoid.request }
+        o.usual = ways
         return o
     }
     /// ND-6: how the shown route compares with the fastest, when the Beginner level asked for the calm one; nil otherwise. The route card (redesign) reads it.
@@ -85,16 +89,34 @@ final class RouteModel {
     @ObservationIgnored var restLoaded = false
     @ObservationIgnored var switching = false
     @ObservationIgnored private(set) var slowZone: ClosedRange<Double>?  // where a Beginner slows down, metres along the route: amber on the map
+    @ObservationIgnored var spotZone: ClosedRange<Double>?  // the run-up to a camera, police spot or lower limit: amber too
     @ObservationIgnored var driveSpeed = 0.0  // m/s, of the last fix
+    @ObservationIgnored var laneCues: (route: Int, cues: LaneCues)?
+    @ObservationIgnored var knownCache: (route: Int, clears: Int, turns: Set<Int>)?  // `knownTurns`, worked out once per route
     @ObservationIgnored var speechSpeed: Double?  // the same for the voice: nil when the fix has no speed
     @ObservationIgnored var stretchWanted: Int?  // the request (`seq`) a first stretch may still be shown for
     @ObservationIgnored var cellCancel: RouteService.Cancel?
     @ObservationIgnored var rerouteRetryAt = 0.0
+    @ObservationIgnored private var carFix: CLLocation?  // the newest fix, navigating or not
     @ObservationIgnored var latestFix: CLLocation?  // the newest fix guidance has seen, for work that took a while
     // Live guidance (LB-027): `progress` changes on every fix while navigating.
     private(set) var navigating = false { didSet { DepartureOverride.shared.suspended = navigating } }  // NAV-22: a drive leaves now
-    var progress: GuidanceProgress?
+    var progress: GuidanceProgress? {
+        didSet {
+            if let p = progress { driven.note(routeID: routeID, along_m: p.along_m, offset_m: p.offset_m) }
+            else { driven = DrivenRoute() }
+        }
+    }
+    private var driven = DrivenRoute()  // what the map draws grey
+    /// Metres of the route line already driven; 0 when not guiding.
+    var drivenDrawn_m: Double { navigating ? driven.drawn(routeID: routeID, points: line.count) : 0 }
+    /// Which way the car faces at the start of a drive is not known until it has moved (app/Guidance `SetOff`).
+    var setOff = SetOff()
+    var setOffWords: SetOffWords?
     var rerouting = false
+    /// The car left the route and there is no new one yet: the old turn is no longer what comes next.
+    var lostRoute = false
+    @ObservationIgnored var rerouteError: String?  // why the last reroute failed: dropped once the car is back on the route
     private(set) var routeID = 0                                 // bumped whenever `route` is replaced
     let voice = VoiceGuide()                                     // spoken prompts (LB-028)
     @ObservationIgnored var onProgress: ((GuidanceProgress) -> Void)?  // CarPlay: called once per fix
@@ -104,7 +126,7 @@ final class RouteModel {
     let arrivalSession = ArrivalSession()  // NAV-24 (US-27): side of street, summary, parking, park here
     @ObservationIgnored var ahead: AheadGuidance?  // LB-047: what's ahead, read from the horizon; no view reads it yet (#71, #72)
     var arrival: Date?  // smoothed arrival time, updated every fix
-    var speedBadge: SpeedBadge?  // LB-040: the limit in force and the GPS speed; nil where the limit is unknown or not navigating
+    var speedBadge: SpeedBadge?  // LB-040: the GPS speed and the limit in force; nil when neither is known, or not driving
     // Free drive (LB-046): the horizon without a route. `FreeDriveTrigger` (app/Guidance) says when it is on.
     var freeDrive = false                      // on: the limit, warnings and curve alerts of the most probable path
     var freeSigns: [RoadWarning] = []              // LB-099: signs and lights ahead, drawn on the map in free drive
@@ -146,6 +168,10 @@ final class RouteModel {
     @ObservationIgnored var trafficRR = TrafficRerouter()
     @ObservationIgnored var trafficLoop: Task<Void, Never>?
     var trafficNote: String?
+    /// A faster route the last traffic check found, waiting for a quiet stretch; `fasterRoute` is the one put to the driver (`FasterRouteCard`).
+    @ObservationIgnored var fasterWaiting: FasterRoute?
+    @ObservationIgnored var fasterSpoken = false
+    var fasterRoute: FasterRoute?
 
     var origin: CLLocationCoordinate2D? { start ?? here }
     var engine: Engine? { cellEngine ?? service.engine }
@@ -162,7 +188,7 @@ final class RouteModel {
     /// Geometry index of the upcoming maneuver: from the live position while navigating, else the first after `depart`.
     var nextManeuverIndex: Int? {
         guard let r = route, r.maneuvers.count > 2 else { return nil }
-        return r.maneuvers[min(progress?.step ?? 1, r.maneuvers.count - 1)].geometry_index
+        return r.maneuvers[VoicePrompt.spokenStep(r.maneuvers, from: min(progress?.step ?? 1, r.maneuvers.count - 1))].geometry_index  // the turn the header shows
     }
 
     /// Opens the active region's graph and builds the snap index. False: nothing to route on (`engineState` says why).
@@ -250,37 +276,44 @@ final class RouteModel {
     func fix(_ loc: CLLocation) {
         if positioning.onTick == nil { positioning.onTick = { [weak self] in self?.deadReckon($0) }; positioning.onChange = { [weak self] in self?.positionChanged() } }
         guard positioning.take(loc, active: navigating || freeDrive) else { return }  // NAV-17: a fix the keeper does not believe is as if none came
+        if navigating || freeDrive { BreakReminder.shared.note(loc) }  // how long the car has been driving
         handle(loc)
+        DriveLogStore.shared.fix(loc, model: self)  // drive history: real fixes only, never the dead-reckoned ones
     }
 
     /// A believed fix, or the dead-reckoned estimate of a dropout (`deadReckon`).
     func handle(_ loc: CLLocation) {
         let t0 = CACurrentMediaTime()
         setHere(loc.coordinate)
+        PoliceReportStore.shared.note(loc)
         if loc.course >= 0 { heading = loc.course }
+        carFix = loc
+        if !positioning.approximate { arrivalSession.watchCar(loc, model: self) }  // parking saved by itself; also just after the drive
         guard navigating else { freeDriveFix(loc); return }
         latestFix = loc
-        guard let m = tracker?.update(GPSFix(loc), accuracy_m: loc.horizontalAccuracy) else { return }
-        if cellEngine == nil { DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: matcher?.graph) }  // the history is keyed to the region graph  // LB-048: the turn actually taken
+        guard let m = tracker?.update(GPSFix(loc), accuracy_m: loc.horizontalAccuracy) else { publishBadge(loc, graph: nil); return }
+        DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: tracker?.matcher?.graph)  // LB-048: the turn actually taken (keyed by OSM ids, so any graph)
         let p = m.progress
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
         arrival = estimate(p)
         driveSpeed = max(loc.speed, 0)
         speechSpeed = loc.speed >= 0 ? loc.speed : nil
+        updateSetOff(loc, p)  // before `speak`: the first words name the street to drive toward
         if pendingWhole != nil { Task { await switchToWhole() } }  // NAV-1b
         arrivalSession.fix(loc); arrivalSession.progress(p, model: self, at: loc.timestamp, accuracy_m: ArrivalLatch.accuracy(approximate: positioning.approximate, horizontalAccuracy: loc.horizontalAccuracy))  // NAV-24; a dead-reckoned position is not a fix: it never counts toward arrival, and resets the streak
         feedLanes(loc, p)
         refreshLaneStage()
         onProgress?(p)
+        DriveActivity.shared.sync(self)  // the Lock Screen and the Dynamic Island
         TripResume.shared.note(self, loc: loc, cells: cellEngine != nil, stopsReached: stopsReached)  // NAV-14: saved for a kill or crash
         announceRoadWarning(speed_mps: loc.speed)  // LB-041: spoken road warnings, never over a turn prompt
         if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
             ahead = ahead ?? AheadGuidance(graph: g)
             ahead?.update(route: route, routeID: routeID, vehicle: vehicle.request, fix: GPSFix(loc), road: m.road,
                            history: DrivingHistoryStore.shared.history)  // #171: the learned turns, empty after Clear
-            publishBadge(loc, graph: g)
         }
+        publishBadge(loc, graph: matcher?.graph)
         let deviated = !arrivalSession.latched && offRoute.record(offset_m: m.offRouteOffset_m, at: GeoPoint(loc.coordinate), speed_mps: loc.speed,
                                         accuracy_m: loc.horizontalAccuracy)  // LB-049: on another road, or far off the line; LB-081: only while moving
         // in a car park or on a private drive there is no road to start a new route on: keep this one until there is
@@ -288,10 +321,33 @@ final class RouteModel {
         if confirmed { voice.offRoute(route: routeID, at: GeoPoint(loc.coordinate)) }  // LB-036: silence the old route for good, the reroute starts fresh
         else if deviated { voice.besideRoute() }
         if m.offRouteOffset_m <= offRoute.threshold_m {  // no new prompt on a fix that may be the first off-route one
-            if !rerouting { voice.backOnRoute() }  // a reroute that failed must not leave the voice silent on the old route
+            if !rerouting {
+                voice.backOnRoute()  // a reroute that failed must not leave the voice silent on the old route
+                lostRoute = false
+                if let e = rerouteError { if error == e { error = nil }; rerouteError = nil }
+            }
             speak(p)
         }
         if confirmed && !rerouting && CACurrentMediaTime() >= rerouteRetryAt { Task { await reroute(from: loc, road: m.road, since: t0) } }
+    }
+
+
+    /// The card at the start of a drive: a street to look for, while the way the car faces is not known.
+    var startCard: SetOffWords? { navigating && setOff.asks && !(progress?.arrived ?? false) ? setOffWords : nil }
+    /// The marker has no point while that is so. (A car moving off the route line is drawn along its own course: that is known.)
+    var facingUnknown: Bool { navigating && setOff.state != .known && progress?.awayBearing == nil }
+
+    private func updateSetOff(_ loc: CLLocation, _ p: GuidanceProgress) {
+        guard setOff.state != .known, let r = route else { return }
+        let traveled = max(r.distance_m - p.remaining_m, 0)
+        if !positioning.approximate {  // a dead-reckoned course is not one the GPS saw
+            setOff.update(course_deg: loc.course, speed_mps: loc.speed, route_deg: p.bearing, offset_m: p.offset_m, traveled_m: traveled)
+        }
+        guard setOff.asks else { return }
+        let streets = matcher.flatMap { m in r.edge_ids.flatMap {
+            SetOffStreets.of(graph: m.graph, edges: $0, startOffset_m: r.start_offset_m ?? 0, traveled_m: traveled, at: p.snappedPoint) } }
+        let words = SetOffWords.of(streets, route_deg: p.bearing, offRoad: p.offset_m > MatchedRouteTracker.trust_m(accuracy_m: loc.horizontalAccuracy), state: setOff.state)
+        if words != setOffWords { setOffWords = words }
     }
 
 
@@ -303,7 +359,7 @@ final class RouteModel {
 
     /// `slowZone` as shares of the route's length, for the map: its line is measured a little differently from the engine's distances.
     var slowShare: ClosedRange<Double>? {
-        guard navigating, let z = slowZone, let m = route?.distance_m, m > 0 else { return nil }
+        guard navigating, let z = slowZone ?? spotZone, let m = route?.distance_m, m > 0 else { return nil }
         return min(z.lowerBound / m, 1)...min(z.upperBound / m, 1)
     }
 
@@ -317,7 +373,10 @@ final class RouteModel {
             ? VoiceGuide.CoachFix(traveled_m: max((route?.distance_m ?? 0) - p.remaining_m, 0), speed_mps: speechSpeed ?? legSpeed, offset_m: p.offset_m, lanesToMove: lanesToMove,
                                   moments: { DriveMoment.all(maneuvers: ms, warnings: self.roadWarningList) }) : nil
         voice.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: speechSpeed, at: p.snappedPoint,
-                    features: route?.road_features, arrivalSide: side, coaching: coaching)
+                    features: route?.road_features, arrivalSide: side, endIsDestination: !routeIsPartial, coaching: coaching,
+                    avoid: trapSides(p), start: setOffWords?.spoken, known: knownTurns)
+        voice.sayLane(laneCue, route: routeID, toStep_m: p.toStep_m)  // after the turn prompt of the same fix, which goes first
+        BreakReminder.shared.onRoute(self, progress: p)  // last: it waits for everything else
         if slowZone != voice.player.slowZone { slowZone = voice.player.slowZone; overlayVersion += 1 }
         if p.step > 0, ms[p.step].type == "arrive", !routeIsPartial {  // "In a quarter mile, your destination will be on the right"
             let prev = ms[p.step - 1]
@@ -326,11 +385,18 @@ final class RouteModel {
         }
     }
 
+    /// A tap on the driving header: the turn ahead and the one after it, said again.
+    func sayAgain() {
+        guard navigating, let ms = route?.maneuvers, let p = progress, !p.arrived, p.stopArrival == nil, !rerouting, !lostRoute else { return }
+        voice.sayAgain(maneuvers: ms, step: p.step, toStep_m: p.toStep_m, endIsDestination: !routeIsPartial, avoid: trapSides(p))
+    }
+
     /// Follows the current position from here on; a start pin is dropped, so reroutes start where the car is.
     func startNavigation() {
         guard let r = route else { return }
         altsCancel?.cancel(); altsCancel = nil  // #155: no alternatives are wanted from here on, and a reroute may follow soon
         start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); arrivalSession.begin(); overlayVersion += 1
+        setOff = SetOff(); setOffWords = nil
         freeTrigger.update(speed_mps: nil, now: Date.now.timeIntervalSinceReferenceDate, routeActive: true); endFreeDrive(routeStarted: true)  // LB-046
         UIApplication.shared.isIdleTimerDisabled = true  // the map stays lit for the whole drive
         tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
@@ -339,17 +405,21 @@ final class RouteModel {
         NavBackground.shared.sync(navigating: true, freeDrive: false)  // NAV-9: fixes, indicator and voice continue when locked
         TripResume.shared.note(self, loc: nil, cells: cellEngine != nil, stopsReached: stopsReached)  // NAV-14
         startTrafficLoop()
+        DriveActivity.shared.start(self)
         if let st = stretch, st.state != .planning { Task { await planRest() } }  // NAV-1b: ended and started again before the rest was planned
     }
 
     func stopNavigation() {
         TripResume.shared.clear()  // NAV-14: ended on purpose, nothing to resume
-        trafficLoop?.cancel(); trafficLoop = nil; trafficNote = nil
+        BreakReminder.shared.routeEnded()
+        trafficLoop?.cancel(); trafficLoop = nil; trafficNote = nil; dropFasterRoute()
         CorridorPrefetcher.shared.stop()
         DrivingHistoryStore.shared.endTrip()
         arrivalSession.reset()
+        DriveActivity.shared.end()
         UIApplication.shared.isIdleTimerDisabled = freeDrive
-        navigating = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); slowZone = nil; overlayVersion += 1
+        navigating = false; lostRoute = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); slowZone = nil; overlayVersion += 1
+        setOff = SetOff(); setOffWords = nil
         restTask?.cancel()
         if pendingWhole != nil { Task { await switchToWhole() } }  // NAV-1b: nothing to wait for any more
         laneMotion.stop(); laneFeed?.reset(); laneEstimate = nil
@@ -360,10 +430,13 @@ final class RouteModel {
 
 
     func setRoute(_ r: Route) {
+        dropFasterRoute()  // it was a way out of the route being replaced
         route = r
         estimator.traffic = TrafficDelay(route: r, requestedAt: Date().timeIntervalSince1970, expiresAt: trafficExpires)?.hook()  // LB-053 hook: the live delay still ahead, until its max-age ends (NAV-23b)
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
         planned = (stops, destination, destinationName); replacedStretch = nil
+        lostRoute = false; rerouteError = nil
+        setOff.newRoute(); setOffWords = nil
         routeID += 1; overlayVersion += 1; slowZone = nil
         lanePlanner = LaneStagePlanner(route: r); laneStage = nil
         rebuildLaneFeed(hasMotion: SimDrive.shared.active ? SimDrive.shared.laneMotion : laneMotion.available)  // LB-091: a new route is a new estimate
@@ -432,9 +505,13 @@ final class RouteModel {
         // #145: the best route first, without alternatives; they follow in the background.
         // #161: while navigating, stops already reached are not routed again and the rest keep their original numbers.
         let via = remainingStops(passed: passed)
+        // A route asked for on the move, or a stop added mid-drive, must not start with a U-turn (LB-034). Not from a chosen point,
+        // nor for a later departure.
+        let heading: Double? = start != nil || DepartureOverride.shared.departure() != nil ? nil : carFix.flatMap {
+            StartHeading.of(course_deg: $0.course, speed_mps: $0.speed, age_s: -$0.timestamp.timeIntervalSinceNow, navigating: navigating) }
         var regional: RouteResponse?, wallMs = 0.0
         if regionReady || (!CellDirections.enabled) {
-            let r = await service.route(o, d, vehicle: vehicle.request, options: planOptions, via: via, traffic: navigating && cellEngine == nil ? currentTraffic : nil)
+            let r = await service.route(o, d, vehicle: vehicle.request, options: planOptions, heading: heading, via: via, traffic: navigating && cellEngine == nil ? currentTraffic : nil)
             guard mine == seq, let got = r.0 else { return }  // a newer request replaced this one
             (regional, wallMs) = (got, r.1)
         }
@@ -446,7 +523,7 @@ final class RouteModel {
             busyNote = "Getting the roads for this trip…"
             let t0 = CACurrentMediaTime(), t1 = Date.timeIntervalSinceReferenceDate
             if !navigating && DepartureOverride.shared.departure() == nil { stretchWanted = mine }  // "set off now" is for a trip that starts now
-            let out = await CellDirections.shared.route(service.request(o, d, vehicle: vehicle.request, options: planOptions, heading: nil, via: via), cancel: cancel,
+            let out = await CellDirections.shared.route(service.request(o, d, vehicle: vehicle.request, options: planOptions, heading: heading, via: via), cancel: cancel,
                 early: { f in Task { @MainActor [weak self] in await self?.showStretch(f, request: mine, began: t1) } },
                 progress: { p in Task { @MainActor [weak self] in self?.showProgress(p, request: mine) } })
             guard mine == seq else { return }
@@ -494,19 +571,27 @@ final class RouteModel {
         print("ROUTE_FIRST", timing!)
         if let r = resp.route {
             // Beginner: the calmer route and the fastest are both in this first answer, so nothing has to be searched twice.
-            routes = (r.tradeoff != nil ? resp.routes : nil) ?? [r]; selected = 0
+            // "Avoid hard lefts" answers the same way when it changed the route: the one without its hard lefts, then the fastest.
+            // So does a usual way that is not the fastest.
+            routes = (r.tradeoff != nil || r.lefts?.chosen == "changed" || r.usual != nil ? resp.routes : nil) ?? [r]; selected = 0
             StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)  // reached stops are not routed again
             setRoute(r)
             stretchDone()
+            if navigating, let fix = latestFix {  // the step and distance on screen belong to the old route until this
+                progress = tracker?.update(GPSFix(fix), accuracy_m: fix.horizontalAccuracy)?.progress
+                offRoute.reset(anchor: GeoPoint(fix.coordinate))
+            }
             if let n = destinationName { PlacesStore.shared.addRecent(Place(name: n, coord: d)) }  // LB-054: recents
             if !navigating { camera = CameraCommand(id: (camera?.id ?? 0) + 1, coords: line) }
             if !navigating { traffic = nil }
             if !navigating {  // NAV-2: on the graph the route was planned on, region or cells
                 Task {
                     let r = await refineArriveBy(mine, gen, r, o, d)  // NAV-22: arrive-by finds its departure first
-                    await applyLiveTraffic(mine, r, o, d)  // LB-199: then the same request again with live speeds, when there is a key
+                    await applyLiveTraffic(mine, r, o, d, heading: heading)  // LB-199: then the same request again with live speeds, when there is a key
                     // LB-050: none with stops. A calm request has no other alternatives, and asking joins every road again for nothing.
-                    if stops.isEmpty && (planOptions?.calm != true || (traffic != nil && routes.count == 1)) { await addAlternatives(mine, o, d) }
+                    // A route changed to avoid hard lefts, or a usual way, already has the fastest beside it.
+                    let pair = routes.count > 1 && (routes.first?.lefts?.chosen == "changed" || routes.first?.usual != nil)
+                    if stops.isEmpty && !pair && (planOptions?.calm != true || (traffic != nil && routes.count == 1)) { await addAlternatives(mine, o, d, heading: heading) }
                     else if routes.count > 1 && mine == seq { fitChoices() }
                 }
             }

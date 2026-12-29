@@ -3,7 +3,7 @@ import LowbridgeEngine
 import LowbridgeGuidance
 import SwiftUI
 
-/// NAV-14 (US-26): the voices the phone has, and About > Voice.
+/// NAV-14 (US-26): the voices the phone has, and Settings > Voice.
 enum VoiceCatalog {
     static func choices() -> [VoiceChoice] {
         VoiceChoice.english(AVSpeechSynthesisVoice.speechVoices().map {
@@ -29,7 +29,7 @@ enum VoiceCatalog {
     }
 }
 
-/// ND-1: About > Driving help. How much coaching the driver wants; Proficient (the default) adds nothing. Saved at once.
+/// ND-1: Settings > Driving help. How much coaching the driver wants; Proficient (the default) adds nothing. Saved at once.
 struct DriverLevelSection: View {
     @State private var voice = RouteModel.shared.voice
     @State private var showCards = false
@@ -87,11 +87,12 @@ struct CoachSoundRow: View {
     }
 }
 
-/// About > Voice: voice, volume, alerts only, units, and what happens during calls. Saved at once.
+/// Settings > Voice: voice, volume, alerts only, units, and what happens during calls. Saved at once.
 struct VoiceSettingsSection: View {
     @State private var voice = RouteModel.shared.voice
     @State private var voices: [VoiceChoice] = []  // loaded once, off the main thread: listing the phone's voices is slow
     @State private var output = ""
+    @AppStorage(BreakReminder.key) private var breakReminders = true
 
     var body: some View {
         Section {
@@ -111,10 +112,19 @@ struct VoiceSettingsSection: View {
                 .font(.footnote).foregroundStyle(.secondary)
             Toggle("Alerts only", isOn: Binding(get: { voice.settings.alertsOnly }, set: { voice.settings.alertsOnly = $0 }))
             Text("Speak road warnings and arrival, not each turn.").font(.footnote).foregroundStyle(.secondary)
+            if voice.settings.level == .proficient {
+                Toggle("Say less on roads you know", isOn: Binding(get: { voice.settings.shortOnKnownRoads }, set: { voice.settings.shortOnKnownRoads = $0 }))
+                    .accessibilityIdentifier("voice-short-known")
+                Text("At a junction you have driven the same way at least 5 times: one short prompt at the turn, and one half a mile before it on a freeway. Warnings are not changed.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Picker("Distances", selection: Binding(get: { voice.settings.units }, set: { voice.settings.units = $0 })) {
                 ForEach(VoiceSettings.Units.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             Toggle("Mute during calls", isOn: Binding(get: { voice.settings.muteOnCalls }, set: { voice.settings.muteOnCalls = $0 }))
+            Toggle("Break reminders", isOn: $breakReminders).accessibilityIdentifier("break-reminders")
+            Text("After two hours of driving without a stop of ten minutes or more, a short spoken reminder with the next rest stop, if there is one. Silent while the voice is muted.")
+                .font(.footnote).foregroundStyle(.secondary)
             LabeledContent("Plays on", value: output)
             Button("Play a sample") { if !voice.preview() { output = "Voice is muted" } else { output = VoiceCatalog.output() } }
         } header: { Text("Voice") } footer: {

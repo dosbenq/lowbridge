@@ -55,7 +55,9 @@ public enum FreeDriveAlerts {
 
     /// `vehicle`: the profile sent with the horizon (nil for a car: then a vehicle limit is never shown, only ones known to block).
     /// `cameras`: speed cameras allowed and wanted here (`SpeedCameraAlerts.enabled`). Nearest first.
-    public static func warnings(_ s: AheadState, speed_mps: Double, vehicle: Vehicle?, cameras: Bool) -> [RoadWarning] {
+    /// `police`: the driver's saved spots; they need the car's position and course.
+    public static func warnings(_ s: AheadState, speed_mps: Double, vehicle: Vehicle?, cameras: Bool,
+                                police: [PoliceSpot] = [], here: GeoPoint? = nil, course: Double? = nil, listed: [ListedCamera] = []) -> [RoadWarning] {
         var out: [RoadWarning] = []
         for f in s.features {
             guard let kind = RoadWarnings.kind(f.type), !kind.isLimit, kind != .speedCamera || cameras else { continue }
@@ -63,7 +65,15 @@ public enum FreeDriveAlerts {
             w.detail = f.detail
             if kind == .hazard, f.detail == "school_zone" { w.kind = .schoolZone }
             if let m = out.last(where: { $0.kind == w.kind }), w.at_m - m.at_m < RoadWarnings.mergeWithin_m { continue }
+            if kind == .speedCamera, let l = SlowDown.taggedLimit(f.detail) { w.limit = l.0; w.limitUnit = l.1 }
             out.append(w)
+        }
+        if let here, let course, course >= 0 {
+            out += SlowDown.police(police, from: here, course: course)
+            if cameras {
+                for c in CameraList.ahead(listed, from: here, course: course)
+                where !out.contains(where: { $0.kind == .speedCamera && abs($0.at_m - c.at_m) < RoadWarnings.sameCamera_m }) { out.append(c) }
+            }
         }
         if let r = s.restriction, r.blocks_vehicle == true, let kind = RoadWarnings.kind(r.type), kind.isLimit {
             var w = RoadWarning(kind: kind, at_m: r.distance_m, location: GeoPoint(latitude: 0, longitude: 0))
@@ -81,8 +91,9 @@ public enum FreeDriveAlerts {
     }
 
     /// The chip and the alerts in view on this fix. `speed_mps` is the GPS speed, or the limit's when the GPS has none.
-    public static func selection(_ s: AheadState, speed_mps: Double, vehicle: Vehicle?, cameras: Bool) -> RoadWarnings.Selection {
+    public static func selection(_ s: AheadState, speed_mps: Double, vehicle: Vehicle?, cameras: Bool,
+                                 police: [PoliceSpot] = [], here: GeoPoint? = nil, course: Double? = nil, listed: [ListedCamera] = []) -> RoadWarnings.Selection {
         let v = speed_mps >= 0 ? speed_mps : s.speedLimit?.limit_mps ?? 0
-        return RoadWarnings.select(warnings(s, speed_mps: v, vehicle: vehicle, cameras: cameras), traveled_m: 0, speed_mps: v, laneStage: false, toStep_m: .infinity)
+        return RoadWarnings.select(warnings(s, speed_mps: v, vehicle: vehicle, cameras: cameras, police: police, here: here, course: course, listed: listed), traveled_m: 0, speed_mps: v, laneStage: false, toStep_m: .infinity)
     }
 }

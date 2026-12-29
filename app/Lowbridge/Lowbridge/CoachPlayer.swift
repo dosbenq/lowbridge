@@ -51,7 +51,7 @@ final class CoachPlayer: NSObject, AVAudioPlayerDelegate {
             return r.location == NSNotFound ? from : r.location
         }
         guard !spoken, checks.count > 1 else { return }
-        let gap = c.beat == .moving ? 0.65 : 1.4
+        let gap = 1.4  // one check is on the card at a time: with no voice to follow, each stays long enough to read
         stepping = Task { [weak self, count = checks.count] in
             for i in 1..<count {
                 try? await Task.sleep(for: .seconds(gap))

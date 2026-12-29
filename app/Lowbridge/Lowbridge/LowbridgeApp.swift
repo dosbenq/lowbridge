@@ -1,3 +1,4 @@
+import CoreLocation
 import LowbridgeEngine
 import LowbridgeGuidance
 import LowbridgeRegions
@@ -35,8 +36,10 @@ struct LowbridgeApp: App {
     var body: some Scene {
         WindowGroup { RootView().tint(Theme.go.color).preferredColorScheme(UITestHooks.colorScheme) }  // nil but in screenshot tests  // every screen follows the iPhone's Light/Dark appearance (LB-075)
             .onChange(of: phase) { _, p in
+                if p == .active { DriveActivity.shared.appActive(RouteModel.shared) }
                 if p == .background {
                     DrivingHistoryStore.shared.flush()  // LB-048
+                    DriveLogStore.shared.checkpoint()   // drive history: the drive under way
                     MotionRecorder.shared.paused()      // LB-070: motion and GPS stop in the background
                     RouteModel.shared.laneMotion.stop() // LB-091: the next fix starts it again where it is wanted
                 }
@@ -65,9 +68,12 @@ struct MapScreen: View {
     @State private var picker = PlacePick.shared  // NAV-21: the place card
     @State private var results = PlaceResults.shared  // pins on the map and the list under it
     @State private var walk = WalkSession.shared  // a walk being planned or walked
+    @State private var parking = ParkingSession.shared  // where to leave the car near the destination
     @State private var homeTick = 0
     @State private var search: HomeSearch?  // the search opened from Home
     @State private var showHelp = false
+    @State private var showDrives = false
+    @State private var drivePreview = DrivePreview.shared  // one saved drive drawn on the map
     @State private var homeHeight: CGFloat = 0  // the map opens with your position above the sheet
     @State private var screenHeight: CGFloat = 844
     private var tiles: URL { MapStyle.tilesURL }
@@ -75,7 +81,7 @@ struct MapScreen: View {
     var body: some View {
         Group { content }
             .overlay(alignment: .topLeading) { UITestStatus() }  // US-44: nothing unless -uiTest
-            .sheet(isPresented: $showAbout, onDismiss: { TrafficMapDriver.shared.refreshAvailability() }) { AboutView() }  // on the outside: the Regions screen stays up while the map is swapped
+            .sheet(isPresented: $showAbout, onDismiss: { TrafficMapDriver.shared.refreshAvailability() }) { SettingsView() }  // on the outside: the Regions screen stays up while the map is swapped
     }
 
     @ViewBuilder private var content: some View {
@@ -96,6 +102,7 @@ struct MapScreen: View {
                 .onChange(of: results.active) { _, on in if !on && model.route == nil { homeTick += 1 } }
                 .onChange(of: model.navigating) { if model.navigating { pen.active = false; walk.end(); search = nil } }  // PL-1: the map is the driver's again (Siri can start a drive while a search is open)
                 .onChange(of: model.destination != nil) { _, has in if has { walk.end() } }  // a drive was chosen instead of the walk
+                .modifier(ParkingPresentation(model: model))  // where to leave the car
                 .onChange(of: walk.active) { _, on in if !on && model.route == nil { homeTick += 1 } }
                 .task { pen.launchDemo() }  // PL-1
                 .task { if TripScreenState.launchOpen { trip.open() } }  // PL-8
@@ -107,6 +114,7 @@ struct MapScreen: View {
                 .task { await voice.launchArguments() }  // LB-065: -voiceText / -voiceModelAnswer / -voiceRuns / -voiceDemo
                 .task { await SiriDrive.shared.launchArguments() }  // -siri / -siriStop
                 .sheet(isPresented: $voice.showManual) { ManualTripSheet(planner: voice) }
+                .modifier(DrivesPresentation(model: model, showDrives: $showDrives, showAbout: $showAbout))
                 .sheet(isPresented: $showHelp) { DrivingHelpChoice(button: "Done") { showHelp = false }.presentationDragIndicator(.visible) }
         } else {
             ContentUnavailableView {
@@ -123,12 +131,13 @@ struct MapScreen: View {
 extension MapScreen {
     /// Nothing is chosen yet and nothing else has the bottom of the screen: the Home sheet's time.
     private var homeIdle: Bool {
-        !model.navigating && model.route == nil && model.destination == nil && !model.busy && model.error == nil
+        if drivePreview.record != nil { return false }  // an old drive is on the map
+        return !model.navigating && model.route == nil && model.destination == nil && !model.busy && model.error == nil
             && picker.current == nil && !pen.active && !voice.isActive && !model.addingStop && !results.active && !walk.active
     }
 
     private var mapMenu: some View {
-        MapMenuButton(look: $look, pen: pen, traffic: TrafficMapDriver.shared, model: model, about: { showAbout = true }, help: { showHelp = true }, trip: { trip.open() })
+        MapMenuButton(look: $look, pen: pen, traffic: TrafficMapDriver.shared, model: model, about: { showAbout = true }, help: { showHelp = true }, trip: { trip.open() }, drives: { showDrives = true })
     }
 
     @ViewBuilder fileprivate var topControls: some View {
@@ -188,12 +197,20 @@ extension MapScreen {
                     Spacer(minLength: 8)
                     if model.navigating {  // the speaker, and LB-097's Recenter above it: bottom-right, clear of the card and the warning chip
                         VStack(alignment: .trailing, spacing: 8) {
+                            if model.nearParkingEnd && !model.arrivalSession.latched && model.standingStill { ParkingButton(model: model) }
                             if freeCamera { RecenterButton { recenterTick += 1; freeCamera = false } }
+                            if !model.arrivalSession.latched { PoliceReportButton(model: model) }
                             GuidanceSoundButton(model: model)
                         }
                         .padding(.trailing, 12)
                     }
-                    if model.freeDrive { FreeDriveButton(model: model).padding(.trailing, 12) }  // LB-046: while on, to end or mute it (it starts from the menu)
+                    if model.freeDrive {
+                        VStack(alignment: .trailing, spacing: 8) {
+                            PoliceReportButton(model: model)
+                            FreeDriveButton(model: model)  // LB-046: while on, to end or mute it (it starts from the menu)
+                        }
+                        .padding(.trailing, 12)
+                    }
                 }
                 .overlay(alignment: .bottom) { if let road = model.currentRoad { CurrentRoadPill(name: road) } }
                 if model.navigating { Credits.link(terrain: look.usesTerrain) }
@@ -215,6 +232,8 @@ extension MapScreen {
             } else if results.active && !model.navigating && model.route == nil && !model.busy && model.error == nil && !model.addingStop {
                 ResultsSheet(results: results, model: model) { picker.show(hit: $0) }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { results.sheetHeight = $0 }
+            } else if let old = drivePreview.record, !model.navigating {
+                DrivePreviewCard(record: old)
             } else if homeIdle {
                 HomeSheet(model: model, voice: voice, search: { search = $0 },
                           browse: { c in results.start(.init(title: c.title, symbol: c.symbol, tint: c.tint, queries: c.queries)) }, planTrip: { trip.open() },
@@ -243,21 +262,34 @@ extension MapScreen {
         return RoadWarnings.inLaneStage(route: r, step: min(p.step, r.maneuvers.count - 1), toStep_m: p.toStep_m) ? .lane : .cruise
     }
 
+    /// The streets and lots are on the map while the list is open and at the end of a drive.
+    private var parkingOverlay: ParkingOverlay { parking.overlay(shown: !walk.active && (parking.showing || model.nearParkingEnd)) }
+
     private var overlay: MapView.RouteOverlay {
         // A start dot only where there is something to start from: with nothing chosen it would ring the location dot.
         let from = model.navigating || walk.walking || (model.start == nil && model.destination == nil && walk.destination == nil) ? nil : model.origin
-        return .init(line: walk.active ? walk.line : model.line, start: from, end: walk.destination ?? model.destination, stops: model.stops.map(\.coord), alts: model.altLines, times: walk.active ? [] : model.timeLabels,
+        // An old drive is drawn only when the map has nothing of its own to show.
+        let showOld = !walk.active && !model.navigating && model.route == nil && model.destination == nil && drivePreview.record != nil
+        let old: [CLLocationCoordinate2D]? = showOld ? drivePreview.line : nil
+        let shownLine: [CLLocationCoordinate2D] = old ?? (walk.active ? walk.line : model.line)
+        let startDot: CLLocationCoordinate2D? = old?.first ?? from
+        let endPin: CLLocationCoordinate2D? = old?.last ?? walk.destination ?? model.destination
+        let driven_m: Double = walk.active ? 0 : model.drivenDrawn_m
+        return .init(line: shownLine, start: startDot, end: endPin, stops: model.stops.map(\.coord), alts: model.altLines, times: walk.active ? [] : model.timeLabels,
               signs: model.mapSigns, country: model.country, lightFix: walk.walking ? nil : model.lightFix, next: model.nextManeuverIndex, moments: model.momentPins, version: (model.overlayVersion &* 31 &+ picker.version) &* 31 &+ walk.version, camera: model.camera, follow: model.arrivalSession.latched ? nil : model.progress,  // NAV-24: at the arrival the camera frames the car and the pin
-              followUser: (walk.walking || model.freeDrive) && !model.navigating && !GPXDrive.shared.active, onFoot: walk.walking,
+              facingUnknown: model.facingUnknown,
+              followUser: (walk.walking || model.freeDrive) && !model.navigating && !GPXDrive.shared.active && old == nil, onFoot: walk.walking,
               idle: !model.navigating && !model.freeDrive && !walk.walking,
               lanes: model.laneStageOverlay, turnLanes: model.turnLaneOverlay, crossing: model.crossingCheck,
               onCrossing: { model.crosswalkID = $0 }, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
               onLongPress: { model.longPress($0) }, onTap: { picker.tap($0) }, pin: picker.current.map(\.coord), slow: model.slowShare, onChoose: { model.choose($0) },
               onLocation: { NavBackground.shared.deliver($0, into: model) },  // LB-092: dropped while a simulated drive runs
               marker: model.positionMarker,
+              driven_m: driven_m,
               pen: pen.overlay, bottomCover: homeHeight,
               results: .init(coords: results.hits.map(\.coord), selected: results.selected, tint: results.kind?.tint ?? Theme.catTrip, version: results.version),
-              onResult: { picker.clear(); results.select($0) }, homeTick: homeTick)
+              onResult: { picker.clear(); results.select($0) },
+              parking: parkingOverlay, homeTick: homeTick)
     }
 }
 
@@ -351,77 +383,106 @@ enum DataVersion {
     }
 }
 
-struct AboutView: View {
+/// Settings, in the order a driver looks for things: the help and the voice, warnings, maps, what is kept. Credits are
+/// behind "About Lowbridge", and what is only there for testing behind "Advanced".
+struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
     @State private var confirmClear = false
-    @AppStorage("streamtiles") private var streamTiles = false  // WW-0 debug setting, off by default
     @AppStorage(SpeedBadge.marginKey) private var speedMargin = 5  // LB-040
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    Text("Lowbridge is a map of the United States that keeps working without a connection: save an area or a trip and it draws, searches and routes offline. Routes that respect vehicle height, weight and time limits come in later versions.")
-                    LabeledContent("Version", value: AppInfo.version)
-                    Button("Show the welcome screens again") { Onboarding.reset() }  // NAV-10: shown on the next launch
-                }
-                Section("Map credits") {
-                    Link("© OpenStreetMap contributors", destination: Credits.osm)
-                    Text("Map data is available under the Open Database License (ODbL).")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Link("Places: Overture Maps Foundation", destination: Credits.overture)  // LB-084: search places not in OSM
-                    Text(DataLicenses.overtureCredit + ". Places from OpenStreetMap are used where both have one.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    NavigationLink("Place data licences") { DataLicensesView() }
-                    Link("Protomaps basemap", destination: URL(string: "https://protomaps.com")!)
-                    Text(Look.terrainCredit + " (AWS Terrain Tiles, Terrain look only).")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    NavigationLink("Licences and credits") { LegalView() }  // NAV-10
-                }
-                Section("Map data") {
-                    NavigationLink("Offline maps") { OfflineMapsView() }  // NAV-5
-                    LabeledContent("Data version", value: DataVersion.line)  // NAV-8: what a tester has
-                    NavigationLink("Regions") { RegionsView() }
-                }
-                TileCacheSection()  // WW-2
-                DiagnosticsSection()  // US-43
-                Section("Privacy") {
-                    NavigationLink("What is stored and sent") { PrivacyView() }
-                }
-                Section("Speed limit") {
-                    Stepper("Turn red when over by \(speedMargin)", value: $speedMargin, in: 0...15)
-                    Text("The speed next to the limit sign turns red once you are this far over the posted limit (mph or km/h, as posted).")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                Section("Saved places") {
-                    Text("Recent, home, work and favourite destinations, and where you parked, are kept only on this device.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Button("Clear saved places", role: .destructive) { confirmClear = true }
-                }
-                Section {
-                    Toggle("Stream map tiles from URL", isOn: $streamTiles)
-                } header: { Text("Debug") } footer: {
-                    Text("Reads the map from a test copy on the internet instead of this iPhone. Applies the next time the app starts.")
-                }
-                Section("Driving history") {
-                    Text("The turns you take are counted on this device to predict your usual way. Never sent anywhere.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    ClearDrivingHistoryButton()
-                }
                 DriverLevelSection()  // ND-1: Proficient / New to US driving / Beginner
                 VoiceSettingsSection()  // NAV-14: voice, volume, alerts only, units, calls
+                Section("Speed limit") {
+                    Stepper("Turn red when over by \(speedMargin)", value: $speedMargin, in: 0...15)
+                    Text("Your speed shows on the map while you drive. It turns red once you are this far over the posted limit (mph or km/h, as posted).")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 RoadWarningSettingsSection(country: RouteModel.shared.country)  // LB-041
                 FreeDriveSettingsSection()  // LB-046
+                Section("Maps") {
+                    NavigationLink("Offline maps") { OfflineMapsView() }  // NAV-5
+                    NavigationLink("Regions") { RegionsView() }
+                    LabeledContent("Data version", value: DataVersion.line)  // NAV-8: what a tester has
+                }
                 LiveTrafficSection()  // LB-199: TomTom key (Keychain) and the live traffic toggle
-                SimDriveSection()  // LB-092
-                Section("Lane testing") {
-                    NavigationLink("Motion recording") { MotionRecordingView() }  // LB-070
+                WeatherAheadSection()
+                Section {
+                    NavigationLink("Your drives") { DriveHistoryView() }
+                }
+                Section("Privacy and history") {
+                    NavigationLink("What is stored and sent") { PrivacyView() }
+                    Text("Recent, home, work and favourite destinations, where you parked, and the turns you take (to prefer your usual roads and say less where you know them) are kept only on this device.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("Clear saved places", role: .destructive) { confirmClear = true }
+                        .confirmationDialog("Clear recents, home, work, favourites and the saved parking spot?", isPresented: $confirmClear, titleVisibility: .visible) {
+                            Button("Clear", role: .destructive) { PlacesStore.shared.clearAll(); RouteModel.shared.arrivalSession.forgetParked() }
+                        }
+                    UsualRoadsToggle()
+                    ClearDrivingHistoryButton()
+                }
+                Section {
+                    NavigationLink("About Lowbridge") { AboutView() }.accessibilityIdentifier("settings-about")
+                    NavigationLink("Advanced") { AdvancedSettingsView(close: { dismiss() }) }.accessibilityIdentifier("settings-advanced")
                 }
             }
-            .navigationTitle("About")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog("Clear recents, home, work, favourites and the saved parking spot?", isPresented: $confirmClear, titleVisibility: .visible) {
-                Button("Clear", role: .destructive) { PlacesStore.shared.clearAll(); RouteModel.shared.arrivalSession.forgetParked() }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+/// Settings > About Lowbridge: what the app is, its version, and the credits and licences the map and place data require.
+struct AboutView: View {
+    var body: some View {
+        List {
+            Section {
+                Text("Lowbridge is a map of the United States that keeps working without a connection: save an area or a trip and it draws, searches and routes offline. Routes can take your vehicle\u{2019}s height and weight into account. Map data can be wrong, so always obey road signs.")
+                LabeledContent("Version", value: AppInfo.version)
+                Button("Show the welcome screens again") { Onboarding.reset() }  // NAV-10: shown on the next launch
+            }
+            Section("Map credits") {
+                Link("© OpenStreetMap contributors", destination: Credits.osm)
+                Text("Map data is available under the Open Database License (ODbL).")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Link("Places: Overture Maps Foundation", destination: Credits.overture)  // LB-084: search places not in OSM
+                Text(DataLicenses.overtureCredit + ". Places from OpenStreetMap are used where both have one.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                NavigationLink("Place data licences") { DataLicensesView() }
+                Link("Protomaps basemap", destination: URL(string: "https://protomaps.com")!)
+                Text(Look.terrainCredit + " (AWS Terrain Tiles, Terrain look only).")
+                    .font(.footnote).foregroundStyle(.secondary)
+                NavigationLink("Licences and credits") { LegalView() }  // NAV-10
             }
         }
+        .navigationTitle("About Lowbridge")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Settings > Advanced: the cache, diagnostics and the test tools.
+struct AdvancedSettingsView: View {
+    var close: () -> Void
+    @AppStorage("streamtiles") private var streamTiles = false  // WW-0 debug setting, off by default
+
+    var body: some View {
+        List {
+            TileCacheSection()  // WW-2
+            DiagnosticsSection()  // US-43
+            SimDriveSection(close: close)  // LB-092
+            Section("Lane testing") {
+                NavigationLink("Motion recording") { MotionRecordingView() }  // LB-070
+            }
+            Section {
+                Toggle("Stream map tiles from URL", isOn: $streamTiles)
+            } header: { Text("Debug") } footer: {
+                Text("Reads the map from a test copy on the internet instead of this iPhone. Applies the next time the app starts.")
+            }
+        }
+        .navigationTitle("Advanced")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

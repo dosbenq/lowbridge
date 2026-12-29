@@ -22,7 +22,7 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     @ObservationIgnored private let synth = AVSpeechSynthesizer()
     @ObservationIgnored private var prompter = VoicePrompter()  // timing, wording, once-only and mute (LowbridgeGuidance)
     @ObservationIgnored private let t0 = Date()
-    /// NAV-14 (US-26): volume, voice, mute on calls, alerts only and units; saved on every change (About > Voice).
+    /// NAV-14 (US-26): volume, voice, mute on calls, alerts only and units; saved on every change (Settings > Voice).
     var settings = VoiceSettings.load() { didSet { settings.save(); applySettings(); if settings.voiceID != oldValue.voiceID { loadVoice() } } }
     /// The voice to speak with, looked up off the main thread (`loadVoice`); nil until then, which is the system's default voice.
     @ObservationIgnored private var voice: AVSpeechSynthesisVoice?
@@ -42,9 +42,12 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     /// Once per fix. A new route (a reroute) starts with nothing spoken. `coaching`: at a coached level, where the car is; the coach then
     /// decides when the turn prompt is said, so that the two never talk over each other.
     func guide(route: Int, maneuvers: [Maneuver], step: Int, toStep_m d: Double, speed_mps: Double?, at: GeoPoint, features: [RoadFeature]?, arrivalSide: StreetSide?,
-               coaching: CoachFix? = nil) {
+               endIsDestination: Bool = true, coaching: CoachFix? = nil, avoid: Set<String> = [], start: String? = nil, known: Set<Int> = []) {
         prompter.metric = settings.metric(imperialCountry: RoadWarningSettings.imperial(RouteModel.shared.country))  // NAV-14: the units follow the setting
-        let plan = prompter.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: at, features: features, arrivalSide: arrivalSide)
+        let plan = prompter.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: at, features: features, arrivalSide: arrivalSide,
+                                  endIsDestination: endIsDestination, avoid: avoid, start: start, known: known)
+        knownTurns = (route, known)
+        atKnownTurn = known.contains(VoicePrompt.spokenStep(maneuvers, from: step))
         guard let c = coaching else { if let p = plan { speak(p.text, audible: p.audible, d: d) }; return }
         let now = Date().timeIntervalSinceReferenceDate, said = VoicePrompt.spokenStep(maneuvers, from: step)
         coach.follow(route: route, now: now, moments: c.moments())
@@ -54,6 +57,13 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         player.show(coach)
         if let p = out.plan { speak(p.text, audible: p.audible, d: d) }
         if let q = out.cue { cue(q) }
+    }
+
+    /// Asked for with a tap on the header. Not while muted: the speaker button has the last word.
+    func sayAgain(maneuvers: [Maneuver], step: Int, toStep_m d: Double, endIsDestination: Bool, avoid: Set<String> = []) {
+        let metric = settings.metric(imperialCountry: RoadWarningSettings.imperial(RouteModel.shared.country))
+        guard let text = VoicePrompt.again(maneuvers, step: step, toStep_m: d, metric: metric, endIsDestination: endIsDestination, avoid: avoid) else { return }
+        speak(text, audible: !muted, d: d)
     }
 
     /// The sound first, then the words; the card and the screen edge follow the words. Drawn even when nothing may be heard.
@@ -115,6 +125,13 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
 
     /// Off-route detected (LB-036): cut any prompt being spoken and queue nothing more for the old route. Says "Rerouting" once
     /// (`RerouteCue`), and to a Beginner that it is okay to have missed a turn. Called on every fix until the new route lands, so the line itself is left alone while it is being said.
+    /// A question, not an instruction: held while anything else is being said or a turn prompt is near. False: try again shortly.
+    func ask(_ text: String, room_s: Double = 6) -> Bool {
+        if muted { return true }
+        guard !synth.isSpeaking, !player.sounding, coachRoom_s >= room_s, Date().timeIntervalSince(lastTurnDue) >= RoadWarningAnnouncer.clearAfter_s else { return false }
+        return readBack(text)
+    }
+
     func offRoute(route: Int, at: GeoPoint) {
         prompter.onOffRoute()
         if Date() >= rerouteUntil {
@@ -138,9 +155,10 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     private func silence() { synth.stopSpeaking(at: .immediate); end() }
 
     /// Free drive (LB-046): spoken alerts with no route, so no turn prompt to wait for. Same rules, mute and log line as `announce`.
-    func announceFree(_ sel: RoadWarnings.Selection, speed_mps: Double, enabled: Bool, metric: Bool) {
+    func announceFree(_ sel: RoadWarnings.Selection, speed_mps: Double, measured_mps: Double?, enabled: Bool, metric: Bool) {
         warner.enabled = enabled; warner.muted = muted; warner.coached = []  // the coach needs a route
-        guard let p = warner.update(sel, traveled_m: 0, toStep_m: .infinity, legSpeed: 0, speed_mps: speed_mps, busy: synth.isSpeaking, metric: metric) else { return }
+        guard let p = warner.update(sel, traveled_m: 0, toStep_m: .infinity, legSpeed: 0, speed_mps: speed_mps, busy: synth.isSpeaking, metric: metric,
+                                    measured_mps: measured_mps, margin: SpeedBadge.margin) else { return }
         print(String(format: "VOICE_WARN t=%.1fs free muted=%d: %@", Date().timeIntervalSince(t0), p.audible ? 0 : 1, p.text))
         fflush(stdout)
         guard p.audible else { return }
@@ -157,6 +175,7 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         synth.stopSpeaking(at: .immediate)
         prompter.stop()
         warner.reset()  // LB-041: a new drive says each warning place again
+        laneVoice = LaneCueVoice()
         coach.reset(); player.reset(); coachRoom_s = .infinity
         arrivalCue.reset(); rerouteCue.reset(); rerouteUntil = .distantPast
         end()
@@ -200,6 +219,21 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         Task { @MainActor in if u === cueUtterance { player.spoke(r.location) } }  // the check being named is lit
     }
 
+    // MARK: lane cues
+
+    /// Once per fix, after the turn prompt: the lane line's words where no turn prompt names the lane (a lane to get out of, or the
+    /// side to turn from without painted lanes). Waits for anything being said, and is not said at all with alerts only.
+    func sayLane(_ cue: LaneCue?, route: Int, toStep_m d: Double) {
+        let busy = synth.isSpeaking || player.sounding || coachRoom_s < 4 || Date().timeIntervalSince(lastTurnDue) < RoadWarningAnnouncer.clearAfter_s
+        if atKnownTurn && cue?.warns != true { return }  // the driver knows the lane for this turn; a lane to get out of is still said
+        guard !muted, !settings.alertsOnly, let text = laneVoice.due(cue, route: route, busy: busy) else { return }
+        speak(text, audible: true, d: d)
+    }
+    @ObservationIgnored private var laneVoice = LaneCueVoice()
+    /// The turns of the route that the driver takes all the time, as `guide` was last given them.
+    @ObservationIgnored private var knownTurns: (route: Int, turns: Set<Int>) = (-1, [])
+    @ObservationIgnored private var atKnownTurn = false
+
     // MARK: road warnings (LB-041)
     // A separate path from the turn prompts: it never interrupts what is being spoken and holds while a turn prompt is near
     // (`RoadWarningAnnouncer`). A turn prompt that falls due while a warning plays replaces it, as any newer prompt does.
@@ -218,17 +252,19 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
 
     /// Once per fix, before the turn prompt of the same fix. `route`...`instruction`: the upcoming maneuver, as given to `update`.
     func announce(_ sel: RoadWarnings.Selection, traveled_m t: Double, route: Int, step: Int, maneuvers: [Maneuver], features: [RoadFeature]?, toStep_m d: Double,
-                  legSpeed: Double, speed_mps: Double, enabled: Bool, metric: Bool) {
+                  legSpeed: Double, speed_mps: Double, enabled: Bool, metric: Bool, measured_mps: Double?) {
         // Is a turn prompt due on this fix (a copy of the turn prompter, so nothing is used up)? A new step's first prompt is
         // due at once, which the thresholds alone cannot tell. Then hold for `clearAfter_s`, even while muted.
         var peek = prompter
-        if peek.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: nil, features: features, arrivalSide: nil) != nil { lastTurnDue = Date() }
+        if peek.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: nil, features: features, arrivalSide: nil,
+                      known: knownTurns.route == route ? knownTurns.turns : []) != nil { lastTurnDue = Date() }
         let busy = synth.isSpeaking || player.sounding || coachRoom_s < 4 || Date().timeIntervalSince(lastTurnDue) < RoadWarningAnnouncer.clearAfter_s
         // The warnings keep clear of the turn the voice is about to tell: past a silent "continue", as `guide` looks.
         let d = d + maneuvers[step..<VoicePrompt.spokenStep(maneuvers, from: step)].reduce(0) { $0 + $1.distance_m }
         warner.enabled = enabled; warner.muted = muted
         warner.coached = settings.level == .beginner ? [.railCrossing, .schoolZone] : []  // the coach tells a Beginner what to look for there
-        guard let p = warner.update(sel, traveled_m: t, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: busy, metric: metric) else { return }
+        guard let p = warner.update(sel, traveled_m: t, toStep_m: d, legSpeed: legSpeed, speed_mps: speed_mps, busy: busy, metric: metric,
+                                    measured_mps: measured_mps, margin: SpeedBadge.margin) else { return }
         print(String(format: "VOICE_WARN t=%.1fs toStep=%.0f m muted=%d: %@", Date().timeIntervalSince(t0), d, p.audible ? 0 : 1, p.text))
         fflush(stdout)
         guard p.audible else { return }

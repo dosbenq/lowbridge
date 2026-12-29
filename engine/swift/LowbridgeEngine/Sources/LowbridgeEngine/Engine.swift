@@ -27,28 +27,38 @@ struct SnapIndex {
         for u in 0..<g.nodeCount { let p = g.coord(node: u); la0 = min(la0, p.lat); lo0 = min(lo0, p.lon); la1 = max(la1, p.lat); lo1 = max(lo1, p.lon) }
         minLat = la0 - Self.cell; minLon = lo0 - Self.cell
         rows = Int((la1 - minLat) / Self.cell) + 2; cols = Int((lo1 - minLon) / Self.cell) + 2
-        // Two passes (count, then fill) over each edge's distinct cells.
-        let rows = rows, cols = cols, la = minLat, lo = minLon
-        var f = [UInt32](repeating: 0, count: rows * cols + 1), cellsOf: [Int] = []
-        func cells(_ e: Int) {  // cells of the points and of steps along long segments
-            cellsOf.removeAll(keepingCapacity: true)
+        // Each edge's distinct cells (of its points and of steps along long segments) are listed once, then counted and filled in.
+        let rows = rows, cols = cols, la = minLat, lo = minLon, n = g.edgeCount, step = max(n / 100, 1)
+        var f = [UInt32](repeating: 0, count: rows * cols + 1), list: [UInt32] = [], ends = [Int](repeating: 0, count: n)
+        list.reserveCapacity(n + n / 4)
+        for e in 0..<n {
+            let start = list.count
             func add(_ lat: Double, _ lon: Double) {
-                let k = Self.key((lat, lon), la, lo, rows, cols)
-                if !cellsOf.contains(k) { cellsOf.append(k) }
+                let k = UInt32(Self.key((lat, lon), la, lo, rows, cols))
+                var i = list.count - 1
+                while i >= start { if list[i] == k { return }; i -= 1 }  // the last one first: nearly always the same cell
+                list.append(k)
+                f[Int(k) + 1] += 1
             }
-            let pts = g.shape(e)
-            add(pts[0].lat, pts[0].lon)
-            for i in 1..<pts.count {
-                let (a, b) = (pts[i - 1], pts[i])
-                let steps = Int(max(abs(b.lat - a.lat), abs(b.lon - a.lon)) / (Self.cell / 2)) + 1
-                for s in 1...steps { let t = Double(s) / Double(steps); add(a.lat + t * (b.lat - a.lat), a.lon + t * (b.lon - a.lon)) }
+            var from: LL?
+            g.walk(e) { lat, lon in
+                if let a = from {
+                    let steps = Int(max(abs(lat - a.lat), abs(lon - a.lon)) / (Self.cell / 2)) + 1
+                    for s in 1...steps { let t = Double(s) / Double(steps); add(a.lat + t * (lat - a.lat), a.lon + t * (lon - a.lon)) }
+                } else {
+                    add(lat, lon)
+                }
+                from = (lat, lon)
             }
+            ends[e] = list.count
+            if e % step == 0 { progress?(Double(e) / Double(n) * 0.9) }
         }
-        let n = g.edgeCount, step = max(n / 100, 1)
-        for e in 0..<n { cells(e); for k in cellsOf { f[k + 1] += 1 }; if e % step == 0 { progress?(Double(e) / Double(n) * 0.5) } }
         for i in 0..<(rows * cols) { f[i + 1] += f[i] }
-        var fill = f, it = [UInt32](repeating: 0, count: Int(f.last!))
-        for e in 0..<n { cells(e); for k in cellsOf { it[Int(fill[k])] = UInt32(e); fill[k] += 1 }; if e % step == 0 { progress?(0.5 + Double(e) / Double(n) * 0.5) } }
+        var fill = f, it = [UInt32](repeating: 0, count: Int(f.last!)), at = 0
+        for e in 0..<n {
+            while at < ends[e] { let k = Int(list[at]); it[Int(fill[k])] = UInt32(e); fill[k] += 1; at += 1 }
+            if e % step == 0 { progress?(0.9 + Double(e) / Double(n) * 0.1) }
+        }
         first = f; items = it
     }
     /// The grid covers the junctions. A road can bulge out past the last of them (a lake crossing, a coast road): its points out there count in the nearest
@@ -106,6 +116,12 @@ public final class Engine {
     var intersectionModel: IntersectionModel?
     /// Values of the calm profile (`options.calm`, CalmRoutes.swift).
     public var calmParams = CalmParams() { didSet { intersectionModel?.calmVariants = [:]; intersectionModel?.calmCostCache = [] } }
+    /// Values of "Avoid hard lefts" (`options.no_hard_lefts`, HardLefts.swift).
+    public var hardLeftParams = HardLeftParams()
+    /// Values of "Arrive on the right side" (`options.arrive_curb_side`, CurbSide.swift).
+    public var curbParams = CurbParams()
+    /// Values of "Prefer my usual roads" (`options.usual`, UsualWays.swift).
+    public var usualParams = UsualParams()
     /// The turn and intersection model for `intersectionParams`: built by `prepare()`, else on first use (about 1 s on the NC graph).
     public var intersections: IntersectionModel {
         if let m = intersectionModel { return m }
@@ -171,18 +187,18 @@ public final class Engine {
         var best: Snap?, bestScore = Double.infinity
         for e in snapIndex.near(p) {
             if o.blocked.contains(UInt32(e)) || skipping.contains(e) { continue }
-            let pts = graph.shape(e)
-            var along = 0.0, bestHere: (d: Double, at: Double, pt: LL)?
-            for i in 1..<pts.count {
-                let a = xy(pts[i - 1], cosLat), b = xy(pts[i], cosLat)
+            var along = 0.0, bestHere: (d: Double, at: Double, pt: LL)?, from: LL?
+            graph.walk(e) { lat, lon in
+                defer { from = (lat, lon) }
+                guard let p = from else { return }
+                let a = xy(p, cosLat), b = xy((lat, lon), cosLat)
                 let dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy
                 let t = len2 > 0 ? min(max(((q.x - a.x) * dx + (q.y - a.y) * dy) / len2, 0), 1) : 0
                 let px = a.x + t * dx, py = a.y + t * dy
                 let d = ((q.x - px) * (q.x - px) + (q.y - py) * (q.y - py)).squareRoot()
                 let segLen = len2.squareRoot()
                 if bestHere == nil || d < bestHere!.d {
-                    bestHere = (d, along + t * segLen, (pts[i - 1].lat + t * (pts[i].lat - pts[i - 1].lat),
-                                                        pts[i - 1].lon + t * (pts[i].lon - pts[i - 1].lon)))
+                    bestHere = (d, along + t * segLen, (p.lat + t * (lat - p.lat), p.lon + t * (lon - p.lon)))
                 }
                 along += segLen
             }
@@ -211,11 +227,12 @@ public final class Engine {
         let t0 = DispatchTime.now().uptimeNanoseconds
         var resp: RouteResponse
         let ctx = RequestContext(cancel: cancel)
-        do { let c = try (wantsCalm(req) ? computeCalm(req, ctx) : compute(req, ctx)); resp = RouteResponse(status: "ok", route: c.route, meta: Meta(graph: info, compute_ms: 0)); resp.routes = c.routes }
+        do { let c = try (wantsNoHardLefts(req) ? computeAvoidingLefts(req, ctx) : wantsCalm(req) ? computeCalm(req, ctx) : compute(req, ctx)); resp = RouteResponse(status: "ok", route: c.route, meta: Meta(graph: info, compute_ms: 0)); resp.routes = c.routes }
         catch let e as RouteError { resp = RouteResponse(status: "error", error: e, meta: Meta(graph: info, compute_ms: 0)) }
         catch { resp = RouteResponse(status: "error", error: RouteError(code: "internal", message: "\(error)"), meta: Meta(graph: info, compute_ms: 0)) }
         resp.meta.cost_model = ctx.model
         resp.meta.intersection_costs = ctx.intersections ? true : nil
+        if resp.status == "ok", wantsUsualWays(req) { preferUsualWays(&resp, req, ctx) }  // UsualWays.swift
         if ctx.traffic != nil { annotateTraffic(&resp, ctx) }  // LB-199: route.traffic, meta.traffic (Traffic.swift)
         resp.meta.compute_ms = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6
         return resp
@@ -274,6 +291,8 @@ public final class Engine {
             o.searchCosts = v.calmCosts(base, calmParams, strength: s)
             o.turns = v
         }
+        if let ms = ctx.leftMs, let t = o.turns, !o.hgv { o.turns = t.avoidingLefts(intersections.leftTurns, ms: ms) }  // for choosing only (HardLefts.swift)
+        if let u = ctx.usual, let t = o.turns, !o.hgv { o.turns = t.preferring(u.turns, ms: u.ms) }  // for choosing only (UsualWays.swift)
         var vf = VehicleFilter(graph, req.vehicle, at: departure)
         vf.partlyLoaded = partlyLoaded
         let vehBlocks = vf.blocks(req.vehicle == nil ? condEdges : limitEdges)
@@ -356,7 +375,7 @@ public final class Engine {
         let (fallback, avoid, vf) = (setup.fallback, setup.avoid, setup.vf)
         var vehBlocks = setup.vehBlocks
         let chosenBy = o.choice ?? o.costs  // the times the search compares
-        let reportTurns = ctx.calmScale != nil ? intersections : o.turns  // times and hard turns are the ordinary model's, also for a calm search (ND-6)
+        let reportTurns = ctx.calmScale != nil || ctx.leftMs != nil || ctx.usual != nil ? intersections : o.turns  // times and hard turns are the ordinary model's, also for a calm search (ND-6)
         func ex(_ e: Int) -> Int64 { o.searchCosts.map { Int64($0.wt[e]) - Int64(chosenBy?.wt[e] ?? graph.weightMs(e)) } ?? 0 }  // penalty on edge e
         // `o` closes what this vehicle may not use at the departure time; `free` ignores that, for the detour comparison.
         guard let so = snap(req.origin, o), let sd = snap(req.destination, o, arriving: true) else {
@@ -467,11 +486,25 @@ public final class Engine {
                 e.map { Warning(code: "destination_only", message: "\(text) a destination-only road" + (roadName($0).map { ", \($0)" } ?? ""), location: start(of: $0), maneuver_index: nil, osm_way_id: graph.wayId($0)) }
             }
         }
-        func finish(_ r: SearchResult) -> Route {
+        /// The route's last stretch changed to arrive on the destination's side of a wide road, when asked and worth it (CurbSide.swift).
+        let curb = wantsCurbSide(req) ? curbTarget(sd, req.destination) : nil
+        func curbed(_ r: SearchResult) -> (SearchResult, Double?) {
+            guard let curb, let c = o.costs else { return (r, nil) }
+            func time(_ edges: [Int]) -> Int64 {  // the ordinary model's time, as `finish` reports it
+                let turns = reportTurns?.pathTurns(edges) ?? [], last = edges.count - 1
+                return edges.enumerated().reduce(0) { sum, x in
+                    let a = x.offset == 0 ? startFrac[x.element] ?? 0 : 0, b = x.offset == last ? endFrac[x.element] ?? 1 : 1
+                    return sum + c.partMs(x.element, a, max(a, b)) + (x.offset < turns.count ? turns[x.offset] : 0)
+                }
+            }
+            let changed = arrivingAtCurb(r, curb, o, time: time, startCost: { e in fs.first { $0.0 == e }?.1 ?? 0 }, endCost: { e in bs.first { $0.0 == e }?.1 ?? 0 })
+            return changed.map { ($0.result, $0.extra_s) } ?? (r, nil)
+        }
+        func finish(_ r: SearchResult, curbExtra: Double? = nil) -> Route {
             var found = r
             if o.searchCosts != nil { found.costMs -= r.edges.reduce(0) { $0 + ex($1) } }  // avoid penalties are not travel time
             if let e = r.edges.first, let p = pen[e] { found.costMs -= p }  // a U-turn start was chosen: report the real time
-            if o.choice != nil || ctx.calmScale != nil, let c = o.costs {  // chosen by other times: read the time of this path from the reported ones
+            if o.choice != nil || ctx.calmScale != nil || ctx.leftMs != nil || curbExtra != nil || ctx.usual != nil, let c = o.costs {  // chosen by other times: read the time of this path from the reported ones
                 let turns = reportTurns?.pathTurns(r.edges) ?? [], last = r.edges.count - 1
                 found.costMs = r.edges.enumerated().reduce(0) { sum, x in
                     let a = x.offset == 0 ? startFrac[x.element] ?? 0 : 0, b = x.offset == last ? endFrac[x.element] ?? 1 : 1
@@ -495,9 +528,12 @@ public final class Engine {
             let kept = Set(r.edges.filter { timedRoads[graph.wayId($0)] != nil }.map { roadName($0) ?? "an unnamed road" })
             extra.removeAll { w in w.code == "timed_road_avoided" && kept.contains { w.message.hasPrefix("Avoids \($0):") } }
             route.warnings += extra
+            route.curb = curbExtra.map { CurbArrival(extra_s: $0) }
             return route
         }
-        let route = finish(r)
+        /// A result as it is driven and reported: arriving on the destination's side when asked and worth it.
+        func report(_ r: SearchResult) -> Route { let (x, extra) = curbed(r); return finish(x, curbExtra: extra) }
+        let route = report(r)
         // Going round is only right while it is a reasonable way round: reversible lanes at a ferry terminal must not send a car
         // 160 km round the water. So the timed roads of the direct route are opened, and that route is kept when its time is
         // better by more than the limit (its warning says what to check). The direct route also ignores the vehicle's limits,
@@ -511,7 +547,7 @@ public final class Engine {
             }
         }
         guard let n = opt?.alternatives, n > 0 else { return Computed(route: route) }
-        return Computed(route: route, routes: [route] + (try alternatives(n, best: r, bestDuration: route.duration_s, o, fs: fs, bs: bs, run: run, finish: finish)))  // Alternatives.swift
+        return Computed(route: route, routes: [route] + (try alternatives(n, best: r, bestDuration: route.duration_s, o, fs: fs, bs: bs, run: run, finish: report)))  // Alternatives.swift
     }
 
     /// Name, else ref, of an edge's road; nil when it has neither. Messages never show a way id (NAV-12b): see `roadPhrase`.
@@ -581,6 +617,7 @@ public final class Engine {
                      geometry: LineString(coordinates: coords.map { [($0.lon * 1e6).rounded() / 1e6, ($0.lat * 1e6).rounded() / 1e6] }),
                      snapped_origin: C(so.point), snapped_destination: C(sd.point), maneuvers: mans, warnings: warnings,
                      speed_limits: limits, road_features: feats, edge_ids: pieces.map(\.e), start_offset_m: (a0 * g.lengthM(pieces[0].e) * 100).rounded() / 100,
-                     lane_moments: laneMoments(mans, reach: laneReach(g, mans, pieces, startIdx)), tolls: tollInfo(pieces), hard_turns: hard)
+                     lane_moments: laneMoments(mans, reach: laneReach(g, mans, pieces, startIdx)),
+                     lane_traps: laneTraps(g, mans, pieces, startIdx), tolls: tollInfo(pieces), hard_turns: hard)
     }
 }

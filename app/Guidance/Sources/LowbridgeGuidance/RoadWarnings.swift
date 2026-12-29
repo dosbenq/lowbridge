@@ -1,12 +1,13 @@
 import Foundation
 import LowbridgeEngine
 
-/// Upcoming road warnings (LB-041): stops, signals, rail crossings, school zones, hazards, legal speed cameras and the
-/// vehicle's limits, read from the route (route.md `road_features`, `speed_limits` and `warnings`). Pure functions of
+/// Upcoming road warnings (LB-041): stops, signals, rail crossings, school zones, hazards, legal speed cameras, drops in
+/// the posted limit, the driver's own police spots (SlowDownSpots.swift) and the vehicle's limits, read from the route (route.md `road_features`, `speed_limits` and `warnings`). Pure functions of
 /// plain values; the app's chip and the spoken alerts only show or say what these return.
 public struct RoadWarning: Equatable, Identifiable {
     public enum Kind: String, CaseIterable {
         case stop, giveWay, signals, railCrossing, calming, hazard, speedCamera, schoolZone
+        case speedDrop, policeSeen
         case height, width, length, weight, axleLoad
         case curve  // free drive (LB-046): a bend the car takes faster than its advisory speed; `value` is that speed (m/s), `detail` the side
         public var isLimit: Bool { [.height, .width, .length, .weight, .axleLoad].contains(self) }
@@ -26,6 +27,11 @@ public struct RoadWarning: Equatable, Identifiable {
     public var vehicleValue: Double? // the profile's matching dimension
     public var emphasis = Emphasis.normal
     public var road = ""             // avoided limits: the road the route went around
+    public var limit: Int?           // the posted limit at a slow-down spot, as posted; nil where unknown
+    public var limitUnit: String?
+    public var reportedAt: Date?     // police spot: the driver's latest report there
+    public var times = 0             // police spot: how many of their reports
+    public var otherSide = false     // police spot: across the road
     public var key: String?          // free drive: where it is on the ground, when `location` is not known (a curve, a limit)
     public var id: String { "\(kind.rawValue)@\(Int(at_m.rounded()))" }
     /// Where on the ground: survives a reroute, so a warning is spoken once per place.
@@ -41,10 +47,12 @@ public enum RoadWarnings {
     public static let avoidedNear_m = 300.0
     /// Features of one kind closer than this are one warning (signals mapped on both carriageways of a junction).
     public static let mergeWithin_m = 40.0
+    /// Wider for cameras: the map and an official list place one camera some way apart.
+    public static let sameCamera_m = 120.0
 
     /// Every warning on `route`, in route order. `cameras`: speed cameras allowed and wanted here (`SpeedCameraAlerts.enabled`).
     /// `vehicle`: the profile sent with the request (nil for a car, which gets no limits from the engine either).
-    public static func all(route: Route, vehicle: Vehicle?, cameras: Bool) -> [RoadWarning] {
+    public static func all(route: Route, vehicle: Vehicle?, cameras: Bool, police: [PoliceSpot] = [], listed: [ListedCamera] = []) -> [RoadWarning] {
         var out: [RoadWarning] = []
         for f in route.road_features ?? [] {
             guard let kind = kind(f.type), kind != .speedCamera || cameras else { continue }
@@ -75,10 +83,20 @@ public enum RoadWarnings {
             a.detail = w.message.components(separatedBy: ": ").dropFirst().joined(separator: ": ")
             out.append(a)
         }
+        let limits = route.speed_limits ?? []
+        out += SlowDown.drops(limits, line: line) + SlowDown.police(police, line: line)
+        if cameras { out += CameraList.along(listed, line: line) }
+        for i in out.indices where out[i].kind.isEnforcement {
+            if let l = SlowDown.limit(at: out[i].at_m, limits) ?? SlowDown.taggedLimit(out[i].detail) { out[i].limit = l.0; out[i].limitUnit = l.1 }
+        }
         out.sort { $0.at_m < $1.at_m }
         var merged: [RoadWarning] = []
         for w in out {
-            if !w.kind.isLimit, merged.contains(where: { $0.kind == w.kind && w.at_m - $0.at_m < mergeWithin_m }) { continue }
+            let within = w.kind == .speedCamera ? sameCamera_m : mergeWithin_m
+            if !w.kind.isLimit, let i = merged.lastIndex(where: { $0.kind == w.kind && w.at_m - $0.at_m < within }) {
+                if merged[i].limit == nil { merged[i].limit = w.limit; merged[i].limitUnit = w.limitUnit }
+                continue
+            }
             merged.append(w)
         }
         return merged
@@ -186,7 +204,8 @@ public enum RoadWarnings {
         /// Lane stage: the other warnings due now, held until the maneuver is done. A tight vehicle limit is never held (LB-087).
         public var held: [RoadWarning] = []
         public var laneStage = false
-        /// Lane stage (LB-087): a tight vehicle limit (low clearance, weight, width...) interrupts the lane stage. It is `chip`,
+        /// Lane stage (LB-087): a tight vehicle limit (low clearance, weight, width...), or else a camera or police spot
+        /// before the maneuver, interrupts the lane stage. It is `chip`,
         /// to be drawn compact (one line) so it takes the slot under the maneuver card while the card's lane cue stays in view.
         public var compact: Bool { laneStage && chip != nil }
         /// Everything in view that may be spoken, nearest first: what the chip could show (a rail crossing just past a
@@ -211,15 +230,19 @@ public enum RoadWarnings {
             // LB-087: a tight vehicle limit is not held (nor spoken late): it takes the slot and may be spoken, never over a turn prompt.
             // Avoided limits, and limits the vehicle clears comfortably, wait with the rest.
             let tight = due.first { $0.kind.isLimit && $0.emphasis == .tight }
-            s.held = due.filter { $0 != tight && (!$0.kind.isLaneMarker || $0.at_m > end) }
-            if let tight {
-                s.chip = tight; s.distance_m = max(tight.at_m - t, 0); s.inView = [tight]
+            // A camera or police spot before the maneuver would be passed while it waited, so it comes through too, as one line.
+            let spot = tight ?? due.first { $0.kind.isEnforcement && $0.at_m <= end }
+            s.held = due.filter { $0 != spot && (!$0.kind.isLaneMarker || $0.at_m > end) }
+            if let spot {
+                s.chip = spot; s.distance_m = max(spot.at_m - t, 0); s.inView = [spot]
             }
             return s
         }
         s.inView = due
-        // A tight or avoided limit comes first (it is why this vehicle is on this road); else the nearest.
-        let pick = due.first { $0.emphasis != .normal } ?? due.first
+        // A tight or avoided limit comes first (it is why this vehicle is on this road); else the nearest, except that a camera
+        // or police spot outranks a nearer stop sign or signal.
+        var pick = due.first { $0.emphasis != .normal } ?? due.first
+        if pick?.emphasis == .normal, pick?.kind.isMinorSign == true { pick = due.first { $0.kind.isEnforcement } ?? pick }
         s.chip = pick
         s.distance_m = pick.map { max($0.at_m - t, 0) } ?? 0
         return s

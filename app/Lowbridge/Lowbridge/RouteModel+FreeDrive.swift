@@ -10,10 +10,12 @@ import UIKit
 
 /// Free drive (LB-046): the horizon without a route, and the speed badge. Split out of Routing.swift (NAV-16); no behaviour change.
 extension RouteModel {
-    func publishBadge(_ loc: CLLocation, graph g: Graph, ahead window: AheadGuidance? = nil) {
-        let l = (window ?? ahead)?.state.speedLimit, country = g.metadata["country"] as? String ?? "US"
+    /// The speed comes from the fix alone; the limit from the horizon, when there is a road graph under the car (`g`).
+    /// A dead-reckoned estimate carries the last speed, which is not a measurement: it is not shown.
+    func publishBadge(_ loc: CLLocation, graph g: Graph?, ahead window: AheadGuidance? = nil) {
+        let l = g == nil ? nil : (window ?? ahead)?.state.speedLimit, country = g?.metadata["country"] as? String ?? self.country
         let b = SpeedBadge.make(value: l?.value, unit: l?.unit, conditional: l?.conditional ?? false, country: country,
-                                speed_mps: loc.speed, margin: SpeedBadge.margin, inferred: l?.inferred ?? false)
+                                speed_mps: positioning.approximate ? nil : loc.speed, margin: SpeedBadge.margin, inferred: l?.inferred ?? false)
         if b != speedBadge { speedBadge = b }  // published on change only: no redraw for a fix that shows the same
     }
 
@@ -32,23 +34,27 @@ extension RouteModel {
         if freeTrigger.active != freeDrive { freeTrigger.active ? beginFreeDrive() : endFreeDrive(routeStarted: false) }
         guard freeDrive else { return }
         let gps = GPSFix(loc)
-        guard let src = freeSource(gps) else { return }
+        guard let src = freeSource(gps) else { publishBadge(loc, graph: nil); return }  // no road data: the speed alone
         let g = src.graph, road = src.road, a = src.ahead
         if !positioning.approximate, let r = road { positioning.lastRoad = (r, src.matcher) }
         a.update(route: nil, routeID: Self.freeRouteID, vehicle: vehicle.request, fix: gps, road: road,
                  history: src.matcher === matcher ? DrivingHistoryStore.shared.history : nil)  // the learned turns are keyed to the region graph
         publishBadge(loc, graph: g, ahead: a)  // NAV-17: the window's own horizon when the cells answer
         let country = g.metadata["country"] as? String ?? "US", v = speed ?? -1
+        let police = PoliceReportStore.shared.spots(country: country), here = GeoPoint(loc.coordinate), course = loc.course >= 0 ? loc.course : nil
         let sel = FreeDriveAlerts.selection(a.state, speed_mps: v, vehicle: vehicle.request,
-                                            cameras: SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting))
+                                            cameras: SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting),
+                                            police: police, here: here, course: course, listed: CameraList.bundled)
         let alert = sel.chip.map { FreeDriveAlert(warning: $0, distance_m: ($0.at_m / 5).rounded() * 5) }
         let all = FreeDriveAlerts.warnings(a.state, speed_mps: v >= 0 ? v : a.state.speedLimit?.limit_mps ?? 0, vehicle: vehicle.request,
-                                           cameras: SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting))
+                                           cameras: SpeedCameraAlerts.enabled(country: country, setting: RoadWarningSettings.cameraSetting),
+                                           police: police, here: here, course: course, listed: CameraList.bundled)
         let signs = MapSigns.visible(all, traveled_m: 0, laneStage: false)  // LB-099
         if signs.map(\.id) != freeSigns.map(\.id) { freeSigns = signs }
         freeSignal = MapSigns.nextSignal(all, traveled_m: 0, laneStage: false, chip: sel.chip).map { ($0.warning, ($0.distance_m / 5).rounded() * 5) }
         if alert != freeAlert { freeAlert = alert }  // the distance moves in steps of 5 m: a fix that shows the same draws nothing
-        voice.announceFree(sel, speed_mps: v >= 0 ? v : a.state.speedLimit?.limit_mps ?? 0, enabled: RoadWarningSettings.spoken, metric: !RoadWarningSettings.imperial(country))
+        voice.announceFree(sel, speed_mps: v >= 0 ? v : a.state.speedLimit?.limit_mps ?? 0, measured_mps: v >= 0 ? v : nil, enabled: RoadWarningSettings.spoken, metric: !RoadWarningSettings.imperial(country))
+        BreakReminder.shared.freeDrive(self, warnings: sel, speed_mps: max(v, 0))
     }
 
     /// NAV-17: the matcher under the car in free drive: the region graph's while it has a road for the fix, else the cell window's
@@ -70,7 +76,10 @@ extension RouteModel {
     }
 
     /// The approximate-position state changed (dead reckoning began or ended).
-    func positionChanged() { approximatePosition = positioning.approximate ? positioning.estimate : nil }
+    func positionChanged() {
+        approximatePosition = positioning.approximate ? positioning.estimate : nil
+        if positioning.approximate { speedBadge = speedBadge?.withoutSpeed() }  // even where there is nothing to estimate along
+    }
 
     /// Main-thread cost of one free-drive fix (match, horizon, chip, voice), logged every 30 fixes: `FREE_DRIVE_COST`.
     func logFreeCost(_ ms: Double) {

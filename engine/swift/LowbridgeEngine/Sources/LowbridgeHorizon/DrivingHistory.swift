@@ -1,13 +1,8 @@
 // Learned path probabilities (LB-048): what the driver actually did at each junction, kept on the device only.
 //
-// Pure logic (Foundation only). A junction choice is keyed by OSM ids, so it survives a graph rebuild (edge and node
-// ids do not):
-//   context  "<osm node id>/<incoming way id>/<arrival sector>"   where the car arrives
-//   choice   "<outgoing way id>/<departure sector>"               which way it left
-// A sector is the edge's compass bearing at the node in 45 degree steps (0 = north, 1 = north-east, ...). The way ids
-// alone cannot tell a left from a right turn onto a through road (both edges of that road carry the same way id), nor
-// the two directions of an approach, so the sector is the direction part of the key. Counts only: no times, no
-// positions, no trip sequences.
+// Pure logic (Foundation only). A junction choice is keyed by OSM ids, so it survives a graph rebuild and means the same
+// on a join of cells (edge and node ids do not). The keys are made in LowbridgeEngine/JunctionKeys.swift. Counts only:
+// no times, no positions, no trip sequences.
 import Foundation
 import LowbridgeEngine
 
@@ -38,6 +33,15 @@ public struct DrivingHistory: Codable, Equatable {
 
     /// Counts of the choices taken at `context`; nil when none.
     public func counts(context: String) -> [String: Double]? { contexts[context]?.n }
+
+    /// Junction context -> the way usually taken there, for every junction taken that way at least `minVisits` times and in at
+    /// least `minShare` of the visits (`RouteOptions.usual`).
+    public func usualWays(minVisits: Double = 4, minShare: Double = 0.7) -> [String: String] {
+        contexts.compactMapValues { c in
+            guard let top = c.n.max(by: { $0.value < $1.value }), top.value >= minVisits, top.value >= minShare * c.n.values.reduce(0, +) else { return nil }
+            return top.key
+        }
+    }
 
     public mutating func record(_ c: JunctionChoice) {
         clock += 1
@@ -76,15 +80,6 @@ public enum PathBlend {
 }
 
 extension Graph {
-    /// Compass sector (0 = north, 45 degree steps clockwise) of a bearing in degrees.
-    static func historySector(_ deg: Double) -> Int { Int(((deg + 22.5).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) / 45) }
-
-    /// Context of arriving over edge a; nil when the graph has no OSM node ids.
-    public func historyContext(_ a: Int) -> String? {
-        nodeOsmId(target(a)).map { "\($0)/\(wayId(a))/\(Self.historySector(bearing(shape(a), end: true)))" }
-    }
-    /// Choice of leaving over edge b.
-    public func historyChoice(_ b: Int) -> String { "\(wayId(b))/\(Self.historySector(bearing(shape(b), end: false)))" }
     /// The crossing a -> b, when b leaves the end of a and the node is a junction (two ways forward besides the U-turn).
     public func junctionChoice(from a: Int, to b: Int) -> JunctionChoice? {
         let tw = twin(a)
@@ -97,11 +92,13 @@ extension Graph {
 /// exactly one edge joins the two; any other jump (a tunnel, a lost match) records nothing.
 public struct JunctionRecorder {
     public private(set) var last: Int?
+    private weak var graph: Graph?  // edge ids mean nothing on another graph (a new join of cells); weak, so it is not kept alive
     public init() {}
-    public mutating func reset() { last = nil }
+    public mutating func reset() { last = nil; graph = nil }
 
     /// Feed the matched edge of each fix (nil: no match). Returns the choices to record.
     public mutating func observe(edge: Int?, graph g: Graph) -> [JunctionChoice] {
+        if g !== graph { last = nil; graph = g }
         guard let e = edge, e >= 0, e < g.edgeCount else { last = nil; return [] }
         defer { last = e }
         guard let a = last, a != e else { return [] }

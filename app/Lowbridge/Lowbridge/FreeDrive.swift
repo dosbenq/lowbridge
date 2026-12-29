@@ -23,9 +23,12 @@ struct FreeDriveChip: View {
     var model: RouteModel
     var body: some View {
         if let a = model.freeAlert {
-            RoadWarningChip(warning: a.warning, distance_m: a.distance_m, country: model.country)
-                .transition(.opacity)
-                .accessibilityIdentifier("free-drive-chip")
+            Group {
+                if a.warning.kind.isSlowDown { SlowDownRow(warning: a.warning, distance_m: a.distance_m, model: model) }
+                else { RoadWarningChip(warning: a.warning, distance_m: a.distance_m, country: model.country) }
+            }
+            .transition(.opacity)
+            .accessibilityIdentifier("free-drive-chip")
         }
     }
 }
@@ -61,7 +64,7 @@ struct FreeDriveButton: View {
     }
 }
 
-/// About > Free drive.
+/// Settings > Free drive.
 struct FreeDriveSettingsSection: View {
     @AppStorage(FreeDriveSettings.autoKey) private var auto = true
     var body: some View {

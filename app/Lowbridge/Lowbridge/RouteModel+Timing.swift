@@ -31,12 +31,14 @@ extension RouteModel {
         let ov = DepartureOverride.shared
         let now = Date()
         var latest = first
+        var usualPair: [Route]?  // a usual way keeps the fastest beside it
         let cancel = RouteService.Cancel()
         let outcome = await ArriveByRefiner.refine(override: ov, generation: gen, deadline: deadline, stops: via.count, firstDuration: first.duration_s, now: now,
                                                    isCurrent: { mine == self.seq }) { dep in
             let resp = await self.routeOnCurrent(o, d, via: via, traffic: nil, cancel: cancel)
             guard mine == self.seq, let r = resp?.route else { return nil }
             latest = r
+            usualPair = r.usual != nil ? resp?.routes : nil
             return r.duration_s
         }
         switch outcome {
@@ -48,7 +50,7 @@ extension RouteModel {
             timingNote = Self.arriveNote(arrival: deadline, departure: res.departure, duration: res.duration_s + stopS, now: now)
             print("ROUTE_ARRIVE_BY", "passes=\(res.passes) converged=\(res.converged) late_s=\(Int(res.late_s)) duration_s=\(Int(res.duration_s))")
             if latest.duration_s != first.duration_s || latest.distance_m != first.distance_m {
-                routes = [latest]; selected = 0
+                routes = usualPair ?? [latest]; selected = 0
                 setRoute(latest)
             }
             return latest

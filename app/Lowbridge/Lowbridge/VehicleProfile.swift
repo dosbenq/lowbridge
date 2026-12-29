@@ -75,8 +75,18 @@ struct VehicleProfile: Codable, Equatable {
 /// treats them as strong preferences and warns when a route still uses one.
 struct AvoidOptions: Codable, Equatable {
     var tolls = false, highways = false, ferries = false
-    var any: Bool { tolls || highways || ferries }
-    var request: RouteOptions? { any ? RouteOptions(avoid_tolls: tolls, avoid_highways: highways, avoid_ferries: ferries) : nil }
+    var lefts: Bool?  // "Avoid hard lefts"; optional so a choice saved before there was one still loads
+    var hardLefts: Bool {
+        get { lefts == true }
+        set { lefts = newValue ? true : nil }
+    }
+    var any: Bool { tolls || highways || ferries || hardLefts }
+    var request: RouteOptions? {
+        guard any else { return nil }
+        var o = RouteOptions(avoid_tolls: tolls, avoid_highways: highways, avoid_ferries: ferries)
+        o.no_hard_lefts = lefts  // goes with every request, so a reroute keeps to it too
+        return o
+    }
     static func load() -> AvoidOptions {
         UserDefaults.standard.string(forKey: "avoid").flatMap { try? JSONDecoder().decode(Self.self, from: Data($0.utf8)) } ?? AvoidOptions()
     }

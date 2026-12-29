@@ -56,7 +56,11 @@ final class LaneMomentTests: XCTestCase {
         XCTAssertEqual(far[1].lane_guidance!.lanes.map(\.preferred), [false, false, true, true])
         var nodata = backToBack(); nodata[2].lane_guidance = nil
         applyLaneLookahead(&nodata)
-        XCTAssertEqual(nodata[1].lane_guidance!.lanes.map(\.preferred), [false, false, true, true])
+        // 1.17: with no lanes on the fork, the side it takes still picks the lane when it comes this soon
+        XCTAssertEqual(nodata[1].lane_guidance!.lanes.map(\.preferred), [false, false, true, false])
+        var later = backToBack(); later[2].lane_guidance = nil; later[1].distance_m = 500
+        applyLaneLookahead(&later)
+        XCTAssertEqual(later[1].lane_guidance!.lanes.map(\.preferred), [false, false, true, true])
         XCTAssertEqual(laneMoments(nodata).count, 1, "a maneuver with no lane data has no moment")
     }
 

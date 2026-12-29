@@ -10,7 +10,7 @@ let package = Package(
     ],
     targets: [
         // Optimised in Debug too, like the engine (#182): decoding and searching at -Onone is many times slower.
-        .target(name: "LowbridgeWalk", swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
+        .target(name: "LowbridgeWalk", resources: [.copy("curbs.bin"), .copy("lots.bin")], swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         .executableTarget(name: "lowbridge-walk", dependencies: ["LowbridgeWalk"]),
         .testTarget(name: "LowbridgeWalkTests", dependencies: ["LowbridgeWalk"]),
     ]

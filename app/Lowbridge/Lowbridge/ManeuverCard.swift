@@ -3,46 +3,128 @@ import LowbridgeGuidance
 import SwiftUI
 
 /// The header of the driving screen (LB-072, redrawn for the Inlay design): a dark navy panel at the top with the upcoming
-/// maneuver, the distance to it and the road; under a divider the lane line, "Then" and the lane heads-up; at its foot the amber
-/// "Look for" line. Under the header stays one thing at most: a picture card, a lane move or a road warning (LB-041).
+/// maneuver, the distance to it and the road; under a divider the lane line, the lane heads-up and "Then", the turn after it, which is
+/// there all the way (NextTurns); at its foot the amber "Look for" line. A tap says both turns again. Under the header stands one card, and at
+/// most one slim warning line under it (`DriveSlot`). Once the car has left the route the old turn goes: the header says so until there is a new one.
 /// Updates on every fix from `RouteModel.progress`.
 struct ManeuverCard: View {
     var model: RouteModel
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let lost = model.lostRoute && !model.arrivalSession.latched, ahead = self.ahead
         VStack(spacing: 8) {
-            header.padding(.horizontal, scheme == .dark ? 0 : 8)
-            VStack(spacing: 8) { secondary }.padding(.horizontal, 12)
+            Group {
+                if lost { lostHeader } else { header(ahead) }
+            }
+            .padding(.horizontal, scheme == .dark ? 0 : 8)
+            VStack(spacing: 8) { secondary(lost: lost, ahead: ahead) }.padding(.horizontal, 12)
         }
     }
 
-    /// One thing under the header, the most urgent: a truck that will not fit comes on top of anything; then where a coached driver
-    /// should look, the lane move, what to do next (coached), the road warning, the next light.
-    @ViewBuilder private var secondary: some View {
-        let warning = model.roadWarnings.flatMap { s in s.chip.map { (chip: $0, selection: s) } }
+    /// The turn the header shows, and what is to be looked for there.
+    private struct Ahead {
+        var route: Route, progress: GuidanceProgress, next: NextTurns
+        var arrived: Bool
+        var near: String?  // the words for any driver: the turn or exit is close
+        var look: String?  // the "Look for" line, when it is shown
+    }
+
+    private var ahead: Ahead? {
+        guard let r = model.route, let p = model.progress,
+              let next = NextTurns.of(r.maneuvers, step: p.step, toStep_m: p.toStep_m, endIsDestination: !model.routeIsPartial) else { return nil }
+        let arrived = (p.arrived || model.arrivalSession.latched) && !model.routeIsPartial  // NAV-24: stays once reached; NAV-1b: the end of a first stretch is not the end of the trip
+        let near = nearLook(r, p: p, next: next, arrived: arrived)
+        return Ahead(route: r, progress: p, next: next, arrived: arrived, near: near, look: lookFor(near, r.maneuvers[next.index]))
+    }
+
+    private typealias UpWarning = (chip: RoadWarning, selection: RoadWarnings.Selection)
+
+    private var warning: UpWarning? {
+        model.roadWarnings.flatMap { s in s.chip.map { (chip: $0, selection: s) } }
+    }
+
+    /// Everything that has something to say under the header now; `DriveSlot` picks.
+    private func wanted(_ warning: UpWarning?, vehicle: Bool) -> Set<DriveSlot.Card> {
+        var w: Set<DriveSlot.Card> = []
+        if model.startCard != nil { w.insert(.setOff) }
+        if let c = coachCard { if case .checks = c { w.insert(.checks) } else { w.insert(.coach) } }
+        if model.lanesToMove != nil { w.insert(.moveLanes) }
+        if let chip = warning?.chip, !vehicle { w.insert(chip.kind.isSlowDown ? .slowDown : chip.kind == .signals ? .signal : .warning) }
+        if warning == nil && model.signalAhead != nil { w.insert(.signal) }
+        if model.fasterRoute != nil { w.insert(.fasterRoute) }
+        if WeatherAhead.shared.driving(model) != nil { w.insert(.weather) }
+        return w
+    }
+
+    private func slot(_ ahead: Ahead?, warning: UpWarning?, vehicle: Bool, lost: Bool) -> DriveSlot.Shown {
+        DriveSlot.pick(wanted(warning, vehicle: vehicle), toTurn_m: ahead?.next.toTurn_m ?? .infinity, speed_mps: model.speechSpeed ?? 0,
+                       lookUp: ahead?.look != nil, offRoute: lost, warningStays: warning?.chip.kind.staysWithCards == true)
+    }
+
+    /// Under the header: a truck that will not fit comes on top of anything; then one card, and under it at most the warning
+    /// that card would hide (`DriveSlot`).
+    @ViewBuilder private func secondary(lost: Bool, ahead: Ahead?) -> some View {
+        let warning = self.warning
         let vehicle = warning.map { $0.chip.emphasis == .tight || $0.chip.emphasis == .exceeded } == true
+        let shown = slot(ahead, warning: warning, vehicle: vehicle, lost: lost)
         if vehicle { RoadWarningSlot(model: model) }
-        if let c = coachCard, case .checks = c {
-            coach(c)
-        } else if let n = model.lanesToMove {  // amber is "act now"; only with a lane the estimate is sure of
-            Label(LaneMove.phrase(n), systemImage: n > 0 ? "arrow.right.to.line" : "arrow.left.to.line")
-                .font(Theme.Text.instruction.weight(.bold)).foregroundStyle(Theme.lookInk.color)
-                .padding(.horizontal, 18).frame(minHeight: Theme.Size.minTap)
-                .background(Theme.lookFill.color, in: .capsule)
-                .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
-                .accessibilityIdentifier("move-lanes")
-        } else if let c = coachCard {
-            coach(c)
-        } else if let w = warning, !vehicle {
-            if w.chip.emphasis == .normal && !w.chip.kind.isLimit {  // a limit keeps its line about the vehicle
-                WarningRow(warning: w.chip, distance_m: w.selection.distance_m, country: model.country)
-            } else {
-                RoadWarningSlot(model: model)
-            }
-        } else if warning == nil {
-            SignalAheadPill(model: model)
+        if let c = shown.card { card(c, warning: warning) }
+        if shown.line == .weather {
+            WeatherDriveLine(model: model)
+        } else if shown.line != nil, let w = warning {
+            WarningRow(warning: w.chip, distance_m: w.selection.distance_m, country: model.country)
         }
+    }
+
+    @ViewBuilder private func card(_ kind: DriveSlot.Card, warning: UpWarning?) -> some View {
+        switch kind {
+        case .setOff:
+            if let words = model.startCard { SetOffCard(words: words) }
+        case .checks, .coach:
+            if let c = coachCard { coach(c) }
+        case .moveLanes:
+            if let n = model.lanesToMove {  // amber is "act now"; only with a lane the estimate is sure of
+                Label(LaneMove.phrase(n), systemImage: n > 0 ? "arrow.right.to.line" : "arrow.left.to.line")
+                    .font(Theme.Text.instruction.weight(.bold)).foregroundStyle(Theme.lookInk.color)
+                    .padding(.horizontal, 18).frame(minHeight: Theme.Size.minTap)
+                    .background(Theme.lookFill.color, in: .capsule)
+                    .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                    .accessibilityIdentifier("move-lanes")
+            }
+        case .slowDown:
+            if let w = warning { SlowDownRow(warning: w.chip, distance_m: w.selection.distance_m, model: model) }
+        case .warning:
+            if let w = warning {
+                if w.chip.emphasis == .normal && !w.chip.kind.isLimit {  // a limit keeps its line about the vehicle
+                    WarningRow(warning: w.chip, distance_m: w.selection.distance_m, country: model.country)
+                } else {
+                    RoadWarningSlot(model: model)
+                }
+            }
+        case .signal:
+            if let w = warning {  // a small pill: "Traffic signals: Now" across the screen read as the turn being now
+                LightAhead(warning: w.chip, distance_m: w.selection.distance_m, country: model.country)
+            } else {
+                SignalAheadPill(model: model)
+            }
+        case .fasterRoute:
+            FasterRouteCard(model: model)
+        case .weather:
+            WeatherDriveCard(model: model)
+        }
+    }
+
+    /// The "move 1 lane right" pill is what is under the header now.
+    private var movePill: Bool {
+        if let c = coachCard, case .checks = c { return false }
+        return model.lanesToMove != nil
+    }
+
+    /// A Beginner's numbered checks are up.
+    private var checking: Bool {
+        if let c = coachCard, case .checks = c { return true }
+        return false
     }
 
     /// Coached levels only, near a hard moment and just after a missed turn.
@@ -52,22 +134,22 @@ struct ManeuverCard: View {
     }
     private func coach(_ c: CoachCard) -> some View { CoachCardView(card: c, active: model.voice.player.active, country: model.country).transition(.opacity) }
 
-    @ViewBuilder private var header: some View {
-        if let r = model.route, let p = model.progress, !r.maneuvers.isEmpty {
-            let i = min(p.step, r.maneuvers.count - 1)
-            let m = r.maneuvers[i]
-            let arrived = (p.arrived || model.arrivalSession.latched) && !model.routeIsPartial  // NAV-24: stays once reached; NAV-1b: the end of a first stretch is not the end of the trip
-            let look = lookFor(r, p: p, arrived: arrived)
+    @ViewBuilder private func header(_ ahead: Ahead?) -> some View {
+        if let a = ahead {
+            let m = a.route.maneuvers[a.next.index]  // a road changing its name is not shown in place of the next turn
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    turn(m, p: p, arrived: arrived)
-                    extras(r, i: i, p: p, arrived: arrived, looking: coachCard != nil || nearLook(r, p: p, arrived: arrived) != nil)
+                    turn(m, p: a.progress, next: a.next, arrived: a.arrived)
+                    extras(a.route, p: a.progress, next: a.next, arrived: a.arrived, looking: coachCard != nil || a.near != nil)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.colorScheme, .dark)  // the header is navy day and night: what stands on it takes the dark values
-                if let look { LookForLine(text: look) }
+                if let look = a.look { LookForLine(text: look) }
             }
             .background { HeaderShape() }
+            .contentShape(Rectangle())
+            .onTapGesture { model.sayAgain() }
+            .accessibilityAction(named: "Say the next turns again") { model.sayAgain() }
         } else {
             Label("Waiting for your location…", systemImage: "location").font(Theme.Text.instruction)
                 .foregroundStyle(Theme.driveHeaderInk.color).padding(.horizontal, 20).padding(.vertical, 18)
@@ -76,22 +158,44 @@ struct ManeuverCard: View {
         }
     }
 
+    /// Off the route: no arrow or distance from the old one.
+    private var lostHeader: some View {
+        let new = model.voice.settings.level == .beginner ? "Finding a new way" : "Finding a new route"
+        return HStack(spacing: 16) {
+            Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 44, weight: .semibold)).frame(width: 66)
+                .foregroundStyle(Theme.driveGlow.color).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.rerouting ? new : "Off the route").font(Theme.Text.turnRoad)
+                if !model.rerouting { Text("Head back to the line on the map.").font(Theme.Text.cue) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 14)
+        .foregroundStyle(Theme.driveHeaderInk.color)
+        .environment(\.colorScheme, .dark)
+        .background { HeaderShape() }
+        .accessibilityElement(children: .combine).accessibilityIdentifier("lost-route")
+    }
+
     /// The "Look for" line (app/Guidance `LookLine`): for a driver with no picture card up, near the turn or exit. Not for a Beginner,
     /// who gets a card at every such place, and only where traffic keeps to the right (the words assume it).
-    private func lookFor(_ r: Route, p: GuidanceProgress, arrived: Bool) -> String? {
-        model.voice.settings.level == .beginner || coachCard != nil ? nil : nearLook(r, p: p, arrived: arrived)
+    private func lookFor(_ near: String?, _ m: Maneuver) -> String? {
+        // at a numbered exit the line only said to look for the sign that the green badge already shows
+        if m.type == "off_ramp" && !m.exit_ref.isEmpty { return nil }
+        return model.voice.settings.level == .beginner || coachCard != nil ? nil : near
     }
 
     /// The same words for any driver: not nil means the turn or exit is close, and the road ahead needs the room.
-    private func nearLook(_ r: Route, p: GuidanceProgress, arrived: Bool) -> String? {
-        guard !arrived, p.stopArrival == nil, p.toStep_m <= LookLine.exitWithin_m, !model.rerouting,
+    private func nearLook(_ r: Route, p: GuidanceProgress, next: NextTurns, arrived: Bool) -> String? {
+        guard !arrived, p.stopArrival == nil, next.toTurn_m <= LookLine.exitWithin_m,
               RoadWarningSettings.usStyle(model.country) else { return nil }
-        return LookLine.text(moments: DriveMoment.all(maneuvers: r.maneuvers, warnings: model.roadWarningList), step: p.step, toStep_m: p.toStep_m,
-                             crosswalk: model.crosswalkID == "\(model.routeID)-\(p.step)")
+        return LookLine.text(moments: DriveMoment.all(maneuvers: r.maneuvers, warnings: model.roadWarningList), step: next.index, toStep_m: next.toTurn_m,
+                             crosswalk: model.crosswalkID == "\(model.routeID)-\(next.index)")
     }
 
     /// The arrow, then the distance (and the exit's sign) over the instruction, with the road name large and only once.
-    private func turn(_ m: Maneuver, p: GuidanceProgress, arrived: Bool) -> some View {
+    private func turn(_ m: Maneuver, p: GuidanceProgress, next: NextTurns, arrived: Bool) -> some View {
         HStack(alignment: .center, spacing: 16) {
             Image(systemName: arrived || p.stopArrival != nil ? "flag.checkered" : m.symbol)
                 .font(.system(size: 52, weight: .semibold)).frame(width: 66)
@@ -101,8 +205,8 @@ struct ManeuverCard: View {
                 HStack(alignment: .center, spacing: 12) {
                     if arrived { Text("You have arrived").font(Theme.Text.distance).lineLimit(1).minimumScaleFactor(0.6) }
                     else if let s = p.stopArrival { Text("Stop \(s)").font(Theme.Text.turnDistance).lineLimit(1).minimumScaleFactor(0.6) }
-                    else { distance(p.toStep_m) }
-                    if !arrived, p.stopArrival == nil, let exit = exitRef(m, step: p.step) { ExitBadge(ref: exit) }
+                    else { distance(next.toTurn_m) }
+                    if !arrived, p.stopArrival == nil, let exit = exitRef(m, step: next.index) { ExitBadge(ref: exit) }
                 }
                 if !arrived {
                     if p.stopArrival == nil { instruction(m) } else { Text(VoicePrompt.arrivalLine(m.instruction)).font(Theme.Text.instruction).fixedSize(horizontal: false, vertical: true) }
@@ -125,6 +229,7 @@ struct ManeuverCard: View {
         let unit = parts.count > 1 ? " " + parts[1] : ""
         return (Text(parts.first.map(String.init) ?? "").font(Theme.Text.turnDistance) + Text(unit).font(Theme.Text.turnUnit))
             .lineLimit(1).minimumScaleFactor(0.6)
+            .fixedSize(horizontal: false, vertical: true)  // a tall card under the header must not shrink the distance
     }
 
     /// "Turn right onto" small, the road's shields and "West Main Street" large. An instruction that does not name the road keeps its own words,
@@ -166,44 +271,59 @@ struct ManeuverCard: View {
         return model.laneMoments.first { $0.kind == "exit" && $0.maneuver_index == step && !$0.exit_ref.isEmpty }?.exit_ref
     }
 
-    /// The lane line (map lane data, LB-029), "Then" with the following turn, the lane heads-up and the rerouting line, when there are any.
-    @ViewBuilder private func extras(_ r: Route, i: Int, p: GuidanceProgress, arrived: Bool, looking: Bool) -> some View {
-        let m = r.maneuvers[i]
-        let lanes = !arrived && p.toStep_m <= LaneStrip.showWithin_m ? m.lane_guidance : nil
-        let after: Maneuver? = !arrived && p.stopArrival == nil && !model.rerouting && i + 1 < r.maneuvers.count
-            && r.maneuvers[i + 1].distance_before_m <= Self.thenWithin_m ? r.maneuvers[i + 1] : nil
+    /// The lane line (map lane data, LB-029), the lane heads-up and "Then" with the following turn, when there are any.
+    @ViewBuilder private func extras(_ r: Route, p: GuidanceProgress, next: NextTurns, arrived: Bool, looking: Bool) -> some View {
+        let i = next.index, m = r.maneuvers[i]
+        let lane = arrived ? nil : model.laneCue  // the one thing about lanes to show now (app/Guidance `LaneCue`)
+        // With a Beginner's checks up, the turn after this one waits unless it comes right after.
+        let after = !arrived && p.stopArrival == nil ? next.then.flatMap { checking && !$0.close ? nil : $0 } : nil
         let heads = arrived ? nil : model.laneHeadsUp
-        let phrase = lanes.flatMap { LaneRow.phrase($0, type: m.type, modifier: m.modifier) }
+        let phrase = lane.flatMap { $0.warns || $0.cells.isEmpty ? nil : $0.words }  // words about the lanes of this very turn
         // One lane prompt: the "move lanes" pill under the header, or the lane line's own words about this same maneuver, replaces
         // "Exit 4A uses the right lane". Arrows without words, or a moment at a later maneuver, keep it.
         // Close to the turn or exit, or with a picture card up, the road ahead needs the room: a heads-up about a place well past it waits.
-        let headsRow = heads.map { h in h.inStage ? model.lanesToMove == nil && !(phrase != nil && h.moment.maneuver_index == p.step)
-            : !(looking && h.moment.maneuver_index != p.step && h.distance_m - p.toStep_m > Self.thenWithin_m) } ?? false
-        if lanes != nil || after != nil || headsRow || model.rerouting {
+        // While a lane to get out of is up, nothing else about lanes: "right lane from 0.5 mi" beside it would read as its opposite.
+        let momentRow = heads.map { h in h.inStage ? model.lanesToMove == nil && !(phrase != nil && h.moment.maneuver_index == i)
+            : !(looking && h.moment.maneuver_index != i && h.distance_m - next.toTurn_m > NextTurns.closeWithin_m) } ?? false
+        let headsRow = momentRow && lane?.warns != true
+        if lane != nil || after != nil || headsRow {
             VStack(alignment: .leading, spacing: 8) {
                 Rectangle().fill(Theme.driveHeaderInk.color.opacity(0.15)).frame(height: 1)
-                if let g = lanes { HeaderLanes(guidance: g, phrase: phrase) }
+                if let c = lane { LaneCueRow(cue: movePill ? Self.arrowsOnly(c) : c) }
                 if headsRow, let h = heads {
-                    if h.inStage { LaneNowRow(heads: h) } else { LaneHeadsUpRow(heads: h, isCardManeuver: h.moment.maneuver_index == p.step) }
+                    if h.inStage { LaneNowRow(heads: h) } else { LaneHeadsUpRow(heads: h, isCardManeuver: h.moment.maneuver_index == i) }
                 }
-                if let n = after { then(n) }
-                if model.rerouting { Label(model.voice.settings.level == .beginner ? "Finding a new way…" : "Rerouting…", systemImage: "arrow.triangle.2.circlepath").font(Theme.Text.cue).foregroundStyle(Theme.driveHeaderInk.color) }
+                if let t = after { then(t, r.maneuvers[t.index]) }
             }
             .padding(.horizontal, 18).padding(.bottom, 10)
         }
     }
 
-    private static let thenWithin_m = 400.0
+    /// The lane line without its words, for when the "move lanes" pill under the header says what to do: "Keep right" over
+    /// "Move 1 lane right" was two instructions for one move. A lane to get out of keeps its words.
+    private static func arrowsOnly(_ cue: LaneCue) -> LaneCue {
+        guard !cue.warns, !cue.cells.isEmpty else { return cue }
+        var c = cue
+        c.words = nil
+        return c
+    }
 
-    private func then(_ n: Maneuver) -> some View {
-        HStack(spacing: 8) {
-            Text("Then")
-            Image(systemName: n.symbol)
+    /// "Then ↰ Left on Oak Street · 0.6 mi later": violet when it comes so soon that both turns have to be planned together, quiet
+    /// when there is time.
+    private func then(_ t: NextTurns.Then, _ n: Maneuver) -> some View {
+        let gap = t.rightAway ? "right after" : "\(RoutePanel.distance(t.gap_m)) later"
+        let fill = t.close ? Theme.thenFill.color : Color.white.opacity(0.1)
+        return HStack(spacing: 8) {
+            Text("Then").fontWeight(.bold).lineLimit(1).fixedSize()  // never gives up room: a long road name squeezed it to "T…"
+            Image(systemName: n.symbol).frame(width: 24)
+            Text(t.words).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true).layoutPriority(1)  // a long name takes a second line
+            Spacer(minLength: 0)
+            Text(gap).font(Theme.Text.thenGap).monospacedDigit().lineLimit(1).fixedSize().opacity(0.85)
         }
         .font(Theme.Text.cue).foregroundStyle(.white)
-        .padding(.horizontal, 12).frame(minHeight: 34)
-        .background(Theme.thenFill.color, in: .capsule)
-        .accessibilityElement(children: .ignore).accessibilityLabel("Then \(n.instruction)")
+        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 38)
+        .background(fill, in: .rect(cornerRadius: 12))
+        .accessibilityElement(children: .ignore).accessibilityLabel("Then \(n.instruction), \(gap)").accessibilityIdentifier("then-turn")
     }
 }
 
@@ -221,44 +341,22 @@ private struct HeaderShape: View {
     }
 }
 
-/// "Right turn lane" and the lanes left to right, the ones to use on a violet chip. The words are left out when there is nothing
-/// to choose between.
-private struct HeaderLanes: View {
-    var guidance: LaneGuidance
-    var phrase: String?
-
+/// "Start toward Ninth Street": what to look for while the way the car faces is not known (app/Guidance `SetOffWords`).
+private struct SetOffCard: View {
+    var words: SetOffWords
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { words; Spacer(minLength: 4); lanes }
-            VStack(alignment: .leading, spacing: 6) { words; lanes }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder private var words: some View {
-        if let phrase { Text(phrase).font(Theme.Text.laneWords).foregroundStyle(Theme.driveHeaderInk.color).lineLimit(1).fixedSize() }
-    }
-
-    private var lanes: some View {
-        let n = guidance.lanes.count
-        let width: CGFloat = n <= 3 ? 50 : n <= 5 ? 40 : 32
-        return HStack(spacing: 3) {
-            ForEach(Array(guidance.lanes.enumerated()), id: \.offset) { i, lane in
-                if i > 0 {
-                    Line().stroke(Theme.driveHeaderInk.color.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [3, 4])).frame(width: 2, height: 28)
-                }
-                LaneArrows(lane: lane, ink: lane.valid ? Theme.driveHeader.color : Theme.driveLaneIdle.color, faded: 1)
-                    .frame(width: 30, height: 34)
-                    .frame(width: width, height: 42)
-                    .background(lane.valid ? Theme.driveGlow.color : .clear, in: .rect(cornerRadius: 11))
+        HStack(spacing: 12) {
+            Image(systemName: "signpost.right").font(.title2.weight(.semibold)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(words.title).font(Theme.Text.instruction.weight(.bold))
+                if let detail = words.detail { Text(detail).font(Theme.Text.cue) }
             }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
-        .accessibilityElement()
-        .accessibilityLabel("Use lane \(ListFormatter.localizedString(byJoining: guidance.lanes.indices.filter { guidance.lanes[$0].valid }.map { "\($0 + 1)" })) of \(n)")
-    }
-
-    private struct Line: Shape {
-        func path(in r: CGRect) -> Path { Path { $0.move(to: CGPoint(x: r.midX, y: r.minY)); $0.addLine(to: CGPoint(x: r.midX, y: r.maxY)) } }
+        .padding(.horizontal, 14).padding(.vertical, 10).frame(minHeight: 46)
+        .drivePanel(radius: Theme.Size.cardRadius)
+        .accessibilityElement(children: .combine).accessibilityIdentifier("set-off")
     }
 }
 
@@ -378,6 +476,8 @@ extension Theme.Text {
     static let turnDistance = Font.system(size: 46, weight: .bold).monospacedDigit()
     static let turnUnit = Font.system(size: 28, weight: .semibold)
     static let turnRoad = Font.system(size: 25, weight: .semibold)
+    /// How much later the "Then" turn comes: smaller, so that the turn's own words keep their size.
+    static let thenGap = Font.system(size: 14, weight: .medium)
     /// "Right turn lane", and the "Look for" line.
     static let laneWords = Font.system(size: 20, weight: .semibold)
     static let look = Font.system(size: 17, weight: .medium)
