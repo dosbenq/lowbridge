@@ -42,6 +42,8 @@ KINDS = {
     ("building", "stadium"): True, ("building", "museum"): True, ("building", "train_station"): False,
 }
 FEW_NAMES = 3
+# A building this tall with its own Wikidata entry and FEW_NAMES translations is known by name whatever it is used for (Willis Tower).
+TALL_M = 150
 OTHER_NAMES = ("short_name", "alt_name", "official_name", "name:en", "loc_name", "old_name", "nickname")
 
 
@@ -52,11 +54,18 @@ def fame(tags):
     return min(9, level + ("wikipedia" in tags) + (tags.get("tourism") in ("museum", "theme_park", "zoo", "aquarium"))), n
 
 
+def metres_tall(tags):
+    m = re.match(r"\s*(\d+(?:\.\d+)?)\s*(m|$)", tags.get("height", ""))
+    return float(m.group(1)) if m else 0.0
+
+
 def landmark(tags, relation=False):
     """(kind, fame) when the tags are a well-known place with a name, else None."""
     if "name" not in tags or not ("wikidata" in tags or "wikipedia" in tags):
         return None
     kind = next(((k, v) for k, v in KINDS if tags.get(k) == v), None)
+    if kind is None and "building" in tags and "wikidata" in tags and metres_tall(tags) >= TALL_M and fame(tags)[1] >= FEW_NAMES:
+        return "building=skyscraper", fame(tags)[0]
     if kind is None:
         return None
     if kind == ("aeroway", "aerodrome") and "iata" not in tags:

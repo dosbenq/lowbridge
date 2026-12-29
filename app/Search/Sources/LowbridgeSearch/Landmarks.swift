@@ -24,14 +24,24 @@ public final class Landmarks: @unchecked Sendable {
     private static let knownRank = 80
 
     let places: [Place]
+    private let gates: [String: Int]
     private let byWord: [String: [Int32]]
     private let vocabulary: [String]
 
     /// Read when first asked for, which takes over 100 ms: ask off the main thread (`PlaceFinder` does).
-    public static let bundled: Landmarks? = Bundle.module.url(forResource: "landmarks", withExtension: "tsv")
-        .flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map(Landmarks.init(tsv:))
+    public static let bundled: Landmarks? = text("landmarks").map { Landmarks(tsv: $0, gates: text("airport-gates") ?? "") }
 
-    init(tsv: String) {
+    private static func text(_ name: String) -> String? {
+        Bundle.module.url(forResource: name, withExtension: "tsv").flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+    }
+
+    /// `gates`: how many boarding gates each airport has (airport-gates.tsv: OSM id, tab, count).
+    init(tsv: String, gates: String = "") {
+        self.gates = Dictionary(gates.split(separator: "\n").compactMap { line -> (String, Int)? in
+            let f = line.split(separator: "\t")
+            guard f.count == 2, let n = Int(f[1]) else { return nil }
+            return (String(f[0]), n)
+        }, uniquingKeysWith: { a, _ in a })
         var places: [Place] = [], byWord: [String: [Int32]] = [:]
         places.reserveCapacity(24_000); byWord.reserveCapacity(32_000)
         // Split as bytes: splitting a String looks for grapheme boundaries and takes several times longer.
@@ -155,42 +165,72 @@ public final class Landmarks: @unchecked Sendable {
         return Array(Set(lists.prefix(2).joined()))
     }
 
-    // MARK: airports
+    // MARK: "airport" and "mall"
 
-    /// The airports a driver asking for "airport" means, within 250 km, best first. Nearness decides, but a small field has to be
-    /// much nearer than an airport with flights to come first, and only the name tells them apart: the table's fame does not
-    /// (Reagan National's is 1). Military fields and seaplane bases are left to a search by name.
+    /// The airports a driver asking for "airport" means, within 250 km, best first. One with flights counts at its true distance:
+    /// that is one with boarding gates mapped, not one with a grand name. The others count as farther than they are, so a small
+    /// field has to be much nearer to come first. Past 80 km (50 miles) each further km counts three times, so that
+    /// a list does not fill with airports nobody there would drive to. Military fields and seaplane bases are left to a search by
+    /// name.
     func airports(near focus: Coordinate, limit: Int = 6) -> [SearchResult] {
         func has(_ p: Place, _ words: [String]) -> Bool { words.contains { p.name.contains($0) } }
+        /// How many times its distance an airport counts as.
+        func weight(_ p: Place) -> Double {
+            let n = gates[p.osm] ?? 0
+            if n >= 3 { return 1 }
+            if n > 0 || has(p, ["International"]) { return 2 }   // not every airport has its gates mapped
+            if has(p, ["Regional"]) { return 2.5 }
+            return p.fame < 2 || has(p, ["Municipal", "Executive", "County", "Airpark", "Air Park", "Airfield", "Memorial"]) ? 4 : 3
+        }
         var found: [(cost: Double, distance: Double, index: Int)] = []
         for (i, p) in places.enumerated() where p.kind == "aeroway=aerodrome" {
             if has(p, ["Air Force", "Army", "Naval", "Marine Corp", "Joint Base", "Space Force", "Reserve Base", "Air Base", "Seaplane"]) { continue }
             let d = SearchIndex.haversine(focus, p.location)
-            guard d <= 250_000 else { continue }
-            let major = p.fame >= 3 || has(p, ["International", "National"])
-            let small = p.fame < 2 || has(p, ["Municipal", "Executive", "County", "Airpark", "Air Park", "Airfield", "Memorial"])
-            found.append((d * (major ? 1 : small ? 3 : 1.5), d, i))
+            if d <= 250_000 { found.append((d * weight(p) + 2 * max(d - 80_000, 0), d, i)) }
         }
         var names = Set<String>()   // one field mapped twice
-        return found.sorted { ($0.cost, $0.index) < ($1.cost, $1.index) }.filter { names.insert(places[$0.index].name).inserted }.prefix(limit).map { f in
-            let p = places[f.index], rank = 60 + 4 * p.fame
-            var r = SearchResult(id: Self.idBit | f.index, kind: .poi, name: p.name, context: p.town, location: p.location, distanceM: f.distance,
-                                 score: SearchIndex.score(text: 1, near: f.distance, rank: rank), osm: p.osm)
-            r.rank = rank
+        return found.sorted { ($0.cost, $0.index) < ($1.cost, $1.index) }.filter { names.insert(places[$0.index].name).inserted }
+            .prefix(limit).map { result($0.index, distance: $0.distance) }
+    }
+
+    /// The malls widely enough known to be in this table within 40 km, nearest first: the search data has no sign that tells the
+    /// big mall of a town from a row of shops that OpenStreetMap also calls a mall.
+    func malls(near focus: Coordinate, limit: Int = 4) -> [SearchResult] {
+        let found = places.enumerated().filter { $0.element.kind == "shop=mall" }
+            .map { (distance: SearchIndex.haversine(focus, $0.element.location), index: $0.offset) }.filter { $0.distance <= 40_000 }
+        return found.sorted { ($0.distance, $0.index) < ($1.distance, $1.index) }.prefix(limit).map {
+            var r = result($0.index, distance: $0.distance)
+            r.category = "mall"
+            r.poi = PoiTags(amenity: nil, shop: "mall", cuisine: nil, brand: nil, brandWikidata: nil, tourism: nil)
             return r
         }
     }
 
-    /// `airports` first, then what the words found: not the same airport again, and not the gates, lounges and airline desks that
-    /// Overture files at one.
-    static func lead(_ airports: [SearchResult], into results: [SearchResult]) -> [SearchResult] {
-        airports + results.filter { r in
-            !airports.contains { a in
-                guard r.kind == .poi, r.id & idBit == 0 else { return r.id == a.id }
-                return r.osm == a.osm || (SearchIndex.haversine(r.location, a.location) < 3000
-                                          && (r.source == "overture" || SearchIndex.tokens(r.name) == SearchIndex.tokens(a.name)))
-            }
+    private func result(_ index: Int, distance: Double) -> SearchResult {
+        let p = places[index], rank = 60 + 4 * p.fame
+        var r = SearchResult(id: Self.idBit | index, kind: .poi, name: p.name, context: p.town, location: p.location, distanceM: distance,
+                             score: SearchIndex.score(text: 1, near: distance, rank: rank), osm: p.osm)
+        r.rank = rank
+        return r
+    }
+
+    /// `known` first, then what was found: not the same place again, not the gates, lounges and airline desks that Overture files
+    /// at an airport, and not a second mapping of a place of one name. The search data's own copy of a place replaces the one here,
+    /// as it has the town and the tags.
+    static func lead(_ known: [SearchResult], into results: [SearchResult], filedWithin metres: Double = 0) -> [SearchResult] {
+        func twice(_ a: SearchResult, _ b: SearchResult, within: Double) -> Bool {
+            SearchIndex.haversine(a.location, b.location) < within && SearchIndex.tokens(a.name) == SearchIndex.tokens(b.name)
         }
+        var out = known.map { k in results.first { $0.osm == k.osm && $0.kind == .poi && $0.id & idBit == 0 } ?? k }
+        for r in results {
+            guard r.kind == .poi, r.id & idBit == 0 else {
+                if !out.contains(where: { $0.id == r.id }) { out.append(r) }
+                continue
+            }
+            let filed = r.source == "overture" && known.contains { SearchIndex.haversine(r.location, $0.location) < metres }
+            if !filed, !out.contains(where: { $0.osm == r.osm || twice($0, r, within: 1000) }) { out.append(r) }
+        }
+        return out
     }
 
     // MARK: with what the search data found

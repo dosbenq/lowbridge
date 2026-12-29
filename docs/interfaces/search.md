@@ -288,10 +288,15 @@ in a growing box around `focus`, so the nearest hit is never cut off. `bbox` and
 `poi` disables the category. If fewer than `limit` places match, ordinary text results fill the list. Without a
 `poi_tag` table the text is searched as plain words (v1.0 behaviour).
 
-`mall` is a search-only category too (`shop=mall`: "mall", "shopping mall", "shopping center"). "airport" is not one, because
-the search data has no tag to find airports by: `PlaceFinder` lists up to six from the bundled places (`Landmarks.airports`) within
-250 km, above the other results. Those with "International" or "National" in the name, or well known, count at their true distance,
-others as if 1.5 times as far, and municipal, executive or little-known fields 3 times; military fields and seaplane bases are left out.
+`mall` is a search-only category too (`shop=mall`: "mall", "shopping mall", "shopping center"). A plain "mall" first lists up to
+four malls from the bundled places within 40 km (`Landmarks.malls`): those have their own Wikidata or Wikipedia entry, which is the
+only sign of which mall is the big one. The category's nearest malls follow, one of a name.
+
+"airport" is not a category, because the search data has no tag to find airports by: `PlaceFinder` lists up to six from the bundled
+places (`Landmarks.airports`) within 250 km, above the other results. One with flights counts at its true distance: three or more
+boarding gates mapped in OpenStreetMap (`airport-gates.tsv`, `scripts/landmarks/airport_gates.py`). The others count as farther:
+twice for "International" in the name or one or two gates, 2.5 times for "Regional", 3 times otherwise, 4 times for a municipal,
+executive or little-known field; past 80 km every further km counts three times. Military fields and seaplane bases are left out.
 
 Food words (LB-079): kinds of food are search-only categories, `StopCategories.food` (thai, chinese, mexican, japanese,
 sushi, ramen, indian, italian, bbq, burger, sandwich, chicken, seafood, breakfast, bagel, steak, vietnamese, korean,
@@ -407,8 +412,10 @@ The set `us-20261217-v1` was built before this and has none of them; `us-2026122
 ## Well-known places (`landmarks.tsv`)
 
 A table bundled with the app (`app/Search/Sources/LowbridgeSearch/landmarks.tsv`, 1.9 MB; OpenStreetMap, ODbL), made by
-`scripts/landmarks/build_landmarks.py` from the US places that have their own Wikidata or Wikipedia entry. `PlaceFinder` searches it
-with every typed query (not category searches), with or without a connection (`Landmarks.swift`):
+`scripts/landmarks/build_landmarks.py` from the US places that have their own Wikidata or Wikipedia entry, and buildings at least
+150 m tall with a Wikidata entry and three translated names (Willis Tower is only an office building in the search data). `PlaceFinder`
+searches it with every typed query (category searches only as under "Stop categories" for malls), with or without a connection
+(`Landmarks.swift`):
 
 - A place is matched by its name or another name (short, alternative, official, old, English, IATA code), with the town optionally after it.
 - A place plainly meant (the whole name, "Art Institute" of Chicago, "Logan Airport") goes above everything except what has exactly the

@@ -62,7 +62,7 @@ public final class PlaceFinder: @unchecked Sendable {
         // 1. around the user, unless the text says that it means somewhere else
         var fetched = 0, homeKeys: [ShardSet.Ref] = [], farKeys: [ShardSet.Ref] = []
         // A search typed before the well-known places are read: what the phone has at once, then wait, so they still come first.
-        if let landmarks, landmarks.isReading, usesLandmarks(q) {
+        if let landmarks, landmarks.isReading, usesLandmarks(q) || asksForMalls(q) {
             if let a = try? await answer(plan, q, words, limit, home: plan.homeKeys(keys(near: plan.focus, km: Self.homeKm)), far: [], complete: false),
                !a.results.isEmpty { update(a) }
             await landmarks.wait()
@@ -275,8 +275,11 @@ public final class PlaceFinder: @unchecked Sendable {
             // well-known places that are on the phone, with or without a connection
             if usesLandmarks(q), let table = landmarks?.now {
                 out = Landmarks.merge(table.matches(words, focus: q.focus, bbox: q.bbox), into: out, words: words)
-                if let f = q.focus, q.bbox == nil, StopCategories.asksForAirports(q.text) { out = Landmarks.lead(table.airports(near: f), into: out) }
+                if let f = q.focus, q.bbox == nil, StopCategories.asksForAirports(q.text) {
+                    out = Landmarks.lead(table.airports(near: f), into: out, filedWithin: 3000)
+                }
             }
+            if let f = q.focus, asksForMalls(q), let table = landmarks?.now { out = Landmarks.lead(table.malls(near: f), into: out) }
             // the text is the name of a city: the city first, unless it is a small far one that shares its name with something here
             func isListed(_ t: Gazetteer.Town) -> Bool {
                 out.contains { $0.kind == .place && SearchIndex.haversine($0.location, t.location) < max(10_000, t.radiusKm * 1000)
@@ -339,6 +342,11 @@ public final class PlaceFinder: @unchecked Sendable {
         let more = try index.search(there).results.filter { !have.contains($0.id) }
         let good = (all + more).filter(isIt), ids = Set(good.map(\.id))
         return (moved(Array((good + (all + more).filter { !ids.contains($0.id) }).prefix(limit))), !good.isEmpty)
+    }
+
+    /// "mall", not in a town or a box.
+    private func asksForMalls(_ q: SearchQuery) -> Bool {
+        q.bbox == nil && (q.category ?? StopCategories.resolve(q.text)?.id) == "mall" && (q.kinds.map { $0.isEmpty || $0.contains(.poi) } ?? true)
     }
 
     /// A typed name, not a category, asked of places of every kind or of points of interest.
