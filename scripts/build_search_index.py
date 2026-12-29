@@ -2,7 +2,7 @@
 Run: uv run --with osmium python -I scripts/build_search_index.py IN.pbf OUT.search.sqlite [region]
 Derived from scripts/stage0/lb-006/build_fts.py; adds the contract schema (kind, context, rank, osm ids).
 """
-import sys, os, re, sqlite3, time, collections, datetime, types, unicodedata
+import sys, os, re, math, sqlite3, time, collections, datetime, types, unicodedata
 import osmium
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python -I leaves the script folder off the path
 from nearest_place import nearest_place, scell
@@ -80,13 +80,44 @@ class H(osmium.SimpleHandler):
         except Exception: return
         if loc.valid(): self.handle(w, "w", loc.lat, loc.lon)
 
+# The same ground under different tags: a park's relation and its label node are often tagged differently.
+GREEN = ("leisure=park", "leisure=nature_reserve", "boundary=national_park")
+SAME_PLACE_M = 500
+
+def list_once(rows, extents):
+    """A relation is often the grounds around a building, or the outline of a place that also has a label node. When a node or way
+    of the same name and kind of thing lies inside the relation or within SAME_PLACE_M of its point, that row stays (its id and
+    point, as before relations were read) with the higher rank of the two, and the relation is not listed."""
+    key = lambda r: (r[1].casefold(), "green" if r[3] in GREEN else r[3])
+    metres = lambda a, b: 111320 * math.hypot(a[4] - b[4], (a[5] - b[5]) * math.cos(math.radians(a[4])))
+    listed, dropped = collections.defaultdict(list), set()
+    for i, r in enumerate(rows):
+        if r[7] != "r": listed[key(r)].append(i)
+    for i, r in enumerate(rows):
+        if r[7] != "r": continue
+        s, w, n, e = extents.get(r[8], (r[4], r[5], r[4], r[5]))
+        same = listed[key(r)]
+        there = [j for j in same if (s <= rows[j][4] <= n and w <= rows[j][5] <= e) or metres(r, rows[j]) < SAME_PLACE_M]
+        if not there:
+            same.append(i)      # a later relation of the same place is measured against this one
+            continue
+        j = min(there, key=lambda j: metres(r, rows[j]))
+        k = rows[j]
+        tags = tuple(a or b for a, b in zip(k[9], r[9])) if k[9] and r[9] else k[9] or r[9]
+        rows[j] = k[:6] + (max(k[6], r[6]),) + k[7:9] + (tags,)
+        dropped.add(i)
+    return [r for i, r in enumerate(rows) if i not in dropped]
+
 t0 = time.time()
 handler = H()
 handler.apply_file(src, locations=True, idx="flex_mem")
-mapped = relations(src, relation_wanted)
+extents = {}
+mapped = relations(src, relation_wanted, extents)
 for rid, tags, lat, lon in mapped:
     handler.handle(types.SimpleNamespace(tags=tags, id=rid), "r", lat, lon)
-print(f"relations={len(mapped)}")
+before = len(addr_rows) + len(poi_rows)
+addr_rows, poi_rows = list_once(addr_rows, extents), list_once(poi_rows, extents)
+print(f"relations={len(mapped)} listed_already={before - len(addr_rows) - len(poi_rows)}")
 print(f"parsed in {time.time()-t0:.0f}s: addr={len(addr_rows)} street_ways={len(streets)} place={len(place_rows)} poi={len(poi_rows)}")
 
 def fill(row):  # fill an empty context from the most common address context nearby, else the nearest place name
