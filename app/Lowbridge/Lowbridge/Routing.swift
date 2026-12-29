@@ -92,6 +92,7 @@ final class RouteModel {
     @ObservationIgnored var stretchWanted: Int?  // the request (`seq`) a first stretch may still be shown for
     @ObservationIgnored var cellCancel: RouteService.Cancel?
     @ObservationIgnored var rerouteRetryAt = 0.0
+    @ObservationIgnored private var carFix: CLLocation?  // the newest fix, navigating or not
     @ObservationIgnored var latestFix: CLLocation?  // the newest fix guidance has seen, for work that took a while
     // Live guidance (LB-027): `progress` changes on every fix while navigating.
     private(set) var navigating = false { didSet { DepartureOverride.shared.suspended = navigating } }  // NAV-22: a drive leaves now
@@ -264,6 +265,7 @@ final class RouteModel {
         setHere(loc.coordinate)
         PoliceReportStore.shared.note(loc)
         if loc.course >= 0 { heading = loc.course }
+        carFix = loc
         guard navigating else { freeDriveFix(loc); return }
         latestFix = loc
         guard let m = tracker?.update(GPSFix(loc), accuracy_m: loc.horizontalAccuracy) else { return }
@@ -451,8 +453,10 @@ final class RouteModel {
         // #145: the best route first, without alternatives; they follow in the background.
         // #161: while navigating, stops already reached are not routed again and the rest keep their original numbers.
         let via = remainingStops(passed: passed)
-        // While moving, a stop or a parking space chosen mid-drive must not start the new route with a U-turn (LB-034).
-        let heading = navigating ? latestFix.flatMap { $0.course >= 0 && $0.speed > 1 ? $0.course : nil } : nil
+        // A route asked for on the move, or a stop added mid-drive, must not start with a U-turn (LB-034). Not from a chosen point,
+        // nor for a later departure.
+        let heading: Double? = start != nil || DepartureOverride.shared.departure() != nil ? nil : carFix.flatMap {
+            StartHeading.of(course_deg: $0.course, speed_mps: $0.speed, age_s: -$0.timestamp.timeIntervalSinceNow, navigating: navigating) }
         var regional: RouteResponse?, wallMs = 0.0
         if regionReady || (!CellDirections.enabled) {
             let r = await service.route(o, d, vehicle: vehicle.request, options: planOptions, heading: heading, via: via, traffic: navigating && cellEngine == nil ? currentTraffic : nil)
@@ -529,9 +533,9 @@ final class RouteModel {
             if !navigating {  // NAV-2: on the graph the route was planned on, region or cells
                 Task {
                     let r = await refineArriveBy(mine, gen, r, o, d)  // NAV-22: arrive-by finds its departure first
-                    await applyLiveTraffic(mine, r, o, d)  // LB-199: then the same request again with live speeds, when there is a key
+                    await applyLiveTraffic(mine, r, o, d, heading: heading)  // LB-199: then the same request again with live speeds, when there is a key
                     // LB-050: none with stops. A calm request has no other alternatives, and asking joins every road again for nothing.
-                    if stops.isEmpty && (planOptions?.calm != true || (traffic != nil && routes.count == 1)) { await addAlternatives(mine, o, d) }
+                    if stops.isEmpty && (planOptions?.calm != true || (traffic != nil && routes.count == 1)) { await addAlternatives(mine, o, d, heading: heading) }
                     else if routes.count > 1 && mine == seq { fitChoices() }
                 }
             }
