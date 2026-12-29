@@ -1,6 +1,7 @@
 import CoreLocation
 import LowbridgeGuidance
 import LowbridgeSearch
+import LowbridgeWalk
 import MapKit
 import Observation
 import SwiftUI
@@ -15,7 +16,6 @@ final class ArrivalSession {
     private(set) var reading: ArrivalSide.Reading?
     var side: StreetSide? { reading?.side }
     private(set) var summary: TripSummary?
-    private(set) var parking = ParkingResult.searching
     /// The car's saved spot (one, kept on this device only); survives the app.
     private(set) var parked = ParkedSpotStore.standard.load()
     private(set) var destinationName: String?
@@ -24,7 +24,6 @@ final class ArrivalSession {
     @ObservationIgnored private var gate = ArrivalLatch()  // NAV-24b: one bad fix near the end does not latch
     @ObservationIgnored private var lot = NearArrival()
     @ObservationIgnored private var lastFix: CLLocation?
-    @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var routeID = -1
 
     /// Guidance started: a new trip, nothing latched.
@@ -32,8 +31,7 @@ final class ArrivalSession {
 
     /// Guidance ended or the route was cleared.
     func reset() {
-        task?.cancel(); task = nil
-        gate.reset(); lot.reset(); lastFix = nil; latched = false; reading = nil; cached = nil; summary = nil; parking = .searching; destinationName = nil; destination = nil
+        gate.reset(); lot.reset(); lastFix = nil; latched = false; reading = nil; cached = nil; summary = nil; destinationName = nil; destination = nil
         odometer.reset()
     }
 
@@ -62,12 +60,7 @@ final class ArrivalSession {
         model.trafficLoop?.cancel(); model.trafficLoop = nil  // no traffic reroute from the car park
         model.camera = CameraCommand(id: (model.camera?.id ?? 0) + 1, coords: [model.here ?? d, d])  // the car and the pin in one frame
         model.overlayVersion += 1
-        parking = .searching
-        task = Task { [weak self] in
-            let result = await PlaceSearch.shared.parking(near: d)
-            guard !Task.isCancelled else { return }
-            self?.parking = result
-        }
+        ParkingSession.shared.load(ParkingSession.shared.target(for: d, name: model.destinationName))
     }
 
     /// The side from the route's end, for the voice (which says the arrival 20 to 200 m before the latch) and for the latch itself. One reading per route.
@@ -84,7 +77,7 @@ final class ArrivalSession {
     /// For the test status line.
     var statusWord: String {
         guard latched else { return "none" }
-        switch parking {
+        switch ParkingSession.shared.lots {
         case .searching: return "searching"
         case .options(let o): return "options\(o.count)"
         case .noneNearby: return "none-nearby"
@@ -116,13 +109,33 @@ extension PlaceSearch {
     /// none within range (the data covers here), or no data to say (not installed, not downloaded, or the search failed).
     func parking(near c: CLLocationCoordinate2D) async -> ParkingResult {
         await opened()
-        let q = SearchQuery(text: "", focus: LowbridgeSearch.Coordinate(lat: c.latitude, lon: c.longitude), limit: 12, category: "parking")
+        let q = SearchQuery(text: "", focus: LowbridgeSearch.Coordinate(lat: c.latitude, lon: c.longitude), limit: 20, category: "parking")
         let dest = GeoPoint(latitude: c.latitude, longitude: c.longitude)
         do {
             let a = try await finder.search(q)
-            let lots = a.results.map { ParkingCandidate(id: $0.id, name: $0.name, location: GeoPoint(latitude: $0.location.lat, longitude: $0.location.lon)) }
+            // What the map says about each: a private or permit lot is no use to a driver, so it is not offered at all.
+            let lots = a.results.compactMap { r -> ParkingCandidate? in
+                let info = LotTable.bundled[r.osm]
+                if info?.access == .restricted { return nil }
+                return ParkingCandidate(id: r.id, name: r.name, location: GeoPoint(latitude: r.location.lat, longitude: r.location.lon), note: info?.words ?? "")
+            }
             return ParkingRanker.result(lots, near: dest, hasData: a.isComplete && !a.isLayerMissing)
         } catch { return .noData }
+    }
+}
+
+extension LotInfo {
+    /// "Garage · Paid", for the list. Empty when the map says nothing the driver needs.
+    var words: String {
+        var w: [String] = []
+        switch kind {
+        case .garage: w.append("Garage")
+        case .underground: w.append("Underground garage")
+        case .unsaid: break
+        }
+        if paid { w.append("Paid") }
+        if access == .customers { w.append("Customers only") }
+        return w.joined(separator: " · ")
     }
 }
 
@@ -132,7 +145,6 @@ extension PlaceSearch {
 struct ArrivalPanel: View {
     var model: RouteModel
     private var a: ArrivalSession { model.arrivalSession }
-    @State private var showParking = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -145,21 +157,27 @@ struct ArrivalPanel: View {
                 .accessibilityElement(children: .combine).accessibilityIdentifier("arrival-summary")
             }
             if let n = a.destinationName, !n.isEmpty { Text(n).font(Theme.Text.heading).lineLimit(2) }
+            let behind = ParkingSession.shared.walkTarget(for: a.destination)  // parked away from the place: it is still where you are going
+            let walkWords: String = behind.map { "Walk to \($0.name)" } ?? "Walk there"
             Button { model.arrivalSession.parkHere(at: model.here ?? a.destination ?? .init(), note: a.destinationName) } label: {
                 Label(a.parked == nil ? "Remember where I parked" : "Parking spot saved", systemImage: a.parked == nil ? "parkingsign.circle.fill" : "checkmark.circle.fill")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("arrival-park-here")
             HStack(spacing: 8) {
-                if let d = a.destination {
-                    Button { let n = a.destinationName; model.stopNavigation(); WalkSession.shared.plan(to: d, name: n, fromHere: true) } label: { Label("Walk there", systemImage: "figure.walk") }
+                if let d = behind?.coord ?? a.destination {
+                    Button {
+                        let n = behind?.name ?? a.destinationName
+                        if behind != nil, let here = model.here { model.arrivalSession.parkHere(at: here, note: n) }  // so the way back to the car is kept
+                        model.stopNavigation(); WalkSession.shared.plan(to: d, name: n, fromHere: true)
+                    } label: { Label(walkWords, systemImage: "figure.walk") }
                         .buttonStyle(ArrivalButtonStyle(fill: Theme.catTrip)).accessibilityLabel("Walk the last bit").accessibilityIdentifier("arrival-walk")
                 }
                 Button("Done") { model.stopNavigation(); model.reset() }  // the trip is over: the route and its pin go
                     .buttonStyle(ArrivalButtonStyle(fill: Theme.doneFill)).accessibilityIdentifier("arrival-done")
             }
             CoachBriefing(model: model, after: true)  // ND-4: the recap
-            ParkingList(model: model)
+            ScrollView { ParkingList(model: model) }.frame(height: 190)  // scrolls, so Done stays on screen
         }
     }
 }
@@ -171,56 +189,6 @@ private struct ArrivalButtonStyle: ButtonStyle {
         configuration.label.font(Theme.Text.cue).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: Theme.Size.driveButton).padding(.horizontal, 6)
             .background(fill.color.opacity(configuration.isPressed ? 0.8 : 1), in: .capsule)
-    }
-}
-
-/// Parking near the destination. Says what it knows: lots, none in range, or that there is no place data here.
-struct ParkingList: View {
-    var model: RouteModel
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            switch model.arrivalSession.parking {
-            case .searching:
-                Label("Looking for parking…", systemImage: "parkingsign").font(Theme.Text.secondary).foregroundStyle(Theme.inkSoft.color)
-                    .accessibilityIdentifier("arrival-parking-state")
-            case .options(let lots):
-                Text("Parking nearby").font(Theme.Text.secondary.weight(.semibold))
-                Text("The map data does not say which lots are private or paid.").font(Theme.Text.minimum).foregroundStyle(Theme.inkSoft.color)
-                    .fixedSize(horizontal: false, vertical: true)
-                if lots.count > 3 {  // three and a half rows, so it shows that the list scrolls
-                    ScrollView { VStack(spacing: 4) { ForEach(lots) { row($0) } } }.frame(height: Theme.Size.minTap * 3.5 + 12)
-                } else {
-                    ForEach(lots) { row($0) }
-                }
-            case .noneNearby(let r):
-                Label("No parking within \(ParkingRanker.label(r)) in the place data.", systemImage: "parkingsign")
-                    .font(Theme.Text.secondary).foregroundStyle(Theme.inkSoft.color).accessibilityIdentifier("arrival-parking-state")
-            case .noData:
-                Label("No place data on this phone for here, so no parking to suggest.", systemImage: "parkingsign")
-                    .font(Theme.Text.secondary).foregroundStyle(Theme.inkSoft.color).accessibilityIdentifier("arrival-parking-state")
-            }
-        }
-    }
-
-    private func row(_ l: ParkingOption) -> some View {
-        Button { go(l) } label: {
-            HStack {
-                Image(systemName: "parkingsign.circle.fill").foregroundStyle(Theme.poiAuto.color)
-                Text(l.name).lineLimit(1)
-                Spacer()
-                Text(ParkingRanker.label(l.distance_m)).foregroundStyle(Theme.inkSoft.color)
-            }
-            .font(Theme.Text.secondary).frame(minHeight: Theme.Size.minTap).contentShape(.rect)
-        }
-        .buttonStyle(.plain).accessibilityIdentifier("arrival-parking-option")
-        .accessibilityLabel("\(l.name), \(ParkingRanker.label(l.distance_m)) from the destination. Drive there")
-    }
-
-    /// Drive to the lot: this trip ends and a route to it is planned from here; Start begins it.
-    private func go(_ l: ParkingOption) {
-        let c = CLLocationCoordinate2D(latitude: l.location.latitude, longitude: l.location.longitude)
-        model.stopNavigation()
-        model.setDestination(c, name: l.name)
     }
 }
 

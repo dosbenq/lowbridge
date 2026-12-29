@@ -1,4 +1,5 @@
 // lowbridge-walk <tiles folder> <lat,lon> <lat,lon>: routes a walk over `<folder>/<x>/<y>.walk` tiles and prints it.
+// lowbridge-walk <tiles folder> <lat,lon> parking: prints where to look for street parking near the point.
 import Foundation
 import LowbridgeWalk
 
@@ -6,6 +7,14 @@ let args = Array(CommandLine.arguments.dropFirst())
 func point(_ s: String) -> WalkPoint? {
     let p = s.split(separator: ",").compactMap { Double($0) }
     return p.count == 2 ? WalkPoint(lat: p[0], lon: p[1]) : nil
+}
+if args.count == 3, args[2] == "parking", let place = point(args[1]) {
+    let r = try await StreetParking.find(near: place, source: FolderTileSource(root: URL(fileURLWithPath: args[0])))
+    print("data \(r.hasData), \(r.options.count) streets, \(r.barred.count) pieces marked no parking, table \(CurbTable.bundled.count) ways")
+    for o in r.options {
+        print("\(Int(o.distance_m)) m  \(o.name.isEmpty ? "(unnamed)" : o.name)  \(o.evidence)  \(o.notes)  \(o.spot.lat),\(o.spot.lon)  \(o.lines.count) stretches")
+    }
+    exit(0)
 }
 guard args.count == 3, let from = point(args[1]), let to = point(args[2]) else {
     print("usage: lowbridge-walk <tiles folder> <lat,lon> <lat,lon>")

@@ -65,6 +65,7 @@ struct MapScreen: View {
     @State private var picker = PlacePick.shared  // NAV-21: the place card
     @State private var results = PlaceResults.shared  // pins on the map and the list under it
     @State private var walk = WalkSession.shared  // a walk being planned or walked
+    @State private var parking = ParkingSession.shared  // where to leave the car near the destination
     @State private var homeTick = 0
     @State private var search: HomeSearch?  // the search opened from Home
     @State private var showHelp = false
@@ -96,6 +97,7 @@ struct MapScreen: View {
                 .onChange(of: results.active) { _, on in if !on && model.route == nil { homeTick += 1 } }
                 .onChange(of: model.navigating) { if model.navigating { pen.active = false; walk.end(); search = nil } }  // PL-1: the map is the driver's again (Siri can start a drive while a search is open)
                 .onChange(of: model.destination != nil) { _, has in if has { walk.end() } }  // a drive was chosen instead of the walk
+                .modifier(ParkingPresentation(model: model))  // where to leave the car
                 .onChange(of: walk.active) { _, on in if !on && model.route == nil { homeTick += 1 } }
                 .task { pen.launchDemo() }  // PL-1
                 .task { if TripScreenState.launchOpen { trip.open() } }  // PL-8
@@ -188,6 +190,7 @@ extension MapScreen {
                     Spacer(minLength: 8)
                     if model.navigating {  // the speaker, and LB-097's Recenter above it: bottom-right, clear of the card and the warning chip
                         VStack(alignment: .trailing, spacing: 8) {
+                            if model.nearParkingEnd && !model.arrivalSession.latched { ParkingButton(model: model) }
                             if freeCamera { RecenterButton { recenterTick += 1; freeCamera = false } }
                             if !model.arrivalSession.latched { PoliceReportButton(model: model) }
                             GuidanceSoundButton(model: model)
@@ -250,6 +253,9 @@ extension MapScreen {
         return RoadWarnings.inLaneStage(route: r, step: min(p.step, r.maneuvers.count - 1), toStep_m: p.toStep_m) ? .lane : .cruise
     }
 
+    /// The streets and lots are on the map while the list is open and at the end of a drive.
+    private var parkingOverlay: ParkingOverlay { parking.overlay(shown: !walk.active && (parking.showing || model.nearParkingEnd)) }
+
     private var overlay: MapView.RouteOverlay {
         // A start dot only where there is something to start from: with nothing chosen it would ring the location dot.
         let from = model.navigating || walk.walking || (model.start == nil && model.destination == nil && walk.destination == nil) ? nil : model.origin
@@ -264,7 +270,8 @@ extension MapScreen {
               marker: model.positionMarker,
               pen: pen.overlay, bottomCover: homeHeight,
               results: .init(coords: results.hits.map(\.coord), selected: results.selected, tint: results.kind?.tint ?? Theme.catTrip, version: results.version),
-              onResult: { picker.clear(); results.select($0) }, homeTick: homeTick)
+              onResult: { picker.clear(); results.select($0) },
+              parking: parkingOverlay, homeTick: homeTick)
     }
 }
 
