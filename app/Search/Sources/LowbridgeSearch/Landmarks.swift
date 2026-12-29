@@ -18,6 +18,10 @@ public final class Landmarks: @unchecked Sendable {
     static let idBit = 1 << 59
     static let limit = 5
     private static let namedBonus = 0.1
+    private static let sharedNames: Set<String> = ["amenity=place_of_worship", "amenity=library", "amenity=townhall"]
+    private static let farM = 100_000.0
+    /// The `rank` of a place with fame 5: named in several languages, known well beyond its town.
+    private static let knownRank = 80
 
     let places: [Place]
     private let byWord: [String: [Int32]]
@@ -45,7 +49,8 @@ public final class Landmarks: @unchecked Sendable {
     static func fold(_ words: [String]) -> [String] {
         let short = ["saint": "st", "mount": "mt", "fort": "ft"]
         let out = words.filter { $0 != "the" && $0 != "and" }.map { short[$0] ?? $0 }
-        return out.isEmpty ? words : out
+        // "AND Airport" (the code of Anderson, Indiana) is not every airport
+        return out.isEmpty || (out.count == 1 && out.count < words.count && kindWords.contains(out[0])) ? words : out
     }
 
     /// Words that say what kind of place is meant: with one of them, part of a long name is enough ("Hobby Airport").
@@ -53,6 +58,9 @@ public final class Landmarks: @unchecked Sendable {
                                                  "bridge", "center", "centre", "field", "arena", "memorial", "monument", "planetarium",
                                                  "observatory", "hall", "theater", "theatre", "institute", "gallery", "market", "mall",
                                                  "library", "tower", "pier", "garden", "gardens", "amphitheatre", "amphitheater"]
+    /// Words too common to tell one place from another: "market street" and "city hall" do not mean a longer name that has them.
+    private static let commonWords: Set<String> = ["of", "street", "avenue", "road", "city", "county", "state", "national", "north",
+                                                   "south", "east", "west", "central", "new", "old", "first", "high"]
 
     private enum Grade: Int { case weak, strong, exact }
 
@@ -74,7 +82,12 @@ public final class Landmarks: @unchecked Sendable {
         // another name for short, with what it is: "NC State" University
         if q.count > n.count, n.joined().count >= 4, Array(q.prefix(n.count)) == n, q.dropFirst(n.count).allSatisfy(kindWords.contains) { return (.strong, 0.95) }
         guard q.count > 1, q.indices.allSatisfy({ i in n.contains { same(q[i], $0, last: i == q.count - 1) } }) else { return nil }
-        let meant = q.contains(where: kindWords.contains) && q.contains { !kindWords.contains($0) && $0 != "of" }
+        let telling = q.contains { !kindWords.contains($0) && !commonWords.contains($0) }
+        // words out of the name's order, none of them telling: "market street" is not the Maxwell Street Market
+        var rest = n[...]
+        let inOrder = q.allSatisfy { w in rest.firstIndex { same(w, $0, last: true) }.map { rest = rest[($0 + 1)...]; return true } ?? false }
+        guard telling || inOrder else { return nil }
+        let meant = telling && q.contains(where: kindWords.contains)
         return meant ? (.strong, 0.9) : (.weak, 0.5 + 0.3 * Double(q.count) / Double(n.count))
     }
 
@@ -102,7 +115,10 @@ public final class Landmarks: @unchecked Sendable {
             let distance = focus.map { SearchIndex.haversine($0, p.location) }
             if grade == .weak, (distance ?? .infinity) > 100_000, p.fame < 6 { continue }
             let rank = 60 + 4 * p.fame
-            let named = (grade == .exact && typed.count > 1) || (inTown && grade != .weak)
+            // churches, libraries and town halls share their names, so they are ordered like everything else
+            let shared = p.fame < 5 && Self.sharedNames.contains(p.kind)
+            let strong = grade != .weak && !shared
+            let named = strong && ((grade == .exact && typed.count > 1) || inTown)
             // the place with exactly this name before a nearer one that only has the words: "University of Chicago" is not "... of Illinois Chicago"
             var r = SearchResult(id: Self.idBit | Int(i), kind: .poi, name: p.name, context: p.town, location: p.location, distanceM: distance,
                                  score: SearchIndex.score(text: text, near: distance, rank: rank) + (named ? Self.namedBonus : 0), osm: p.osm)
@@ -112,7 +128,7 @@ public final class Landmarks: @unchecked Sendable {
                 r.poi = PoiTags(amenity: tag[0] == "amenity" ? tag[1] : nil, shop: tag[0] == "shop" ? tag[1] : nil, cuisine: nil,
                                 brand: nil, brandWikidata: nil, tourism: tag[0] == "tourism" ? tag[1] : nil)
             }
-            found.append((Match(result: r, names: p.names, strong: grade != .weak, named: named), r.score))
+            found.append((Match(result: r, names: p.names, strong: strong, named: named), r.score))
         }
         return found.sorted { ($1.1, $0.0.result.name, $0.0.result.id) < ($0.1, $1.0.result.name, $1.0.result.id) }.prefix(Self.limit).map(\.0)
     }
@@ -138,6 +154,8 @@ public final class Landmarks: @unchecked Sendable {
     /// Puts `matches` into `results`. The search data's copy of a place replaces the one here (it has the place's tags), other
     /// things of the same name at the same spot go, and so do misplaced Overture copies. A place plainly meant goes above
     /// everything but what has exactly the typed name and ranks higher: "Wrigley Field" before "Wrigley Field Parking".
+    /// A place far away stays below what is near the user with exactly the typed name, and one that is not widely known also
+    /// below what is near with all the typed words ("Durham City Hall" for "city hall").
     static func merge(_ matches: [Match], into results: [SearchResult], words: SearchIndex.QueryWords) -> [SearchResult] {
         guard !matches.isEmpty else { return results }
         let q = fold(words.words.map(SearchIndex.strip))
@@ -162,11 +180,17 @@ public final class Landmarks: @unchecked Sendable {
         }
         var from = 0
         for (m, r) in chosen {
-            let promoted = m.strong && (m.named || (r.distanceM ?? 0) <= 100_000)
+            let far = (r.distanceM ?? 0) > farM, known = r.rank >= knownRank
+            let promoted = m.strong && (m.named || !far)
             var at = from
+            if far, let last = out.lastIndex(where: { o in
+                guard o.id & idBit == 0, let d = o.distanceM, d <= farM else { return false }
+                let name = fold(SearchIndex.tokens(o.name))
+                return name == q || (!known && q.allSatisfy(name.contains))
+            }) { at = max(at, last + 1) }
             while at < out.count, out[at].score >= r.score && (!promoted || fold(SearchIndex.tokens(out[at].name)) == q) { at += 1 }
             out.insert(r, at: at)
-            from = at + 1
+            if !far { from = at + 1 }
         }
         return out
     }

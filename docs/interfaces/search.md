@@ -393,7 +393,8 @@ with every typed query (not category searches), with or without a connection (`L
 - A place is matched by its name or another name (short, alternative, official, old, English, IATA code), with the town optionally after it.
 - A place plainly meant (the whole name, "Art Institute" of Chicago, "Logan Airport") goes above everything except what has exactly the
   typed name and scores higher, so the parking lot and the luggage store named after it follow it. A name half typed or one word of it
-  is placed by score only, and so is a place more than 100 km away unless its whole name was typed.
+  is placed by score only, and so is a place more than 100 km away unless its whole name was typed. Churches, libraries and
+  town halls share their names and are always placed by score. A place far away stays below what is near with exactly the typed name.
 - The search data's copy of the same place replaces the table's (it has the place's tags). Other entries of that name at the same spot,
   and Overture entries of that name within 60 km of a place plainly meant, are left out.
 

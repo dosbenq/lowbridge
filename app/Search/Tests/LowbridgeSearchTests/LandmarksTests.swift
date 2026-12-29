@@ -39,6 +39,34 @@ final class LandmarksTests: XCTestCase {
         XCTAssertEqual(names("University of Chicago", loop), ["The University of Chicago", "University of Illinois Chicago"])
     }
 
+    func testCommonWordsDoNotMeanALongerName() {
+        let table = [
+            "w1\t41.87000\t-87.64700\tamenity=marketplace\t3\tChicago\tMaxwell Street Market\t",
+            "n2\t40.08600\t-85.60800\taeroway=aerodrome\t2\tAnderson\tAnderson Regional Airport\tAND Airport",
+        ].joined(separator: "\n")
+        let l = Landmarks(tsv: table)
+        XCTAssertFalse(l.matches(SearchIndex.queryWords("market street"), focus: loop).contains { $0.strong })
+        XCTAssertTrue(l.matches(SearchIndex.queryWords("airport"), focus: loop).isEmpty)
+        XCTAssertEqual(l.matches(SearchIndex.queryWords("AND Airport"), focus: loop).map(\.result.name), ["Anderson Regional Airport"])
+    }
+
+    func testChurchesThatShareANameAreOrderedByDistance() {
+        let church = Landmarks(tsv: "r9\t42.48000\t-71.15000\tamenity=place_of_worship\t2\tWoburn\tFirst Baptist Church\t")
+        let words = SearchIndex.queryWords("first baptist church")
+        let near = row(5, "First Baptist Church", 42.39, -71.03, score: 0.8, osm: "w5")
+        XCTAssertEqual(Landmarks.merge(church.matches(words, focus: boston), into: [near], words: words).first?.id, 5)
+    }
+
+    func testAPlaceFarAwayStaysBelowOneNearWithTheTypedName() {
+        let local = row(3, "Museum of Fine Arts", 35.99, -78.90, score: 0.6, osm: "w3")
+        XCTAssertEqual(merged("Museum of Fine Arts", durham, [local]).first?.id, 3)
+        // not widely known and far: below what is near with all the words
+        let mall = Landmarks(tsv: "w9\t44.29100\t-105.50200\tshop=mall\t1\tGillette\tCity Hall Mall\tCity Hall")
+        let words = SearchIndex.queryWords("city hall")
+        let out = Landmarks.merge(mall.matches(words, focus: durham), into: [row(4, "Durham City Hall", 35.99, -78.90, score: 0.6, osm: "w4")], words: words)
+        XCTAssertEqual(out.map(\.name), ["Durham City Hall", "City Hall Mall"])
+    }
+
     private func row(_ id: Int, _ name: String, _ lat: Double, _ lon: Double, score: Double, osm: String, source: String? = nil) -> SearchResult {
         var r = SearchResult(id: id, kind: .poi, name: name, context: "", location: Coordinate(lat: lat, lon: lon), distanceM: 500, score: score, osm: osm)
         if let source { r.source = source }
