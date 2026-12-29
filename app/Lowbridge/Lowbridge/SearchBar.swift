@@ -10,7 +10,7 @@ import SwiftUI
 /// NAV-4: the published US search shards this build reads: `<bucket>/search/<version>/`, through the same HTTP range reader and disk cache as
 /// the map tiles and graph cells. `-searchbase <url>` points it at another host, `-searchversion <v>` at another set.
 enum SearchShards {
-    static let defaultVersion = "us-20261217-v1"
+    static let defaultVersion = "us-20261229-v1"
     static let cacheMB: Int64 = 400
     private static let base = UserDefaults.standard.string(forKey: "searchbase").flatMap { URL(string: $0) } ?? TileSource.baseURL
     // its own folder: the map's cache drops everything that is not the basemap's version when the basemap changes

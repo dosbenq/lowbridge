@@ -194,8 +194,8 @@ data: it reads the installed region's index or the shards around the point. Park
 park listed twice (the same name within 600 m) is listed once, the OpenStreetMap entry first. When there
 are more than `limit`, names that say park, gardens, preserve, reserve, greenway, commons or forest are kept first, so the small
 beds and lawns inside a big park do not crowd out its neighbours; within that, OpenStreetMap entries go before Overture ones. It returns nil when no search data for the
-point could be had. A park mapped in OpenStreetMap as a relation is in an index built after 29 December 2026; the published set
-`us-20261217-v1` is older and does not have it.
+point could be had. A park mapped in OpenStreetMap as a relation is in an index built after 29 December 2026, and in the set the
+app reads, `us-20261229-v1`.
 
 ## Address layers (NAV-4)
 
