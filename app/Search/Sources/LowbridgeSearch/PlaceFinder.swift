@@ -5,7 +5,7 @@ import LowbridgeRegions
 /// fetches those that are not on the phone, and ranks everything with `SearchIndex`, the same code as for a whole region.
 ///
 /// Its sources, any of which may be missing: an installed region's index file (used where the user is in that region, so nothing is
-/// fetched there), the shards of the published US set, the address layers, and the bundled `Gazetteer`. Thread-safe; results come back on no particular thread.
+/// fetched there), the shards of the published US set, the address layers, and the bundled `Gazetteer` and `Landmarks`. Thread-safe; results come back on no particular thread.
 public final class PlaceFinder: @unchecked Sendable {
     public struct Answer: Sendable {
         public var results: [SearchResult]
@@ -24,6 +24,7 @@ public final class PlaceFinder: @unchecked Sendable {
     public let archive: ShardArchive?, addresses: AddressLayers?
     private let set: ShardSet?
     let gazetteer: Gazetteer?   // NAV-21: ReverseLookup.swift reads it
+    private let landmarks: Landmarks?
     private let queue = DispatchQueue(label: "app.lowbridge.search.us", qos: .userInitiated)
     // on `queue`
     private var open: [ShardSet.Ref: (part: SearchPart, used: Int)] = [:]
@@ -35,8 +36,8 @@ public final class PlaceFinder: @unchecked Sendable {
     private var manifestFailed = Date.distantPast, layerMissing = false
 
     /// `addresses`: more house numbers, one file per source; nil to search without them.
-    public init(archive: ShardArchive?, addresses: AddressLayers? = nil, gazetteer: Gazetteer? = .bundled) {
-        self.archive = archive; self.addresses = addresses; self.gazetteer = gazetteer
+    public init(archive: ShardArchive?, addresses: AddressLayers? = nil, gazetteer: Gazetteer? = .bundled, landmarks: Landmarks? = .bundled) {
+        self.archive = archive; self.addresses = addresses; self.gazetteer = gazetteer; self.landmarks = landmarks
         set = archive.map { ShardSet(base: $0, layers: addresses) }
     }
 
@@ -85,7 +86,7 @@ public final class PlaceFinder: @unchecked Sendable {
         }
         var out = try await answer(plan, q, words, limit, home: homeKeys, far: farKeys, complete: complete, fetched: fetched)
         // nothing at all around the user: look farther out before giving up
-        if out.results.isEmpty, plan.searchesHome, !plan.homeInstalled, words.words.joined().count >= 4 || q.category != nil {
+        if out.results.allSatisfy(Self.isLandmark), plan.searchesHome, !plan.homeInstalled, words.words.joined().count >= 4 || q.category != nil {
             homeKeys = keys(near: plan.focus, km: Self.wideKm)
             try await load(homeKeys)
             out = try await answer(plan, q, words, limit, home: homeKeys, far: farKeys, complete: complete, fetched: fetched)
@@ -102,10 +103,11 @@ public final class PlaceFinder: @unchecked Sendable {
                 }
             }
             out = try await answer(plan, q, words, limit, home: homeKeys, far: farKeys, complete: complete, fetched: fetched, useFar: true)
-            if out.results.isEmpty || (!complete && !plan.searchesHome && !plan.farInstalled && out.results.allSatisfy { $0.kind == .place }) {
+            if out.results.allSatisfy(Self.isLandmark) || (!complete && !plan.searchesHome && !plan.farInstalled && out.results.allSatisfy { $0.kind == .place || Self.isLandmark($0) }) {
                 // that place's data cannot be had: what is around the user is better than nothing
                 let near = try await onQueue { try self.homeIndex(plan, self.keys(near: plan.focus, km: Self.homeKm)).search(q).results }
-                out.results = Array((out.results + near).prefix(limit))
+                let have = Set(out.results.map(\.id))
+                out.results = Array((out.results + near.filter { !have.contains($0.id) }).prefix(limit))
             }
         }
         return out
@@ -261,6 +263,10 @@ public final class PlaceFinder: @unchecked Sendable {
                 if f.strong || f.isAddress || there.answered { out = Array(there.results.prefix(max(limit - 1, 1))) + [town] + here }
                 else { out = here + there.results + [town] }
             }
+            // well-known places that are on the phone, with or without a connection
+            if q.category == nil, StopCategories.resolve(q.text) == nil, q.kinds.map({ $0.isEmpty || $0.contains(.poi) }) ?? true, let landmarks {
+                out = Landmarks.merge(landmarks.matches(words, focus: q.focus, bbox: q.bbox), into: out, words: words)
+            }
             // the text is the name of a city: the city first, unless it is a small far one that shares its name with something here
             func isListed(_ t: Gazetteer.Town) -> Bool {
                 out.contains { $0.kind == .place && SearchIndex.haversine($0.location, t.location) < max(10_000, t.radiusKm * 1000)
@@ -324,6 +330,8 @@ public final class PlaceFinder: @unchecked Sendable {
         let good = (all + more).filter(isIt), ids = Set(good.map(\.id))
         return (moved(Array((good + (all + more).filter { !ids.contains($0.id) }).prefix(limit))), !good.isEmpty)
     }
+
+    private static func isLandmark(_ r: SearchResult) -> Bool { r.id & Landmarks.idBit != 0 && r.id & townID == 0 }
 
     /// Ids of gazetteer places, above those of every index row (`SearchIndex` uses bit 50 for address points).
     static let townID = 1 << 60

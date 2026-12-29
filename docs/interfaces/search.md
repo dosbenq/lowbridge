@@ -121,7 +121,8 @@ CREATE VIRTUAL TABLE addr_fts USING fts5(name, context, locality, content='addr_
 - **Source.** Overture Maps addresses theme for the state (the National Address Database in North Carolina, US public domain). The
   builder reads only datasets whose licence is on its allow list and prints what it skipped, for states with other sources.
 - **Places.** Overture places outside the stop and food categories, `source = 'overture'`, `detail = 'overture=<basic category>'`,
-  `rank` 15, no `poi_tag` row (they are found by name, never by a stop category). `overture_place` has a row for them only when
+  `rank` 15, no `poi_tag` row (they are found by name, never by a stop category). A record with no provider besides Overture's own and
+  BrightQuery is left out, except a museum, stadium, airport, zoo, aquarium or amusement park of confidence 0.9 or more. `overture_place` has a row for them only when
   Foursquare or AllThePlaces is a provider, which is when the credit line names one.
 - Readers detect the address tables by name (`SearchIndex.hasAddressPoints`).
 - A result from the address points has `osm` `"a<addr_street.id>/<number>"` (kind `address`), or `"a<addr_street.id>"` (kind `street`)
@@ -187,7 +188,8 @@ data: it reads the installed region's index or the shards around the point. Park
 park listed twice (the same name within 600 m) is listed once, the OpenStreetMap entry first. When there
 are more than `limit`, names that say park, gardens, preserve, reserve, greenway, commons or forest are kept first, so the small
 beds and lawns inside a big park do not crowd out its neighbours; within that, OpenStreetMap entries go before Overture ones. It returns nil when no search data for the
-point could be had. A park mapped in OpenStreetMap only as a relation is not in the index (the builder reads nodes and ways).
+point could be had. A park mapped in OpenStreetMap as a relation is in an index built after 29 December 2026; the published set
+`us-20261217-v1` is older and does not have it.
 
 ## Address layers (NAV-4)
 
@@ -374,6 +376,26 @@ the nearest `amenity=fuel` place with `"category": "fuel"` and `"poi": {"amenity
 "cuisine": null, "brand": "BP", "brand_wikidata": "Q152057"}`.
 
 Numbers and ids in the example are illustrative.
+
+## Places mapped as relations, and airports
+
+Large places are often one OpenStreetMap relation: a museum, a stadium, a campus, a big park. `scripts/build_search_index.py` reads
+them (`scripts/osm_relations.py`: the label node, else the middle of the largest outer way), as `osm_type` `r`. It also indexes
+airports (`aeroway=aerodrome`) and national parks (`boundary=national_park`), and gives a POI with its own `wikidata` or `wikipedia`
+tag `rank` 55 or more. The published set `us-20261217-v1` was built before this and has none of them.
+
+## Well-known places (`landmarks.tsv`)
+
+A table bundled with the app (`app/Search/Sources/LowbridgeSearch/landmarks.tsv`, 1.9 MB; OpenStreetMap, ODbL), made by
+`scripts/landmarks/build_landmarks.py` from the US places that have their own Wikidata or Wikipedia entry. `PlaceFinder` searches it
+with every typed query (not category searches), with or without a connection (`Landmarks.swift`):
+
+- A place is matched by its name or another name (short, alternative, official, old, English, IATA code), with the town optionally after it.
+- A place plainly meant (the whole name, "Art Institute" of Chicago, "Logan Airport") goes above everything except what has exactly the
+  typed name and scores higher, so the parking lot and the luggage store named after it follow it. A name half typed or one word of it
+  is placed by score only, and so is a place more than 100 km away unless its whole name was typed.
+- The search data's copy of the same place replaces the table's (it has the place's tags). Other entries of that name at the same spot,
+  and Overture entries of that name within 60 km of a place plainly meant, are left out.
 
 ## Chargers (`ev-chargers.tsv`)
 

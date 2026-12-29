@@ -2,10 +2,11 @@
 Run: uv run --with osmium python -I scripts/build_search_index.py IN.pbf OUT.search.sqlite [region]
 Derived from scripts/stage0/lb-006/build_fts.py; adds the contract schema (kind, context, rank, osm ids).
 """
-import sys, os, re, sqlite3, time, collections, datetime, unicodedata
+import sys, os, re, sqlite3, time, collections, datetime, types, unicodedata
 import osmium
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python -I leaves the script folder off the path
 from nearest_place import nearest_place, scell
+from osm_relations import relations
 
 src, out = sys.argv[1], sys.argv[2]
 region = sys.argv[3] if len(sys.argv) > 3 else os.path.basename(src).split("-latest")[0].split(".")[0]
@@ -17,6 +18,9 @@ HIGHWAY_RANK = {"motorway": 55, "trunk": 55, "primary": 50, "secondary": 45, "te
                 "unclassified": 30, "living_street": 25}
 POI = ("amenity", "shop", "tourism", "leisure", "office", "healthcare", "craft")
 POI_RANK = {"amenity": 30, "tourism": 35, "healthcare": 30, "shop": 25, "leisure": 25, "office": 20, "craft": 15}
+# Features that are places to drive to without any key above: (key, values) -> rank.
+OTHER_POI = {("aeroway", "aerodrome"): 40, ("boundary", "national_park"): 40}
+NOTABLE_RANK = 55     # a place with its own Wikidata or Wikipedia entry: above the other places that share its words
 
 # LB-062: stop categories and brands. Unnamed POIs of these kinds are still useful stops, so they get a
 # fallback name (brand, then operator, then this label). Raw tags go to the poi_tag side table.
@@ -26,6 +30,15 @@ FALLBACK_NAME = {"fuel": "Gas station", "charging_station": "EV charging station
                  "parking": "Parking"}
 NOT_PUBLIC = ("private", "no", "customers", "permit", "delivery")
 TAG_KEYS = ("amenity", "shop", "cuisine", "brand", "brand:wikidata", "tourism")
+def feature(t):
+    """(detail, rank) for tags that make a place, or None."""
+    found = next(((f"{k}={t[k]}", POI_RANK[k]) for k in POI if k in t), None)
+    found = found or next(((f"{k}={v}", r) for (k, v), r in OTHER_POI.items() if t.get(k) == v), None)
+    if found and ("wikidata" in t or "wikipedia" in t):
+        return found[0], max(found[1], NOTABLE_RANK)
+    return found
+def relation_wanted(t):   # a named place; boundaries of towns and roads drawn as relations are not places here
+    return "name" in t and "place" not in t and "highway" not in t and feature(t) is not None
 def words(s): return re.findall(r"[^\W_]+", unicodedata.normalize("NFKD", s.casefold()).encode("ascii", "ignore").decode())
 
 addr_rows, place_rows, poi_rows, streets = [], [], [], []   # tuples; context filled after parse
@@ -56,11 +69,9 @@ class H(osmium.SimpleHandler):
             if t["place"] in SETTLEMENTS: settle[scell(lat, lon)].append((nm, lat, lon))
         elif "highway" in t and not hn:
             streets.append((1, nm, ctx, t["highway"], lat, lon, HIGHWAY_RANK.get(t["highway"], 15), ot, o.id, None))
-        else:
-            for k in POI:
-                if k in t:
-                    tags = tuple(t.get(x, "") for x in TAG_KEYS)
-                    poi_rows.append((3, nm, ctx, f"{k}={t[k]}", lat, lon, POI_RANK[k], ot, o.id, tags if any(tags) else None)); break
+        elif found := feature(t):
+            tags = tuple(t.get(x, "") for x in TAG_KEYS)
+            poi_rows.append((3, nm, ctx, found[0], lat, lon, found[1], ot, o.id, tags if any(tags) else None))
     def node(self, n):
         if n.tags and n.location.valid(): self.handle(n, "n", n.location.lat, n.location.lon)
     def way(self, w):
@@ -70,7 +81,12 @@ class H(osmium.SimpleHandler):
         if loc.valid(): self.handle(w, "w", loc.lat, loc.lon)
 
 t0 = time.time()
-H().apply_file(src, locations=True, idx="flex_mem")
+handler = H()
+handler.apply_file(src, locations=True, idx="flex_mem")
+mapped = relations(src, relation_wanted)
+for rid, tags, lat, lon in mapped:
+    handler.handle(types.SimpleNamespace(tags=tags, id=rid), "r", lat, lon)
+print(f"relations={len(mapped)}")
 print(f"parsed in {time.time()-t0:.0f}s: addr={len(addr_rows)} street_ways={len(streets)} place={len(place_rows)} poi={len(poi_rows)}")
 
 def fill(row):  # fill an empty context from the most common address context nearby, else the nearest place name

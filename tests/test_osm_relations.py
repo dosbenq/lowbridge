@@ -1,0 +1,81 @@
+"""Places mapped as OpenStreetMap relations: the search index (scripts/build_search_index.py) and the app's landmark table."""
+
+import importlib.util
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("osmium")
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+spec = importlib.util.spec_from_file_location("build_landmarks", ROOT / "scripts/landmarks/build_landmarks.py")
+bl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bl)
+
+
+def node(i, lat, lon, **tags):
+    return f'<node id="{i}" version="1" lat="{lat}" lon="{lon}">{xml(tags)}</node>'
+
+
+def xml(tags):
+    return "".join(f'<tag k="{k.replace("__", ":")}" v="{v}"/>' for k, v in tags.items())
+
+
+def way(i, refs, **tags):
+    return f'<way id="{i}" version="1">{"".join(f"<nd ref={chr(34)}{r}{chr(34)}/>" for r in refs)}{xml(tags)}</way>'
+
+
+def relation(i, members, **tags):
+    return f'<relation id="{i}" version="1">{"".join(f"<member type={chr(34)}{t}{chr(34)} ref={chr(34)}{r}{chr(34)} role={chr(34)}{x}{chr(34)}/>" for t, r, x in members)}{xml(tags)}</relation>'
+
+
+@pytest.fixture()
+def extract(tmp_path):
+    """A museum drawn as a relation, a lot named after it, an airport drawn as a way, and a city."""
+    body = [node(1, 41.8790, -87.6245), node(2, 41.8790, -87.6229), node(3, 41.8802, -87.6229), node(4, 41.8802, -87.6245),
+            node(5, 41.8850, -87.6300, place="city", name="Chicago"),
+            node(6, 41.780, -87.760), node(7, 41.790, -87.750),
+            node(8, 41.8780, -87.6240, amenity="parking", name="Art Institute Parking"),
+            way(10, [1, 2, 3, 4, 1]),
+            way(11, [6, 7], aeroway="aerodrome", name="Chicago Midway International Airport", iata="MDW", wikidata="Q1"),
+            relation(20, [("way", 10, "outer")], type="multipolygon", tourism="museum", name="The Art Institute of Chicago", wikidata="Q2",
+                     short_name="Art Institute", name__fr="Institut d'art", name__es="Instituto de Arte", name__de="Kunstinstitut"),
+            relation(21, [("way", 10, "outer")], type="multipolygon", building="yes", name="Some Block")]
+    path = tmp_path / "x.osm"
+    path.write_text(f'<?xml version="1.0" encoding="UTF-8"?><osm version="0.6" generator="test">{"".join(body)}</osm>')
+    return path
+
+
+def test_the_index_has_relations_and_airports(extract, tmp_path):
+    out = tmp_path / "x.search.sqlite"
+    subprocess.run([sys.executable, "-I", str(ROOT / "scripts/build_search_index.py"), str(extract), str(out), "illinois"], check=True)
+    db = sqlite3.connect(out)
+    rows = {n: (d, rank, t, i, round(la / 1e7, 3), round(lo / 1e7, 3))
+            for n, d, rank, t, i, la, lo in db.execute("SELECT name, detail, rank, osm_type, osm_id, lat_e7, lon_e7 FROM place WHERE kind = 3")}
+    assert rows["The Art Institute of Chicago"] == ("tourism=museum", 55, "r", 20, 41.880, -87.624)
+    assert rows["Chicago Midway International Airport"][:2] == ("aeroway=aerodrome", 55)
+    assert rows["Art Institute Parking"][:2] == ("amenity=parking", 30)
+    assert "Some Block" not in rows
+    assert db.execute("SELECT count(*) FROM place_fts WHERE place_fts MATCH 'institute'").fetchone()[0] == 2
+
+
+def test_the_landmark_table(extract):
+    rows = {r["name"]: r for r in bl.read(str(extract))}
+    assert set(rows) == {"The Art Institute of Chicago", "Chicago Midway International Airport"}
+    museum = rows["The Art Institute of Chicago"]
+    assert (museum["osm"], museum["kind"], museum["town"], museum["other"]) == ("r20", "tourism=museum", "Chicago", ["Art Institute"])
+    assert rows["Chicago Midway International Airport"]["other"] == ["MDW Airport"]
+
+
+def test_fame_grows_with_the_languages_that_name_a_place():
+    tags = {"name": "x", "wikidata": "Q"}
+    assert bl.fame(tags)[0] == 1
+    assert bl.fame(tags | {f"name:{c}": "x" for c in ("fr", "de", "es", "it", "ja", "zh")})[0] == 4
+    assert bl.landmark({"name": "x", "wikidata": "Q", "amenity": "place_of_worship"}) is None
+    assert bl.landmark({"name": "x", "wikidata": "Q", "leisure": "park"}) is None
+    assert bl.landmark({"name": "x", "wikidata": "Q", "leisure": "park"}, relation=True)   # the search data has no relations
+    assert bl.landmark({"name": "x", "tourism": "museum"}) is None

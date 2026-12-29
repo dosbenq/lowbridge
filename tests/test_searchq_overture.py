@@ -76,6 +76,14 @@ def test_place_filter():
     assert not keep(cat="coffee_shop", basic_category="coffee_shop")   # merge_overture's categories
 
 
+def test_a_sure_landmark_needs_no_other_provider():
+    keep = lambda **kw: bool(ao.place_records([record(**kw)], "2026-11-18.0"))
+    own = {"datasets": ["BrightQuery", "Overture", "Overture-signals"], "licenses": ["CDLA-Permissive-2.0"] * 3, "update_times": [None] * 3}
+    assert keep(name="The Art Institute Of Chicago", cat="art_museum", basic_category="museum", confidence=0.97, **own)
+    assert not keep(cat="art_museum", basic_category="museum", confidence=0.85, **own)
+    assert not keep(basic_category="dental_clinic", confidence=0.97, **own)
+
+
 def test_places_are_added_once_and_existing_places_win():
     db = sqlite3.connect(":memory:")
     db.executescript("""

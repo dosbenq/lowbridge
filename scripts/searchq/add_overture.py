@@ -10,7 +10,8 @@ OUT first. The parquet files come from scripts/searchq/fetch_overture.py and are
    blob, and only the street name and its context go into full-text search, so six million addresses cost tens of MB and not
    hundreds. Only datasets whose licence is in LICENCES are read; what was read and what was skipped is printed and stored in meta.
 2. Places. Overture places outside the stop and food categories (those are merge_overture's, unchanged): open or unknown
-   status, confidence >= 0.8, a provider besides Overture and BrightQuery, a provider update within 2 years. Deduplicated
+   status, confidence >= 0.8, a provider besides Overture and BrightQuery (not asked of a museum, stadium, airport, zoo,
+   aquarium or amusement park of confidence >= 0.9), a provider update within 2 years. Deduplicated
    against each other and against every place already in the index (OSM and v1.3 Overture rows win) with merge_overture's rules.
 """
 import collections
@@ -29,6 +30,10 @@ import merge_overture as mo  # noqa: E402
 LICENCES = {"LicenseRef-Public-Domain-US", "CC0-1.0", "PDDL-1.0"}
 RANK = 15                  # below OSM POIs (15 to 35) and the v1.3 stop and food places
 MIN_CONFIDENCE = 0.8
+# A record with no provider besides Overture's own and BrightQuery is usually a company registration, which is dropped. Large,
+# well-known places come that way too ("The Art Institute Of Chicago", confidence 0.97): these kinds are kept when this sure.
+LANDMARK_KINDS = {"museum", "stadium_arena", "airport", "zoo", "aquarium", "amusement_park"}
+LANDMARK_CONFIDENCE = 0.9
 KEEP_CAPS = {"US", "NC", "SR", "SC", "VA", "TN", "GA", "I", "II", "III", "IV", "NE", "NW", "SE", "SW", "FM", "CR", "RR"}
 
 
@@ -108,7 +113,8 @@ def place_records(rows, release):
             continue
         ds, ut = list(r["datasets"] or []), list(r["update_times"] or [])
         fresh = [t for d, t in zip(ds, ut) if d not in mo.NOT_PROVIDERS]
-        if not [d for d in ds if d not in mo.NOT_PROVIDERS]:
+        landmark = r["basic_category"] in LANDMARK_KINDS and r["confidence"] >= LANDMARK_CONFIDENCE
+        if not [d for d in ds if d not in mo.NOT_PROVIDERS] and not landmark:
             continue
         dated = [t for t in fresh if t]
         if dated and max(dated)[:10] < cutoff:
