@@ -67,6 +67,9 @@ public struct Maneuver: Codable {
     public var road: String               // display name of the road taken, e.g. "I-40 E" (route.md 1.1)
     public var distance_before_m: Double  // from the previous maneuver to this one
     public var lane_guidance: LaneGuidance?  // null when the approach has no usable turn:lanes (LB-029)
+    /// route.md 1.17: the side to turn from where there are no turn:lanes, and the side to move to after this turn when the next comes at once.
+    public var lane_advice: LaneAdvice? = nil
+    public var lane_after: String? = nil
     /// `arrive_waypoint` only (#121): which stop this is. `waypoint_index` is the 0-based position in the request's `waypoints`,
     /// `waypoint_number` the stop's number in the trip (the request's `number`, default index + 1), `waypoint_label` its `name`.
     public var waypoint_index: Int? = nil
@@ -96,6 +99,7 @@ public struct Route: Codable {
     public var start_offset_m: Double? = nil       // route.md 1.6: where the route starts on edge_ids[0]
     public var lane_moments: [LaneMoment]? = nil   // route.md 1.8: where to be in which lane before exits and forks (LB-067)
     public var lane_corridors: [LaneCorridor]? = nil  // route.md 1.10: lane geometry near lane moments, with options.lane_corridors (LB-066)
+    public var lane_traps: [LaneTrap]? = nil          // route.md 1.17: lanes that leave or end while the route goes straight on
     public var tolls: RouteTolls? = nil               // route.md 1.13: toll stretches (NAV-12); [] segments = toll-free, nil = engine older than 1.13
     public var hard_turns: [HardTurn]? = nil          // ND-5: left turns across traffic, merges and large intersections on the route (CalmRoutes.swift); nil: made without turn costs
     public var tradeoff: CalmTradeoff? = nil          // ND-6: with options.calm, on the first route: what the calmer choice costs and saves

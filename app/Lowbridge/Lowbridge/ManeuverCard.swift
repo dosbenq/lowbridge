@@ -175,19 +175,21 @@ struct ManeuverCard: View {
     /// The lane line (map lane data, LB-029), the lane heads-up, "Then" with the following turn and the rerouting line, when there are any.
     @ViewBuilder private func extras(_ r: Route, p: GuidanceProgress, next: NextTurns, arrived: Bool, looking: Bool) -> some View {
         let i = next.index, m = r.maneuvers[i]
-        let lanes = !arrived && next.toTurn_m <= LaneStrip.showWithin_m ? m.lane_guidance : nil
+        let lane = arrived ? nil : model.laneCue  // the one thing about lanes to show now (app/Guidance `LaneCue`)
         let after = !arrived && p.stopArrival == nil && !model.rerouting ? next.then : nil
         let heads = arrived ? nil : model.laneHeadsUp
-        let phrase = lanes.flatMap { LaneRow.phrase($0, type: m.type, modifier: m.modifier) }
+        let phrase = lane.flatMap { $0.warns || $0.cells.isEmpty ? nil : $0.words }  // words about the lanes of this very turn
         // One lane prompt: the "move lanes" pill under the header, or the lane line's own words about this same maneuver, replaces
         // "Exit 4A uses the right lane". Arrows without words, or a moment at a later maneuver, keep it.
         // Close to the turn or exit, or with a picture card up, the road ahead needs the room: a heads-up about a place well past it waits.
-        let headsRow = heads.map { h in h.inStage ? model.lanesToMove == nil && !(phrase != nil && h.moment.maneuver_index == i)
+        // While a lane to get out of is up, nothing else about lanes: "right lane from 0.5 mi" beside it would read as its opposite.
+        let momentRow = heads.map { h in h.inStage ? model.lanesToMove == nil && !(phrase != nil && h.moment.maneuver_index == i)
             : !(looking && h.moment.maneuver_index != i && h.distance_m - next.toTurn_m > NextTurns.closeWithin_m) } ?? false
-        if lanes != nil || after != nil || headsRow || model.rerouting {
+        let headsRow = momentRow && lane?.warns != true
+        if lane != nil || after != nil || headsRow || model.rerouting {
             VStack(alignment: .leading, spacing: 8) {
                 Rectangle().fill(Theme.driveHeaderInk.color.opacity(0.15)).frame(height: 1)
-                if let g = lanes { HeaderLanes(guidance: g, phrase: phrase) }
+                if let c = lane { LaneCueRow(cue: c) }
                 if headsRow, let h = heads {
                     if h.inStage { LaneNowRow(heads: h) } else { LaneHeadsUpRow(heads: h, isCardManeuver: h.moment.maneuver_index == i) }
                 }
@@ -228,47 +230,6 @@ private struct HeaderShape: View {
             .fill(Theme.driveHeader.color)
             .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
             .ignoresSafeArea(edges: scheme == .dark ? .top : [])
-    }
-}
-
-/// "Right turn lane" and the lanes left to right, the ones to use on a violet chip. The words are left out when there is nothing
-/// to choose between.
-private struct HeaderLanes: View {
-    var guidance: LaneGuidance
-    var phrase: String?
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { words; Spacer(minLength: 4); lanes }
-            VStack(alignment: .leading, spacing: 6) { words; lanes }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder private var words: some View {
-        if let phrase { Text(phrase).font(Theme.Text.laneWords).foregroundStyle(Theme.driveHeaderInk.color).lineLimit(1).fixedSize() }
-    }
-
-    private var lanes: some View {
-        let n = guidance.lanes.count
-        let width: CGFloat = n <= 3 ? 50 : n <= 5 ? 40 : 32
-        return HStack(spacing: 3) {
-            ForEach(Array(guidance.lanes.enumerated()), id: \.offset) { i, lane in
-                if i > 0 {
-                    Line().stroke(Theme.driveHeaderInk.color.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [3, 4])).frame(width: 2, height: 28)
-                }
-                LaneArrows(lane: lane, ink: lane.valid ? Theme.driveHeader.color : Theme.driveLaneIdle.color, faded: 1)
-                    .frame(width: 30, height: 34)
-                    .frame(width: width, height: 42)
-                    .background(lane.valid ? Theme.driveGlow.color : .clear, in: .rect(cornerRadius: 11))
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Use lane \(ListFormatter.localizedString(byJoining: guidance.lanes.indices.filter { guidance.lanes[$0].valid }.map { "\($0 + 1)" })) of \(n)")
-    }
-
-    private struct Line: Shape {
-        func path(in r: CGRect) -> Path { Path { $0.move(to: CGPoint(x: r.midX, y: r.minY)); $0.addLine(to: CGPoint(x: r.midX, y: r.maxY)) } }
     }
 }
 

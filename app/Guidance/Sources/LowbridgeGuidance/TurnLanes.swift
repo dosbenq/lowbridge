@@ -18,7 +18,8 @@ public struct TurnLaneBlock: Equatable {
     public struct Mark: Equatable { public var line: [[Double]], dashed: Bool, yellow: Bool }
     public var length_m: Double
     public var lanes: [[[Double]]]        // centre lines of the lanes not for the turn
-    public var targets: [[[Double]]]      // and of those for it
+    public var targets: [[[Double]]]      // of the lane or lanes to be in (`preferred`)
+    public var also: [[[Double]]]         // and of the others the turn can be made from
     public var marks: [Mark]
     public var arrows: [LaneArrow]
     /// From the route line into the one lane for the turn and round into the road taken; empty with two or more, where a line
@@ -89,10 +90,12 @@ public enum TurnLanes {
         guard room >= shortest_m else { return nil }
         let len = max((room / step_m).rounded(.down) * step_m, shortest_m)
         let lanes = atStopLine(c, stop: stop, count: g.lanes.count)
-        // Violet: every lane the turn can be made from, the same ones as the header's chips and words (not only the preferred ones,
-        // which the corridor marks as its targets).
+        // Violet: the lanes to be in, the same ones as the header's chips and words. Where the next turn sets one of several turn
+        // lanes apart, that one, and the rest a faint violet.
         let usable = { (l: CorridorLane) in g.lanes[l.index].valid }
-        let targets = lanes.filter(usable).map { last($0.centerline, len) }
+        let best = { (l: CorridorLane) in g.lanes[l.index].valid && g.lanes[l.index].preferred }
+        let targets = lanes.filter(best).map { last($0.centerline, len) }
+        let also = lanes.filter { usable($0) && !best($0) }.map { last($0.centerline, len) }
         var marks = c.markings.filter { ["edge", "lane_line", "split_line"].contains($0.type) && $0.line.last.map { distance($0, to: stop) < 8 } == true }
             .map { TurnLaneBlock.Mark(line: last($0.line, len), dashed: $0.style == "dashed", yellow: $0.color == "yellow") }
         marks.append(.init(line: stop, dashed: false, yellow: false))
@@ -113,7 +116,7 @@ public enum TurnLanes {
             path = approach + round.dropFirst(lane.count)
             cut = TurnLaneCut(index: i, before_m: leaves, after_m: min(length(Array(geo[i..<min(geo.count, i + window)])), intoRoad_m))
         }
-        return TurnLaneBlock(length_m: len, lanes: lanes.filter { !usable($0) }.map { last($0.centerline, len) }, targets: targets, marks: marks,
+        return TurnLaneBlock(length_m: len, lanes: lanes.filter { !usable($0) }.map { last($0.centerline, len) }, targets: targets, also: also, marks: marks,
                              arrows: arrows, path: path, approach: approach, cut: cut)
     }
 

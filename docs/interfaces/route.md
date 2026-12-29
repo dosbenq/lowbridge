@@ -1,6 +1,6 @@
 # Route request / response
 
-**Status: v1.16** (1.16 adds `options.calm`, `route.hard_turns`, `route.tradeoff` and `maneuver.hard`, ND-5 and ND-6, [calm.md](calm.md); 1.15 makes travel times depend on road class, place and the hour of `departure_time`, NAV-3, [costs.md](costs.md); no field changes; 1.14 opens destination-only roads around a closed-in end, and adds `location` to `error.blocking`, NAV-18; 1.13 adds `route.tolls`, NAV-12; 1.12 adds the `traffic` request overlay, LB-199; 1.11 makes `options.intersection_costs` default `true`, LB-198; 1.10 adds `options.lane_corridors` and `route.lane_corridors`, LB-066; 1.9 adds `options.intersection_costs` and `meta.intersection_costs`, LB-197; 1.8 adds `route.lane_moments` and lookahead `preferred` lanes, LB-067; 1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
+**Status: v1.17** (1.17 adds `maneuver.lane_advice`, `maneuver.lane_after` and `route.lane_traps`, and narrows `lanes[].preferred` by the next turn even where it has no lane data, "Lane cues"; 1.16 adds `options.calm`, `route.hard_turns`, `route.tradeoff` and `maneuver.hard`, ND-5 and ND-6, [calm.md](calm.md); 1.15 makes travel times depend on road class, place and the hour of `departure_time`, NAV-3, [costs.md](costs.md); no field changes; 1.14 opens destination-only roads around a closed-in end, and adds `location` to `error.blocking`, NAV-18; 1.13 adds `route.tolls`, NAV-12; 1.12 adds the `traffic` request overlay, LB-199; 1.11 makes `options.intersection_costs` default `true`, LB-198; 1.10 adds `options.lane_corridors` and `route.lane_corridors`, LB-066; 1.9 adds `options.intersection_costs` and `meta.intersection_costs`, LB-197; 1.8 adds `route.lane_moments` and lookahead `preferred` lanes, LB-067; 1.1 adds `destination_ref`, `road` and `distance_before_m` to maneuvers, LB-026; 1.2 adds
 `route.speed_limits` and `route.road_features`, LB-039; 1.3 adds `options.avoid_highways` and the avoid warnings, LB-052; 1.4 adds `waypoints`, `route.legs` and the `arrive_waypoint` maneuver, LB-051; 1.5 adds `options.alternatives` and `routes`, LB-050; 1.6 adds `route.edge_ids` and `route.start_offset_m`, LB-047; 1.7 adds `waypoints[i].number` and the `waypoint_index`, `waypoint_number`, `waypoint_label` response fields, #121). Contract between the route engine (Swift, `LowbridgeEngine`) and its callers:
 the iPhone and CarPlay app, the command-line tool and tests. The Swift API mirrors this JSON
 one-to-one (`Codable` structs); JSON is the canonical form for tests, fixtures and the CLI.
@@ -190,6 +190,19 @@ How the Swift engine fills it (LB-029):
   - there are no tags;
   - the maneuver is `depart`, `arrive` or `roundabout`;
   - the maneuver is an on- or off-ramp with modifier `straight` (no side to match).
+
+### Lane cues (1.17)
+
+Three things the painted-lane data does not cover. All optional, and absent from older engines.
+
+| Field | Type | Notes |
+|---|---|---|
+| `maneuver.lane_advice` | object | only on a left or right turn (not a slight one), on-ramp or off-ramp whose approach has **no** `turn:lanes`, and two lanes or more going that way (or, for a left turn, one lane and a shared centre turn lane): `side` (`left`, `right`), `lanes`, `center_turn_lane`. It is the rules of the road, not paint: callers say so |
+| `maneuver.lane_after` | string | `left` or `right`: the side to move to after this turn, when the next turn is to the other side 40 to 250 m on and the road turned onto has two lanes or more |
+| `route.lane_traps` | list | lanes a driver going straight on has to be out of: `distance_m`, `geometry_index`, `location`, `kind` (`turns_off`: the lanes turn off or exit and the road has fewer lanes to go on in than before them; `ends`: `merge_to_*`), `side`, `count`, `lanes` (indications, left to right). A turn pocket added beside the through lanes is not one, and without a lane count before the tagged stretch nothing is claimed. Traps on the same side within 150 m are one |
+
+The preferred lane (`lanes[].preferred`) is also narrowed when the next maneuver has no lane data but turns left or right
+within 400 m (`nextTurnWindowM`), looking past `continue`.
 
 ### Lane moments (1.8, LB-067)
 
