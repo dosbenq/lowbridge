@@ -261,6 +261,7 @@ final class RouteModel {
         if positioning.onTick == nil { positioning.onTick = { [weak self] in self?.deadReckon($0) }; positioning.onChange = { [weak self] in self?.positionChanged() } }
         guard positioning.take(loc, active: navigating || freeDrive) else { return }  // NAV-17: a fix the keeper does not believe is as if none came
         handle(loc)
+        DriveLogStore.shared.fix(loc, model: self)  // drive history: real fixes only, never the dead-reckoned ones
     }
 
     /// A believed fix, or the dead-reckoned estimate of a dropout (`deadReckon`).

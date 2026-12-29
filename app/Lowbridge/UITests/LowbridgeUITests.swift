@@ -148,6 +148,29 @@ final class CoreFlowTests: LowbridgeUITestCase {
         XCTAssertTrue(app.textFields["Search destination"].waitForExistence(timeout: 10) || whereTo.exists, "back to the map")
     }
 
+    /// Drive history: the saved drives, one of them, and its line on the map. The drives are made up (`-uiDrives`).
+    func testYourDrives() {
+        launch(["-uiDrives", "YES"])
+        waitStatus(["engine=ready"], timeout: 120)
+        app.buttons["map-menu"].firstMatch.tap()
+        app.buttons["Your drives"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Your drives"].waitForExistence(timeout: 10), "the history did not open")
+        shot("drives-summary")
+        let row = app.descendants(matching: .any)["drive-row"].firstMatch
+        for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp() }
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Drive"].waitForExistence(timeout: 10), "the drive did not open")
+        shot("drive-detail")
+        let show = app.buttons["drive-show-map"]
+        for _ in 0..<4 where !(show.exists && show.isHittable) { app.swipeUp() }
+        show.tap()
+        let close = app.buttons["drive-preview-close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 10), "the drive is not on the map")
+        shot("drive-on-map")
+        close.tap()
+        XCTAssertTrue(whereTo.waitForExistence(timeout: 10), "back to Home")
+    }
+
     /// 4. Turn list: planning shows the turns, tapping the disclosure lists them.
     func testTurnList() {
         launch(["-route", Self.drive])

@@ -283,6 +283,7 @@ struct MapMenuButton: View {
     var about: () -> Void
     var help: () -> Void
     var trip: () -> Void
+    var drives: () -> Void
 
     var body: some View {
         Menu {
@@ -300,6 +301,7 @@ struct MapMenuButton: View {
             Button { withAnimation { pen.active.toggle() } } label: { Label(pen.active ? "Leave pen mode" : "Draw a route", systemImage: "pencil.tip") }
                 .accessibilityIdentifier("pen-button")
             Button(action: trip) { Label("Plan a trip", systemImage: "list.bullet.rectangle.portrait") }.accessibilityIdentifier("trip-button")
+            if !model.navigating { Button(action: drives) { Label("Your drives", systemImage: "clock.arrow.circlepath") }.accessibilityIdentifier("menu-drives") }
         } label: {
             Image(systemName: pen.active ? "pencil.tip" : "line.3.horizontal")
                 .font(.system(size: 18, weight: .bold))

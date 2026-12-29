@@ -17,6 +17,7 @@ import SwiftUI
 ///   screenshot test has both cards (the fixture region has neither). Nothing is saved.
 /// - `-uiWeather sample`: a made-up heavy rain forecast in place of the weather service (without it, UI tests have no weather or sun).
 /// - `-uiSeedPlaces YES` (with `-uiFixture`): an invented Home, Work and three recent places, after the saved places are cleared.
+/// - `-uiDrives YES`: two weeks of invented drives in place of the drive history. A UI test never reads or writes the real one.
 enum UITestHooks {
     static let regionID = "uitest-durham"
 
@@ -29,6 +30,39 @@ enum UITestHooks {
     static var colorScheme: ColorScheme? { switch argument("-uiAppearance") { case "dark": .dark; case "light": .light; default: nil } }
     static var hidesSimControls: Bool { argument("-uiHideSimControls") != nil }
     static var sampleWeather: Bool { argument("-uiWeather") != nil }
+
+    /// Where a UI test keeps its drives (emptied at every launch); nil outside UI tests.
+    static var drivesFolder: URL? {
+        guard enabled else { return nil }
+        let dir = FileManager.default.temporaryDirectory.appending(path: "ui-drives", directoryHint: .isDirectory)
+        let files = DriveFiles(folder: dir)
+        files.deleteAll()
+        if argument("-uiDrives") != nil { demoDrives().forEach { files.save($0) } }
+        return dir
+    }
+
+    /// Commutes there and back on ten days of the last two weeks, and one work drive.
+    private static func demoDrives() -> [DriveRecord] {
+        let home = DriveEnd(lat: 36.0105, lon: -78.9210, name: "Home", saved: "home")
+        let office = DriveEnd(lat: 35.9960, lon: -78.9030, name: "Work", saved: "work")
+        let line = DriveLine.encode([DriveLine.Point(36.0105, -78.9210), DriveLine.Point(36.0046, -78.9195), DriveLine.Point(36.0000, -78.9100), DriveLine.Point(35.9960, -78.9030)])
+        let today = Calendar.current.startOfDay(for: .now).timeIntervalSince1970
+        func drive(_ day: Int, _ hour: Double, _ minutes: Double, _ from: DriveEnd, _ to: DriveEnd) -> DriveRecord {
+            let start = today - Double(day) * 86_400 + hour * 3600
+            var r = DriveRecord(id: "\(Int(start))", start: start, end: start + minutes * 60, from: from, to: to)
+            r.distance_m = 9800; r.slow_s = minutes * 12; r.top_mps = 20.1; r.limitKnown_s = minutes * 45; r.over_s = 40; r.line = line
+            r.guessPurpose()
+            return r
+        }
+        let days: [Int] = [1, 2, 3, 4, 7, 8, 9, 10, 11, 14]
+        var out: [DriveRecord] = days.flatMap { (d: Int) -> [DriveRecord] in
+            [drive(d, 8, 21 + Double(d % 4) * 2, home, office), drive(d, 17.5, 27 + Double(d % 5) * 2, office, home)]
+        }
+        var visit = drive(2, 12, 18, office, DriveEnd(lat: 35.9917, lon: -78.9046, name: "Test client"))
+        visit.purpose = .work; visit.purposeByDriver = true
+        out.append(visit)
+        return out
+    }
 
     /// The weather service's three answers, in its shape, with heavy rain for two days from now.
     static let weatherAnswer: ForecastLoader.Fetch = { url in
