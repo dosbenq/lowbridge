@@ -266,7 +266,7 @@ def wanted(work):
 def scan(folder, work, jobs=None):
     keys = sorted(Set(folder).shards)
     res = {"keys": keys, "rows": [], "near": [], "ctx": collections.Counter(), "towns": [], "max_id": 0, "places": 0}
-    with Pool(jobs, wanted, (work,)) as pool:
+    with Pool(int(jobs) if jobs else None, wanted, (work,)) as pool:
         for n, o in enumerate(pool.imap_unordered(scan_one, [(folder, k, work) for k in keys], chunksize=4), 1):
             res["rows"] += [(o["key"], *r) for r in o["rows"]]
             res["near"] += o["near"]
@@ -492,6 +492,11 @@ def content_digest(db):
     return h.hexdigest()
 
 
+def set_digest(keys, changed, published):
+    """Over the shards in tile order: the rows of a rewritten one, the bytes of one that was left as it was."""
+    return hashlib.sha256("".join(f"{k} {changed.get(k) or published.shards[k]['sha256']}\n" for k in keys).encode()).hexdigest()
+
+
 def patch_db(db, change, source_version, built_at):
     drop = sorted(change["drop"])
     for t in ("place", "poi_tag", "overture_place"):
@@ -575,7 +580,7 @@ def apply(folder, work, out, jobs=None):
             state_meta = (state, {"osm_timestamp": "", "address_sources": "", "overture_license": ""})
         todo.append((folder, key, change, key in p["new_shards"], str(parts), source, state_meta, p["built_at"]))
     changed, digests = {}, {}
-    with Pool(jobs) as pool:
+    with Pool(int(jobs) if jobs else None) as pool:
         for n, (c, digest) in enumerate(pool.imap_unordered(apply_one, todo, chunksize=2), 1):
             changed[c["z"], c["x"], c["y"]] = c
             digests[c["z"], c["x"], c["y"]] = digest
@@ -605,8 +610,7 @@ def apply(folder, work, out, jobs=None):
     (out / "manifest.json").write_text(json.dumps(manifest, separators=(",", ":")))
     shutil.rmtree(parts)
     log(f"{arc}: {len(keys)} shards ({len(changed)} rewritten), {arc.stat().st_size / 1e9:.3f} GB")
-    content = hashlib.sha256("".join(f"{k} {digests.get(k) or published.shards[k]['sha256']}\n" for k in keys).encode()).hexdigest()
-    log(f"content {content}")
+    log(f"content {set_digest(keys, digests, published)}")
 
 
 def sha_file(path):
@@ -651,18 +655,19 @@ def verify_one(args):
     near = [(pid, group_of(k, n, d), la / 1e7, lo / 1e7, ot, oid) for pid, k, n, d, la, lo, ot, oid in db.execute(
         "SELECT id, kind, name, detail, lat_e7, lon_e7, osm_type, osm_id FROM place WHERE kind IN (0, 3)") if n.casefold() in names]
     seen = collections.Counter(db.execute("SELECT osm_type, osm_id, kind FROM place"))
+    digest = content_digest(db) if changed else None
     db.close()
     path.unlink()
-    return key, bad, ids, near, sum(v - 1 for v in seen.values() if v > 1), changed
+    return key, bad, ids, near, sum(v - 1 for v in seen.values() if v > 1), digest
 
 
 def verify(folder, work, out, jobs=None):
     added = [r for c in load_plan(work)["changes"].values() for r in c["add"]]
     new, old = Set(out), Set(folder)
     seen = bytearray(1 << 26)
-    bad, near, dup_ids, n_changed, total = [], collections.defaultdict(list), 0, 0, 0
-    with Pool(jobs, added_names, (work,)) as pool:
-        for n, (key, problems, ids, rows, dups, changed) in enumerate(
+    bad, near, dup_ids, digests, total = [], collections.defaultdict(list), 0, {}, 0
+    with Pool(int(jobs) if jobs else None, added_names, (work,)) as pool:
+        for n, (key, problems, ids, rows, dups, digest) in enumerate(
                 pool.imap_unordered(verify_one, [(folder, out, k, work) for k in sorted(new.shards)], chunksize=4), 1):
             bad += [(key, x) for x in problems]
             for i in ids:
@@ -673,7 +678,8 @@ def verify(folder, work, out, jobs=None):
             for pid, g, lat, lon, ot, oid in rows:
                 near[g].append((pid, lat, lon, ot, oid))
             dup_ids += dups
-            n_changed += changed
+            if digest:
+                digests[key] = digest
             if n % 200 == 0 or n == len(new.shards):
                 log(f"checked {n}/{len(new.shards)} shards, {len(bad)} problems")
     doubled = []
@@ -686,8 +692,10 @@ def verify(folder, work, out, jobs=None):
             bad.append(("file", f["name"]))
     missing = set(old.shards) - set(new.shards)
     nested = [k for k in new.shards for z in range(8, k[0]) if (z, k[1] >> (k[0] - z), k[2] >> (k[0] - z)) in new.shards]
+    from pmtiles.tile import zxy_to_tileid
     print(json.dumps({
-        "shards_before": len(old.shards), "shards_after": len(new.shards), "shards_rewritten": n_changed, "shards_missing": len(missing),
+        "content": set_digest(sorted(new.shards, key=lambda k: zxy_to_tileid(*k)), digests, old),
+        "shards_before": len(old.shards), "shards_after": len(new.shards), "shards_rewritten": len(digests), "shards_missing": len(missing),
         "shards_inside_another": len(nested), "places_before": sum(c["places"] for c in old.manifest["shards"]), "places_after": total,
         "address_points_after": sum(c["address_points"] for c in new.manifest["shards"]),
         "bytes_before": old.manifest["files"][0]["size"], "bytes_after": new.manifest["files"][0]["size"],
