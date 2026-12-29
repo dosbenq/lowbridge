@@ -117,6 +117,8 @@ enum Theme {
     /// The stretch of the route on which a Beginner slows down, and the chevrons on it.
     static let routeSlow = Token(light: "#FFB020", dark: "#FFB020")
     static let routeSlowMark = Token(light: "#6E3800", dark: "#6E3800")
+    static let routeDone = Token(light: "#A8AEBB", dark: "#5F6676")  // the route already driven
+    static let routeDoneCasing = Token(light: "#7F8796", dark: "#2B303D")
     static let routeGlow = Token(light: "#8F88FF", dark: "#AAA4FF")
     static let routeAlt = Token(light: "#CBD5E1", dark: "#64748B")
     static let routeAltCasing = Token(light: "#64748B", dark: "#0F172A")

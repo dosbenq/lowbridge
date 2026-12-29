@@ -46,6 +46,7 @@ struct MapView: UIViewRepresentable {
         var onChoose: (Int) -> Void = { _ in }
         var onLocation: (CLLocation) -> Void = { _ in }
         var marker: PositionMarker?  // NAV-17: the dead-reckoned position, or a simulated GPX drive's
+        var driven_m = 0.0  // metres of the line behind the car, drawn grey
         var pen = PenOverlay()  // PL-1: freehand sketch capture (SketchPen.swift)
         var bottomCover: CGFloat = 0  // the Home sheet's height: the first position fix is centred above it
         var results = ResultPins.Overlay()  // what a search found, as numbered pins
@@ -118,7 +119,7 @@ struct MapView: UIViewRepresentable {
         c.landmarks?.dark = c.night
         let old = c.route
         c.route = route
-        if old.version != route.version || old.times != route.times, let style = map.style { c.drawRoute(style) }
+        if old.version != route.version || old.times != route.times || old.driven_m != route.driven_m, let style = map.style { c.drawRoute(style) }
         if old.results.version != route.results.version, let style = map.style { ResultPins.draw(style, route.results) }
         if old.parking != route.parking, let style = map.style { ParkingLayer.draw(style, route.parking, dark: c.night) }
         if let i = route.results.selected, i != old.results.selected, route.results.coords.indices.contains(i) { c.reveal(map, route.results.coords[i]) }
@@ -287,7 +288,7 @@ struct MapView: UIViewRepresentable {
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
             RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments, pin: route.pin, slow: route.slow,
-                              cut: turnLanes.cut, times: route.times, dark: night, preview: route.preview)
+                              cut: turnLanes.cut, times: route.times, dark: night, preview: route.preview, driven_m: route.driven_m)
         }
 
         func mapView(_ map: MLNMapView, viewFor annotation: MLNAnnotation) -> MLNAnnotationView? {
@@ -401,7 +402,7 @@ struct MapView: UIViewRepresentable {
         /// While navigating the route line is wider than on the free map (`w(k)` in Looks.swift, times `scale`).
         private static let guidingWidth = 1.35
         private func setRouteWidth(_ style: MLNStyle, _ scale: Double) {
-            for (id, k) in [("route_casing", 1.3), ("route_line", 1.0), ("route_core", 0.25), ("route_slow", 1.0), ("maneuver_casing", 0.68), ("maneuver", 0.5)] {
+            for (id, k) in [("route_done_casing", 1.3), ("route_done", 1.0), ("route_casing", 1.3), ("route_line", 1.0), ("route_core", 0.25), ("route_slow", 1.0), ("maneuver_casing", 0.68), ("maneuver", 0.5)] {
                 guard let l = style.layer(withIdentifier: id) as? MLNLineStyleLayer else { continue }
                 let a = k * scale
                 l.lineWidth = NSExpression(mglJSONObject: ["interpolate", ["exponential", 1.5], ["zoom"], 8, 4 * a, 13, 7 * a, 17, 16 * a])

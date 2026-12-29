@@ -99,6 +99,9 @@ enum Look: String, CaseIterable, Identifiable {
         insert([
             line("route_alt_casing", "alt", ["line-color": Theme.routeAltCasing.hex(dark: dark), "line-width": w(1.2)]),  // LB-050: alternatives, muted
             line("route_alt", "alt", ["line-color": Theme.routeAlt.hex(dark: dark), "line-width": w(0.8)]),
+            // The part already driven, grey, under the rest: where the trip comes back along the same road, what is still ahead shows.
+            line("route_done_casing", "done", ["line-color": Theme.routeDoneCasing.hex(dark: dark), "line-width": w(1.3)]),
+            line("route_done", "done", ["line-color": Theme.routeDone.hex(dark: dark), "line-width": w(1)]),
             line("route_glow", "route", ["line-color": Theme.routeGlow.hex(dark: dark), "line-width": w(2.4),
                                          "line-blur": w(1.4), "line-opacity": dark ? 0.28 : 0.16]),
             line("route_casing", "route", ["line-color": Theme.routeCasing.hex(dark: dark), "line-width": w(1.3)]),
