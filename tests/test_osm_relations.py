@@ -71,6 +71,34 @@ def test_the_landmark_table(extract):
     assert rows["Chicago Midway International Airport"]["other"] == ["MDW Airport"]
 
 
+def test_a_place_mapped_twice_is_listed_once(tmp_path):
+    """A museum's grounds around its building, a preserve with a label node tagged as a park, an outline drawn twice, a lot named
+    after the museum, and a museum of the same name in another town."""
+    def square(first, lat, lon, size):
+        corners = [(lat, lon), (lat, lon + size), (lat + size, lon + size), (lat + size, lon)]
+        refs = list(range(first, first + 4))
+        return [node(i, a, o) for i, (a, o) in zip(refs, corners)], refs + [first]
+    grounds, g = square(1, 36.000, -78.910, 0.012)
+    building, b = square(11, 36.001, -78.909, 0.001)
+    woods, w = square(21, 35.000, -79.000, 0.100)
+    body = grounds + building + woods + [
+        node(31, 35.090, -78.910, leisure="park", name="Long Preserve"),
+        node(32, 36.200, -78.700, tourism="museum", name="Museum of Life"),
+        way(40, g), way(41, b, tourism="museum", name="Museum of Life"), way(42, w),
+        way(43, b, amenity="parking", name="Museum of Life"),
+        relation(50, [("way", 40, "outer")], type="multipolygon", tourism="museum", name="Museum of Life", wikidata="Q1", addr__city="Durham"),
+        relation(51, [("way", 42, "outer")], type="boundary", leisure="nature_reserve", name="Long Preserve"),
+        relation(52, [("way", 42, "outer")], type="boundary", leisure="nature_reserve", name="Short Preserve"),
+        relation(53, [("way", 42, "outer")], type="multipolygon", leisure="nature_reserve", name="Short Preserve")]
+    path, out = tmp_path / "x.osm", tmp_path / "x.search.sqlite"
+    path.write_text(f'<?xml version="1.0" encoding="UTF-8"?><osm version="0.6" generator="test">{"".join(body)}</osm>')
+    subprocess.run([sys.executable, "-I", str(ROOT / "scripts/build_search_index.py"), str(path), str(out), "north-carolina"], check=True)
+    rows = sqlite3.connect(out).execute("SELECT name, detail, osm_type, osm_id, rank FROM place WHERE kind = 3").fetchall()
+    assert sorted(rows) == [("Long Preserve", "leisure=park", "n", 31, 25), ("Museum of Life", "amenity=parking", "w", 43, 30),
+                            ("Museum of Life", "tourism=museum", "n", 32, 35), ("Museum of Life", "tourism=museum", "w", 41, 55),
+                            ("Short Preserve", "leisure=nature_reserve", "r", 52, 25)]
+
+
 def test_fame_grows_with_the_languages_that_name_a_place():
     tags = {"name": "x", "wikidata": "Q"}
     assert bl.fame(tags)[0] == 1

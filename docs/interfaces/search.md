@@ -382,16 +382,19 @@ Numbers and ids in the example are illustrative.
 Large places are often one OpenStreetMap relation: a museum, a stadium, a campus, a big park. `scripts/build_search_index.py` reads
 them (`scripts/osm_relations.py`: the label node, else the middle of the largest outer way), as `osm_type` `r`. It also indexes
 airports (`aeroway=aerodrome`) and national parks (`boundary=national_park`), and gives a POI with its own `wikidata` or `wikipedia`
-tag `rank` 55 or more. The published set `us-20261217-v1` was built before this and has none of them.
+tag `rank` 55 or more.
+
+A place is listed once. When a node or way of the same name and kind of thing lies inside a relation or within 500 m of its point
+(a museum's grounds around its building, a preserve's outline and its label node), that row stays, with the higher `rank` of the two,
+and the relation is left out; so is a second relation of the same place. Park, nature reserve and national park count as one kind.
+
+The published set `us-20261217-v1` was built before this and has none of them.
 
 ## Well-known places (`landmarks.tsv`)
 
 A table bundled with the app (`app/Search/Sources/LowbridgeSearch/landmarks.tsv`, 1.9 MB; OpenStreetMap, ODbL), made by
 `scripts/landmarks/build_landmarks.py` from the US places that have their own Wikidata or Wikipedia entry. `PlaceFinder` searches it
 with every typed query (not category searches), with or without a connection (`Landmarks.swift`):
-
-The table is read on a background thread from the moment the finder is made, so opening search does not wait for it. A search typed
-before it is read first shows (through `update`) what the phone already has, then answers with the table once it is there.
 
 - A place is matched by its name or another name (short, alternative, official, old, English, IATA code), with the town optionally after it.
 - A place plainly meant (the whole name, "Art Institute" of Chicago, "Logan Airport") goes above everything except what has exactly the
@@ -400,6 +403,9 @@ before it is read first shows (through `update`) what the phone already has, the
   town halls share their names and are always placed by score. A place far away stays below what is near with exactly the typed name.
 - The search data's copy of the same place replaces the table's (it has the place's tags). Other entries of that name at the same spot,
   and Overture entries of that name within 60 km of a place plainly meant, are left out.
+
+The table is read on a background thread from the moment the finder is made, so opening search does not wait for it. A search typed
+before it is read first shows (through `update`) what the phone already has, then answers with the table once it is there.
 
 ## Chargers (`ev-chargers.tsv`)
 
