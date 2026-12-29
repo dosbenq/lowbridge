@@ -243,7 +243,7 @@ struct ManeuverCard: View {
             let rest = m.instruction[range.upperBound...].trimmingCharacters(in: .whitespaces)
             VStack(alignment: .leading, spacing: 0) {
                 if !lead.isEmpty { Text(lead).font(Theme.Text.cue) }
-                HStack(spacing: 8) { Shields(shields: shields); Text(String(m.instruction[range])).font(Theme.Text.turnRoad) }
+                HStack(spacing: 8) { Shields(shields: shields); roadName(String(m.instruction[range])) }
                 if !rest.isEmpty { Text(rest).font(Theme.Text.cue) }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -254,10 +254,17 @@ struct ManeuverCard: View {
                     if m.road.isEmpty { Shields(shields: shields) }  // an exit: the sign's route stands before the words
                     Text(m.instruction).font(Theme.Text.instruction)
                 }
-                if !m.road.isEmpty { HStack(spacing: 8) { Shields(shields: shields); Text(m.road).font(Theme.Text.turnRoad) } }
+                if !m.road.isEmpty { HStack(spacing: 8) { Shields(shields: shields); roadName(m.road).accessibilityLabel(m.road) } }
             }
             .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// The road, large, on two lines at most: a long name is written as on its sign (`RoadName`), then set smaller. One still
+    /// too long for that takes a third line rather than losing its end.
+    private func roadName(_ name: String) -> some View {
+        let short = RoadName.onCard(name)
+        return Text(short).font(Theme.Text.turnRoad).lineLimit(short.count > 48 ? 3 : 2).minimumScaleFactor(0.7)
     }
 
     /// Where the road's name stands in the instruction, as whole words ("NC 1" is not found in "NC 147").

@@ -16,6 +16,8 @@ The header also showed "Continue onto ..." with a straight arrow as the next man
 steps), which hid the real next turn.
 
 ## What it does now
+- **Long road names.** Over 30 characters, the header and "Then" write a name as its sign does ("S DuSable Lake Shore Dr"), on two
+  lines at most. The voice says it in full (`RoadName`).
 - **Then row.** Under the turn on the header, all the way: arrow, a few words ("Left on Oak Street", "Exit 279") and how much later.
   Violet when it is within 400 m of the turn above, quiet when farther.
 - **Name changes** are never shown in place of a turn. The distance runs to the real turn.
