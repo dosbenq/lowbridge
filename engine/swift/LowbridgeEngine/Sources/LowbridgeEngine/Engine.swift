@@ -27,28 +27,38 @@ struct SnapIndex {
         for u in 0..<g.nodeCount { let p = g.coord(node: u); la0 = min(la0, p.lat); lo0 = min(lo0, p.lon); la1 = max(la1, p.lat); lo1 = max(lo1, p.lon) }
         minLat = la0 - Self.cell; minLon = lo0 - Self.cell
         rows = Int((la1 - minLat) / Self.cell) + 2; cols = Int((lo1 - minLon) / Self.cell) + 2
-        // Two passes (count, then fill) over each edge's distinct cells.
-        let rows = rows, cols = cols, la = minLat, lo = minLon
-        var f = [UInt32](repeating: 0, count: rows * cols + 1), cellsOf: [Int] = []
-        func cells(_ e: Int) {  // cells of the points and of steps along long segments
-            cellsOf.removeAll(keepingCapacity: true)
+        // Each edge's distinct cells (of its points and of steps along long segments) are listed once, then counted and filled in.
+        let rows = rows, cols = cols, la = minLat, lo = minLon, n = g.edgeCount, step = max(n / 100, 1)
+        var f = [UInt32](repeating: 0, count: rows * cols + 1), list: [UInt32] = [], ends = [Int](repeating: 0, count: n)
+        list.reserveCapacity(n + n / 4)
+        for e in 0..<n {
+            let start = list.count
             func add(_ lat: Double, _ lon: Double) {
-                let k = Self.key((lat, lon), la, lo, rows, cols)
-                if !cellsOf.contains(k) { cellsOf.append(k) }
+                let k = UInt32(Self.key((lat, lon), la, lo, rows, cols))
+                var i = list.count - 1
+                while i >= start { if list[i] == k { return }; i -= 1 }  // the last one first: nearly always the same cell
+                list.append(k)
+                f[Int(k) + 1] += 1
             }
-            let pts = g.shape(e)
-            add(pts[0].lat, pts[0].lon)
-            for i in 1..<pts.count {
-                let (a, b) = (pts[i - 1], pts[i])
-                let steps = Int(max(abs(b.lat - a.lat), abs(b.lon - a.lon)) / (Self.cell / 2)) + 1
-                for s in 1...steps { let t = Double(s) / Double(steps); add(a.lat + t * (b.lat - a.lat), a.lon + t * (b.lon - a.lon)) }
+            var from: LL?
+            g.walk(e) { lat, lon in
+                if let a = from {
+                    let steps = Int(max(abs(lat - a.lat), abs(lon - a.lon)) / (Self.cell / 2)) + 1
+                    for s in 1...steps { let t = Double(s) / Double(steps); add(a.lat + t * (lat - a.lat), a.lon + t * (lon - a.lon)) }
+                } else {
+                    add(lat, lon)
+                }
+                from = (lat, lon)
             }
+            ends[e] = list.count
+            if e % step == 0 { progress?(Double(e) / Double(n) * 0.9) }
         }
-        let n = g.edgeCount, step = max(n / 100, 1)
-        for e in 0..<n { cells(e); for k in cellsOf { f[k + 1] += 1 }; if e % step == 0 { progress?(Double(e) / Double(n) * 0.5) } }
         for i in 0..<(rows * cols) { f[i + 1] += f[i] }
-        var fill = f, it = [UInt32](repeating: 0, count: Int(f.last!))
-        for e in 0..<n { cells(e); for k in cellsOf { it[Int(fill[k])] = UInt32(e); fill[k] += 1 }; if e % step == 0 { progress?(0.5 + Double(e) / Double(n) * 0.5) } }
+        var fill = f, it = [UInt32](repeating: 0, count: Int(f.last!)), at = 0
+        for e in 0..<n {
+            while at < ends[e] { let k = Int(list[at]); it[Int(fill[k])] = UInt32(e); fill[k] += 1; at += 1 }
+            if e % step == 0 { progress?(0.9 + Double(e) / Double(n) * 0.1) }
+        }
         first = f; items = it
     }
     /// The grid covers the junctions. A road can bulge out past the last of them (a lake crossing, a coast road): its points out there count in the nearest
@@ -175,18 +185,18 @@ public final class Engine {
         var best: Snap?, bestScore = Double.infinity
         for e in snapIndex.near(p) {
             if o.blocked.contains(UInt32(e)) || skipping.contains(e) { continue }
-            let pts = graph.shape(e)
-            var along = 0.0, bestHere: (d: Double, at: Double, pt: LL)?
-            for i in 1..<pts.count {
-                let a = xy(pts[i - 1], cosLat), b = xy(pts[i], cosLat)
+            var along = 0.0, bestHere: (d: Double, at: Double, pt: LL)?, from: LL?
+            graph.walk(e) { lat, lon in
+                defer { from = (lat, lon) }
+                guard let p = from else { return }
+                let a = xy(p, cosLat), b = xy((lat, lon), cosLat)
                 let dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy
                 let t = len2 > 0 ? min(max(((q.x - a.x) * dx + (q.y - a.y) * dy) / len2, 0), 1) : 0
                 let px = a.x + t * dx, py = a.y + t * dy
                 let d = ((q.x - px) * (q.x - px) + (q.y - py) * (q.y - py)).squareRoot()
                 let segLen = len2.squareRoot()
                 if bestHere == nil || d < bestHere!.d {
-                    bestHere = (d, along + t * segLen, (pts[i - 1].lat + t * (pts[i].lat - pts[i - 1].lat),
-                                                        pts[i - 1].lon + t * (pts[i].lon - pts[i - 1].lon)))
+                    bestHere = (d, along + t * segLen, (p.lat + t * (lat - p.lat), p.lon + t * (lon - p.lon)))
                 }
                 along += segLen
             }

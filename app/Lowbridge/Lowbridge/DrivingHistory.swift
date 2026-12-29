@@ -31,7 +31,7 @@ final class DrivingHistoryStore {
     func clear() { recorder.reset(); storage.clear() }
 }
 
-/// About > Driving history: one button, with its own confirmation.
+/// Settings > Privacy and history: one button, with its own confirmation.
 struct ClearDrivingHistoryButton: View {
     @State private var confirm = false
 

@@ -8,9 +8,29 @@ final class SpeedBadgeTests: XCTestCase {
         for c in ["DE", "IN", "GB", "FR", ""] { XCTAssertEqual(SpeedBadge.style(country: c), .euCircle, c) }
     }
 
-    func testUnknownLimitShowsNothing() {
-        XCTAssertNil(SpeedBadge.make(value: nil, unit: nil, conditional: false, country: "US", speed_mps: 20, margin: 5))
-        XCTAssertNil(SpeedBadge.make(value: 0, unit: "mph", conditional: false, country: "US", speed_mps: 20, margin: 5))
+    func testUnknownLimitShowsTheSpeedAlone() throws {
+        for value in [Int?.none, 0] {
+            let b = try XCTUnwrap(SpeedBadge.make(value: value, unit: nil, conditional: true, country: "US", speed_mps: 40, margin: 0, inferred: true))
+            XCTAssertNil(b.limit)
+            XCTAssertEqual(b.speed, 89)
+            XCTAssertEqual(b.unit, "mph")
+            XCTAssertFalse(b.over)  // never over a limit nobody knows
+            XCTAssertFalse(b.conditional)
+            XCTAssertFalse(b.inferred)
+        }
+        XCTAssertEqual(SpeedBadge.make(value: nil, unit: nil, conditional: false, country: "DE", speed_mps: 10, margin: 5)?.unit, "km/h")
+        XCTAssertNil(SpeedBadge.make(value: nil, unit: nil, conditional: false, country: "US", speed_mps: -1, margin: 5))  // neither: nothing
+        XCTAssertNil(SpeedBadge.make(value: nil, unit: nil, conditional: false, country: "US", speed_mps: nil, margin: 5))
+    }
+
+    func testLostGPSKeepsTheSignAndDropsTheSpeed() throws {
+        let b = try XCTUnwrap(SpeedBadge.make(value: 45, unit: "mph", conditional: false, country: "US", speed_mps: 30, margin: 5))
+        XCTAssertTrue(b.over)
+        let lost = try XCTUnwrap(b.withoutSpeed())
+        XCTAssertEqual(lost.limit, 45)
+        XCTAssertNil(lost.speed)
+        XCTAssertFalse(lost.over)
+        XCTAssertNil(try XCTUnwrap(SpeedBadge.make(value: nil, unit: nil, conditional: false, country: "US", speed_mps: 30, margin: 5)).withoutSpeed())
     }
 
     func testOverByMargin() throws {

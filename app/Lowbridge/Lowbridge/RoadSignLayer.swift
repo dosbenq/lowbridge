@@ -246,19 +246,27 @@ struct LightFix: Equatable {
 struct SignalAheadPill: View {
     var model: RouteModel
     var body: some View {
-        if let s = model.signalAhead {
-            let imperial = RoadWarningSettings.imperial(model.country)  // sign style only; distances read like the chip's
-            HStack(spacing: 8) {
-                WarningSign(warning: s.warning, us: RoadWarningSettings.usStyle(model.country), imperial: imperial).frame(width: 26, height: 26)
-                Text(s.distance_m < 15 ? "Traffic light now" : "Traffic light in \(RoutePanel.distance(s.distance_m))")
-                    .font(Theme.Text.secondary.monospacedDigit())
-            }
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            .background(.regularMaterial, in: .capsule)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .transition(.opacity)
-            .accessibilityElement(children: .combine)
+        if let s = model.signalAhead { LightAhead(warning: s.warning, distance_m: s.distance_m, country: model.country) }
+    }
+}
+
+/// "Traffic light in 300 ft" as a small pill: something to know about, not the turn.
+struct LightAhead: View {
+    var warning: RoadWarning
+    var distance_m: Double
+    var country: String
+    var body: some View {
+        let imperial = RoadWarningSettings.imperial(country)  // sign style only; distances read like the chip's
+        HStack(spacing: 8) {
+            WarningSign(warning: warning, us: RoadWarningSettings.usStyle(country), imperial: imperial).frame(width: 26, height: 26)
+            Text(distance_m < 15 ? "Traffic light here" : "Traffic light in \(RoutePanel.distance(distance_m))")
+                .font(Theme.Text.secondary.monospacedDigit())
         }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(.regularMaterial, in: .capsule)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .transition(.opacity)
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -22,7 +22,7 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     @ObservationIgnored private let synth = AVSpeechSynthesizer()
     @ObservationIgnored private var prompter = VoicePrompter()  // timing, wording, once-only and mute (LowbridgeGuidance)
     @ObservationIgnored private let t0 = Date()
-    /// NAV-14 (US-26): volume, voice, mute on calls, alerts only and units; saved on every change (About > Voice).
+    /// NAV-14 (US-26): volume, voice, mute on calls, alerts only and units; saved on every change (Settings > Voice).
     var settings = VoiceSettings.load() { didSet { settings.save(); applySettings(); if settings.voiceID != oldValue.voiceID { loadVoice() } } }
     /// The voice to speak with, looked up off the main thread (`loadVoice`); nil until then, which is the system's default voice.
     @ObservationIgnored private var voice: AVSpeechSynthesisVoice?
@@ -42,10 +42,10 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     /// Once per fix. A new route (a reroute) starts with nothing spoken. `coaching`: at a coached level, where the car is; the coach then
     /// decides when the turn prompt is said, so that the two never talk over each other.
     func guide(route: Int, maneuvers: [Maneuver], step: Int, toStep_m d: Double, speed_mps: Double?, at: GeoPoint, features: [RoadFeature]?, arrivalSide: StreetSide?,
-               endIsDestination: Bool = true, coaching: CoachFix? = nil) {
+               endIsDestination: Bool = true, coaching: CoachFix? = nil, avoid: Set<String> = []) {
         prompter.metric = settings.metric(imperialCountry: RoadWarningSettings.imperial(RouteModel.shared.country))  // NAV-14: the units follow the setting
         let plan = prompter.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: at, features: features, arrivalSide: arrivalSide,
-                                  endIsDestination: endIsDestination)
+                                  endIsDestination: endIsDestination, avoid: avoid)
         guard let c = coaching else { if let p = plan { speak(p.text, audible: p.audible, d: d) }; return }
         let now = Date().timeIntervalSinceReferenceDate, said = VoicePrompt.spokenStep(maneuvers, from: step)
         coach.follow(route: route, now: now, moments: c.moments())
@@ -58,9 +58,9 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     /// Asked for with a tap on the header. Not while muted: the speaker button has the last word.
-    func sayAgain(maneuvers: [Maneuver], step: Int, toStep_m d: Double, endIsDestination: Bool) {
+    func sayAgain(maneuvers: [Maneuver], step: Int, toStep_m d: Double, endIsDestination: Bool, avoid: Set<String> = []) {
         let metric = settings.metric(imperialCountry: RoadWarningSettings.imperial(RouteModel.shared.country))
-        guard let text = VoicePrompt.again(maneuvers, step: step, toStep_m: d, metric: metric, endIsDestination: endIsDestination) else { return }
+        guard let text = VoicePrompt.again(maneuvers, step: step, toStep_m: d, metric: metric, endIsDestination: endIsDestination, avoid: avoid) else { return }
         speak(text, audible: !muted, d: d)
     }
 
@@ -123,6 +123,13 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
 
     /// Off-route detected (LB-036): cut any prompt being spoken and queue nothing more for the old route. Says "Rerouting" once
     /// (`RerouteCue`), and to a Beginner that it is okay to have missed a turn. Called on every fix until the new route lands, so the line itself is left alone while it is being said.
+    /// A question, not an instruction: held while anything else is being said or a turn prompt is near. False: try again shortly.
+    func ask(_ text: String) -> Bool {
+        if muted { return true }
+        guard !synth.isSpeaking, !player.sounding, coachRoom_s >= 6, Date().timeIntervalSince(lastTurnDue) >= RoadWarningAnnouncer.clearAfter_s else { return false }
+        return readBack(text)
+    }
+
     func offRoute(route: Int, at: GeoPoint) {
         prompter.onOffRoute()
         if Date() >= rerouteUntil {

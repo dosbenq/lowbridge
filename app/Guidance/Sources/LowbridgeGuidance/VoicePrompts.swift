@@ -201,12 +201,18 @@ public enum VoicePrompt {
     /// not have these lanes yet, and the second turn is too early to matter.
     public static let detailWithin_m = 805.0
 
+    /// The lane words of `m` name a side in `avoid`, where a lane still leaves or ends before the turn (`LaneCues.trapSides`).
+    static func clashes(_ m: Maneuver, avoid: Set<String>) -> Bool {
+        lanes(m.lane_guidance).map { l in avoid.contains { l.contains($0) } } ?? false
+    }
+
     /// What is said for maneuver `m` when it is `d` meters ahead. "The left lanes" and "the right lanes" hold as the road widens;
     /// a middle lane, or one counted from a side, only where the map has the lanes, so it is left out farther back.
-    public static func sentence(_ m: Maneuver, next: Maneuver?, legSpeed: Double, d: Double) -> String {
+    public static func sentence(_ m: Maneuver, next: Maneuver?, legSpeed: Double, d: Double, avoid: Set<String> = []) -> String {
         guard d <= detailWithin_m else { return brief(m.instruction) }
         let sided = lanes(m.lane_guidance).map { $0.hasPrefix("the left") || $0.hasPrefix("the right") } ?? true
-        let head = sided || d <= max(m.lane_guidance?.starts_at_m ?? 0, 60) ? withLanes(m) : brief(m.instruction)
+        let near = sided || d <= max(m.lane_guidance?.starts_at_m ?? 0, 60)
+        let head = near && !clashes(m, avoid: avoid) ? withLanes(m) : brief(m.instruction)
         return head + (then(m, next: next, legSpeed: legSpeed, after: head) ?? "")
     }
 
@@ -243,11 +249,12 @@ public enum VoicePrompt {
     }
 
     /// A tap on the header: the turn ahead and the one after it, whole, whenever the driver is not sure.
-    public static func again(_ ms: [Maneuver], step: Int, toStep_m: Double, metric: Bool = false, endIsDestination: Bool = true) -> String? {
+    public static func again(_ ms: [Maneuver], step: Int, toStep_m: Double, metric: Bool = false, endIsDestination: Bool = true,
+                             avoid: Set<String> = []) -> String? {
         guard let next = NextTurns.of(ms, step: step, toStep_m: toStep_m, endIsDestination: endIsDestination), next.index > 0 else { return nil }
         let m = ms[next.index], d = next.toTurn_m, arrival = m.type == "arrive" || m.type == "arrive_waypoint"
         if arrival && !endIsDestination && m.type == "arrive" { return nil }
-        let action = d <= detailWithin_m ? withLanes(m) : brief(m.instruction)
+        let action = d <= detailWithin_m && !clashes(m, avoid: avoid) ? withLanes(m) : brief(m.instruction)
         var out = arrival ? preview(ms, step: next.index, d: d, metric: metric)
             : speakable(d <= bareWithin_m ? action : "In \(previewDistance(d, metric: metric)), " + lowered(action))
         guard let then = next.then else { return out }
@@ -355,7 +362,8 @@ public struct VoicePrompter {
     /// the dump shows exactly what the driver hears). `maneuvers`, `step`: the route and the maneuver ahead. `speed_mps`: the
     /// car's speed. `arrivalSide`: the destination's side of the street, when known.
     public mutating func guide(route: Int, maneuvers ms: [Maneuver], step upcoming: Int, toStep_m: Double, speed_mps: Double? = nil, at: GeoPoint?,
-                               features: [RoadFeature]? = nil, arrivalSide: StreetSide?, endIsDestination: Bool = true) -> SpokenPrompt? {
+                               features: [RoadFeature]? = nil, arrivalSide: StreetSide?, endIsDestination: Bool = true,
+                               avoid: Set<String> = []) -> SpokenPrompt? {
         guard upcoming > 0, upcoming < ms.count else { return nil }
         let before = ms[upcoming - 1]
         // A name change is not spoken, so what comes after it is what the driver needs to hear about, in good time.
@@ -363,7 +371,7 @@ public struct VoicePrompter {
         let d = toStep_m + ms[upcoming..<step].reduce(0) { $0 + $1.distance_m }
         let m = ms[step], prev = ms[step - 1], next = step + 1 < ms.count ? ms[step + 1] : nil
         let legSpeed = prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0
-        var said = VoicePrompt.sentence(m, next: next, legSpeed: legSpeed, d: d)
+        var said = VoicePrompt.sentence(m, next: next, legSpeed: legSpeed, d: d, avoid: avoid)
         var full = VoicePrompt.sentence(m, next: next, legSpeed: legSpeed, d: 0)
         // "At the light, …", when the map has one at the turn
         said = JunctionCue.phrase(said, maneuvers: ms, step: step, features: features, toStep_m: d)

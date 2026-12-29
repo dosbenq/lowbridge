@@ -39,20 +39,20 @@ extension RouteModel {
     /// selection stay as they are; a result for a request that has since changed (`seq`) or started navigating is dropped.
     /// On a cell route (NAV-2) the alternatives come from a wider join, whose graph guidance then follows: the engine, its matcher,
     /// the overlay and the route list are switched in one synchronous step, and the join is committed only then.
-    func addAlternatives(_ mine: Int, _ o: CLLocationCoordinate2D, _ d: CLLocationCoordinate2D) async {
+    func addAlternatives(_ mine: Int, _ o: CLLocationCoordinate2D, _ d: CLLocationCoordinate2D, heading: Double? = nil) async {
         let cancel = RouteService.Cancel()
         altsCancel = cancel
         let t0 = CACurrentMediaTime()
         var wide: (engine: Engine, matcher: MapMatcher?, traffic: (overlay: TrafficOverlay, observed: Double)?)?
         if let old = cellEngine {
-            var req = service.request(o, d, vehicle: vehicle.request, options: planOptions, heading: nil, via: [])
+            var req = service.request(o, d, vehicle: vehicle.request, options: planOptions, heading: heading, via: [])
             req.options?.alternatives = 3
             guard let (_, w) = await CellDirections.shared.alternatives(req, cancel: cancel), mine == seq, !cancel.isCancelled, !navigating else { await CellDirections.shared.discardWide(); return }
             let moved = traffic.map { (w.translate($0.overlay, from: old), $0.observed) }  // edge ids of the wider graph
             let m = await Task.detached(priority: .userInitiated) { w.makeMatcher() }.value
             wide = (w, m, moved)
         }
-        var rq = service.request(o, d, vehicle: vehicle.request, options: planOptions, heading: nil, via: [])
+        var rq = service.request(o, d, vehicle: vehicle.request, options: planOptions, heading: heading, via: [])
         rq.options?.alternatives = 3
         if let w = wide {
             rq.traffic = w.traffic.flatMap { TrafficExpiry.current($0.overlay, observed: $0.observed, expires: trafficExpires, now: Date().timeIntervalSince1970) }
@@ -60,7 +60,7 @@ extension RouteModel {
         let resp: RouteResponse?
         if let w = wide { resp = await CellDirections.shared.routeLoaded(rq, on: w.engine, cancel: cancel)?.0 }
         else if cellEngine != nil { resp = await CellDirections.shared.routeLoaded(rq, on: cellEngine, cancel: cancel)?.0 }
-        else { resp = await service.route(o, d, vehicle: vehicle.request, options: planOptions, alternatives: 3, traffic: currentTraffic, cancel: cancel).0 }
+        else { resp = await service.route(o, d, vehicle: vehicle.request, options: planOptions, heading: heading, alternatives: 3, traffic: currentTraffic, cancel: cancel).0 }
         if let w = wide {
             guard mine == seq, !cancel.isCancelled, !navigating, let rs = resp?.routes ?? resp?.route.map({ [$0] }) else { await CellDirections.shared.discardWide(); return }
             matcher = w.matcher; matcher?.vehicle = vehicle.request; ahead = nil
@@ -91,13 +91,13 @@ extension RouteModel {
     /// LB-199: fetches flow tiles for the first 40 min of the route just shown (typical speeds), matches them on the device and
     /// asks for the route again with them. Without a key, with live traffic off or no network, nothing changes. The route
     /// shown is replaced only if the request is still current.
-    func applyLiveTraffic(_ mine: Int, _ typical: Route, _ o: CLLocationCoordinate2D, _ d: CLLocationCoordinate2D) async {
+    func applyLiveTraffic(_ mine: Int, _ typical: Route, _ o: CLLocationCoordinate2D, _ d: CLLocationCoordinate2D, heading: Double? = nil) async {
         guard let key = TrafficFeed.activeKey, let engine, DepartureOverride.shared.departure() == nil else { return }  // NAV-22: live speeds are for leaving now
         let t0 = CACurrentMediaTime()
         TrafficFeed.fixture?.arm(route: typical)
         guard let got = await TrafficFeed.live.overlay(for: typical, engine: engine, key: key), mine == seq, !navigating else { return }
         traffic = (got.overlay, Date().timeIntervalSince1970 - got.overlay.age_s); trafficExpires = got.expires
-        let resp = await routeOnCurrent(o, d, via: remainingStops(passed: 0), traffic: currentTraffic, cancel: RouteService.Cancel())
+        let resp = await routeOnCurrent(o, d, heading: heading, via: remainingStops(passed: 0), traffic: currentTraffic, cancel: RouteService.Cancel())
         guard mine == seq, !navigating, let r = resp?.route else { return }
         routes = [r]; selected = 0
         setRoute(r)
