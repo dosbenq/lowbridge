@@ -135,13 +135,8 @@ public final class IntersectionModel {
         func byte(_ a: LL, _ b: LL) -> UInt8 { UInt8(Int((bearing(a, b) / 360 * 256).rounded()) & 255) }
         for e in 0..<m {
             pts.removeAll(keepingCapacity: true)
-            let o = g.rec(4, e, 32, 0), first = g.ld(o + 12, UInt32.self), cnt = Int(g.ld(o + 24, UInt16.self))
-            pts.append(g.coord(node: Int(g.src[e])))
-            if first != NONE && cnt > 0 {
-                let rev = g.ld(o + 26, UInt16.self) & EdgeFlag.reversedShape != 0
-                for i in 0..<cnt { pts.append(g.point(g.rec(10, Int(first) + (rev ? cnt - 1 - i : i), 8, 0))) }
-            }
-            pts.append(g.coord(node: Int(g.tgt[e])))
+            let o = g.rec(4, e, 32, 0)
+            g.walk(e) { pts.append(($0, $1)) }
             let last = pts.count - 1
             var i = 1
             while i < last && dist(pts[0], pts[i]) < 10 { i += 1 }
@@ -206,13 +201,17 @@ public final class IntersectionModel {
         func cell(_ u: Int) -> Int64 { Self.densityCell(g.coord(node: u)) }
         for v in 0..<n where rd[v] >= 3 { cells[cell(v), default: 0] += 1 }
         junctionCells = cells
+        var town = [Int8](repeating: -1, count: n)  // by node, so that its edges do not each look the square up
         for e in 0..<m {
             let f = g.flags(e), rc = g.roadClass(e), u = Int(g.src[e])
             if f & EdgeFlag.ferry != 0 { continue }
             kd[e] = f & EdgeFlag.link != 0 ? 10 : min(rc, 11)
-            let km2 = 1.1132 * cos(g.coord(node: u).lat * .pi / 180) * 1.1057
-            let sq = cell(u)
-            if Double(cells[sq] ?? 0) / km2 >= p.urban_junctions_per_km2 || known?.squares.contains(sq) == true { kd[e] |= 16; nu += 1 }
+            if town[u] < 0 {
+                let km2 = 1.1132 * cos(g.coord(node: u).lat * .pi / 180) * 1.1057
+                let sq = cell(u)
+                town[u] = Double(cells[sq] ?? 0) / km2 >= p.urban_junctions_per_km2 || known?.squares.contains(sq) == true ? 1 : 0
+            }
+            if town[u] == 1 { kd[e] |= 16; nu += 1 }
         }
         kind = kd; urbanEdges = nu
         var la0 = 90.0, la1 = -90.0
@@ -307,9 +306,11 @@ public final class IntersectionModel {
         }
         let m = g.edgeCount, f = factors(t)
         var wt = [UInt32](repeating: 0, count: m)
-        for e in 0..<m {
-            let x = Double(g.wt[e]) * f[Int(kind[e])] + Double(signalMs[e] ?? 0) + Double(stopMs[e] ?? 0)
-            wt[e] = UInt32(max(1, min(x.rounded(), Double(UInt32.max / 4))))
+        func weight(_ x: Double) -> UInt32 { UInt32(max(1, min(x.rounded(), Double(UInt32.max / 4)))) }
+        for e in 0..<m { wt[e] = weight(Double(g.wt[e]) * f[Int(kind[e])]) }
+        // Signals and signs are on few edges: two dictionary lookups on every edge cost more than the rest of this table.
+        for delayed in [signalMs.keys, stopMs.keys] {
+            for e in delayed { wt[e] = weight(Double(g.wt[e]) * f[Int(kind[e])] + Double(signalMs[e] ?? 0) + Double(stopMs[e] ?? 0)) }
         }
         let free = factors(Self.freeFlow(params)), kind = kind, g = g
         let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: "base", tripConstantS: 0,
@@ -330,12 +331,15 @@ public final class IntersectionModel {
         if let c = truckCache { return c }
         let m = g.edgeCount
         var wt = [UInt32](repeating: 0, count: m)
-        for e in 0..<m {
+        func weight(_ e: Int, _ delay: Double) -> UInt32 {
             let f = TruckChoice.urbanFactor(g.roadClass(e))
-            let x = Double(g.wt[e]) * (f != 1 && density(e) >= TruckChoice.urbanJunctionsPerKm2 ? Double(Float(f)) : 1)
-                + Double(signalMs[e] == nil ? 0 : TruckChoice.signalMs) + Double(stopMs[e] ?? 0)
-            wt[e] = UInt32(max(1, min(x.rounded(), Double(UInt32.max / 4))))
+            let x = Double(g.wt[e]) * (f != 1 && density(e) >= TruckChoice.urbanJunctionsPerKm2 ? Double(Float(f)) : 1) + delay
+            return UInt32(max(1, min(x.rounded(), Double(UInt32.max / 4))))
         }
+        for e in 0..<m { wt[e] = weight(e, 0) }
+        func delayed(_ e: Int) { wt[e] = weight(e, Double(signalMs[e] == nil ? 0 : TruckChoice.signalMs) + Double(stopMs[e] ?? 0)) }
+        for e in signalMs.keys { delayed(e) }
+        for e in stopMs.keys { delayed(e) }
         let c = EdgeCosts(wt: wt, revW: g.revEdge.map { wt[Int($0)] }, band: "base", tripConstantS: 0,
                           endDelayMs: signalMs.mapValues { _ in TruckChoice.signalMs }.merging(stopMs) { $0 + $1 })
         truckCache = c
