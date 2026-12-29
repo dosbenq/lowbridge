@@ -1,6 +1,19 @@
 import Charts
+import CoreTransferable
 import LowbridgeGuidance
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// The CSV for the share sheet. Made only when the driver shares it: nothing is written before that.
+struct DriveSpreadsheet: Transferable {
+    var drives: [DriveRecord]
+    var name: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .commaSeparatedText) { sheet in Data(DriveStats.csv(sheet.drives, timeZone: .current).utf8) }
+            .suggestedFileName { $0.name }
+    }
+}
 
 /// Words and numbers the drive screens share.
 @MainActor
@@ -17,12 +30,6 @@ enum DriveWords {
     static func fuel(_ distance_m: Double) -> String? {
         DriveStats.fuelUSD(distance_m: distance_m, mpg: UserDefaults.standard.double(forKey: "driveMPG"),
                            pricePerGallon: UserDefaults.standard.double(forKey: "driveGasPrice")).map { "about \(usd($0))" }
-    }
-
-    /// The CSV as a file in the temporary folder, for the share sheet. iOS empties that folder by itself.
-    static func csvFile(_ drives: [DriveRecord], name: String) -> URL? {
-        let url = FileManager.default.temporaryDirectory.appending(path: name)
-        return (try? DriveStats.csv(drives, timeZone: .current).write(to: url, atomically: true, encoding: .utf8)) != nil ? url : nil
     }
 }
 
@@ -104,9 +111,8 @@ struct DriveHistoryView: View {
             Section("Work miles") {
                 LabeledContent("This month", value: DriveWords.miles(DriveStats.totals(store.drives, from: month.start, to: month.end, purpose: .work).distance_m))
                 LabeledContent("This year", value: DriveWords.miles(DriveStats.totals(store.drives, from: year.start, to: year.end, purpose: .work).distance_m))
-                if let url = DriveWords.csvFile(store.drives.filter { $0.purpose == .work }, name: "lowbridge-work-drives.csv") {
-                    ShareLink("Share as a spreadsheet", item: url)
-                }
+                ShareLink("Share as a spreadsheet", item: DriveSpreadsheet(drives: store.drives.filter { $0.purpose == .work }, name: "lowbridge-work-drives.csv"),
+                          preview: SharePreview("Work drives"))
             }
         }
     }
@@ -137,7 +143,7 @@ struct DriveHistoryView: View {
             number("Miles per gallon", $mpg)
             number("Price per gallon ($)", $gasPrice)
             if !store.drives.isEmpty {
-                if let url = DriveWords.csvFile(store.drives, name: "lowbridge-drives.csv") { ShareLink("Share all drives as a spreadsheet", item: url) }
+                ShareLink("Share all drives as a spreadsheet", item: DriveSpreadsheet(drives: store.drives, name: "lowbridge-drives.csv"), preview: SharePreview("Drives"))
                 Button("Delete all drives", role: .destructive) { confirmDelete = true }
                     .confirmationDialog("Delete every saved drive? This cannot be undone.", isPresented: $confirmDelete, titleVisibility: .visible) {
                         Button("Delete all", role: .destructive) { store.deleteAll() }
