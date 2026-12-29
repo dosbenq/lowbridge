@@ -97,6 +97,9 @@ final class RouteModel {
     // Live guidance (LB-027): `progress` changes on every fix while navigating.
     private(set) var navigating = false { didSet { DepartureOverride.shared.suspended = navigating } }  // NAV-22: a drive leaves now
     var progress: GuidanceProgress?
+    /// Which way the car faces at the start of a drive is not known until it has moved (app/Guidance `SetOff`).
+    var setOff = SetOff()
+    var setOffWords: SetOffWords?
     var rerouting = false
     /// The car left the route and there is no new one yet: the old turn is no longer what comes next.
     var lostRoute = false
@@ -280,6 +283,7 @@ final class RouteModel {
         arrival = estimate(p)
         driveSpeed = max(loc.speed, 0)
         speechSpeed = loc.speed >= 0 ? loc.speed : nil
+        updateSetOff(loc, p)  // before `speak`: the first words name the street to drive toward
         if pendingWhole != nil { Task { await switchToWhole() } }  // NAV-1b
         arrivalSession.fix(loc); arrivalSession.progress(p, model: self, at: loc.timestamp, accuracy_m: ArrivalLatch.accuracy(approximate: positioning.approximate, horizontalAccuracy: loc.horizontalAccuracy))  // NAV-24; a dead-reckoned position is not a fix: it never counts toward arrival, and resets the streak
         feedLanes(loc, p)
@@ -311,6 +315,25 @@ final class RouteModel {
     }
 
 
+    /// The card at the start of a drive: a street to look for, while the way the car faces is not known.
+    var startCard: SetOffWords? { navigating && setOff.asks && !(progress?.arrived ?? false) ? setOffWords : nil }
+    /// The marker has no point while that is so. (A car moving off the route line is drawn along its own course: that is known.)
+    var facingUnknown: Bool { navigating && setOff.state != .known && progress?.awayBearing == nil }
+
+    private func updateSetOff(_ loc: CLLocation, _ p: GuidanceProgress) {
+        guard setOff.state != .known, let r = route else { return }
+        let traveled = max(r.distance_m - p.remaining_m, 0)
+        if !positioning.approximate {  // a dead-reckoned course is not one the GPS saw
+            setOff.update(course_deg: loc.course, speed_mps: loc.speed, route_deg: p.bearing, offset_m: p.offset_m, traveled_m: traveled)
+        }
+        guard setOff.asks else { return }
+        let streets = matcher.flatMap { m in r.edge_ids.flatMap {
+            SetOffStreets.of(graph: m.graph, edges: $0, startOffset_m: r.start_offset_m ?? 0, traveled_m: traveled, at: p.snappedPoint) } }
+        let words = SetOffWords.of(streets, route_deg: p.bearing, offRoad: p.offset_m > MatchedRouteTracker.trust_m(accuracy_m: loc.horizontalAccuracy), state: setOff.state)
+        if words != setOffWords { setOffWords = words }
+    }
+
+
     func estimate(_ p: GuidanceProgress) -> Date {
         let now = Date.now.timeIntervalSinceReferenceDate
         estimator.update(remaining_s: (p.arrived ? 0 : p.remaining_s) + (stretch?.rest_s ?? 0), at: now)
@@ -334,7 +357,7 @@ final class RouteModel {
                                   moments: { DriveMoment.all(maneuvers: ms, warnings: self.roadWarningList) }) : nil
         voice.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: speechSpeed, at: p.snappedPoint,
                     features: route?.road_features, arrivalSide: side, endIsDestination: !routeIsPartial, coaching: coaching,
-                    avoid: trapSides(p))
+                    avoid: trapSides(p), start: setOffWords?.spoken)
         voice.sayLane(laneCue, route: routeID, toStep_m: p.toStep_m)  // after the turn prompt of the same fix, which goes first
         if slowZone != voice.player.slowZone { slowZone = voice.player.slowZone; overlayVersion += 1 }
         if p.step > 0, ms[p.step].type == "arrive", !routeIsPartial {  // "In a quarter mile, your destination will be on the right"
@@ -355,6 +378,7 @@ final class RouteModel {
         guard let r = route else { return }
         altsCancel?.cancel(); altsCancel = nil  // #155: no alternatives are wanted from here on, and a reroute may follow soon
         start = nil; navigating = true; routes = []; offRoute.reset(); estimator.reset(); arrivalSession.begin(); overlayVersion += 1
+        setOff = SetOff(); setOffWords = nil
         freeTrigger.update(speed_mps: nil, now: Date.now.timeIntervalSinceReferenceDate, routeActive: true); endFreeDrive(routeStarted: true)  // LB-046
         UIApplication.shared.isIdleTimerDisabled = true  // the map stays lit for the whole drive
         tracker = MatchedRouteTracker(route: r, line: line, matcher: matcher)
@@ -374,6 +398,7 @@ final class RouteModel {
         arrivalSession.reset()
         UIApplication.shared.isIdleTimerDisabled = freeDrive
         navigating = false; lostRoute = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); slowZone = nil; overlayVersion += 1
+        setOff = SetOff(); setOffWords = nil
         restTask?.cancel()
         if pendingWhole != nil { Task { await switchToWhole() } }  // NAV-1b: nothing to wait for any more
         laneMotion.stop(); laneFeed?.reset(); laneEstimate = nil
@@ -390,6 +415,7 @@ final class RouteModel {
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
         planned = (stops, destination, destinationName); replacedStretch = nil
         lostRoute = false; rerouteError = nil
+        setOff.newRoute(); setOffWords = nil
         routeID += 1; overlayVersion += 1; slowZone = nil
         lanePlanner = LaneStagePlanner(route: r); laneStage = nil
         rebuildLaneFeed(hasMotion: SimDrive.shared.active ? SimDrive.shared.laneMotion : laneMotion.available)  // LB-091: a new route is a new estimate

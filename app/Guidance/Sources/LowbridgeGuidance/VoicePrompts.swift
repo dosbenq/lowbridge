@@ -363,7 +363,7 @@ public struct VoicePrompter {
     /// car's speed. `arrivalSide`: the destination's side of the street, when known.
     public mutating func guide(route: Int, maneuvers ms: [Maneuver], step upcoming: Int, toStep_m: Double, speed_mps: Double? = nil, at: GeoPoint?,
                                features: [RoadFeature]? = nil, arrivalSide: StreetSide?, endIsDestination: Bool = true,
-                               avoid: Set<String> = []) -> SpokenPrompt? {
+                               avoid: Set<String> = [], start: String? = nil) -> SpokenPrompt? {
         guard upcoming > 0, upcoming < ms.count else { return nil }
         let before = ms[upcoming - 1]
         // A name change is not spoken, so what comes after it is what the driver needs to hear about, in good time.
@@ -408,7 +408,7 @@ public struct VoicePrompter {
         let ahead = VoicePrompt.stages(type: m.type, legSpeed: legSpeed, speed: speed_mps, talk_s: Double(full.split(separator: " ").count) / 2.7,
                                        lanes: VoicePrompt.hasLanes(m)).first { $0.distance_m < d }
         let room_s = v > 0 ? max(d - (ahead?.distance_m ?? d), 0) / v : .infinity
-        let out = departing(ms[0], upcoming: upcoming, driven_m: before.distance_m - toStep_m, room_s: room_s, then: turn ?? early)  // one prompt a fix: a second would cut the first off
+        let out = departing(ms[0], words: start, upcoming: upcoming, driven_m: before.distance_m - toStep_m, room_s: room_s, then: turn ?? early)  // one prompt a fix: a second would cut the first off
         return turningBack(ms, upcoming: upcoming, driven_m: before.distance_m - toStep_m, room_s: room_s, then: out)
     }
 
@@ -430,14 +430,14 @@ public struct VoicePrompter {
     private var departed = false  // the way to start was said, or its moment passed; a reroute does not bring it back
     static let departWithin_m = 40.0
 
-    /// "Head north on State Street" as the drive starts, ahead of what there is to say about the first turn. Nothing when that
+    /// "Head north on State Street" as the drive starts, or `words` when the app knows a street to drive toward (`SetOffWords`), ahead of what there is to say about the first turn. Nothing when that
     /// turn's next prompt is due before the words are out (`room_s`): it is the direction then. When the start and a farther prompt do not
     /// both fit, the start is said alone and the turn comes at its own point.
-    private mutating func departing(_ start: Maneuver, upcoming: Int, driven_m: Double, room_s: Double, then next: SpokenPrompt?) -> SpokenPrompt? {
+    private mutating func departing(_ start: Maneuver, words: String?, upcoming: Int, driven_m: Double, room_s: Double, then next: SpokenPrompt?) -> SpokenPrompt? {
         guard !departed else { return next }
         departed = true
-        guard !halted, upcoming == 1, driven_m < Self.departWithin_m, start.type == "depart", !start.road.isEmpty else { return next }
-        let head = VoicePrompt.speakable(VoicePrompt.brief(start.instruction))
+        guard !halted, upcoming == 1, driven_m < Self.departWithin_m, start.type == "depart", words != nil || !start.road.isEmpty else { return next }
+        let head = VoicePrompt.speakable(words ?? VoicePrompt.brief(start.instruction))
         func fits(_ s: String) -> Bool { Double(s.split(separator: " ").count) / 2.7 <= room_s }
         let alone = SpokenPrompt(text: head, audible: !muted && !alertsOnly)
         guard let next else { return fits(head) ? alone : nil }

@@ -261,6 +261,7 @@ extension MapScreen {
         let from = model.navigating || walk.walking || (model.start == nil && model.destination == nil && walk.destination == nil) ? nil : model.origin
         return .init(line: walk.active ? walk.line : model.line, start: from, end: walk.destination ?? model.destination, stops: model.stops.map(\.coord), alts: model.altLines, times: walk.active ? [] : model.timeLabels,
               signs: model.mapSigns, country: model.country, lightFix: walk.walking ? nil : model.lightFix, next: model.nextManeuverIndex, moments: model.momentPins, version: (model.overlayVersion &* 31 &+ picker.version) &* 31 &+ walk.version, camera: model.camera, follow: model.arrivalSession.latched ? nil : model.progress,  // NAV-24: at the arrival the camera frames the car and the pin
+              facingUnknown: model.facingUnknown,
               followUser: (walk.walking || model.freeDrive) && !model.navigating && !GPXDrive.shared.active, onFoot: walk.walking,
               idle: !model.navigating && !model.freeDrive && !walk.walking,
               lanes: model.laneStageOverlay, turnLanes: model.turnLaneOverlay, crossing: model.crossingCheck,
