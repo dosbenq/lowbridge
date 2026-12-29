@@ -51,6 +51,11 @@ final class NextTurnsTests: XCTestCase {
                        ["Bear left on A", "Exit 279", "Merge onto I-40 E", "Ramp on the right", "Keep left", "Left", "Stop 1"])
     }
 
+    func testARoadNumberKeepsItsDirectionWhenTheRowWraps() {
+        XCTAssertEqual(NextTurns.wrapping("Merge onto I-90 W / I-94 W"), "Merge onto I-90\u{00a0}W\u{00a0}/ I-94\u{00a0}W")
+        XCTAssertEqual(NextTurns.wrapping("Left on N Elm Street"), "Left on N Elm Street")  // not after a number: an ordinary word
+    }
+
     func testSaidOnceTheTurnIsBehind() {
         var p = VoicePrompter()
         let ms = trip

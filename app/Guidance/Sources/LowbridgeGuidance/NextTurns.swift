@@ -54,6 +54,18 @@ public struct NextTurns: Equatable {
         }
     }
 
+    /// The same words for a row that wraps: a road number keeps its direction and the slash after it, so "I-90 W / I-94 W" never
+    /// breaks between "I-90" and "W".
+    public static func wrapping(_ words: String) -> String {
+        var out = "", last = ""
+        for w in words.split(separator: " ").map(String.init) {
+            let held = w == "/" || (["N", "S", "E", "W"].contains(w) && last.contains(where: \.isNumber))
+            out += out.isEmpty ? w : (held ? "\u{00a0}" : " ") + w
+            last = w
+        }
+        return out
+    }
+
     /// The stop's number in the trip (#121).
     static func stopNumber(_ ms: [Maneuver], _ i: Int) -> Int { ms[i].waypoint_number ?? ms[...i].filter { $0.type == "arrive_waypoint" }.count }
 }
