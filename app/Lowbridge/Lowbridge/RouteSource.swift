@@ -10,7 +10,7 @@ enum RouteSource {
     static func apply(_ style: MLNStyle, line: [CLLocationCoordinate2D], next: Int?, start: CLLocationCoordinate2D?,
                       end: CLLocationCoordinate2D?, stops: [CLLocationCoordinate2D] = [], alts: [(index: Int, line: [CLLocationCoordinate2D])] = [],
                       moments: [(coord: CLLocationCoordinate2D, n: Int)] = [], pin: CLLocationCoordinate2D? = nil, slow: ClosedRange<Double>? = nil,
-                      cut: TurnLaneCut? = nil, times: [MapView.TimeLabel] = [], dark: Bool = false, preview: Bool = false, driven_m: Double = 0) {
+                      cut: TurnLaneCut? = nil, times: [MapView.TimeLabel] = [], dark: Bool = false, preview: Bool = false, driven_m: Double = 0, trail: [[CLLocationCoordinate2D]] = []) {
         guard let src = style.source(withIdentifier: "route") as? MLNShapeSource else { return }
         var features: [MLNShape & MLNFeature] = []
         func polyline(_ c: [CLLocationCoordinate2D], _ role: String, _ index: Int = 0) {
@@ -22,6 +22,7 @@ enum RouteSource {
             let f = MLNPointFeature(); f.coordinate = c; f.attributes = attrs; features.append(f)
         }
         for a in alts where a.line.count > 1 { polyline(rounded(a.line).line, "alt", a.index) }
+        for t in trail where t.count > 1 { polyline(t, "done") }  // roads driven on earlier routes of this drive, under the rest
         if line.count > 1 {
             let drawn = rounded(line)
             // At a city turn with lanes the lane path stands in for a stretch of the line, which is left out so it is not drawn twice.

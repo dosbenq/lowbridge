@@ -100,7 +100,12 @@ final class RouteModel {
     @ObservationIgnored private var carFix: CLLocation?  // the newest fix, navigating or not
     @ObservationIgnored var latestFix: CLLocation?  // the newest fix guidance has seen, for work that took a while
     // Live guidance (LB-027): `progress` changes on every fix while navigating.
-    private(set) var navigating = false { didSet { DepartureOverride.shared.suspended = navigating } }  // NAV-22: a drive leaves now
+    private(set) var navigating = false {
+        didSet {
+            DepartureOverride.shared.suspended = navigating  // NAV-22: a drive leaves now
+            if !navigating { drivenTrail = [] }  // the drive is over: nothing of it stays grey
+        }
+    }
     var progress: GuidanceProgress? {
         didSet {
             if let p = progress { driven.note(routeID: routeID, along_m: p.along_m, offset_m: p.offset_m) }
@@ -108,6 +113,8 @@ final class RouteModel {
         }
     }
     private var driven = DrivenRoute()  // what the map draws grey
+    /// What was driven of the routes this drive has left behind (a reroute, a new stop): stays grey on the map.
+    @ObservationIgnored private(set) var drivenTrail: [[CLLocationCoordinate2D]] = []
     /// Metres of the route line already driven; 0 when not guiding.
     var drivenDrawn_m: Double { navigating ? driven.drawn(routeID: routeID, points: line.count) : 0 }
     /// Which way the car faces at the start of a drive is not known until it has moved (app/Guidance `SetOff`).
@@ -432,6 +439,8 @@ final class RouteModel {
 
     func setRoute(_ r: Route) {
         dropFasterRoute()  // it was a way out of the route being replaced
+        let behind = DrivenRoute.prefix(line.map(GeoPoint.init), metres: drivenDrawn_m)  // of the old line, before it goes
+        if behind.count > 1 { drivenTrail.append(behind.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }) }
         route = r
         estimator.traffic = TrafficDelay(route: r, requestedAt: Date().timeIntervalSince1970, expiresAt: trafficExpires)?.hook()  // LB-053 hook: the live delay still ahead, until its max-age ends (NAV-23b)
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }

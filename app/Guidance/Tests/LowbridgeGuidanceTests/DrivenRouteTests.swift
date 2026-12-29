@@ -4,6 +4,16 @@ import XCTest
 @testable import LowbridgeGuidance
 
 final class DrivenRouteTests: XCTestCase {
+    func testPrefixIsTheDrivenPartOfAReplacedLine() {
+        let line = [GeoPoint(latitude: 36, longitude: -78.9), GeoPoint(latitude: 36.001, longitude: -78.9), GeoPoint(latitude: 36.002, longitude: -78.9)]
+        let leg = RouteTracker.meters(line[0], line[1])
+        XCTAssertEqual(DrivenRoute.prefix(line, metres: 0), [])
+        let p = DrivenRoute.prefix(line, metres: leg * 1.5)
+        XCTAssertEqual(p.count, 3)
+        XCTAssertEqual(p[2].latitude, 36.0015, accuracy: 1e-5)
+        XCTAssertEqual(DrivenRoute.prefix(line, metres: leg * 9), line)
+    }
+
     func testGrowsWithTheDriveInSteps() {
         var d = DrivenRoute()
         XCTAssertEqual(d.drawn(routeID: 1, points: 100), 0)
