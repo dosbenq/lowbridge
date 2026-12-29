@@ -41,11 +41,13 @@ final class LaneCueTests: XCTestCase {
         let r = try route(advice: "{\"side\":\"right\",\"lanes\":3,\"center_turn_lane\":false}")
         let c = try XCTUnwrap(cue(r, travelled: 500))
         XCTAssertEqual(c.cells.map(\.use), [.other, .other, .likely])
-        XCTAssertEqual(c.words, "Get in the right lane")
-        XCTAssertEqual(c.detail, "Check the arrows on the road")
+        XCTAssertEqual(c.words, "Look for a right-turn lane")
+        XCTAssertEqual(c.detail, "If there is none, use the right lane")
+        let exit = LaneCue.advice(LaneAdvice(side: "right", lanes: 3, center_turn_lane: false), turn: false)
+        XCTAssertEqual(exit.words, "Likely the right lane", "an exit has no turn lane to look for")
         let centre = try XCTUnwrap(cue(try route(turn: "left", advice: "{\"side\":\"left\",\"lanes\":1,\"center_turn_lane\":true}"), travelled: 500))
         XCTAssertEqual(centre.cells.map(\.use), [.likely, .other])
-        XCTAssertEqual(centre.words, "Turn from the center lane")
+        XCTAssertEqual(centre.words, "Use the center turn lane if marked")
     }
 
     func testAfterTheTurn() throws {

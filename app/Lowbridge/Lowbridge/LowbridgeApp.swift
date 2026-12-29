@@ -190,7 +190,7 @@ extension MapScreen {
                     Spacer(minLength: 8)
                     if model.navigating {  // the speaker, and LB-097's Recenter above it: bottom-right, clear of the card and the warning chip
                         VStack(alignment: .trailing, spacing: 8) {
-                            if model.nearParkingEnd && !model.arrivalSession.latched { ParkingButton(model: model) }
+                            if model.nearParkingEnd && !model.arrivalSession.latched && model.standingStill { ParkingButton(model: model) }
                             if freeCamera { RecenterButton { recenterTick += 1; freeCamera = false } }
                             if !model.arrivalSession.latched { PoliceReportButton(model: model) }
                             GuidanceSoundButton(model: model)

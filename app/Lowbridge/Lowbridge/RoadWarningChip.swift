@@ -76,6 +76,16 @@ enum RoadWarningSettings {
 }
 
 extension RouteModel {
+    /// The speed of the newest fix, m/s; nil when it says none. Read with `here`, which moves with every fix, so a view follows it.
+    private var fixSpeed: Double? {
+        _ = here
+        return PoliceReportStore.shared.lastFix.flatMap { $0.speed >= 0 ? $0.speed : nil }
+    }
+    /// Standing: what takes reading or a second tap may be offered.
+    var standingStill: Bool { fixSpeed.map { $0 < 1 } ?? false }
+    /// Under way again: what was opened while standing closes.
+    var underWay: Bool { fixSpeed.map { $0 > 3 } ?? false }
+
     /// The graph's country (graph.md `METADATA.country`), "US" until the engine is loaded.
     var country: String { engine?.graph.metadata["country"] as? String ?? "US" }
 
@@ -251,7 +261,7 @@ enum RoadWarningText {
 
 // MARK: slow-down card
 
-/// A camera, police spot or lower limit: what it is, how far, the limit there, and a bar that fills as the car comes up to it.
+/// A camera, police spot or lower limit: what it is, how far and the limit there.
 struct SlowDownRow: View {
     var warning: RoadWarning
     var distance_m: Double
@@ -262,26 +272,18 @@ struct SlowDownRow: View {
         let t = SlowDownCardText.make(warning, distance_m: distance_m, speed_mps: model.speechSpeed,
                                       roadSpeed_mps: model.navigating ? model.legSpeed : model.speechSpeed ?? 0, margin: SpeedBadge.margin, now: Date())
         let distance = distance_m < 15 ? "Now" : RoutePanel.distance(distance_m)
-        VStack(spacing: 8) {
-            HStack(spacing: 10) {
-                WarningSign(warning: warning, us: us, imperial: imperial).frame(width: 40, height: 40)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(t.title).font(Theme.Text.cue)
-                    if let line = t.line { Text(line).font(Theme.Text.secondary.weight(t.over ? .bold : .regular)).foregroundStyle(t.over ? Theme.stop.color : .secondary) }
-                    if let note = t.note { Text(note).font(Theme.Text.minimum).foregroundStyle(.secondary) }
-                }
-                .lineLimit(1).minimumScaleFactor(0.7)
-                Spacer(minLength: 0)
-                Text(distance).font(.system(size: 28, weight: .bold).monospacedDigit()).lineLimit(1).fixedSize()
+        // Type, distance and limit. A saved spot's history is for a car that is standing; which side it is on is always said.
+        let note = model.standingStill || warning.otherSide ? t.note : nil
+        HStack(spacing: 10) {
+            WarningSign(warning: warning, us: us, imperial: imperial).frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(t.title).font(Theme.Text.cue)
+                if let line = t.line { Text(line).font(Theme.Text.secondary.weight(t.over ? .bold : .regular)).foregroundStyle(t.over ? Theme.stop.color : .secondary) }
+                if let note { Text(note).font(Theme.Text.minimum).foregroundStyle(.secondary) }
             }
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.secondary.opacity(0.25))
-                    Capsule().fill(t.over ? Theme.stop.color : Theme.act.color).frame(width: max(g.size.width * t.progress, 6))
-                }
-            }
-            .frame(height: 6)
-            .accessibilityHidden(true)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+            Text(distance).font(.system(size: 28, weight: .bold).monospacedDigit()).lineLimit(1).fixedSize()
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .drivePanel(radius: Theme.Size.cardRadius)
@@ -297,7 +299,7 @@ struct SlowDownRow: View {
     }
 }
 
-/// One tap: "police are here". For a few seconds after it, the spot can be moved across the road or taken back.
+/// One tap: "police are here". For a few seconds after it, the spot can be taken back; standing still, also moved across the road.
 struct PoliceReportButton: View {
     var model: RouteModel
     @State private var saved: UUID?
@@ -325,7 +327,7 @@ struct PoliceReportButton: View {
                 .accessibilityLabel("Save a police spot here")
                 .accessibilityIdentifier("police-report")
             }
-            .task(id: taps) { if taps > 0 { try? await Task.sleep(for: .seconds(8)); if !Task.isCancelled { taps = 0 } } }
+            .task(id: taps) { if taps > 0 { try? await Task.sleep(for: .seconds(model.standingStill ? 8 : 5)); if !Task.isCancelled { taps = 0 } } }
         }
     }
 
@@ -333,7 +335,7 @@ struct PoliceReportButton: View {
         HStack(spacing: 4) {
             if let id = saved {
                 Text(across ? "Saved, other side" : "Saved").font(Theme.Text.cue)
-                if !across {
+                if !across && model.standingStill {
                     Button("Other side") { PoliceReportStore.shared.otherSide(id); across = true }.minTap()
                 }
                 Button("Undo") { PoliceReportStore.shared.remove(id); taps = 0 }.minTap()

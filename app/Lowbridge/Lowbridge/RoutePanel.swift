@@ -76,8 +76,9 @@ struct RoutePanel: View {
                 HStack(spacing: 10) {
                     Button { model.startNavigation() } label: { Label("Start driving", systemImage: "location.north.fill").frame(maxWidth: .infinity) }
                         .buttonStyle(DriveButtonStyle(wide: true, radius: 18)).accessibilityIdentifier("start-driving")
-                    Button { model.addingStop.toggle() } label: {
-                        Image(systemName: model.addingStop ? "xmark" : "plus").font(.title3.bold()).foregroundStyle(Theme.go.color)
+                    Button { if model.addingStop { model.addingStop = false } else { alongOpen = true } } label: {
+                        StopButtonLabel(symbol: model.addingStop ? "xmark" : "plus", words: model.addingStop ? "Cancel" : "Stop")
+                            .foregroundStyle(Theme.go.color)
                             .frame(width: Theme.Size.driveButton, height: Theme.Size.driveButton)
                             .background(Theme.go.color.opacity(0.1), in: .rect(cornerRadius: 18, style: .continuous))
                     }
@@ -175,7 +176,7 @@ struct RoutePanel: View {
     /// While navigating: a round button for the same sheet (add a gas or coffee stop without leaving the drive).
     private var alongButton: some View {
         Button { alongOpen = true } label: {
-            Image(systemName: "fuelpump.fill").font(.title2).foregroundStyle(.primary)
+            StopButtonLabel(symbol: "plus", words: "Stop").foregroundStyle(.primary)
                 .frame(width: Theme.Size.driveButton, height: Theme.Size.driveButton)
                 .background(Theme.panelInset.color, in: .circle)
                 .contentShape(.circle)
@@ -229,6 +230,18 @@ struct RoutePanel: View {
     static func duration(_ s: Double) -> String {
         let min = Int((s / 60).rounded())
         return min < 1 ? "< 1 min" : min < 60 ? "\(min) min" : "\(min / 60) h \(min % 60) min"
+    }
+}
+
+/// "+ Stop": the same words and sign before the drive and during it.
+private struct StopButtonLabel: View {
+    var symbol: String
+    var words: String
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(systemName: symbol).font(.title3.bold())
+            Text(words).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
+        }
     }
 }
 

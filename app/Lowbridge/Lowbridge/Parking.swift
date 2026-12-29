@@ -367,6 +367,8 @@ struct ParkingPresentation: ViewModifier {
             .sheet(isPresented: $session.showing) { ParkingSheet(model: model) }
             .onChange(of: model.destination != nil) { _, has in if !has { session.showing = false } }
             .onChange(of: model.nearParkingEnd) { _, near in load(near) }
+            // no list to read while moving: offered before leaving, standing still, and on arrival
+            .onChange(of: model.navigating && model.underWay) { _, moving in if moving { session.showing = false } }
     }
 
     private func load(_ near: Bool) {

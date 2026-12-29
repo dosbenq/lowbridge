@@ -42,7 +42,7 @@ public struct LaneCue: Equatable {
             return LaneCue(cells: cells, words: LaneRow.phrase(g, type: m.type, modifier: m.modifier), detail: after)
         }
         if d <= show_m, let a = m.lane_advice {
-            var c = advice(a)
+            var c = advice(a, turn: m.type == "turn" || m.type == "end of road")
             c.detail = after ?? c.detail
             c.key = "advice \(step) \(m.instruction)"
             c.away_m = d
@@ -52,18 +52,24 @@ public struct LaneCue: Equatable {
         return after.map { LaneCue(cells: [], words: $0) }
     }
 
-    /// The lane the map's lane count and the rules of the road point to, drawn as likely rather than painted.
-    static func advice(_ a: LaneAdvice) -> LaneCue {
+    /// The lane the map's lane count and the rules of the road point to, drawn as likely rather than painted. Nobody has seen
+    /// paint there, so the words ask the driver to look and do not tell them that the lane exists.
+    static func advice(_ a: LaneAdvice, turn: Bool) -> LaneCue {
         let count = min(a.lanes, 6), left = a.side == "left"
         var cells = (0..<count).map { _ in Cell([], .other) }
         if a.center_turn_lane {
             cells.insert(Cell(["left"], .likely, active: "left"), at: 0)
-            return LaneCue(cells: cells, words: "Turn from the center lane", detail: "Look for yellow lines on both its sides",
-                           spoken: "Turn from the center turn lane, if there is one painted.")
+            return LaneCue(cells: cells, words: "Use the center turn lane if marked", detail: "Look for yellow lines on both its sides",
+                           spoken: "Use the center turn lane, if one is marked.")
         }
         let i = left ? 0 : count - 1
         cells[i] = Cell([a.side], .likely, active: a.side)
-        return LaneCue(cells: cells, words: "Get in the \(a.side) lane", detail: "Check the arrows on the road", spoken: "Get in the \(a.side) lane.")
+        if turn {
+            return LaneCue(cells: cells, words: "Look for a \(a.side)-turn lane", detail: "If there is none, use the \(a.side) lane",
+                           spoken: "Look for a \(a.side) turn lane.")
+        }
+        return LaneCue(cells: cells, words: "Likely the \(a.side) lane", detail: "Check the signs and arrows",
+                       spoken: "Likely the \(a.side) lane. Check the signs.")
     }
 
     private static func leaving(_ x: LaneTrap, ahead_m: Double, m: Maneuver, toStep_m d: Double, speed_mps: Double) -> LaneCue? {
