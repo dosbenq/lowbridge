@@ -939,7 +939,7 @@ final class RouteScreenshots: LowbridgeUITestCase {
     }
 }
 
-/// Pictures of parking: the route screen's row and sheet, the button near the end of a drive and the arrival card, day and night, on
+/// Pictures of parking: the route screen's row and sheet, the drive and the arrival card, day and night, on
 /// the real map and the published walking data (network). Run by hand with DrivingScreenshots.
 final class ParkingScreenshots: LowbridgeUITestCase {
     static let ninthStreet = "36.004622,-78.919453,36.0090,-78.9215"
@@ -969,15 +969,10 @@ final class ParkingScreenshots: LowbridgeUITestCase {
         launch(["-route", Self.ninthStreet, "-routeName", "Test destination", "-simDrive", "1", "-simSpeed", "3",
                 "-uiAppearance", appearance, "-uiHideSimControls", "YES"], realMap: true)
         waitStatus(["navigating=1", "sim=1"], timeout: 180)
-        let button = app.buttons["drive-parking"]
-        XCTAssertTrue(button.waitForExistence(timeout: 300), "the Parking button near the end: \(status.value ?? "")")
-        Thread.sleep(forTimeInterval: 3)
-        shot("\(name)-3-near-the-end")
-        button.tap()
-        XCTAssertTrue(app.buttons.matching(identifier: "parking-street").firstMatch.waitForExistence(timeout: 60))
-        shot("\(name)-4-sheet-driving")
-        app.buttons["parking-close"].tap()
-        waitStatus(["arrived=1"], timeout: 300)
+        // the simulated car keeps moving, and parking is not offered to a car that is under way
+        XCTAssertFalse(app.buttons["drive-parking"].exists, "no Parking button while moving")
+        waitStatus(["arrived=1"], timeout: 400)
+        XCTAssertTrue(app.buttons.matching(identifier: "parking-street").firstMatch.waitForExistence(timeout: 60), "parking on the arrival card")
         Thread.sleep(forTimeInterval: 3)
         shot("\(name)-5-arrived")
     }
