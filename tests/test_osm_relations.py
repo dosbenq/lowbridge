@@ -107,3 +107,26 @@ def test_fame_grows_with_the_languages_that_name_a_place():
     assert bl.landmark({"name": "x", "wikidata": "Q", "leisure": "park"}) is None
     assert bl.landmark({"name": "x", "wikidata": "Q", "leisure": "park"}, relation=True)   # the search data has no relations
     assert bl.landmark({"name": "x", "tourism": "museum"}) is None
+
+
+def test_airstrips_and_chain_branches_are_not_raised():
+    from search_features import feature
+    field = {"name": "x", "aeroway": "aerodrome", "wikidata": "Q"}
+    assert feature(field | {"iata": "LGA"}) == ("aeroway=aerodrome", 55)
+    assert feature(field | {"faa": "W75"}) == ("aeroway=aerodrome", 55)
+    assert feature(field) == ("aeroway=aerodrome", 40)                       # no code: listed, not raised
+    assert feature(field | {"faa": "13KY"}) is None                          # private use
+    assert feature(field | {"access": "private"}) is None
+    assert feature(field | {"access": "private", "iata": "XYZ"}) == ("aeroway=aerodrome", 55)
+    assert feature({"amenity": "fast_food", "wikidata": "Q", "brand": "McDonald's"}) == ("amenity=fast_food", 30)
+    assert feature({"tourism": "museum", "wikidata": "Q"}) == ("tourism=museum", 55)
+
+
+def test_an_airport_drawn_as_a_way_is_in_the_middle_of_its_ground(tmp_path):
+    body = [node(1, 40.0, -74.0), node(2, 40.0, -73.96), node(3, 40.02, -73.96), node(4, 40.02, -74.0),
+            way(9, [1, 2, 3, 4, 1], aeroway="aerodrome", name="Big Airport", iata="BIG")]
+    path, out = tmp_path / "x.osm", tmp_path / "x.search.sqlite"
+    path.write_text(f'<?xml version="1.0" encoding="UTF-8"?><osm version="0.6" generator="test">{"".join(body)}</osm>')
+    subprocess.run([sys.executable, "-I", str(ROOT / "scripts/build_search_index.py"), str(path), str(out), "new-york"], check=True)
+    lat, lon = sqlite3.connect(out).execute("SELECT lat_e7, lon_e7 FROM place WHERE kind = 3").fetchone()
+    assert (round(lat / 1e7, 3), round(lon / 1e7, 3)) == (40.01, -73.98)
