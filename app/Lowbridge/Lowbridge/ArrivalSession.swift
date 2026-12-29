@@ -158,6 +158,7 @@ struct ArrivalPanel: View {
             }
             if let n = a.destinationName, !n.isEmpty { Text(n).font(Theme.Text.heading).lineLimit(2) }
             let behind = ParkingSession.shared.walkTarget(for: a.destination)  // parked away from the place: it is still where you are going
+            let walkWords: String = behind.map { "Walk to \($0.name)" } ?? "Walk there"
             Button { model.arrivalSession.parkHere(at: model.here ?? a.destination ?? .init(), note: a.destinationName) } label: {
                 Label(a.parked == nil ? "Remember where I parked" : "Parking spot saved", systemImage: a.parked == nil ? "parkingsign.circle.fill" : "checkmark.circle.fill")
                     .frame(maxWidth: .infinity)
@@ -169,7 +170,7 @@ struct ArrivalPanel: View {
                         let n = behind?.name ?? a.destinationName
                         if behind != nil, let here = model.here { model.arrivalSession.parkHere(at: here, note: n) }  // so the way back to the car is kept
                         model.stopNavigation(); WalkSession.shared.plan(to: d, name: n, fromHere: true)
-                    } label: { Label(behind == nil ? "Walk there" : "Walk to \(behind!.name)", systemImage: "figure.walk") }
+                    } label: { Label(walkWords, systemImage: "figure.walk") }
                         .buttonStyle(ArrivalButtonStyle(fill: Theme.catTrip)).accessibilityLabel("Walk the last bit").accessibilityIdentifier("arrival-walk")
                 }
                 Button("Done") { model.stopNavigation(); model.reset() }  // the trip is over: the route and its pin go

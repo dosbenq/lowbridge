@@ -99,18 +99,22 @@ import SwiftUI
         guard shown, target != nil else { return ParkingOverlay(version: 0) }
         var o = ParkingOverlay(version: version &* 2 &+ 1)
         for s in streets?.options ?? [] {
-            for line in s.lines { o.lines.append(.init(coords: line.map { .init(latitude: $0.lat, longitude: $0.lon) }, evidence: s.evidence)) }
+            for line in s.lines { o.lines.append(ParkingOverlay.Line(coords: line.map(Self.coordinate), evidence: s.evidence)) }
         }
-        o.barred = (streets?.barred ?? []).map { $0.map { .init(latitude: $0.lat, longitude: $0.lon) } }
-        if case .options(let l) = lots { o.lots = l.map { .init(latitude: $0.location.latitude, longitude: $0.location.longitude) } }
+        for line in streets?.barred ?? [] { o.barred.append(line.map(Self.coordinate)) }
+        if case .options(let l) = lots { o.lots = l.map { CLLocationCoordinate2D(latitude: $0.location.latitude, longitude: $0.location.longitude) } }
         return o
     }
+
+    private static func coordinate(_ p: WalkPoint) -> CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon) }
 
     /// The place, the spaces and the lots, for a camera that shows them together.
     var framing: [CLLocationCoordinate2D] {
         guard let t = target else { return [] }
         let o = overlay(shown: true)
-        return [t.coord] + (streets?.options.map { CLLocationCoordinate2D(latitude: $0.spot.lat, longitude: $0.spot.lon) } ?? []) + o.lots
+        var all = [t.coord]
+        for s in streets?.options ?? [] { all.append(Self.coordinate(s.spot)) }
+        return all + o.lots
     }
 }
 
