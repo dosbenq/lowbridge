@@ -35,6 +35,7 @@ struct LowbridgeApp: App {
     var body: some Scene {
         WindowGroup { RootView().tint(Theme.go.color).preferredColorScheme(UITestHooks.colorScheme) }  // nil but in screenshot tests  // every screen follows the iPhone's Light/Dark appearance (LB-075)
             .onChange(of: phase) { _, p in
+                if p == .active { DriveActivity.shared.appActive(RouteModel.shared) }
                 if p == .background {
                     DrivingHistoryStore.shared.flush()  // LB-048
                     MotionRecorder.shared.paused()      // LB-070: motion and GPS stop in the background

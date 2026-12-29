@@ -283,6 +283,7 @@ final class RouteModel {
         feedLanes(loc, p)
         refreshLaneStage()
         onProgress?(p)
+        DriveActivity.shared.sync(self)  // the Lock Screen and the Dynamic Island
         TripResume.shared.note(self, loc: loc, cells: cellEngine != nil, stopsReached: stopsReached)  // NAV-14: saved for a kill or crash
         announceRoadWarning(speed_mps: loc.speed)  // LB-041: spoken road warnings, never over a turn prompt
         if let g = matcher?.graph {  // LB-047: runs per fix on the road guidance already matched; changes nothing visible
@@ -361,6 +362,7 @@ final class RouteModel {
         NavBackground.shared.sync(navigating: true, freeDrive: false)  // NAV-9: fixes, indicator and voice continue when locked
         TripResume.shared.note(self, loc: nil, cells: cellEngine != nil, stopsReached: stopsReached)  // NAV-14
         startTrafficLoop()
+        DriveActivity.shared.start(self)
         if let st = stretch, st.state != .planning { Task { await planRest() } }  // NAV-1b: ended and started again before the rest was planned
     }
 
@@ -370,6 +372,7 @@ final class RouteModel {
         CorridorPrefetcher.shared.stop()
         DrivingHistoryStore.shared.endTrip()
         arrivalSession.reset()
+        DriveActivity.shared.end()
         UIApplication.shared.isIdleTimerDisabled = freeDrive
         navigating = false; lostRoute = false; stopsReached = 0; tracker = nil; progress = nil; arrival = nil; speedBadge = nil; laneStage = nil; voice.stop(); slowZone = nil; overlayVersion += 1
         restTask?.cancel()
