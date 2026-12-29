@@ -104,6 +104,8 @@ public final class IntersectionModel {
     /// Calm variants by scale, and their edge weights (CalmRoutes.swift); they live and die with this model.
     var calmVariants: [Double: IntersectionModel] = [:]
     var calmCostCache: [(key: String, costs: EdgeCosts)] = []
+    /// Which turns are hard lefts (HardLefts.swift); built on first use, only when a request asks to avoid them.
+    lazy var leftTurns = LeftTurnModel(g, rec: rec, rightHand: rightHand)
     /// The model a calm variant borrows `rec` from, kept so the bytes outlive it.
     private let owner: IntersectionModel?
     /// Fixed linear projection of the graph's nodes to metres, for the search potentials (SearchTurns.swift).
@@ -263,8 +265,9 @@ public final class IntersectionModel {
 
     /// The turn cost function over raw buffers (the search passes its own views of the graph's source and target arrays).
     func fn(src: UnsafePointer<UInt32>, tgt: UnsafePointer<UInt32>) -> TurnFn {
-        TurnFn(rec: rec, tbl: tbl, tblRb: tblRb, uturn: uturnMs, service: serviceMs, src: src, tgt: tgt, edges: g.edgeBase,
-               mergeMs: calm?.mergeMs ?? 0, largeMs: calm?.largeMs ?? 0)
+        TurnFn(rec: rec, tbl: tbl, tblRb: tblRb, uturn: uturnMs, service: serviceMs + (calm?.serviceMs ?? 0), src: src, tgt: tgt, edges: g.edgeBase,
+               mergeMs: calm?.mergeMs ?? 0, largeMs: calm?.largeMs ?? 0,
+               leftMs: calm?.leftMs ?? 0, open: calm?.lefts?.open, lefts: calm?.lefts)
     }
 
     /// Cost in ms of driving edge a then edge k (k leaves a's target); `TurnFn.forbidden` for a U-turn at a bend.
@@ -426,17 +429,20 @@ struct TurnFn {
     let src: UnsafePointer<UInt32>, tgt: UnsafePointer<UInt32>, edges: UnsafeRawPointer
     /// Calm profile only (ND-6): a ramp joining a motorway or trunk, and a turn between two primary or larger roads. 0 otherwise.
     var mergeMs: Int64 = 0, largeMs: Int64 = 0
+    /// "Avoid hard lefts" only: what a hard left and a U-turn cost on top. 0 and nil otherwise.
+    var leftMs: Int64 = 0, open: UnsafeMutablePointer<Bool>? = nil, lefts: LeftTurnModel? = nil
     @inline(__always) func callAsFunction(_ a: Int, _ k: Int) -> Int64 {
         let ra = rec[a], rk = rec[k]
         let d = Int(UInt8(truncatingIfNeeded: rk) &- UInt8(truncatingIfNeeded: ra >> 8))
         // Back along the same road piece: the reverse edge has the same length (EDGES.length_dm).
         if tgt[k] == src[a] && edges.loadUnaligned(fromByteOffset: 32 * k + 8, as: UInt32.self) == edges.loadUnaligned(fromByteOffset: 32 * a + 8, as: UInt32.self) {
-            return ra & (3 << 17) == 0 ? TurnFn.forbidden : uturn + Int64(tbl[d])
+            return ra & (3 << 17) == 0 ? TurnFn.forbidden : uturn + Int64(tbl[d]) + leftMs
         }
         var svc = rk & ~ra & (1 << 19) != 0 ? service : 0  // onto a service road from another class
         if mergeMs != 0 && ra & (1 << 20) != 0 && rk & (1 << 21) != 0 { svc += mergeMs }  // ramp onto a motorway or trunk
         if ra & (1 << 17) == 0 { return svc }
         if largeMs != 0 && ra & rk & (1 << 22) != 0 && abs(Int(Int8(truncatingIfNeeded: d))) >= 32 { svc += largeMs }  // a turn of 45 degrees or more between big roads
+        if let open, open[Int(tgt[a])], let lefts, lefts.isHard(a, k) { svc += leftMs }
         return svc + Int64((ra | rk) & (1 << 16) != 0 ? tblRb[d] : tbl[d])
     }
 }

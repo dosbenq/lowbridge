@@ -502,6 +502,17 @@ final class RouteChoiceUITests: LowbridgeUITestCase {
         chip.tap()  // leave the saved setting as found
     }
 
+    func testAvoidHardLeftsSaysWhatItDid() {
+        launch(["-route", Self.pair])
+        waitStatus(["route=1"], timeout: 120)
+        let chip = app.buttons["avoid-lefts-chip"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 20))
+        chip.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["hard-lefts"].waitForExistence(timeout: 60), "nothing said about hard lefts")
+        attach("hard-lefts")
+        chip.tap()  // leave the saved setting as found
+    }
+
     private func attach(_ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
     }

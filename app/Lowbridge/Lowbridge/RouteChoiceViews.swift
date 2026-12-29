@@ -32,9 +32,21 @@ struct RouteChoiceBlock: View {
                 // the sentence must agree with the minutes on the cards: the calm one compares with the other card, the rest with the fastest
                 let other = i == 0 && model.calmTradeoff?.chosen == "calm" ? 1 : fastest
                 let sentence = Self.why(model.calmTradeoff, i) ?? RouteChoice.why(facts, i)
-                Text(Self.matching(sentence, facts.indices.contains(other) ? Self.minutes(facts[i].duration_s) - Self.minutes(facts[other].duration_s) : nil)).font(.subheadline).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("route-why")
+                // where the route was changed to avoid hard lefts, the row below says why this one and what it costs
+                let rowSaysWhy: Bool = i == 0 && model.routes.first?.lefts?.chosen == "changed" && model.calmTradeoff?.chosen != "calm"
+                if !rowSaysWhy {
+                    Text(Self.matching(sentence, facts.indices.contains(other) ? Self.minutes(facts[i].duration_s) - Self.minutes(facts[other].duration_s) : nil)).font(.subheadline).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("route-why")
+                }
+                if let note = leftNote(i) { HardLeftRow(note: note) }
             }
         }
+    }
+
+    /// "Avoid hard lefts": what the selected route keeps and what the switch cost, with the minutes the cards show.
+    private func leftNote(_ i: Int) -> HardLeftNote? {
+        let first = i == 0 ? model.routes.first : nil
+        let added = first.flatMap { f in model.routes.count > 1 ? Self.minutes(f.duration_s) - Self.minutes(model.routes[1].duration_s) : nil }
+        return HardLeftNote(route: model.routes[i], tradeoff: first?.lefts, addedMinutes: added)
     }
 
     /// Whole minutes, rounded as `RoutePanel.duration` shows them.
@@ -68,11 +80,19 @@ private struct RouteCard: View {
     let index: Int
     let route: Route
     let fastest: Int
+    /// The card's last line: why this route is offered, or how it differs from the fastest.
+    private func label(extra: Int) -> String {
+        if index == 0 && model.calmTradeoff?.chosen == "calm" { return "Easier roads" }
+        if index == 0 && route.lefts?.chosen == "changed" { return "Fewer hard lefts" }
+        if index == fastest { return "Fastest" }
+        return extra > 0 ? "+\(extra) min" : "Same time"
+    }
+
     var body: some View {
         let on = index == model.selected
         let narrow = model.routes.count > 2  // three or four cards: no room for the tick or the arrival time beside the rest
         let extra = RouteChoiceBlock.minutes(route.duration_s) - RouteChoiceBlock.minutes(model.routes[safe: fastest]?.duration_s ?? route.duration_s)
-        let kind = index == 0 && model.calmTradeoff?.chosen == "calm" ? "Easier roads" : index == fastest ? "Fastest" : extra > 0 ? "+\(extra) min" : "Same time"
+        let kind = label(extra: extra)
         Button { model.choose(index); model.fitChoices() } label: {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
@@ -92,6 +112,28 @@ private struct RouteCard: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("route-card-\(index)")
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// "Avoid hard lefts" (`HardLeftNote`, app/Guidance): what was avoided and at what cost, and any that stay, named before Start.
+struct HardLeftRow: View {
+    var note: HardLeftNote
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: note.clear ? "arrow.turn.up.left" : "exclamationmark.triangle.fill").font(.headline)
+                .foregroundStyle(note.clear ? Theme.go.color : Theme.act.color).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(note.title).font(Theme.Text.tile)
+                ForEach(Array(note.turns.enumerated()), id: \.offset) { _, t in Text(t).font(.subheadline.weight(.semibold)) }
+                Text(note.text).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .background(Theme.panelInset.color, in: .rect(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("hard-lefts")
     }
 }
 
@@ -202,6 +244,7 @@ struct DepartRow: View {
                         .background(model.tripTime.isNow ? Color.secondary.opacity(0.14) : Theme.go.color.opacity(0.2), in: .capsule)
                 }
                 .buttonStyle(.plain).accessibilityIdentifier("depart-button")
+                chip("Avoid hard lefts", on: Bindable(model).avoid.hardLefts, id: "avoid-lefts-chip")
                 chip("Avoid highways", on: Bindable(model).avoid.highways, id: "avoid-highways-chip")
                 chip("Avoid ferries", on: Bindable(model).avoid.ferries, id: "avoid-ferries-chip")
             }
