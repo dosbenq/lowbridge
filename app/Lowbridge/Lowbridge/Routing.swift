@@ -268,6 +268,7 @@ final class RouteModel {
     func fix(_ loc: CLLocation) {
         if positioning.onTick == nil { positioning.onTick = { [weak self] in self?.deadReckon($0) }; positioning.onChange = { [weak self] in self?.positionChanged() } }
         guard positioning.take(loc, active: navigating || freeDrive) else { return }  // NAV-17: a fix the keeper does not believe is as if none came
+        if navigating || freeDrive { BreakReminder.shared.note(loc) }  // how long the car has been driving
         handle(loc)
     }
 
@@ -365,6 +366,7 @@ final class RouteModel {
                     features: route?.road_features, arrivalSide: side, endIsDestination: !routeIsPartial, coaching: coaching,
                     avoid: trapSides(p), start: setOffWords?.spoken, known: knownTurns)
         voice.sayLane(laneCue, route: routeID, toStep_m: p.toStep_m)  // after the turn prompt of the same fix, which goes first
+        BreakReminder.shared.onRoute(self, progress: p)  // last: it waits for everything else
         if slowZone != voice.player.slowZone { slowZone = voice.player.slowZone; overlayVersion += 1 }
         if p.step > 0, ms[p.step].type == "arrive", !routeIsPartial {  // "In a quarter mile, your destination will be on the right"
             let prev = ms[p.step - 1]
@@ -398,6 +400,7 @@ final class RouteModel {
 
     func stopNavigation() {
         TripResume.shared.clear()  // NAV-14: ended on purpose, nothing to resume
+        BreakReminder.shared.routeEnded()
         trafficLoop?.cancel(); trafficLoop = nil; trafficNote = nil; dropFasterRoute()
         CorridorPrefetcher.shared.stop()
         DrivingHistoryStore.shared.endTrip()
