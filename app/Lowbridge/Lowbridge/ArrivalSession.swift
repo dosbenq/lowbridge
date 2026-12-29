@@ -57,7 +57,7 @@ final class ArrivalSession {
         summary = odometer.summary(arrivedAt: at)
         if let rd = reading { print(String(format: "ARRIVAL side=%@ lateral=%.1f m along=%.1f m", rd.side?.rawValue ?? "none", rd.lateral_m, rd.along_m)); fflush(stdout) }
         else { print("ARRIVAL side=none"); fflush(stdout) }
-        model.trafficLoop?.cancel(); model.trafficLoop = nil  // no traffic reroute from the car park
+        model.trafficLoop?.cancel(); model.trafficLoop = nil; model.dropFasterRoute()  // no traffic reroute from the car park
         model.camera = CameraCommand(id: (model.camera?.id ?? 0) + 1, coords: [model.here ?? d, d])  // the car and the pin in one frame
         model.overlayVersion += 1
         ParkingSession.shared.load(ParkingSession.shared.target(for: d, name: model.destinationName))

@@ -16,6 +16,7 @@ extension RouteModel {
     func reroute(from loc: CLLocation, road: RoadMatch?, since t0: Double) async {
         guard let d = destination else { return }
         rerouting = true
+        dropFasterRoute()
         let bg = NavBackground.shared.beginTask("reroute"); NavBackground.shared.noteReroute()  // NAV-9: finish even if the app leaves the front now
         defer { rerouting = false; NavBackground.shared.endTask(bg) }
         pendingWhole = nil; restTask?.cancel()  // NAV-1b: the car left the first stretch; the trip is planned from here

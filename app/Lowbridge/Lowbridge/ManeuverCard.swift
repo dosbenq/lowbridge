@@ -43,7 +43,8 @@ struct ManeuverCard: View {
                 RoadWarningSlot(model: model)
             }
         } else if warning == nil {
-            SignalAheadPill(model: model)
+            if model.fasterRoute != nil { FasterRouteCard(model: model) }  // put up only when nothing else wants the driver
+            else { SignalAheadPill(model: model) }
         }
     }
 
