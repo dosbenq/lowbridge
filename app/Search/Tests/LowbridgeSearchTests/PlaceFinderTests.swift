@@ -294,7 +294,7 @@ final class PlaceFinderTests: XCTestCase {
         try FileManager.default.copyItem(at: file, to: copy)
         let s = Server(pack)
         s.offline = true
-        let f = PlaceFinder(archive: ShardArchive(version: "v2", cache: TileDiskCache(directory: dir.appending(path: "empty"))) { Server.Source(server: s, name: $0) })
+        let f = PlaceFinder(archive: ShardArchive(version: "v2", cache: TileDiskCache(directory: dir.appending(path: "empty"))) { Server.Source(server: s, name: $0) }, landmarks: nil)   // the bundled places need no search data
         await f.setInstalled(path: copy.path)
         let r = try await f.search(SearchQuery(text: "space needle", focus: seattle, limit: 6))
         XCTAssertEqual(r.results.first?.name, "Space Needle")

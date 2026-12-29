@@ -338,7 +338,7 @@ public final class SearchIndex {
         return d[a.count][b.count]
     }
 
-    private static func score(text: Double, near: Double?, rank: Int) -> Double {
+    static func score(text: Double, near: Double?, rank: Int) -> Double {
         let n = near.map { 1 / (1 + $0 / 1000 / 10) } ?? 0.5
         return 0.5 * text + 0.3 * n + 0.2 * Double(rank) / 100
     }
