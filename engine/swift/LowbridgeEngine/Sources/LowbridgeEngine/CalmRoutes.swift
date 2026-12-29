@@ -82,7 +82,13 @@ public struct CalmParams: Codable, Equatable {
     public init() {}
 }
 
-struct CalmTurnCosts { let mergeMs: Int64, largeMs: Int64 }
+struct CalmTurnCosts {
+    let mergeMs: Int64, largeMs: Int64
+    /// "Avoid hard lefts" (HardLefts.swift): the cost of a hard left and of a U-turn, and which turns are hard.
+    var leftMs: Int64 = 0, lefts: LeftTurnModel? = nil
+    /// Also "Avoid hard lefts": extra for turning into a service road, so a route does not cut through parking lots to save a left.
+    var serviceMs: Int64 = 0
+}
 
 extension IntersectionModel {
     /// What is hard about the turn from edge `a` into edge `k`, in the order left_across_traffic, merge, large_intersection.

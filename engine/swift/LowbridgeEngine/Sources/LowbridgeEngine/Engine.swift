@@ -106,6 +106,8 @@ public final class Engine {
     var intersectionModel: IntersectionModel?
     /// Values of the calm profile (`options.calm`, CalmRoutes.swift).
     public var calmParams = CalmParams() { didSet { intersectionModel?.calmVariants = [:]; intersectionModel?.calmCostCache = [] } }
+    /// Values of "Avoid hard lefts" (`options.no_hard_lefts`, HardLefts.swift).
+    public var hardLeftParams = HardLeftParams()
     /// The turn and intersection model for `intersectionParams`: built by `prepare()`, else on first use (about 1 s on the NC graph).
     public var intersections: IntersectionModel {
         if let m = intersectionModel { return m }
@@ -211,7 +213,7 @@ public final class Engine {
         let t0 = DispatchTime.now().uptimeNanoseconds
         var resp: RouteResponse
         let ctx = RequestContext(cancel: cancel)
-        do { let c = try (wantsCalm(req) ? computeCalm(req, ctx) : compute(req, ctx)); resp = RouteResponse(status: "ok", route: c.route, meta: Meta(graph: info, compute_ms: 0)); resp.routes = c.routes }
+        do { let c = try (wantsNoHardLefts(req) ? computeAvoidingLefts(req, ctx) : wantsCalm(req) ? computeCalm(req, ctx) : compute(req, ctx)); resp = RouteResponse(status: "ok", route: c.route, meta: Meta(graph: info, compute_ms: 0)); resp.routes = c.routes }
         catch let e as RouteError { resp = RouteResponse(status: "error", error: e, meta: Meta(graph: info, compute_ms: 0)) }
         catch { resp = RouteResponse(status: "error", error: RouteError(code: "internal", message: "\(error)"), meta: Meta(graph: info, compute_ms: 0)) }
         resp.meta.cost_model = ctx.model
@@ -274,6 +276,7 @@ public final class Engine {
             o.searchCosts = v.calmCosts(base, calmParams, strength: s)
             o.turns = v
         }
+        if let ms = ctx.leftMs, let t = o.turns, !o.hgv { o.turns = t.avoidingLefts(intersections.leftTurns, ms: ms) }  // for choosing only (HardLefts.swift)
         var vf = VehicleFilter(graph, req.vehicle, at: departure)
         vf.partlyLoaded = partlyLoaded
         let vehBlocks = vf.blocks(req.vehicle == nil ? condEdges : limitEdges)
@@ -356,7 +359,7 @@ public final class Engine {
         let (fallback, avoid, vf) = (setup.fallback, setup.avoid, setup.vf)
         var vehBlocks = setup.vehBlocks
         let chosenBy = o.choice ?? o.costs  // the times the search compares
-        let reportTurns = ctx.calmScale != nil ? intersections : o.turns  // times and hard turns are the ordinary model's, also for a calm search (ND-6)
+        let reportTurns = ctx.calmScale != nil || ctx.leftMs != nil ? intersections : o.turns  // times and hard turns are the ordinary model's, also for a calm search (ND-6)
         func ex(_ e: Int) -> Int64 { o.searchCosts.map { Int64($0.wt[e]) - Int64(chosenBy?.wt[e] ?? graph.weightMs(e)) } ?? 0 }  // penalty on edge e
         // `o` closes what this vehicle may not use at the departure time; `free` ignores that, for the detour comparison.
         guard let so = snap(req.origin, o), let sd = snap(req.destination, o, arriving: true) else {
@@ -471,7 +474,7 @@ public final class Engine {
             var found = r
             if o.searchCosts != nil { found.costMs -= r.edges.reduce(0) { $0 + ex($1) } }  // avoid penalties are not travel time
             if let e = r.edges.first, let p = pen[e] { found.costMs -= p }  // a U-turn start was chosen: report the real time
-            if o.choice != nil || ctx.calmScale != nil, let c = o.costs {  // chosen by other times: read the time of this path from the reported ones
+            if o.choice != nil || ctx.calmScale != nil || ctx.leftMs != nil, let c = o.costs {  // chosen by other times: read the time of this path from the reported ones
                 let turns = reportTurns?.pathTurns(r.edges) ?? [], last = r.edges.count - 1
                 found.costMs = r.edges.enumerated().reduce(0) { sum, x in
                     let a = x.offset == 0 ? startFrac[x.element] ?? 0 : 0, b = x.offset == last ? endFrac[x.element] ?? 1 : 1
