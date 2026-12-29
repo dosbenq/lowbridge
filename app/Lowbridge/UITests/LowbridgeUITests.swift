@@ -546,9 +546,14 @@ final class CellsRouteChoiceUITests: XCTestCase {
         while Date() < end, !((st.value as? String)?.contains("preview=fits") ?? false) { Thread.sleep(forTimeInterval: 1) }
         XCTAssertTrue((st.value as? String)?.contains("preview=fits") ?? false, "route cut off: \(st.value ?? "")")
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = "cells-choice-first"; a.lifetime = .keepAlways; add(a)
-        app.buttons["route-card-1"].tap()
-        Thread.sleep(forTimeInterval: 3)
-        XCTAssertTrue((st.value as? String)?.contains("selected=1") ?? false)
+        // The rows under the cards (parking) fill in after the route does and move them: tap once the card has stopped moving.
+        let card = app.buttons["route-card-1"]
+        var frame = CGRect.zero
+        for _ in 0..<15 where card.frame != frame { frame = card.frame; Thread.sleep(forTimeInterval: 2) }
+        card.tap()
+        let picked = Date().addingTimeInterval(15)
+        while Date() < picked, !((st.value as? String)?.contains("selected=1") ?? false) { Thread.sleep(forTimeInterval: 1) }
+        XCTAssertTrue((st.value as? String)?.contains("selected=1") ?? false, "card tap did not select: \(st.value ?? "")")
         let b = XCTAttachment(screenshot: app.screenshot()); b.name = "cells-choice-second"; b.lifetime = .keepAlways; add(b)
     }
 }
