@@ -98,6 +98,9 @@ public enum CellJoin {
         // 1. Nodes, matched on OSM id. Local cells first, so "global id < nLocal" means the node lies in a loaded local cell.
         var nodeMap = [UInt64: UInt32](minimumCapacity: A.reduce(0) { $0 + $1.osm.count })
         var nOsm: [UInt64] = [], nLL: [Int32] = [], nFlags: [UInt16] = []
+        // Room for every cell's share at once: an array that grows by doubling copies itself and, for a moment, holds both copies.
+        let allNodes = A.reduce(0) { $0 + $1.osm.count }, allEdges = A.reduce(0) { $0 + $1.tgt.count }
+        nOsm.reserveCapacity(allNodes); nLL.reserveCapacity(2 * allNodes); nFlags.reserveCapacity(allNodes)
         var nodeGlobal: [[UInt32]] = []
         var nLocal = 0, sawHighway = false
         for (ci, a) in A.enumerated() {
@@ -124,6 +127,7 @@ public enum CellJoin {
         // 2. Edges: source, target and where the record comes from. A highway-level edge whose source node is in a loaded local cell is
         // the same edge as the local cell's (same key): left out. Parallel roads between the same two nodes are different edges and stay.
         var eSrc: [UInt32] = [], eTgt: [UInt32] = []
+        eSrc.reserveCapacity(allEdges); eTgt.reserveCapacity(allEdges)
         var edgeGlobalTmp: [[Int32]] = []  // per cell: local edge -> position in the unsorted list, -1 if left out
         var loadedLocal = Set<CellTile>(), loadedHw = Set<CellTile>()
         for c in ordered { if c.level == "local" { loadedLocal.insert(CellTile(c.x, c.y)); st.localZoom = c.zoom } else { loadedHw.insert(CellTile(c.x, c.y)) } }
@@ -207,57 +211,72 @@ public enum CellJoin {
             }
             conds.append(contentsOf: cc); weeks.append(contentsOf: a.weeks)
             var am = [UInt32]()
+            am.reserveCapacity(a.attrs.count / 8)
             for r in 0..<(a.attrs.count / 8) {
-                var row = Array(a.attrs[(8 * r)..<(8 * r + 8)])
+                let row = a.attrs[(8 * r)..<(8 * r + 8)]
                 if row.allSatisfy({ $0 == 0 }) { am.append(0); continue }
-                if row[4] != NONE { row[4] += laneBase.last! }
-                if row[5] != NONE { row[5] += cb }
-                am.append(UInt32(attrs.count / 8)); attrs.append(contentsOf: row)
+                let at = attrs.count
+                am.append(UInt32(at / 8)); attrs.append(contentsOf: row)
+                if attrs[at + 4] != NONE { attrs[at + 4] += laneBase.last! }
+                if attrs[at + 5] != NONE { attrs[at + 5] += cb }
             }
             attrMap.append(am)
             var lm = [UInt32]()
+            lm.reserveCapacity(a.labels.count / 4)
             for r in 0..<(a.labels.count / 4) {
-                let row = a.labels[(4 * r)..<(4 * r + 4)].map(rs), sg = a.signs[(2 * r)..<(2 * r + 2)].map(rs)
-                if row.allSatisfy({ $0 == 0 }) && sg.allSatisfy({ $0 == 0 }) { lm.append(0); continue }
-                lm.append(UInt32(labels.count / 4)); labels.append(contentsOf: row); signs.append(contentsOf: sg)
+                let row = a.labels[(4 * r)..<(4 * r + 4)], sg = a.signs[(2 * r)..<(2 * r + 2)]
+                if row.allSatisfy({ rs($0) == 0 }) && sg.allSatisfy({ rs($0) == 0 }) { lm.append(0); continue }
+                lm.append(UInt32(labels.count / 4))
+                for v in row { labels.append(rs(v)) }
+                for v in sg { signs.append(rs(v)) }
             }
             labelMap.append(lm)
         }
-        // shape points: one run per road piece; both directions of a piece share a run even when their edges are in different cells
+        // shape points: one run per road piece; both directions of a piece share a run even when their edges are in different cells.
+        // Runs with the same hash are chained through `runList`, so that a piece does not cost an array of its own.
         var geom: [Int32] = []
-        var runs = [UInt64: [(start: UInt32, count: Int)]]()
-        var runOf = [[UInt32: UInt32]](repeating: [:], count: A.count)
-        func run(_ ci: Int, _ gf: UInt32, _ cnt: Int) -> UInt32 {
-            if let r = runOf[ci][gf] { return r }
-            let g = A[ci].geom
+        let allPoints = A.reduce(0) { $0 + $1.geom.count }
+        geom.reserveCapacity(allPoints)
+        var runHead = [UInt64: Int32](), runList: [(start: UInt32, count: Int32, next: Int32)] = []
+        runHead.reserveCapacity(allEdges / 2); runList.reserveCapacity(allEdges / 2)
+        /// `g`, `runOf`: the cell's points, and the run already made for each of its runs (NONE: none yet).
+        func run(_ g: [Int32], _ runOf: inout [UInt32], _ gf: UInt32, _ cnt: Int) -> UInt32 {
+            if runOf[Int(gf)] != NONE { return runOf[Int(gf)] }
             var h = fnvOffset
             for i in (2 * Int(gf))..<(2 * Int(gf) + 2 * cnt) { h = (h ^ UInt64(UInt32(bitPattern: g[i]))) &* fnvPrime }
             h = (h ^ UInt64(cnt)) &* fnvPrime
-            for cand in runs[h] ?? [] where cand.count == cnt {
-                var same = true
-                for i in 0..<(2 * cnt) where geom[2 * Int(cand.start) + i] != g[2 * Int(gf) + i] { same = false; break }
-                if same { runOf[ci][gf] = cand.start; return cand.start }
+            var next = runHead[h] ?? -1
+            while next >= 0 {
+                let cand = runList[Int(next)]
+                if Int(cand.count) == cnt {
+                    var same = true
+                    for i in 0..<(2 * cnt) where geom[2 * Int(cand.start) + i] != g[2 * Int(gf) + i] { same = false; break }
+                    if same { runOf[Int(gf)] = cand.start; return cand.start }
+                }
+                next = cand.next
             }
             let start = UInt32(geom.count / 2)
             geom.append(contentsOf: g[(2 * Int(gf))..<(2 * Int(gf) + 2 * cnt)])
-            runs[h, default: []].append((start, cnt))
-            runOf[ci][gf] = start
+            runList.append((start, Int32(cnt), runHead[h] ?? -1))
+            runHead[h] = Int32(runList.count - 1)
+            runOf[Int(gf)] = start
             return start
         }
 
         // 4. Output sections.
-        runOf.reserveCapacity(A.count)
         var wayIds = [UInt64](repeating: 0, count: m), kord = [UInt8](repeating: 0, count: m)
         var edgeRec = [UInt8](repeating: 0, count: 32 * m)
         // Cell by cell, and a cell's edge columns and shape points go as soon as they are written: together they are the most a join holds.
         for ci in A.indices {
+            let points = A[ci].geom
+            var runOf = [UInt32](repeating: NONE, count: points.count / 2)
             edgeRec.withUnsafeMutableBytes { rec in
                 let o = Out(p: rec.baseAddress!)
                 for j in edgeGlobalTmp[ci].indices where edgeGlobalTmp[ci][j] >= 0 {
                     let u = Int(edgeGlobalTmp[ci][j]), f = Int(newPos[u]), b = 32 * f
                     o.put(eTgt[u], b); o.put(A[ci].w[j], b + 4); o.put(A[ci].len[j], b + 8)
                     let cnt = A[ci].gc[j]
-                    o.put(A[ci].gf[j] == NONE || cnt == 0 ? NONE : run(ci, A[ci].gf[j], Int(cnt)), b + 12)
+                    o.put(A[ci].gf[j] == NONE || cnt == 0 ? NONE : run(points, &runOf, A[ci].gf[j], Int(cnt)), b + 12)
                     o.put(attrMap[ci][Int(A[ci].attr[j])], b + 16); o.put(labelMap[ci][Int(A[ci].label[j])], b + 20)
                     o.put(cnt, b + 24); o.put(A[ci].eflags[j], b + 26); o.put(A[ci].rc[j], b + 28); o.put(A[ci].sp[j], b + 29)
                     wayIds[f] = A[ci].way[j]; kord[f] = A[ci].kord[j]
@@ -265,9 +284,9 @@ public enum CellJoin {
             }
             A[ci].w = []; A[ci].len = []; A[ci].eflags = []; A[ci].rc = []; A[ci].sp = []; A[ci].way = []; A[ci].kord = []
             A[ci].gf = []; A[ci].gc = []; A[ci].attr = []; A[ci].label = []; A[ci].geom = []
-            attrMap[ci] = []; labelMap[ci] = []; runOf[ci] = [:]
+            attrMap[ci] = []; labelMap[ci] = []
         }
-        runs = [:]; runOf = []; attrMap = []; labelMap = []
+        runHead = [:]; runList = []; attrMap = []; labelMap = []
         // reverse CSR
         var revFirst = [UInt32](repeating: 0, count: n + 1)
         for u in 0..<m { revFirst[Int(eTgt[Int(final[u])]) + 1] += 1 }
@@ -281,18 +300,19 @@ public enum CellJoin {
         // features: every row of a cell whose edge is kept, sorted by (edge, frac)
         // rows are kept flat and sorted through an index: one small array per row costs more than the rows
         var featRows: [UInt8] = []
+        featRows.reserveCapacity(A.reduce(0) { $0 + $1.feat.count })
         for (ci, a) in A.enumerated() {
             let sb = strBase[ci]
             for r in 0..<(a.feat.count / 12) {
                 let o = 12 * r
                 let le = a.feat.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: o, as: UInt32.self)) }
                 guard le < edgeGlobalTmp[ci].count, edgeGlobalTmp[ci][le] >= 0 else { continue }
-                var row = Array(a.feat[o..<(o + 12)])
                 let ge = newPos[Int(edgeGlobalTmp[ci][le])]
                 let detail = a.feat.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o + 4, as: UInt32.self) }
-                withUnsafeBytes(of: ge) { for i in 0..<4 { row[i] = $0[i] } }
-                withUnsafeBytes(of: detail == 0 ? 0 : sb + detail - 2) { for i in 0..<4 { row[4 + i] = $0[i] } }
-                featRows += row
+                let at = featRows.count
+                featRows.append(contentsOf: a.feat[o..<(o + 12)])
+                withUnsafeBytes(of: ge) { for i in 0..<4 { featRows[at + i] = $0[i] } }
+                withUnsafeBytes(of: detail == 0 ? 0 : sb + detail - 2) { for i in 0..<4 { featRows[at + 4 + i] = $0[i] } }
             }
         }
         var feats = [UInt8](repeating: 0, count: featRows.count)

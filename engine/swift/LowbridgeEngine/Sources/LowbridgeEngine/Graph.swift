@@ -161,15 +161,25 @@ public final class Graph {
 
     /// Full polyline of edge e: source node, shape points (reversed if flagged), target node.
     public func shape(_ e: Int) -> [(lat: Double, lon: Double)] {
-        let first = ld(rec(4, e, 32, 12), UInt32.self), cnt = Int(ld(rec(4, e, 32, 24), UInt16.self))
-        var pts = [coord(node: source(e))]
-        if first != NONE && cnt > 0 {
-            var mid = (0..<cnt).map { point(rec(10, Int(first) + $0, 8, 0)) }
-            if flags(e) & EdgeFlag.reversedShape != 0 { mid.reverse() }
-            pts += mid
-        }
-        pts.append(coord(node: target(e)))
+        var pts: [(lat: Double, lon: Double)] = []
+        let first = ld(rec(4, e, 32, 12), UInt32.self)
+        pts.reserveCapacity(first == NONE ? 2 : Int(ld(rec(4, e, 32, 24), UInt16.self)) + 2)
+        walk(e) { pts.append(($0, $1)) }
         return pts
+    }
+
+    /// The points of `shape(e)`, in travel order, without building the array: snapping, matching and the indexes read
+    /// hundreds of thousands of edges, and an array each is most of their time.
+    @inline(__always) func walk(_ e: Int, _ body: (_ lat: Double, _ lon: Double) -> Void) {
+        let o = rec(4, e, 32, 0), first = ld(o + 12, UInt32.self), cnt = first == NONE ? 0 : Int(ld(o + 24, UInt16.self))
+        let a = coord(node: Int(src[e]))
+        body(a.lat, a.lon)
+        if cnt > 0 {
+            let back = ld(o + 26, UInt16.self) & EdgeFlag.reversedShape != 0
+            for i in 0..<cnt { let p = point(rec(10, Int(first) + (back ? cnt - 1 - i : i), 8, 0)); body(p.lat, p.lon) }
+        }
+        let b = coord(node: Int(tgt[e]))
+        body(b.lat, b.lon)
     }
 
     /// Visit both end nodes and the shape points of e (storage order, no allocation).
