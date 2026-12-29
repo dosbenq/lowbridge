@@ -57,15 +57,15 @@ class LowbridgeUITestCase: XCTestCase {
 
     var whereTo: XCUIElement { app.buttons["where-to"] }
 
-    func tapAboutInMenu() {
+    func tapSettingsInMenu() {
         app.buttons["map-menu"].firstMatch.tap()
-        app.buttons["Settings and about"].firstMatch.tap()
+        app.buttons["Settings"].firstMatch.tap()
     }
 
-    /// Opens About (from the map's menu) and returns the navigation bar.
-    func openAbout() {
-        tapAboutInMenu()
-        XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 10), "About did not open")
+    /// Opens Settings (from the map's menu).
+    func openSettings() {
+        tapSettingsInMenu()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings did not open")
     }
 }
 
@@ -243,16 +243,21 @@ final class BeginnerTests: LowbridgeUITestCase {
 }
 
 final class DiagnosticsTests: LowbridgeUITestCase {
-    /// 7. About > Send diagnostics: a report with versions and counters, a share button, and nothing shaped like a coordinate,
+    /// 7. Settings > Advanced > Send diagnostics: a report with versions and counters, a share button, and nothing shaped like a coordinate,
     /// even after a route was planned (the app knew positions then). Nothing is requested from the network (the servers are dead).
     func testDiagnosticsReportHasNoCoordinates() {
         launch(["-route", Self.drive])
         waitStatus(["route=1"], timeout: 120)
-        openAbout()
-        let link = app.buttons["Send diagnostics"]
+        openSettings()
+        let advanced = app.buttons["settings-advanced"]
         var tries = 0
+        while !advanced.exists && tries < 8 { app.swipeUp(); tries += 1 }
+        XCTAssertTrue(advanced.exists, "Advanced in Settings")
+        advanced.tap()
+        let link = app.buttons["Send diagnostics"]
+        tries = 0
         while !link.exists && tries < 6 { app.swipeUp(); tries += 1 }
-        XCTAssertTrue(link.exists, "Send diagnostics in About")
+        XCTAssertTrue(link.exists, "Send diagnostics in Settings > Advanced")
         link.tap()
         let report = app.descendants(matching: .any)["diagnosticsReport"]
         XCTAssertTrue(report.waitForExistence(timeout: 10), "report text")
@@ -291,10 +296,10 @@ final class ResumeAndVoiceTests: LowbridgeUITestCase {
         XCTAssertFalse(app.buttons["Resume navigation"].exists, "nothing to resume after End")
     }
 
-    /// `openAbout` with a long wait: the About list builds slowly on a loaded Mac (60 s seen).
-    func openAboutSlowly() {
-        tapAboutInMenu()
-        XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 180), "About did not open")
+    /// `openSettings` with a long wait: the list builds slowly on a loaded Mac (60 s seen).
+    func openSettingsSlowly() {
+        tapSettingsInMenu()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 180), "Settings did not open")
     }
 
     /// Taps a switch (on its right edge, where the control is) until it shows `value`; a list row's tap can land on the label.
@@ -307,21 +312,21 @@ final class ResumeAndVoiceTests: LowbridgeUITestCase {
         XCTAssertEqual(sw.value as? String, value, "switch value")
     }
 
-    /// 9. About > Voice: "Alerts only" is switched on, saved, and still on after a relaunch (then put back).
+    /// 9. Settings > Voice: "Alerts only" is switched on, saved, and still on after a relaunch (then put back).
     func testVoiceSettingPersistsAfterRelaunch() {
         launch()
         XCTAssertTrue(app.buttons["map-menu"].firstMatch.waitForExistence(timeout: 60), "map up")
-        openAboutSlowly()
+        openSettingsSlowly()
         let toggle = app.switches["Alerts only"]
         var tries = 0
         while !toggle.exists && tries < 8 { app.swipeUp(); tries += 1 }
-        XCTAssertTrue(toggle.exists, "Alerts only in About > Voice")
+        XCTAssertTrue(toggle.exists, "Alerts only in Settings > Voice")
         XCTAssertEqual(toggle.value as? String, "0", "off by default")
         flip(toggle, to: "1")
         app.terminate()
         launch()
         XCTAssertTrue(app.buttons["map-menu"].firstMatch.waitForExistence(timeout: 60), "map up")
-        openAboutSlowly()
+        openSettingsSlowly()
         let again = app.switches["Alerts only"]
         tries = 0
         while !again.exists && tries < 8 { app.swipeUp(); tries += 1 }
@@ -463,6 +468,15 @@ final class RouteChoiceUITests: LowbridgeUITestCase {
         XCTAssertTrue(arrive.exists)
         XCTAssertFalse(arrive.label.contains("arrive \(clock(ISO8601DateFormatter().string(from: Date())))"), "the arrival is for the chosen departure, not for now")
         attach("depart-at")
+    }
+
+    func testWeatherAheadOnTheRouteScreen() {
+        launch(["-route", Self.pair, "-uiWeather", "sample"])
+        waitStatus(["route=1"], timeout: 120)
+        let w = app.descendants(matching: .any)["weather-ahead"].firstMatch
+        XCTAssertTrue(w.waitForExistence(timeout: 30), "weather lines")
+        XCTAssertTrue(w.label.contains("Heavy rain: from the start"), w.label)
+        attach("weather-ahead")
     }
 
     func testArriveBySaysWhenToLeave() {
@@ -925,7 +939,7 @@ final class RouteScreenshots: LowbridgeUITestCase {
     }
 }
 
-/// Pictures of parking: the route screen's row and sheet, the button near the end of a drive and the arrival card, day and night, on
+/// Pictures of parking: the route screen's row and sheet, the drive and the arrival card, day and night, on
 /// the real map and the published walking data (network). Run by hand with DrivingScreenshots.
 final class ParkingScreenshots: LowbridgeUITestCase {
     static let ninthStreet = "36.004622,-78.919453,36.0090,-78.9215"
@@ -955,15 +969,10 @@ final class ParkingScreenshots: LowbridgeUITestCase {
         launch(["-route", Self.ninthStreet, "-routeName", "Test destination", "-simDrive", "1", "-simSpeed", "3",
                 "-uiAppearance", appearance, "-uiHideSimControls", "YES"], realMap: true)
         waitStatus(["navigating=1", "sim=1"], timeout: 180)
-        let button = app.buttons["drive-parking"]
-        XCTAssertTrue(button.waitForExistence(timeout: 300), "the Parking button near the end: \(status.value ?? "")")
-        Thread.sleep(forTimeInterval: 3)
-        shot("\(name)-3-near-the-end")
-        button.tap()
-        XCTAssertTrue(app.buttons.matching(identifier: "parking-street").firstMatch.waitForExistence(timeout: 60))
-        shot("\(name)-4-sheet-driving")
-        app.buttons["parking-close"].tap()
-        waitStatus(["arrived=1"], timeout: 300)
+        // the simulated car keeps moving, and parking is not offered to a car that is under way
+        XCTAssertFalse(app.buttons["drive-parking"].exists, "no Parking button while moving")
+        waitStatus(["arrived=1"], timeout: 400)
+        XCTAssertTrue(app.buttons.matching(identifier: "parking-street").firstMatch.waitForExistence(timeout: 60), "parking on the arrival card")
         Thread.sleep(forTimeInterval: 3)
         shot("\(name)-5-arrived")
     }

@@ -85,6 +85,14 @@ struct AlongRouteSheet: View {
                     .foregroundStyle(Theme.inkSoft.color).accessibilityLabel("Close").accessibilityIdentifier("along-close")
             }
             chips
+            // Before the drive a stop can be any place: the search field takes it. While driving only the kinds above, no typing.
+            if !model.navigating {
+                Button { dismiss(); model.addingStop = true } label: {
+                    Label("Search for another place", systemImage: "magnifyingglass").font(Theme.Text.secondary.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: Theme.Size.minTap, alignment: .leading).contentShape(.rect)
+                }
+                .buttonStyle(.plain).foregroundStyle(Theme.go.color).accessibilityIdentifier("along-search")
+            }
             content
             Spacer(minLength: 0)
         }

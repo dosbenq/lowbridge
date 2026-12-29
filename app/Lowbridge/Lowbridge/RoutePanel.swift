@@ -65,6 +65,7 @@ struct RoutePanel: View {
                 if let t = r.traffic { TrafficCredit(delay_s: t.delay_s) }  // LB-199: TomTom attribution whenever live traffic was used
                 if !model.searching && model.stretch == nil { RouteChoiceBlock(model: model) }  // NAV-22: depart/arrive, cards, tags, why
                 TripWarnings(model: model, route: r)  // what changes the trip is read before Start, not behind Trip details
+                if !model.searching { WeatherAheadLines(model: model) }  // weather and low sun, timed to the drive
                 if !model.searching { ParkingRow(model: model) }  // where to leave the car, before setting off
                 if !model.searching, let h = HardMoment.first(route: r) { HardMomentRow(moment: h) }
                 if model.voice.settings.level.coaches {
@@ -76,8 +77,9 @@ struct RoutePanel: View {
                 HStack(spacing: 10) {
                     Button { model.startNavigation() } label: { Label("Start driving", systemImage: "location.north.fill").frame(maxWidth: .infinity) }
                         .buttonStyle(DriveButtonStyle(wide: true, radius: 18)).accessibilityIdentifier("start-driving")
-                    Button { model.addingStop.toggle() } label: {
-                        Image(systemName: model.addingStop ? "xmark" : "plus").font(.title3.bold()).foregroundStyle(Theme.go.color)
+                    Button { if model.addingStop { model.addingStop = false } else { alongOpen = true } } label: {
+                        StopButtonLabel(symbol: model.addingStop ? "xmark" : "plus", words: model.addingStop ? "Cancel" : "Stop")
+                            .foregroundStyle(Theme.go.color)
                             .frame(width: Theme.Size.driveButton, height: Theme.Size.driveButton)
                             .background(Theme.go.color.opacity(0.1), in: .rect(cornerRadius: 18, style: .continuous))
                     }
@@ -121,6 +123,7 @@ struct RoutePanel: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(PanelSurface(sheet: model.route != nil || model.navigating))
+        .modifier(WeatherAheadRefresh(model: model))
         .sheet(isPresented: $alongOpen) { AlongRouteSheet(model: model, first: UserDefaults.standard.string(forKey: "alongSheet")) }
         .onChange(of: model.route != nil) { _, has in if has, UserDefaults.standard.string(forKey: "alongSheet") != nil { alongOpen = true } }  // -alongSheet gas|coffee|...: screenshots and tests
         .background(GeometryReader { g in Color.clear.onAppear { model.panelHeightChanged(g.size.height) }.onChange(of: g.size.height) { _, h in model.panelHeightChanged(h) } })  // NAV-22: the map fits the route above the panel
@@ -175,7 +178,7 @@ struct RoutePanel: View {
     /// While navigating: a round button for the same sheet (add a gas or coffee stop without leaving the drive).
     private var alongButton: some View {
         Button { alongOpen = true } label: {
-            Image(systemName: "fuelpump.fill").font(.title2).foregroundStyle(.primary)
+            StopButtonLabel(symbol: "plus", words: "Stop").foregroundStyle(.primary)
                 .frame(width: Theme.Size.driveButton, height: Theme.Size.driveButton)
                 .background(Theme.panelInset.color, in: .circle)
                 .contentShape(.circle)
@@ -229,6 +232,18 @@ struct RoutePanel: View {
     static func duration(_ s: Double) -> String {
         let min = Int((s / 60).rounded())
         return min < 1 ? "< 1 min" : min < 60 ? "\(min) min" : "\(min / 60) h \(min % 60) min"
+    }
+}
+
+/// "+ Stop": the same words and sign before the drive and during it.
+private struct StopButtonLabel: View {
+    var symbol: String
+    var words: String
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(systemName: symbol).font(.title3.bold())
+            Text(words).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
+        }
     }
 }
 

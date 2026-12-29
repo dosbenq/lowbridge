@@ -14,7 +14,7 @@ import SwiftUI
 /// is active the real fixes are dropped (`SimDrive.real`), so nothing real mixes in; a real drive never starts one.
 ///
 /// Off by default and never remembered: the state lives in memory only, and only the launch argument `-simDrive 1` (read from
-/// the process arguments, not from `UserDefaults`, which could hold an old value) or a tap in About > Simulated drive starts it.
+/// the process arguments, not from `UserDefaults`, which could hold an old value) or a tap in Settings > Advanced > Simulated drive starts it.
 /// Launch arguments: `-simDrive 1` (starts as soon as a route exists), `-simSpeed 1|2|4|8`, `-simNoise 1` (GPS noise),
 /// `-simMiss <n>` (go straight at maneuver n of the first route, to test rerouting), `-simLog <file>` (replay a motion log),
 /// `-simLanes 0` (stay on the route line, no lanes), `-simMotion 0` (lane offsets in the fixes but no gyroscope), `-simLaneSeed <n>`.
@@ -244,11 +244,12 @@ struct SimDriveOverlay: View {
     }
 }
 
-/// About > Debug: start a simulated drive on the planned route.
+/// Settings > Advanced: start a simulated drive on the planned route.
 struct SimDriveSection: View {
+    /// Closes Settings, so the drive is seen: this section is on a pushed page, where `dismiss` would only go back.
+    var close: () -> Void
     @State private var sim = SimDrive.shared
     @State private var model = RouteModel.shared
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Section {
@@ -261,7 +262,7 @@ struct SimDriveSection: View {
             if sim.active {
                 Button("Stop simulated drive", role: .destructive) { sim.stop() }
             } else {
-                Button("Drive the planned route") { sim.start(); dismiss() }.disabled(model.route == nil)
+                Button("Drive the planned route") { sim.start(); close() }.disabled(model.route == nil)
             }
         } header: { Text("Simulated drive") } footer: {
             Text("Moves a simulated position along the planned route through the same guidance as real GPS fixes, with the real location ignored meanwhile. Plan a route first. It is off every time the app starts.")

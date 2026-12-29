@@ -26,7 +26,7 @@ test drive, allows location for the app and runs the scheme. A run takes a few m
 | `-uiTest YES` | adds an invisible `uiStatus` element whose value is `engine=ready route=1 navigating=1 reroutes=0 arrived=0 sim=1 voiceMuted=1`, so tests wait on state instead of banners |
 
 **Flows covered** (`LowbridgeUITests.swift`): open map; search and plan a route; start guidance and end it; turn list; simulated drive to
-arrival; missed turn, reroute and arrival; a Beginner's picture card and speaker button; walk to a pin and arrive; "Walk there" after a drive; About > Send diagnostics (report has no coordinate-shaped number, share button present).
+arrival; missed turn, reroute and arrival; a Beginner's picture card and speaker button; walk to a pin and arrive; "Walk there" after a drive; Settings > Advanced > Send diagnostics (report has no coordinate-shaped number, share button present).
 
 **Beginner coaching, by eye:** `SIM=<udid> app/scripts/beginner_check.sh <out dir>` plays short made-up drives with stops at lights and signs and
 takes a screenshot at every cue.

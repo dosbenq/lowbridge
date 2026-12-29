@@ -76,7 +76,7 @@ struct MapScreen: View {
     var body: some View {
         Group { content }
             .overlay(alignment: .topLeading) { UITestStatus() }  // US-44: nothing unless -uiTest
-            .sheet(isPresented: $showAbout, onDismiss: { TrafficMapDriver.shared.refreshAvailability() }) { AboutView() }  // on the outside: the Regions screen stays up while the map is swapped
+            .sheet(isPresented: $showAbout, onDismiss: { TrafficMapDriver.shared.refreshAvailability() }) { SettingsView() }  // on the outside: the Regions screen stays up while the map is swapped
     }
 
     @ViewBuilder private var content: some View {
@@ -190,7 +190,7 @@ extension MapScreen {
                     Spacer(minLength: 8)
                     if model.navigating {  // the speaker, and LB-097's Recenter above it: bottom-right, clear of the card and the warning chip
                         VStack(alignment: .trailing, spacing: 8) {
-                            if model.nearParkingEnd && !model.arrivalSession.latched { ParkingButton(model: model) }
+                            if model.nearParkingEnd && !model.arrivalSession.latched && model.standingStill { ParkingButton(model: model) }
                             if freeCamera { RecenterButton { recenterTick += 1; freeCamera = false } }
                             if !model.arrivalSession.latched { PoliceReportButton(model: model) }
                             GuidanceSoundButton(model: model)
@@ -365,77 +365,102 @@ enum DataVersion {
     }
 }
 
-struct AboutView: View {
+/// Settings, in the order a driver looks for things: the help and the voice, warnings, maps, what is kept. Credits are
+/// behind "About Lowbridge", and what is only there for testing behind "Advanced".
+struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
     @State private var confirmClear = false
-    @AppStorage("streamtiles") private var streamTiles = false  // WW-0 debug setting, off by default
     @AppStorage(SpeedBadge.marginKey) private var speedMargin = 5  // LB-040
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    Text("Lowbridge is a map of the United States that keeps working without a connection: save an area or a trip and it draws, searches and routes offline. Routes that respect vehicle height, weight and time limits come in later versions.")
-                    LabeledContent("Version", value: AppInfo.version)
-                    Button("Show the welcome screens again") { Onboarding.reset() }  // NAV-10: shown on the next launch
-                }
-                Section("Map credits") {
-                    Link("© OpenStreetMap contributors", destination: Credits.osm)
-                    Text("Map data is available under the Open Database License (ODbL).")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Link("Places: Overture Maps Foundation", destination: Credits.overture)  // LB-084: search places not in OSM
-                    Text(DataLicenses.overtureCredit + ". Places from OpenStreetMap are used where both have one.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    NavigationLink("Place data licences") { DataLicensesView() }
-                    Link("Protomaps basemap", destination: URL(string: "https://protomaps.com")!)
-                    Text(Look.terrainCredit + " (AWS Terrain Tiles, Terrain look only).")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    NavigationLink("Licences and credits") { LegalView() }  // NAV-10
-                }
-                Section("Map data") {
-                    NavigationLink("Offline maps") { OfflineMapsView() }  // NAV-5
-                    LabeledContent("Data version", value: DataVersion.line)  // NAV-8: what a tester has
-                    NavigationLink("Regions") { RegionsView() }
-                }
-                TileCacheSection()  // WW-2
-                DiagnosticsSection()  // US-43
-                Section("Privacy") {
-                    NavigationLink("What is stored and sent") { PrivacyView() }
-                }
+                DriverLevelSection()  // ND-1: Proficient / New to US driving / Beginner
+                VoiceSettingsSection()  // NAV-14: voice, volume, alerts only, units, calls
                 Section("Speed limit") {
                     Stepper("Turn red when over by \(speedMargin)", value: $speedMargin, in: 0...15)
                     Text("The speed next to the limit sign turns red once you are this far over the posted limit (mph or km/h, as posted).")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Section("Saved places") {
-                    Text("Recent, home, work and favourite destinations, and where you parked, are kept only on this device.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Button("Clear saved places", role: .destructive) { confirmClear = true }
-                }
-                Section {
-                    Toggle("Stream map tiles from URL", isOn: $streamTiles)
-                } header: { Text("Debug") } footer: {
-                    Text("Reads the map from a test copy on the internet instead of this iPhone. Applies the next time the app starts.")
-                }
-                Section("Driving history") {
-                    Text("The turns you take are counted on this device to predict your usual way. Never sent anywhere.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    ClearDrivingHistoryButton()
-                }
-                DriverLevelSection()  // ND-1: Proficient / New to US driving / Beginner
-                VoiceSettingsSection()  // NAV-14: voice, volume, alerts only, units, calls
                 RoadWarningSettingsSection(country: RouteModel.shared.country)  // LB-041
                 FreeDriveSettingsSection()  // LB-046
+                Section("Maps") {
+                    NavigationLink("Offline maps") { OfflineMapsView() }  // NAV-5
+                    NavigationLink("Regions") { RegionsView() }
+                    LabeledContent("Data version", value: DataVersion.line)  // NAV-8: what a tester has
+                }
                 LiveTrafficSection()  // LB-199: TomTom key (Keychain) and the live traffic toggle
-                SimDriveSection()  // LB-092
-                Section("Lane testing") {
-                    NavigationLink("Motion recording") { MotionRecordingView() }  // LB-070
+                WeatherAheadSection()
+                Section("Privacy and history") {
+                    NavigationLink("What is stored and sent") { PrivacyView() }
+                    Text("Recent, home, work and favourite destinations, where you parked, and the turns you take (to predict your usual way) are kept only on this device.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("Clear saved places", role: .destructive) { confirmClear = true }
+                        .confirmationDialog("Clear recents, home, work, favourites and the saved parking spot?", isPresented: $confirmClear, titleVisibility: .visible) {
+                            Button("Clear", role: .destructive) { PlacesStore.shared.clearAll(); RouteModel.shared.arrivalSession.forgetParked() }
+                        }
+                    ClearDrivingHistoryButton()
+                }
+                Section {
+                    NavigationLink("About Lowbridge") { AboutView() }.accessibilityIdentifier("settings-about")
+                    NavigationLink("Advanced") { AdvancedSettingsView(close: { dismiss() }) }.accessibilityIdentifier("settings-advanced")
                 }
             }
-            .navigationTitle("About")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog("Clear recents, home, work, favourites and the saved parking spot?", isPresented: $confirmClear, titleVisibility: .visible) {
-                Button("Clear", role: .destructive) { PlacesStore.shared.clearAll(); RouteModel.shared.arrivalSession.forgetParked() }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+/// Settings > About Lowbridge: what the app is, its version, and the credits and licences the map and place data require.
+struct AboutView: View {
+    var body: some View {
+        List {
+            Section {
+                Text("Lowbridge is a map of the United States that keeps working without a connection: save an area or a trip and it draws, searches and routes offline. Routes can take your vehicle\u{2019}s height and weight into account. Map data can be wrong, so always obey road signs.")
+                LabeledContent("Version", value: AppInfo.version)
+                Button("Show the welcome screens again") { Onboarding.reset() }  // NAV-10: shown on the next launch
+            }
+            Section("Map credits") {
+                Link("© OpenStreetMap contributors", destination: Credits.osm)
+                Text("Map data is available under the Open Database License (ODbL).")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Link("Places: Overture Maps Foundation", destination: Credits.overture)  // LB-084: search places not in OSM
+                Text(DataLicenses.overtureCredit + ". Places from OpenStreetMap are used where both have one.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                NavigationLink("Place data licences") { DataLicensesView() }
+                Link("Protomaps basemap", destination: URL(string: "https://protomaps.com")!)
+                Text(Look.terrainCredit + " (AWS Terrain Tiles, Terrain look only).")
+                    .font(.footnote).foregroundStyle(.secondary)
+                NavigationLink("Licences and credits") { LegalView() }  // NAV-10
             }
         }
+        .navigationTitle("About Lowbridge")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Settings > Advanced: the cache, diagnostics and the test tools.
+struct AdvancedSettingsView: View {
+    var close: () -> Void
+    @AppStorage("streamtiles") private var streamTiles = false  // WW-0 debug setting, off by default
+
+    var body: some View {
+        List {
+            TileCacheSection()  // WW-2
+            DiagnosticsSection()  // US-43
+            SimDriveSection(close: close)  // LB-092
+            Section("Lane testing") {
+                NavigationLink("Motion recording") { MotionRecordingView() }  // LB-070
+            }
+            Section {
+                Toggle("Stream map tiles from URL", isOn: $streamTiles)
+            } header: { Text("Debug") } footer: {
+                Text("Reads the map from a test copy on the internet instead of this iPhone. Applies the next time the app starts.")
+            }
+        }
+        .navigationTitle("Advanced")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
