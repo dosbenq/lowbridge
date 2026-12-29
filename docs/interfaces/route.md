@@ -224,7 +224,7 @@ particular lane(s). City turn bays are not listed yet. One entry per such maneuv
 | `lane_count` | int | lanes in `lane_guidance` |
 | `target_lanes` | list of int | 0-based from the left: the lanes with `preferred` true |
 | `side` | string | `"left"`, `"right"` or `"middle"` |
-| `start_before_m` | number | metres before `location` where the driver should hear the advice: 805 m (0.5 mi), cut short only by the previous maneuver (`distance_before_m`); rounded to 10 m (LB-089: no longer cut by where the tagged lanes begin) |
+| `start_before_m` | number | metres before `location` where the driver should hear the advice: 805 m (0.5 mi), cut short by the previous maneuver (`distance_before_m`), or by a lane on the same side that leaves or ends before `location` (`route.lane_traps`: the advice starts past it); rounded to 10 m (LB-089: no longer cut by where the tagged lanes begin) |
 | `lanes_from_m` | number | (LB-089; absent in older routes) how far back the lane count is known, at most `start_before_m`: draw lanes within it, say only `phrase` before it. See "Carrying the advice back" |
 | `chained_to_previous` | bool | the previous maneuver is closer than 805 m (back to back) |
 | `phrase` | string | en-US, e.g. `"right lane from 0.5 mi"`, `"two left lanes from 0.3 mi"`, `"left lane from 1000 ft"` (miles from 0.2 mi, else feet to 100) |

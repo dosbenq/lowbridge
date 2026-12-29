@@ -49,6 +49,27 @@ final class LaneCueTests: XCTestCase {
         XCTAssertEqual(t.map(\.kind), ["ends"]); XCTAssertEqual(t.map(\.side), ["right"])
     }
 
+    func testAdviceForAnExitStartsPastALaneThatEndsOnItsSide() {
+        func man(_ type: String, _ dist: Double) -> Maneuver {
+            Maneuver(type: type, modifier: nil, location: Coordinate(lat: 35.9, lon: -78.9), geometry_index: 0, bearing_before_deg: 0,
+                     bearing_after_deg: 0, distance_m: dist, duration_s: 0, street_name: "", ref: "", destination: "",
+                     destination_ref: "", exit_ref: "", instruction: "", road: "", distance_before_m: 0, lane_guidance: nil)
+        }
+        let mans = [man("depart", 1_334), man("off_ramp", 300)]
+        let exit = LaneMoment(maneuver_index: 1, kind: "exit", location: Coordinate(lat: 35.9, lon: -78.9), road: "", exit_ref: "4A",
+                              lane_count: 3, target_lanes: [2], side: "right", start_before_m: 800, lanes_from_m: 800,
+                              chained_to_previous: false, phrase: "right lane from 0.5 mi")
+        func trap(_ side: String, at: Double) -> LaneTrap {
+            LaneTrap(distance_m: at, geometry_index: 0, location: exit.location, kind: "ends", side: side, count: 1, lanes: [])
+        }
+        let cut = startAfterTraps([exit], mans, [trap("right", at: 820)])[0]
+        XCTAssertEqual([cut.start_before_m, cut.lanes_from_m], [510, 510])
+        XCTAssertEqual(cut.phrase, "right lane from 0.3 mi")
+        XCTAssertEqual(startAfterTraps([exit], mans, [trap("left", at: 820)]), [exit], "the other side")
+        XCTAssertEqual(startAfterTraps([exit], mans, [trap("right", at: 400)]), [exit], "gone before the advice starts")
+        XCTAssertEqual(startAfterTraps([exit], mans, [trap("right", at: 1_400)]), [exit], "past the exit")
+    }
+
     func testNoPaintedLanesGivesTheSideToTurnFrom() throws {
         let r = try route(road(before: 2), to: east)
         XCTAssertEqual(r.maneuvers[1].lane_advice, LaneAdvice(side: "right", lanes: 2, center_turn_lane: false))
