@@ -68,6 +68,7 @@ import SwiftUI
 struct AlongRouteSheet: View {
     var model: RouteModel
     @State private var state = AlongSheetState()
+    @State private var stopped = false  // standing still, until under way again: a creep in a queue does not take the row away
     @Environment(\.dismiss) private var dismiss
     private let first: String
 
@@ -93,6 +94,14 @@ struct AlongRouteSheet: View {
                 }
                 .buttonStyle(.plain).foregroundStyle(Theme.go.color).accessibilityIdentifier("along-search")
             }
+            // While driving, sending the arrival time is offered here, standing still only: nothing on the driving screen itself.
+            if model.navigating && stopped {
+                ShareArrivalButton(model: model) {
+                    Label("Share arrival time", systemImage: "square.and.arrow.up").font(Theme.Text.secondary.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: Theme.Size.minTap, alignment: .leading).contentShape(.rect)
+                }
+                .foregroundStyle(Theme.go.color)
+            }
             content
             Spacer(minLength: 0)
         }
@@ -101,6 +110,8 @@ struct AlongRouteSheet: View {
         .presentationDetents([.medium, .large]).presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .presentationBackground(Theme.panel.color)  // solid: the map showing through made the rows hard to read
         .onAppear { if state.selected == nil { state.select(AlongSheetModel.categoryChips.first { $0.id == first } ?? AlongSheetModel.categoryChips[0], model: model) } }
+        .onChange(of: model.standingStill, initial: true) { _, still in if still { stopped = true } }
+        .onChange(of: model.underWay) { _, moving in if moving { stopped = false } }
         .onDisappear { state.close() }
     }
 

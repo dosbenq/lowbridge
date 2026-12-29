@@ -55,6 +55,12 @@ struct RoutePanel: View {
                         }
                     }
                     Spacer(minLength: 4)
+                    if !model.underWay {  // choosing who gets it is not for a moving car
+                        ShareArrivalButton(model: model) {
+                            Image(systemName: "square.and.arrow.up").font(.headline).frame(width: 37, height: 37).background(Theme.panelInset.color, in: .circle).minTap()
+                        }
+                        .foregroundStyle(.secondary)
+                    }
                     Button { model.reset() } label: {
                         Image(systemName: "xmark").font(.headline).frame(width: 37, height: 37).background(Theme.panelInset.color, in: .circle).minTap()
                     }

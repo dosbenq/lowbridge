@@ -133,6 +133,17 @@ final class CoreFlowTests: LowbridgeUITestCase {
         XCTAssertTrue(whereTo.waitForExistence(timeout: 10), "back to Home")
     }
 
+    /// The route screen has the arrival time ready to send; the words are tested in app/Guidance (ArrivalShareTests).
+    func testShareArrivalTimeFromTheRouteScreen() {
+        launch(["-route", Self.drive])
+        waitStatus(["route=1"], timeout: 120)
+        let share = app.buttons["share-arrival"]
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "share button on the route screen")
+        shot("share-arrival-route")
+        share.tap()
+        shot("share-arrival-sheet")
+    }
+
     /// 3. Start guidance from the route sheet, see the maneuver card, mute state, and end it.
     func testStartGuidanceAndEnd() {
         launch(["-route", Self.drive])
