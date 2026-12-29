@@ -24,7 +24,7 @@ public final class PlaceFinder: @unchecked Sendable {
     public let archive: ShardArchive?, addresses: AddressLayers?
     private let set: ShardSet?
     let gazetteer: Gazetteer?   // NAV-21: ReverseLookup.swift reads it
-    private let landmarks: Landmarks?
+    private let landmarks: LandmarksLoad?
     private let queue = DispatchQueue(label: "app.lowbridge.search.us", qos: .userInitiated)
     // on `queue`
     private var open: [ShardSet.Ref: (part: SearchPart, used: Int)] = [:]
@@ -35,9 +35,11 @@ public final class PlaceFinder: @unchecked Sendable {
     private let lock = NSLock()
     private var manifestFailed = Date.distantPast, layerMissing = false
 
-    /// `addresses`: more house numbers, one file per source; nil to search without them.
-    public init(archive: ShardArchive?, addresses: AddressLayers? = nil, gazetteer: Gazetteer? = .bundled, landmarks: Landmarks? = .bundled) {
-        self.archive = archive; self.addresses = addresses; self.gazetteer = gazetteer; self.landmarks = landmarks
+    /// `addresses`: more house numbers, one file per source; nil to search without them. `landmarks`: reads the well-known places,
+    /// called once on a background thread; nil to search without them.
+    public init(archive: ShardArchive?, addresses: AddressLayers? = nil, gazetteer: Gazetteer? = .bundled,
+                landmarks: (@Sendable () -> Landmarks?)? = { Landmarks.bundled }) {
+        self.archive = archive; self.addresses = addresses; self.gazetteer = gazetteer; self.landmarks = landmarks.map(LandmarksLoad.init)
         set = archive.map { ShardSet(base: $0, layers: addresses) }
     }
 
@@ -59,6 +61,13 @@ public final class PlaceFinder: @unchecked Sendable {
 
         // 1. around the user, unless the text says that it means somewhere else
         var fetched = 0, homeKeys: [ShardSet.Ref] = [], farKeys: [ShardSet.Ref] = []
+        // A search typed before the well-known places are read: what the phone has at once, then wait, so they still come first.
+        if let landmarks, landmarks.isReading, usesLandmarks(q) {
+            if let a = try? await answer(plan, q, words, limit, home: plan.homeKeys(keys(near: plan.focus, km: Self.homeKm)), far: [], complete: false),
+               !a.results.isEmpty { update(a) }
+            await landmarks.wait()
+            try Task.checkCancellation()
+        }
         var complete = ready || plan.onlyInstalled
         func load(_ keys: [ShardSet.Ref]) async throws {
             guard let set else { return }
@@ -264,8 +273,8 @@ public final class PlaceFinder: @unchecked Sendable {
                 else { out = here + there.results + [town] }
             }
             // well-known places that are on the phone, with or without a connection
-            if q.category == nil, StopCategories.resolve(q.text) == nil, q.kinds.map({ $0.isEmpty || $0.contains(.poi) }) ?? true, let landmarks {
-                out = Landmarks.merge(landmarks.matches(words, focus: q.focus, bbox: q.bbox), into: out, words: words)
+            if usesLandmarks(q), let table = landmarks?.now {
+                out = Landmarks.merge(table.matches(words, focus: q.focus, bbox: q.bbox), into: out, words: words)
             }
             // the text is the name of a city: the city first, unless it is a small far one that shares its name with something here
             func isListed(_ t: Gazetteer.Town) -> Bool {
@@ -329,6 +338,11 @@ public final class PlaceFinder: @unchecked Sendable {
         let more = try index.search(there).results.filter { !have.contains($0.id) }
         let good = (all + more).filter(isIt), ids = Set(good.map(\.id))
         return (moved(Array((good + (all + more).filter { !ids.contains($0.id) }).prefix(limit))), !good.isEmpty)
+    }
+
+    /// A typed name, not a category, asked of places of every kind or of points of interest.
+    private func usesLandmarks(_ q: SearchQuery) -> Bool {
+        q.category == nil && StopCategories.resolve(q.text) == nil && (q.kinds.map { $0.isEmpty || $0.contains(.poi) } ?? true)
     }
 
     private static func isLandmark(_ r: SearchResult) -> Bool { r.id & Landmarks.idBit != 0 && r.id & townID == 0 }
