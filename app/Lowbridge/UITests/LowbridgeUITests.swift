@@ -908,7 +908,8 @@ final class ParkingScreenshots: LowbridgeUITestCase {
         launch(["-route", Self.ninthStreet, "-routeName", "Test destination", "-uiAppearance", appearance], realMap: true)
         let row = app.buttons["route-parking"]
         XCTAssertTrue(row.waitForExistence(timeout: 180), "parking on the route screen: \(status.value ?? "")")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Street parking'")).firstMatch.waitForExistence(timeout: 90))
+        let found = NSPredicate(format: "identifier == 'route-parking' AND label CONTAINS 'treet parking'")  // the row's words are its label
+        XCTAssertTrue(app.buttons.matching(found).firstMatch.waitForExistence(timeout: 90), "streets looked up: \(row.label)")
         Thread.sleep(forTimeInterval: 6)  // map tiles
         shot("\(name)-1-route")
         row.tap()
