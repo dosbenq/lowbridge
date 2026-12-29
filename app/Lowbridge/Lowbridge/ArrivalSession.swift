@@ -263,10 +263,10 @@ struct ArrivalPanel: View {
                         if behind != nil, !a.savedThisDrive, let here = model.here { model.arrivalSession.parkHere(at: here, note: n) }  // so the way back to the car is kept
                         model.stopNavigation(); WalkSession.shared.plan(to: d, name: n, fromHere: true)
                     } label: { Label(walkWords, systemImage: "figure.walk") }
-                        .buttonStyle(ArrivalButtonStyle(fill: Theme.catTrip)).accessibilityLabel("Walk the last bit").accessibilityIdentifier("arrival-walk")
+                        .buttonStyle(ArrivalButtonStyle(fill: Theme.catTrip, lines: behind == nil ? 1 : 3)).accessibilityLabel("Walk the last bit").accessibilityIdentifier("arrival-walk")
                 }
                 Button("Done") { model.stopNavigation(); model.reset() }  // the trip is over: the route and its pin go
-                    .buttonStyle(ArrivalButtonStyle(fill: Theme.doneFill)).accessibilityIdentifier("arrival-done")
+                    .buttonStyle(ArrivalButtonStyle(fill: Theme.doneFill, wide: behind == nil)).accessibilityIdentifier("arrival-done")
             }
             CoachBriefing(model: model, after: true)  // ND-4: the recap
             ScrollView { ParkingList(model: model) }.frame(height: 190)  // scrolls, so Done stays on screen
@@ -313,12 +313,16 @@ struct ShareArrivalButton<Content: View>: View {
     }
 }
 
-/// Buttons that share the width of the panel.
+/// Buttons that share the width of the panel. One that names a place wraps and grows; the one beside it then keeps to its word.
 private struct ArrivalButtonStyle: ButtonStyle {
     var fill = Theme.goFill
+    var wide = true
+    var lines = 1
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(Theme.Text.cue).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: Theme.Size.driveButton).padding(.horizontal, 6)
+        let widest: CGFloat? = wide ? .infinity : nil
+        return configuration.label.font(Theme.Text.cue).lineLimit(lines).minimumScaleFactor(0.8).multilineTextAlignment(.center).foregroundStyle(.white)
+            .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
+            .frame(minWidth: 92, maxWidth: widest, minHeight: Theme.Size.driveButton).padding(.horizontal, 6)
             .background(fill.color.opacity(configuration.isPressed ? 0.8 : 1), in: .capsule)
     }
 }
