@@ -124,11 +124,11 @@ private struct RouteCard: View {
     }
 }
 
-/// One quiet line, only when the end of the route was changed (`CurbNote`): without it the way round the block looks like a mistake.
+/// One quiet line, only when the end of the route was changed (`CurbArrivalNote`): without it the way round the block looks like a mistake.
 struct CurbRow: View {
     var extra_s: Double
     var body: some View {
-        Text(CurbNote.text(extra_s: extra_s))
+        Text(CurbArrivalNote.text(extra_s: extra_s))
             .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("curb-side")
     }
