@@ -29,6 +29,17 @@ final class DriveHeaderTests: XCTestCase {
         XCTAssertEqual(LaneRow.phrase(lanes([("left", false), ("through", true), ("through", true), ("right", false)]), type: "continue", modifier: "straight"), "Use lanes 2 to 3 of 4")
     }
 
+    func testTheLaneTheNextTurnSetsApartIsNamed() {
+        func g(_ l: [(String, Bool, Bool)]) -> LaneGuidance {
+            let body = l.map { "{\"indications\":[\"\($0.0)\"],\"valid\":\($0.1),\"preferred\":\($0.2),\"active_indication\":null}" }
+            return try! JSONDecoder().decode(LaneGuidance.self, from: Data("{\"lanes\":[\(body.joined(separator: ","))],\"starts_at_m\":100,\"source\":\"osm_turn_lanes\"}".utf8))
+        }
+        XCTAssertEqual(LaneRow.phrase(g([("through", false, false), ("right", true, true), ("right", true, false)]), type: "turn", modifier: "right"), "Take the left of the 2 right turn lanes")
+        XCTAssertEqual(LaneRow.phrase(g([("through", false, false), ("slight_right", true, false), ("slight_right", true, true)]), type: "off_ramp", modifier: "slight_right"), "Take the right of the 2 exit lanes")
+        XCTAssertEqual(LaneRow.phrase(g([("left", true, true), ("left", true, false)]), type: "turn", modifier: "left"), "Take the left lane")
+        XCTAssertEqual(LaneRow.phrase(lanes([("through", false), ("through", false), ("through", true), ("right", false)]), type: "continue", modifier: "straight"), "Use the second lane from the right")
+    }
+
     func testNothingToChooseSaysNothing() {
         XCTAssertNil(LaneRow.phrase(lanes([("through", true), ("right", true)]), type: "turn", modifier: "right"))  // every lane
         XCTAssertNil(LaneRow.phrase(lanes([("through", false), ("right", false)]), type: "turn", modifier: "right"))  // none marked

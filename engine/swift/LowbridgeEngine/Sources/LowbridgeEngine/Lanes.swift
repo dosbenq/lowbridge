@@ -6,6 +6,9 @@ public struct LaneGuidance: Codable, Equatable {
         public var indications: [String]
         public var valid: Bool, preferred: Bool
         public var active_indication: String?
+        public init(indications: [String], valid: Bool, preferred: Bool, active_indication: String? = nil) {
+            (self.indications, self.valid, self.preferred, self.active_indication) = (indications, valid, preferred, active_indication)
+        }
         public func encode(to enc: Encoder) throws {  // active_indication is written as null, not left out
             var c = enc.container(keyedBy: CodingKeys.self)
             try c.encode(indications, forKey: .indications); try c.encode(valid, forKey: .valid)

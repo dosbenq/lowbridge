@@ -30,6 +30,12 @@ public struct RouteOptions: Codable {
     public var lane_corridors: Bool? = nil  // route.md 1.10: fill route.lane_corridors (LB-066)
     /// ND-6 (route.md 1.16): calmer route for a Beginner: `routes` holds the calm route first, then the fastest (CalmRoutes.swift). Ignored with waypoints and heavy trucks.
     public var calm: Bool? = nil
+    /// "Avoid hard lefts", any driver: fewer left turns onto or across big roads where the map shows no light (HardLefts.swift). Ignored for heavy trucks.
+    public var no_hard_lefts: Bool? = nil
+    /// Beside a wide two-way road, arrive from the direction that has the destination on the driver's side, when that costs little (CurbSide.swift).
+    public var arrive_curb_side: Bool? = nil
+    /// The way the driver usually leaves the junctions they know, context -> choice (UsualWays.swift). nil: none. Ignored with `calm`, `no_hard_lefts` and heavy trucks.
+    public var usual: [String: String]? = nil
     public init(avoid_tolls: Bool? = nil, avoid_highways: Bool? = nil, avoid_ferries: Bool? = nil, cost_model: String? = nil, units: String? = nil, language: String? = nil,
                 alternatives: Int? = nil, intersection_costs: Bool? = nil) {
         self.avoid_tolls = avoid_tolls; self.avoid_highways = avoid_highways; self.avoid_ferries = avoid_ferries
@@ -67,6 +73,9 @@ public struct Maneuver: Codable {
     public var road: String               // display name of the road taken, e.g. "I-40 E" (route.md 1.1)
     public var distance_before_m: Double  // from the previous maneuver to this one
     public var lane_guidance: LaneGuidance?  // null when the approach has no usable turn:lanes (LB-029)
+    /// route.md 1.17: the side to turn from where there are no turn:lanes, and the side to move to after this turn when the next comes at once.
+    public var lane_advice: LaneAdvice? = nil
+    public var lane_after: String? = nil
     /// `arrive_waypoint` only (#121): which stop this is. `waypoint_index` is the 0-based position in the request's `waypoints`,
     /// `waypoint_number` the stop's number in the trip (the request's `number`, default index + 1), `waypoint_label` its `name`.
     public var waypoint_index: Int? = nil
@@ -96,9 +105,14 @@ public struct Route: Codable {
     public var start_offset_m: Double? = nil       // route.md 1.6: where the route starts on edge_ids[0]
     public var lane_moments: [LaneMoment]? = nil   // route.md 1.8: where to be in which lane before exits and forks (LB-067)
     public var lane_corridors: [LaneCorridor]? = nil  // route.md 1.10: lane geometry near lane moments, with options.lane_corridors (LB-066)
+    public var lane_traps: [LaneTrap]? = nil          // route.md 1.17: lanes that leave or end while the route goes straight on
     public var tolls: RouteTolls? = nil               // route.md 1.13: toll stretches (NAV-12); [] segments = toll-free, nil = engine older than 1.13
     public var hard_turns: [HardTurn]? = nil          // ND-5: left turns across traffic, merges and large intersections on the route (CalmRoutes.swift); nil: made without turn costs
     public var tradeoff: CalmTradeoff? = nil          // ND-6: with options.calm, on the first route: what the calmer choice costs and saves
+    public var unlit_lefts: [UnlitLeft]? = nil  // with options.no_hard_lefts: hard lefts left on this route (HardLefts.swift)
+    public var lefts: LeftsTradeoff? = nil      // with options.no_hard_lefts, on the first route: what the option did
+    public var curb: CurbArrival? = nil         // with options.arrive_curb_side: the end was changed to arrive on the destination's side
+    public var usual: UsualTradeoff? = nil     // with options.usual, on the first route when it is the usual way and not the fastest
     public var traffic: RouteTraffic? = nil           // LB-199: the live-traffic delay in duration_s, only when request.traffic was applied
 }
 

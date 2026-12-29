@@ -19,14 +19,19 @@ public struct VoiceSettings: Equatable {
     public var units = Units.auto
     /// ND-1: how much coaching the driver wants. Proficient (the default) leaves guidance exactly as it was.
     public var level = DriverLevel.proficient
+    /// Fewer and shorter turn prompts at junctions the driver takes all the time (`KnownRoads`).
+    public var shortOnKnownRoads = true
     public init() {}
+
+    /// Never for a driver who is being coached: New to US driving and Beginner hear everything.
+    public var shortensKnownRoads: Bool { shortOnKnownRoads && level == .proficient }
 
     /// Spoken distances in meters and kilometers? `.auto` follows the country of the roads (miles in the US).
     public func metric(imperialCountry: Bool) -> Bool {
         switch units { case .miles: false; case .km: true; case .auto: !imperialCountry }
     }
 
-    public static let keys = (volume: "voiceVolume", voice: "voiceID", calls: "voiceMuteOnCalls", alertsOnly: "voiceAlertsOnly", units: "voiceUnits", level: "driverLevel")
+    public static let keys = (volume: "voiceVolume", voice: "voiceID", calls: "voiceMuteOnCalls", alertsOnly: "voiceAlertsOnly", units: "voiceUnits", level: "driverLevel", short: "voiceShortKnownRoads")
 
     public static func load(_ d: UserDefaults = .standard) -> VoiceSettings {
         var s = VoiceSettings()
@@ -36,6 +41,7 @@ public struct VoiceSettings: Equatable {
         s.alertsOnly = d.bool(forKey: keys.alertsOnly)
         s.units = d.string(forKey: keys.units).flatMap(Units.init) ?? .auto
         s.level = d.string(forKey: keys.level).flatMap(DriverLevel.init) ?? .proficient
+        if d.object(forKey: keys.short) != nil { s.shortOnKnownRoads = d.bool(forKey: keys.short) }
         return s
     }
 
@@ -46,6 +52,7 @@ public struct VoiceSettings: Equatable {
         d.set(alertsOnly, forKey: Self.keys.alertsOnly)
         d.set(units.rawValue, forKey: Self.keys.units)
         d.set(level.rawValue, forKey: Self.keys.level)
+        d.set(shortOnKnownRoads, forKey: Self.keys.short)
     }
 }
 

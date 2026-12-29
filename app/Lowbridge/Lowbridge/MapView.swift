@@ -29,6 +29,7 @@ struct MapView: UIViewRepresentable {
         var version = 0
         var camera: CameraCommand?
         var follow: GuidanceProgress?  // navigating: the camera follows this snapped position, heading up
+        var facingUnknown = false  // the start of a drive: the marker is a dot until the car has moved (`SetOff`)
         var followUser = false  // free drive (LB-046): the map follows the car's location and heading until the driver pans
         var onFoot = false  // walking: the map follows, but the marker stays a person's arrow, not the car
         var idle = false  // not driving and not walking: the marker is a plain location dot
@@ -45,10 +46,12 @@ struct MapView: UIViewRepresentable {
         var onChoose: (Int) -> Void = { _ in }
         var onLocation: (CLLocation) -> Void = { _ in }
         var marker: PositionMarker?  // NAV-17: the dead-reckoned position, or a simulated GPX drive's
+        var driven_m = 0.0  // metres of the line behind the car, drawn grey
         var pen = PenOverlay()  // PL-1: freehand sketch capture (SketchPen.swift)
         var bottomCover: CGFloat = 0  // the Home sheet's height: the first position fix is centred above it
         var results = ResultPins.Overlay()  // what a search found, as numbered pins
         var onResult: (Int) -> Void = { _ in }
+        var parking = ParkingOverlay()  // where to leave the car near the destination (Parking.swift)
         var homeTick = 0  // bumped when Home comes back from a route or a result list: centre on you again
         /// Nothing on the map to look at but the drive itself: no route or destination, no results, no place.
         var plain: Bool { line.isEmpty && end == nil && results.coords.isEmpty && pin == nil }
@@ -116,8 +119,9 @@ struct MapView: UIViewRepresentable {
         c.landmarks?.dark = c.night
         let old = c.route
         c.route = route
-        if old.version != route.version || old.times != route.times, let style = map.style { c.drawRoute(style) }
+        if old.version != route.version || old.times != route.times || old.driven_m != route.driven_m, let style = map.style { c.drawRoute(style) }
         if old.results.version != route.results.version, let style = map.style { ResultPins.draw(style, route.results) }
+        if old.parking != route.parking, let style = map.style { ParkingLayer.draw(style, route.parking, dark: c.night) }
         if let i = route.results.selected, i != old.results.selected, route.results.coords.indices.contains(i) { c.reveal(map, route.results.coords[i]) }
         if c.turnLanes.update(map, route.turnLanes), let style = map.style { c.drawRoute(style) }  // before the lane stage, which fades the same turn arrow out
         c.lanes.update(map, route.lanes)
@@ -145,6 +149,7 @@ struct MapView: UIViewRepresentable {
         VehicleUserLocationView.setGuiding(route.follow != nil || route.marker != nil)  // then the system dot is the small raw-fix dot
         VehicleUserLocationView.setIdle(route.idle, routeStart: route.preview ? route.start : nil)  // off the road: a plain dot
         c.puck?.estimated = route.marker?.approximate == true || UserDefaults.standard.bool(forKey: "debugMarkerEstimated")  // the debug flag shows the estimated look without a real dropout  // an estimated position is drawn orange and dashed, not as sure as a fix
+        c.puck?.unsure = route.facingUnknown
         ApproxPositionLayer.setHidden(map, c.puck.map { !$0.isHidden } ?? false)
         if let cam = route.camera, cam != old.camera, route.follow == nil { c.move(map, cam) }
         if route.followUser != old.followUser, route.follow == nil {
@@ -233,6 +238,7 @@ struct MapView: UIViewRepresentable {
             freeMap = [:]  // a new style starts as the free map
             if puck != nil { setRouteWidth(style, Self.guidingWidth); setDrivingMap(style, !route.onFoot) }
             ResultPins.draw(style, route.results)
+            if route.parking.version != 0 { ParkingLayer.draw(style, route.parking, dark: night) }
             lanes.reapply(style)  // LB-068
             turnLanes.reapply(style)
             PenMapLayer.install(style)  // PL-1
@@ -282,7 +288,7 @@ struct MapView: UIViewRepresentable {
         func drawRoute(_ style: MLNStyle) {
             guard !Look.sampleRoute else { return }
             RouteSource.apply(style, line: route.line, next: route.next, start: route.start, end: route.end, stops: route.stops, alts: route.alts, moments: route.moments, pin: route.pin, slow: route.slow,
-                              cut: turnLanes.cut, times: route.times, dark: night, preview: route.preview)
+                              cut: turnLanes.cut, times: route.times, dark: night, preview: route.preview, driven_m: route.driven_m)
         }
 
         func mapView(_ map: MLNMapView, viewFor annotation: MLNAnnotation) -> MLNAnnotationView? {
@@ -396,7 +402,7 @@ struct MapView: UIViewRepresentable {
         /// While navigating the route line is wider than on the free map (`w(k)` in Looks.swift, times `scale`).
         private static let guidingWidth = 1.35
         private func setRouteWidth(_ style: MLNStyle, _ scale: Double) {
-            for (id, k) in [("route_casing", 1.3), ("route_line", 1.0), ("route_core", 0.25), ("route_slow", 1.0), ("maneuver_casing", 0.68), ("maneuver", 0.5)] {
+            for (id, k) in [("route_done_casing", 1.3), ("route_done", 1.0), ("route_casing", 1.3), ("route_line", 1.0), ("route_core", 0.25), ("route_slow", 1.0), ("maneuver_casing", 0.68), ("maneuver", 0.5)] {
                 guard let l = style.layer(withIdentifier: id) as? MLNLineStyleLayer else { continue }
                 let a = k * scale
                 l.lineWidth = NSExpression(mglJSONObject: ["interpolate", ["exponential", 1.5], ["zoom"], 8, 4 * a, 13, 7 * a, 17, 16 * a])

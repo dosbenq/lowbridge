@@ -71,6 +71,8 @@ enum TurnLaneLayers {
         let dashed = line("turn_lane_marks_dashed", NSPredicate(format: "role == 'mark' AND dashed == YES"), paint, 0.25)
         dashed.lineDashPattern = NSExpression(forConstantValue: [3 / 0.25, 3 / 0.25])
         let target = line("turn_lane_target", role("target"), c(Theme.laneTarget), 3.2)
+        let also = line("turn_lane_also", role("also"), c(Theme.laneTarget), 3.2)
+        also.lineOpacity = NSExpression(forConstantValue: 0.35)
         let path = line("turn_lane_path", role("path"), c(Theme.laneTarget), 3.2, round: true)
         let slow = line("turn_lane_slow", role("slow"), c(Theme.routeSlow), 3.2, round: true)
 
@@ -97,7 +99,7 @@ enum TurnLaneLayers {
 
         // above the street names, so none lies across the painted lanes; below the route's own turn arrow
         let below = style.layer(withIdentifier: "maneuver_casing") ?? style.layer(withIdentifier: "maneuver_arrow")
-        for l in [asphalt, solid, dashed, target, path, slow, arrows, turnCasing, turn, head] as [MLNStyleLayer] {
+        for l in [asphalt, solid, dashed, also, target, path, slow, arrows, turnCasing, turn, head] as [MLNStyleLayer] {
             if let below { style.insertLayer(l, below: below) } else { style.addLayer(l) }
         }
     }
@@ -117,8 +119,9 @@ enum TurnLaneLayers {
         func point(_ p: [Double], _ attrs: [String: Any]) {
             let f = MLNPointFeature(); f.coordinate = ll(p); f.attributes = attrs; features.append(f)
         }
-        for l in b.lanes + b.targets { line(l, ["role": "lane"]) }  // asphalt under every lane, violet on top of it
+        for l in b.lanes + b.targets + b.also { line(l, ["role": "lane"]) }  // asphalt under every lane, violet on top of it
         if b.path.isEmpty { for l in b.targets { line(l, ["role": "target"]) } }  // with one lane the path is its violet
+        for l in b.also { line(l, ["role": "also"]) }
         for m in b.marks { line(m.line, ["role": "mark", "dashed": m.dashed, "color": m.yellow ? "yellow" : "white"]) }
         for a in b.arrows {
             let name = "lane-arrow-\(a.indications.joined(separator: "+"))-\(a.active_indication ?? "-")\(a.target ? "-t" : "")"

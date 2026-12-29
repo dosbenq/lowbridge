@@ -10,6 +10,8 @@ extension RoadWarning.Kind {
     public var isSlowDown: Bool { self == .speedCamera || self == .policeSeen || self == .speedDrop }
     /// A place someone may be measuring speed. It outranks signs and signals, and stays in view in the lane stage.
     public var isEnforcement: Bool { self == .speedCamera || self == .policeSeen }
+    /// Still shown, as a short row, while a picture card or a lane move is up under the header.
+    public var staysWithCards: Bool { isSlowDown || self == .railCrossing || self == .hazard }
     /// Frequent roadside signs that the map icons and the signal pill already show.
     var isMinorSign: Bool { self == .signals || self == .stop || self == .giveWay || self == .calming }
 }

@@ -283,10 +283,11 @@ struct MapMenuButton: View {
     var about: () -> Void
     var help: () -> Void
     var trip: () -> Void
+    var drives: () -> Void
 
     var body: some View {
         Menu {
-            Button(action: about) { Label("Settings and about", systemImage: "gearshape") }.accessibilityIdentifier("menu-about")
+            Button(action: about) { Label("Settings", systemImage: "gearshape") }.accessibilityIdentifier("menu-about")
             Button(action: help) { Label("Driving help", systemImage: "graduationcap") }
             if !model.navigating {
                 Button { withAnimation { model.toggleFreeDrive() } } label: { Label(model.freeDrive ? "End free drive" : "Free drive", systemImage: "car") }
@@ -299,7 +300,8 @@ struct MapMenuButton: View {
             }
             Button { withAnimation { pen.active.toggle() } } label: { Label(pen.active ? "Leave pen mode" : "Draw a route", systemImage: "pencil.tip") }
                 .accessibilityIdentifier("pen-button")
-            Button(action: trip) { Label("Saved trip", systemImage: "list.bullet.rectangle.portrait") }.accessibilityIdentifier("trip-button")
+            Button(action: trip) { Label("Plan a trip", systemImage: "list.bullet.rectangle.portrait") }.accessibilityIdentifier("trip-button")
+            if !model.navigating { Button(action: drives) { Label("Your drives", systemImage: "clock.arrow.circlepath") }.accessibilityIdentifier("menu-drives") }
         } label: {
             Image(systemName: pen.active ? "pencil.tip" : "line.3.horizontal")
                 .font(.system(size: 18, weight: .bold))

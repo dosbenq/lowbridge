@@ -117,18 +117,19 @@ public final class MapMatcher {
         let cosLat = cos(lat * .pi / 180), q = xy((lat, lon), cosLat)
         var out: [RoadMatch] = []
         for e in index.near((lat, lon), radius: radius_m) {
-            let pts = graph.shape(e)
-            var along = 0.0, best: (d: Double, at: Double, k: Int, t: Double)?
-            for k in 1..<pts.count {
-                let a = xy(pts[k - 1], cosLat), b = xy(pts[k], cosLat)
+            var along = 0.0, best: (d: Double, at: Double, a: LL, b: LL, t: Double)?, from: LL?
+            graph.walk(e) { lat, lon in
+                defer { from = (lat, lon) }
+                guard let p = from else { return }
+                let a = xy(p, cosLat), b = xy((lat, lon), cosLat)
                 let dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy
                 let t = len2 > 0 ? min(max(((q.x - a.x) * dx + (q.y - a.y) * dy) / len2, 0), 1) : 0
                 let d = hypot(q.x - a.x - t * dx, q.y - a.y - t * dy)
-                if best == nil || d < best!.d { best = (d, along + t * len2.squareRoot(), k, t) }
+                if best == nil || d < best!.d { best = (d, along + t * len2.squareRoot(), p, (lat, lon), t) }
                 along += len2.squareRoot()
             }
             guard let h = best, h.d <= radius_m else { continue }
-            let (a, b) = (pts[h.k - 1], pts[h.k])
+            let (a, b) = (h.a, h.b)
             out.append(RoadMatch(edge: e, frac: along > 0 ? h.at / along : 0, lat: a.lat + h.t * (b.lat - a.lat),
                                  lon: a.lon + h.t * (b.lon - a.lon), bearing_deg: bearing(a, b), distance_m: h.d))
         }
@@ -217,8 +218,13 @@ extension SnapIndex {
         let r0 = max(Int((p.lat - dLat - minLat) / Self.cell), 0), r1 = min(Int((p.lat + dLat - minLat) / Self.cell), rows - 1)
         let c0 = max(Int((p.lon - dLon - minLon) / Self.cell), 0), c1 = min(Int((p.lon + dLon - minLon) / Self.cell), cols - 1)
         guard r0 <= r1, c0 <= c1 else { return [] }
-        var seen = Set<Int>()
-        for r in r0...r1 { for c in c0...c1 { let k = r * cols + c; for i in Int(first[k])..<Int(first[k + 1]) { seen.insert(Int(items[i])) } } }
-        return Array(seen)
+        var all: [Int] = []
+        for r in r0...r1 { for c in c0...c1 { let k = r * cols + c; for i in Int(first[k])..<Int(first[k + 1]) { all.append(Int(items[i])) } } }
+        if r0 == r1 && c0 == c1 { return all }  // one cell lists an edge once
+        all.sort()
+        var n = 0
+        for e in all where n == 0 || all[n - 1] != e { all[n] = e; n += 1 }
+        all.removeLast(all.count - n)
+        return all
     }
 }

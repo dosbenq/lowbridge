@@ -60,6 +60,7 @@ final class RouteService: @unchecked Sendable {
         req.start_heading_deg = heading
         req.waypoints = via.isEmpty ? nil : via
         req.options = options ?? RouteOptions(); req.options?.lane_corridors = true
+        req.options?.arrive_curb_side = true  // every trip: the engine changes the end only where the side of a wide road matters (curb-side.md)
         req.departure_time = ISO8601DateFormatter().string(from: Date())  // NAV-3: typical speeds at this hour
         if let t = DepartureOverride.shared.iso { req.departure_time = t }  // NAV-22: depart-at / arrive-by
         return req
@@ -84,6 +85,7 @@ final class RouteService: @unchecked Sendable {
             req.options = o
             if alternatives > 0 { req.options = req.options ?? RouteOptions(); req.options?.alternatives = alternatives }
             req.options = req.options ?? RouteOptions(); req.options?.lane_corridors = true  // LB-068: lane geometry for the lane stage
+            req.options?.arrive_curb_side = true  // as in `request` above
             let resp = engine?.route(req, cancel: cancel)
             return (resp, (CACurrentMediaTime() - t0) * 1000)
         }

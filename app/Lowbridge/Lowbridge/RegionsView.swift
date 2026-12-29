@@ -1,7 +1,7 @@
 import LowbridgeRegions
 import SwiftUI
 
-/// About > Regions: what can be downloaded, what is installed, and the download controls.
+/// Settings > Regions: what can be downloaded, what is installed, and the download controls.
 struct RegionsView: View {
     @State private var manager = RegionManager.shared
     @State private var url = UserDefaults.standard.string(forKey: "regionManifestURL") ?? ""

@@ -18,7 +18,8 @@ public struct TurnLaneBlock: Equatable {
     public struct Mark: Equatable { public var line: [[Double]], dashed: Bool, yellow: Bool }
     public var length_m: Double
     public var lanes: [[[Double]]]        // centre lines of the lanes not for the turn
-    public var targets: [[[Double]]]      // and of those for it
+    public var targets: [[[Double]]]      // of the lane or lanes to be in (`preferred`)
+    public var also: [[[Double]]]         // and of the others the turn can be made from
     public var marks: [Mark]
     public var arrows: [LaneArrow]
     /// From the route line into the one lane for the turn and round into the road taken; empty with two or more, where a line
@@ -89,10 +90,12 @@ public enum TurnLanes {
         guard room >= shortest_m else { return nil }
         let len = max((room / step_m).rounded(.down) * step_m, shortest_m)
         let lanes = atStopLine(c, stop: stop, count: g.lanes.count)
-        // Violet: every lane the turn can be made from, the same ones as the header's chips and words (not only the preferred ones,
-        // which the corridor marks as its targets).
+        // Violet: the lanes to be in, the same ones as the header's chips and words. Where the next turn sets one of several turn
+        // lanes apart, that one, and the rest a faint violet.
         let usable = { (l: CorridorLane) in g.lanes[l.index].valid }
-        let targets = lanes.filter(usable).map { last($0.centerline, len) }
+        let best = { (l: CorridorLane) in g.lanes[l.index].valid && g.lanes[l.index].preferred }
+        let targets = lanes.filter(best).map { last($0.centerline, len) }
+        let also = lanes.filter { usable($0) && !best($0) }.map { last($0.centerline, len) }
         var marks = c.markings.filter { ["edge", "lane_line", "split_line"].contains($0.type) && $0.line.last.map { distance($0, to: stop) < 8 } == true }
             .map { TurnLaneBlock.Mark(line: last($0.line, len), dashed: $0.style == "dashed", yellow: $0.color == "yellow") }
         marks.append(.init(line: stop, dashed: false, yellow: false))
@@ -113,11 +116,11 @@ public enum TurnLanes {
             path = approach + round.dropFirst(lane.count)
             cut = TurnLaneCut(index: i, before_m: leaves, after_m: min(length(Array(geo[i..<min(geo.count, i + window)])), intoRoad_m))
         }
-        return TurnLaneBlock(length_m: len, lanes: lanes.filter { !usable($0) }.map { last($0.centerline, len) }, targets: targets, marks: marks,
+        return TurnLaneBlock(length_m: len, lanes: lanes.filter { !usable($0) }.map { last($0.centerline, len) }, targets: targets, also: also, marks: marks,
                              arrows: arrows, path: path, approach: approach, cut: cut)
     }
 
-    static let intoRoad_m = 30.0, join_m = 30.0, settled_m = 4.0
+    static let intoRoad_m = 30.0, join_m = 30.0, settled_m = 4.0, past_m = 6.0
 
     /// The points of a short S from `a` to (not including) `b`: forwards evenly, sideways by a smoothstep. `next` gives the way
     /// the lane runs from `b`.
@@ -161,7 +164,9 @@ public enum TurnLanes {
     }
 
     /// The lane's centre line, on round the corner to 30 m along the road taken: a curve whose corner is where the lane, carried straight
-    /// on, passes the maneuver point. Empty when the route has no 15 m after the turn.
+    /// on, meets the line of that road. The curve joins the road far enough past the corner: a lane on the inside of a sharp turn
+    /// meets it well before the maneuver point, and a curve aimed at the point there drew a loop. Empty when the route has no 15 m
+    /// after the turn.
     static func intoRoad(_ lane: [[Double]], route: Route, maneuver: Int) -> [[Double]] {
         let geo = route.geometry.coordinates, i = route.maneuvers[maneuver].geometry_index
         guard lane.count > 1, geo.indices.contains(i), i + 1 < geo.count else { return [] }
@@ -174,8 +179,15 @@ public enum TurnLanes {
         let l = (dir * dir).sum().squareRoot()
         guard l > 0 else { return [] }
         dir /= l
-        let reach = min(max((xy(geo[i]) * dir).sum(), 3), 30)  // how far on the lane meets the maneuver point
-        let corner = dir * reach, p2 = xy(out)
+        // How far on the lane meets the road taken; where the two run nearly the same way, how far on it passes the maneuver point.
+        let a = xy(out), road = xy(end) - a, len = (road * road).sum().squareRoot()
+        let way = len > 0 ? road / len : dir
+        let cross = dir.x * way.y - dir.y * way.x
+        let meets = abs(cross) > 0.3 ? (a.x * way.y - a.y * way.x) / cross : (xy(geo[i]) * dir).sum()
+        let corner = dir * min(max(meets, 3), 30)
+        var join = 12.0
+        while join + 3 < far, ((xy(point(after, at: join)) - corner) * way).sum() < past_m { join += 3 }
+        let p2 = xy(point(after, at: join))
         let curve = (0...12).map { n -> [Double] in
             let t = Double(n) / 12, a = corner * (2 * t * (1 - t)), b = p2 * (t * t), v = a + b
             return [start[0] + v.x / k, start[1] + v.y / 111_195]

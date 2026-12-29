@@ -33,6 +33,9 @@ enum Theme {
     static let stopFill = Token(light: "#D93A40", dark: "#D93A40")
     /// Act now: lane changes, warnings, stops on the route.
     static let act = Token(light: "#B45F06", dark: "#FFB347")
+    /// Where a car might be left: the parking lines on the map and their icons, the blue of a US parking sign.
+    static let curb = Token(light: "#1457F0", dark: "#7FB0FF")
+    static let curbFill = Token(light: "#1457F0", dark: "#1F63FF")
     /// Stop or danger: errors, hazards (#D93A40 passes 4.5:1 on white, per the concept doc).
     static let stop = Token(light: "#D93A40", dark: "#FF6B72")
     /// The only green: the body of a road sign (freeway exit badge).
@@ -114,6 +117,8 @@ enum Theme {
     /// The stretch of the route on which a Beginner slows down, and the chevrons on it.
     static let routeSlow = Token(light: "#FFB020", dark: "#FFB020")
     static let routeSlowMark = Token(light: "#6E3800", dark: "#6E3800")
+    static let routeDone = Token(light: "#A8AEBB", dark: "#5F6676")  // the route already driven
+    static let routeDoneCasing = Token(light: "#7F8796", dark: "#2B303D")
     static let routeGlow = Token(light: "#8F88FF", dark: "#AAA4FF")
     static let routeAlt = Token(light: "#CBD5E1", dark: "#64748B")
     static let routeAltCasing = Token(light: "#64748B", dark: "#0F172A")

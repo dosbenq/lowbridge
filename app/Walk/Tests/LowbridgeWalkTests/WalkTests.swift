@@ -3,7 +3,7 @@ import XCTest
 @testable import LowbridgeWalk
 
 /// A made-up neighbourhood, drawn in metres east and north of a corner in Durham and written as walking tiles.
-private struct Town {
+struct Town {
     static let origin = WalkPoint(lat: 35.9940, lon: -78.8990)
     var nodes: [(x: Double, y: Double, bits: NodeBits)] = []
     var ways: [(kind: WayKind, bits: UInt16, name: String, nodes: [Int])] = []

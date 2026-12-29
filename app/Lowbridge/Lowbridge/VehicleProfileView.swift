@@ -18,6 +18,7 @@ struct VehicleChip: View {
                 Toggle("Avoid tolls", isOn: Bindable(model).avoid.tolls)
                 Toggle("Avoid highways", isOn: Bindable(model).avoid.highways)
                 Toggle("Avoid ferries", isOn: Bindable(model).avoid.ferries)
+                Toggle("Avoid hard lefts", isOn: Bindable(model).avoid.hardLefts)
             } label: {
                 Label(model.avoid.any ? "Avoiding" : "Avoid", systemImage: model.avoid.any ? "nosign" : "slash.circle").font(.subheadline)
             }

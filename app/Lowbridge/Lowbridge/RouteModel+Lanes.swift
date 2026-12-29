@@ -9,6 +9,40 @@ import QuartzCore
 
 /// Lane estimate (LB-091) and lane stage (LB-068): fed from every fix. Split out of Routing.swift (NAV-16); no behaviour change.
 extension RouteModel {
+    // MARK: the header's lane line
+
+    /// What to show about lanes now (app/Guidance `LaneCue`), for the same turn the header shows.
+    var laneCue: LaneCue? {
+        guard let r = route, let p = progress, !p.arrived, p.stopArrival == nil, !rerouting, !lostRoute,
+              let next = NextTurns.of(r.maneuvers, step: p.step, toStep_m: p.toStep_m, endIsDestination: !routeIsPartial) else { return nil }
+        return cues(r).cue(step: next.index, toStep_m: next.toTurn_m, remaining_m: p.remaining_m, speed_mps: speechSpeed ?? 0)
+    }
+
+    /// The sides with a lane that leaves or ends between the car and the next turn: nothing may send the driver into one.
+    func trapSides(_ p: GuidanceProgress) -> Set<String> {
+        guard let r = route,
+              let next = NextTurns.of(r.maneuvers, step: p.step, toStep_m: p.toStep_m, endIsDestination: !routeIsPartial) else { return [] }
+        return cues(r).trapSides(toStep_m: next.toTurn_m, remaining_m: p.remaining_m)
+    }
+
+    /// The turns of the route on screen that the driver takes all the time, for fewer and shorter prompts there. Empty when the
+    /// setting is off or the driver is being coached.
+    var knownTurns: Set<Int> {
+        guard voice.settings.shortensKnownRoads, let r = route, let g = engine?.graph else { return [] }
+        let clears = DrivingHistoryStore.shared.clears
+        if let c = knownCache, c.route == routeID, c.clears == clears { return c.turns }
+        let turns = KnownRoads.turns(r, graph: g, history: DrivingHistoryStore.shared.history)
+        knownCache = (routeID, clears, turns)
+        return turns
+    }
+
+    private func cues(_ r: Route) -> LaneCues {
+        if let c = laneCues, c.route == routeID { return c.cues }
+        let c = LaneCues(route: r)
+        laneCues = (routeID, c)
+        return c
+    }
+
     // MARK: lane estimate (LB-091)
 
     /// Every fix: the lane estimator takes the fix's lateral offset, the anchors and lane-count changes the route gives, and the
