@@ -42,6 +42,9 @@ jobs:
             exit "$code"
           fi
 
+      - name: Test the road report server (Node 22 has the SQLite its test stands in with)
+        run: npx -y -p node@22 node --test server/reports/test/worker.test.mjs
+
   swift-linux:
     # Foundation-only packages (LowbridgeEngine, Guidance, Places, the voice parser rules (VoiceParser)) plus the route regression and weird-route checks.
     name: Swift packages (Linux)

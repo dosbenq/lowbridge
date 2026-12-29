@@ -1,0 +1,1 @@
+{ "name": "lowbridge-reports", "private": true, "type": "module", "scripts": { "test": "node --test" } }
