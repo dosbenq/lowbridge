@@ -42,10 +42,12 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     /// Once per fix. A new route (a reroute) starts with nothing spoken. `coaching`: at a coached level, where the car is; the coach then
     /// decides when the turn prompt is said, so that the two never talk over each other.
     func guide(route: Int, maneuvers: [Maneuver], step: Int, toStep_m d: Double, speed_mps: Double?, at: GeoPoint, features: [RoadFeature]?, arrivalSide: StreetSide?,
-               endIsDestination: Bool = true, coaching: CoachFix? = nil, avoid: Set<String> = [], start: String? = nil) {
+               endIsDestination: Bool = true, coaching: CoachFix? = nil, avoid: Set<String> = [], start: String? = nil, known: Set<Int> = []) {
         prompter.metric = settings.metric(imperialCountry: RoadWarningSettings.imperial(RouteModel.shared.country))  // NAV-14: the units follow the setting
         let plan = prompter.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: at, features: features, arrivalSide: arrivalSide,
-                                  endIsDestination: endIsDestination, avoid: avoid, start: start)
+                                  endIsDestination: endIsDestination, avoid: avoid, start: start, known: known)
+        knownTurns = (route, known)
+        atKnownTurn = known.contains(VoicePrompt.spokenStep(maneuvers, from: step))
         guard let c = coaching else { if let p = plan { speak(p.text, audible: p.audible, d: d) }; return }
         let now = Date().timeIntervalSinceReferenceDate, said = VoicePrompt.spokenStep(maneuvers, from: step)
         coach.follow(route: route, now: now, moments: c.moments())
@@ -223,10 +225,14 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     /// side to turn from without painted lanes). Waits for anything being said, and is not said at all with alerts only.
     func sayLane(_ cue: LaneCue?, route: Int, toStep_m d: Double) {
         let busy = synth.isSpeaking || player.sounding || coachRoom_s < 4 || Date().timeIntervalSince(lastTurnDue) < RoadWarningAnnouncer.clearAfter_s
+        if atKnownTurn && cue?.warns != true { return }  // the driver knows the lane for this turn; a lane to get out of is still said
         guard !muted, !settings.alertsOnly, let text = laneVoice.due(cue, route: route, busy: busy) else { return }
         speak(text, audible: true, d: d)
     }
     @ObservationIgnored private var laneVoice = LaneCueVoice()
+    /// The turns of the route that the driver takes all the time, as `guide` was last given them.
+    @ObservationIgnored private var knownTurns: (route: Int, turns: Set<Int>) = (-1, [])
+    @ObservationIgnored private var atKnownTurn = false
 
     // MARK: road warnings (LB-041)
     // A separate path from the turn prompts: it never interrupts what is being spoken and holds while a turn prompt is near
@@ -250,7 +256,8 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         // Is a turn prompt due on this fix (a copy of the turn prompter, so nothing is used up)? A new step's first prompt is
         // due at once, which the thresholds alone cannot tell. Then hold for `clearAfter_s`, even while muted.
         var peek = prompter
-        if peek.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: nil, features: features, arrivalSide: nil) != nil { lastTurnDue = Date() }
+        if peek.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: nil, features: features, arrivalSide: nil,
+                      known: knownTurns.route == route ? knownTurns.turns : []) != nil { lastTurnDue = Date() }
         let busy = synth.isSpeaking || player.sounding || coachRoom_s < 4 || Date().timeIntervalSince(lastTurnDue) < RoadWarningAnnouncer.clearAfter_s
         // The warnings keep clear of the turn the voice is about to tell: past a silent "continue", as `guide` looks.
         let d = d + maneuvers[step..<VoicePrompt.spokenStep(maneuvers, from: step)].reduce(0) { $0 + $1.distance_m }

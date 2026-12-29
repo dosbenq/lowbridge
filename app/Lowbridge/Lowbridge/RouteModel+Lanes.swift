@@ -25,6 +25,17 @@ extension RouteModel {
         return cues(r).trapSides(toStep_m: next.toTurn_m, remaining_m: p.remaining_m)
     }
 
+    /// The turns of the route on screen that the driver takes all the time, for fewer and shorter prompts there. Empty when the
+    /// setting is off or the driver is being coached.
+    var knownTurns: Set<Int> {
+        guard voice.settings.shortensKnownRoads, let r = route, let g = engine?.graph else { return [] }
+        let clears = DrivingHistoryStore.shared.clears
+        if let c = knownCache, c.route == routeID, c.clears == clears { return c.turns }
+        let turns = KnownRoads.turns(r, graph: g, history: DrivingHistoryStore.shared.history)
+        knownCache = (routeID, clears, turns)
+        return turns
+    }
+
     private func cues(_ r: Route) -> LaneCues {
         if let c = laneCues, c.route == routeID { return c.cues }
         let c = LaneCues(route: r)

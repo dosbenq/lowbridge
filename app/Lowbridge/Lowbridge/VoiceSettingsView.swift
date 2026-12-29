@@ -111,6 +111,12 @@ struct VoiceSettingsSection: View {
                 .font(.footnote).foregroundStyle(.secondary)
             Toggle("Alerts only", isOn: Binding(get: { voice.settings.alertsOnly }, set: { voice.settings.alertsOnly = $0 }))
             Text("Speak road warnings and arrival, not each turn.").font(.footnote).foregroundStyle(.secondary)
+            if voice.settings.level == .proficient {
+                Toggle("Say less on roads you know", isOn: Binding(get: { voice.settings.shortOnKnownRoads }, set: { voice.settings.shortOnKnownRoads = $0 }))
+                    .accessibilityIdentifier("voice-short-known")
+                Text("At a junction you have driven the same way at least 5 times: one short prompt at the turn, and one half a mile before it on a freeway. Warnings are not changed.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Picker("Distances", selection: Binding(get: { voice.settings.units }, set: { voice.settings.units = $0 })) {
                 ForEach(VoiceSettings.Units.allCases, id: \.self) { Text($0.title).tag($0) }
             }

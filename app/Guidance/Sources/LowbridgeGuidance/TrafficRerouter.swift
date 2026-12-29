@@ -89,12 +89,14 @@ public struct TrafficRerouter {
 
     /// `old`: the rest of the route being driven under the new overlay (`Engine.remaining`); `new`: the best route from here under it;
     /// `newClosed`: closed roads the new route still uses. `.offer` changes nothing until it is put up with `propose`.
-    public mutating func decide(now: Double, old: RemainingTime, new: Route, newClosed: Int) -> TrafficRerouteDecision {
+    /// `accepted_s`: seconds over the fastest that the route being driven was chosen with (the driver's usual way, `Route.usual`); a
+    /// faster road has to save that much on top before it counts, so the choice is not undone at the first refresh.
+    public mutating func decide(now: Double, old: RemainingTime, new: Route, newClosed: Int, accepted_s: Double = 0) -> TrafficRerouteDecision {
         if let r = lastReroute, now - r < config.cooldown_s { return .stay }
         let saving = old.duration_s - new.duration_s
         let closure = old.closedAhead > 0 && newClosed == 0
         let confirmed = streak >= config.confirmAfterMiss
-        guard closure || (confirmed && saving > config.minSaving_s && old.duration_s >= config.minRemaining_s) else { return .stay }
+        guard closure || (confirmed && saving > config.minSaving_s + accepted_s && old.duration_s >= config.minRemaining_s) else { return .stay }
         if !closure && !config.automatic {
             if let d = declined, now - d.at < config.cooldown_s || (now - d.at < config.remember_s && saving < d.saving_s + config.minSaving_s) { return .stay }
             return .offer(saving_s: saving)

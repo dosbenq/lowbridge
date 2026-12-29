@@ -197,6 +197,16 @@ final class TrafficRerouterTests: XCTestCase {
         XCTAssertEqual(d, .reroute(saving_s: -100, closure: true), "a closure ahead is taken even when the way round is longer")
         XCTAssertNotNil(d.prompt)
     }
+
+    func testARouteChosenSlowerIsNotUndoneByWhatItWasChosenWith() {
+        var rr = Self.automatic()
+        let r = Self.engine.route(request()).route!
+        func rem(_ s: Double, closed: Int = 0) -> RemainingTime { RemainingTime(duration_s: s, typical_s: s, closedAhead: closed, covered_m: 0) }
+        var faster = r; faster.duration_s = 1000
+        XCTAssertEqual(rr.decide(now: 0, old: rem(1300), new: faster, newClosed: 0, accepted_s: 240), .stay, "the usual way was 4 min slower to begin with")
+        XCTAssertEqual(rr.decide(now: 100, old: rem(1500), new: faster, newClosed: 0, accepted_s: 240), .reroute(saving_s: 500, closure: false))
+        XCTAssertEqual(rr.decide(now: 1000, old: rem(900, closed: 1), new: faster, newClosed: 0, accepted_s: 240), .reroute(saving_s: -100, closure: true))
+    }
 }
 
 final class FixtureTrafficTests: XCTestCase {

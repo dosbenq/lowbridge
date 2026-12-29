@@ -266,7 +266,8 @@ public final class IntersectionModel {
     func fn(src: UnsafePointer<UInt32>, tgt: UnsafePointer<UInt32>) -> TurnFn {
         TurnFn(rec: rec, tbl: tbl, tblRb: tblRb, uturn: uturnMs, service: serviceMs + (calm?.serviceMs ?? 0), src: src, tgt: tgt, edges: g.edgeBase,
                mergeMs: calm?.mergeMs ?? 0, largeMs: calm?.largeMs ?? 0,
-               leftMs: calm?.leftMs ?? 0, open: calm?.lefts?.open, lefts: calm?.lefts)
+               leftMs: calm?.leftMs ?? 0, open: calm?.lefts?.open, lefts: calm?.lefts,
+               usualMs: calm?.usualMs ?? 0, usualAt: calm?.usual?.at, usual: calm?.usual)
     }
 
     /// Cost in ms of driving edge a then edge k (k leaves a's target); `TurnFn.forbidden` for a U-turn at a bend.
@@ -435,6 +436,8 @@ struct TurnFn {
     var mergeMs: Int64 = 0, largeMs: Int64 = 0
     /// "Avoid hard lefts" only: what a hard left and a U-turn cost on top. 0 and nil otherwise.
     var leftMs: Int64 = 0, open: UnsafeMutablePointer<Bool>? = nil, lefts: LeftTurnModel? = nil
+    /// "Prefer my usual roads" only: what leaving a known junction another way than usual costs. 0 and nil otherwise.
+    var usualMs: Int64 = 0, usualAt: UnsafeMutablePointer<Bool>? = nil, usual: UsualTurns? = nil
     @inline(__always) func callAsFunction(_ a: Int, _ k: Int) -> Int64 {
         let ra = rec[a], rk = rec[k]
         let d = Int(UInt8(truncatingIfNeeded: rk) &- UInt8(truncatingIfNeeded: ra >> 8))
@@ -444,6 +447,7 @@ struct TurnFn {
         }
         var svc = rk & ~ra & (1 << 19) != 0 ? service : 0  // onto a service road from another class
         if mergeMs != 0 && ra & (1 << 20) != 0 && rk & (1 << 21) != 0 { svc += mergeMs }  // ramp onto a motorway or trunk
+        if let usualAt, usualAt[Int(tgt[a])], let usual, usual.leaves(a, k) { svc += usualMs }
         if ra & (1 << 17) == 0 { return svc }
         if largeMs != 0 && ra & rk & (1 << 22) != 0 && abs(Int(Int8(truncatingIfNeeded: d))) >= 32 { svc += largeMs }  // a turn of 45 degrees or more between big roads
         if let open, open[Int(tgt[a])], let lefts, lefts.isHard(a, k) { svc += leftMs }

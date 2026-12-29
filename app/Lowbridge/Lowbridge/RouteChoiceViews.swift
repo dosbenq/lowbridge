@@ -31,7 +31,7 @@ struct RouteChoiceBlock: View {
                 if !t.isEmpty { FlowTags(tags: t).accessibilityIdentifier("route-tags") }
                 // the sentence must agree with the minutes on the cards: the calm one compares with the other card, the rest with the fastest
                 let other = i == 0 && model.calmTradeoff?.chosen == "calm" ? 1 : fastest
-                let sentence = Self.why(model.calmTradeoff, i) ?? RouteChoice.why(facts, i)
+                let sentence = Self.why(model.calmTradeoff, i) ?? usualNote(i) ?? RouteChoice.why(facts, i)
                 // where the route was changed to avoid hard lefts, the row below says why this one and what it costs
                 let rowSaysWhy: Bool = i == 0 && model.routes.first?.lefts?.chosen == "changed" && model.calmTradeoff?.chosen != "calm"
                 if !rowSaysWhy {
@@ -41,6 +41,13 @@ struct RouteChoiceBlock: View {
                 if let curb = model.routes[i].curb { CurbRow(extra_s: curb.extra_s) }
             }
         }
+    }
+
+    /// The usual way: said as such, with what it costs in the minutes the cards show.
+    private func usualNote(_ i: Int) -> String? {
+        guard i == 0, model.routes.count > 1, model.routes[0].usual != nil else { return nil }
+        let more = Self.minutes(model.routes[0].duration_s) - Self.minutes(model.routes[1].duration_s)
+        return more > 0 ? "Your usual way, \(more) min longer than the fastest." : "Your usual way, about the same time as the fastest."
     }
 
     /// "Avoid hard lefts": what the selected route keeps and what the switch cost, with the minutes the cards show.
@@ -85,6 +92,7 @@ private struct RouteCard: View {
     private func label(extra: Int) -> String {
         if index == 0 && model.calmTradeoff?.chosen == "calm" { return "Easier roads" }
         if index == 0 && route.lefts?.chosen == "changed" { return "Fewer hard lefts" }
+        if index == 0 && route.usual != nil { return "Your usual way" }
         if index == fastest { return "Fastest" }
         return extra > 0 ? "+\(extra) min" : "Same time"
     }

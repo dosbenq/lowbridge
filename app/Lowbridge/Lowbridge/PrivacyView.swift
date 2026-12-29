@@ -10,10 +10,10 @@ struct PrivacyView: View {
                 Text("Your location stays on this device. Lowbridge has no account, no analytics and no advertising.")
             }
             Section("Stored on this device") {
-                Text("Saved places (recents, home, work, favourites), your driving history (counts of the turns you took at junctions, no positions or times), your vehicle and route settings, voice mute, the map look, and the maps and road data you download.")
-                Text("Nothing in this list is sent anywhere. Saved places, driving history and downloaded regions are left out of iCloud and computer backups, so a restored phone starts without them. Your settings, including the vehicle profile, are part of a backup if you make one.")
+                Text("Saved places (recents, home, work, favourites), your learned turns (counts of the turns you took at junctions, no positions or times), your vehicle and route settings, voice mute, the map look, and the maps and road data you download.")
+                Text("Nothing in this list is sent anywhere. Saved places, learned turns and downloaded regions are left out of iCloud and computer backups, so a restored phone starts without them. Your settings, including the vehicle profile, are part of a backup if you make one.")
                     .font(.footnote).foregroundStyle(.secondary)
-                Text("Clearing saved places or driving history, or deleting a region, removes it here.")
+                Text("Clearing saved places or learned turns, or deleting a region, removes it here.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Text("Motion recordings, only if you start one under Lane testing: motion sensors and GPS during a drive, with positions unless you turn them off. Kept on this phone, left out of backups, and sent nowhere unless you share a recording yourself.")
                     .font(.footnote).foregroundStyle(.secondary)

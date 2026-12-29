@@ -46,10 +46,14 @@ final class RouteModel {
         didSet { avoid.save(); if avoid != oldValue, destination != nil { Task { await compute() } } }
     }
     /// ND-6: what a trip is planned with: the avoid options and, for the Beginner level, `calm` (the calmer route first, the fastest after it, with
-    /// `route.tradeoff` for the card). Not while driving: a reroute is the ordinary search, so it stays quick.
+    /// `route.tradeoff` for the card); for the other levels, the roads the driver usually takes (`route.usual` when that way is not the
+    /// fastest). Not while driving: a reroute is the ordinary search, so it stays quick.
     var planOptions: RouteOptions? {
-        guard voice.settings.level == .beginner, !navigating else { return avoid.request }
-        var o = avoid.request ?? RouteOptions(); o.calm = true
+        guard !navigating else { return avoid.request }
+        var o = avoid.request ?? RouteOptions()
+        if voice.settings.level == .beginner { o.calm = true; return o }
+        guard let ways = DrivingHistoryStore.shared.usualWays else { return avoid.request }
+        o.usual = ways
         return o
     }
     /// ND-6: how the shown route compares with the fastest, when the Beginner level asked for the calm one; nil otherwise. The route card (redesign) reads it.
@@ -88,6 +92,7 @@ final class RouteModel {
     @ObservationIgnored var spotZone: ClosedRange<Double>?  // the run-up to a camera, police spot or lower limit: amber too
     @ObservationIgnored var driveSpeed = 0.0  // m/s, of the last fix
     @ObservationIgnored var laneCues: (route: Int, cues: LaneCues)?
+    @ObservationIgnored var knownCache: (route: Int, clears: Int, turns: Set<Int>)?  // `knownTurns`, worked out once per route
     @ObservationIgnored var speechSpeed: Double?  // the same for the voice: nil when the fix has no speed
     @ObservationIgnored var stretchWanted: Int?  // the request (`seq`) a first stretch may still be shown for
     @ObservationIgnored var cellCancel: RouteService.Cancel?
@@ -276,7 +281,7 @@ final class RouteModel {
         guard navigating else { freeDriveFix(loc); return }
         latestFix = loc
         guard let m = tracker?.update(GPSFix(loc), accuracy_m: loc.horizontalAccuracy) else { publishBadge(loc, graph: nil); return }
-        if cellEngine == nil { DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: matcher?.graph) }  // the history is keyed to the region graph  // LB-048: the turn actually taken
+        DrivingHistoryStore.shared.observe(edge: m.road?.edge, graph: tracker?.matcher?.graph)  // LB-048: the turn actually taken (keyed by OSM ids, so any graph)
         let p = m.progress
         if p.step != progress?.step { overlayVersion += 1 }  // move the upcoming-turn highlight
         progress = p
@@ -357,7 +362,7 @@ final class RouteModel {
                                   moments: { DriveMoment.all(maneuvers: ms, warnings: self.roadWarningList) }) : nil
         voice.guide(route: routeID, maneuvers: ms, step: p.step, toStep_m: p.toStep_m, speed_mps: speechSpeed, at: p.snappedPoint,
                     features: route?.road_features, arrivalSide: side, endIsDestination: !routeIsPartial, coaching: coaching,
-                    avoid: trapSides(p), start: setOffWords?.spoken)
+                    avoid: trapSides(p), start: setOffWords?.spoken, known: knownTurns)
         voice.sayLane(laneCue, route: routeID, toStep_m: p.toStep_m)  // after the turn prompt of the same fix, which goes first
         if slowZone != voice.player.slowZone { slowZone = voice.player.slowZone; overlayVersion += 1 }
         if p.step > 0, ms[p.step].type == "arrive", !routeIsPartial {  // "In a quarter mile, your destination will be on the right"
@@ -551,7 +556,8 @@ final class RouteModel {
         if let r = resp.route {
             // Beginner: the calmer route and the fastest are both in this first answer, so nothing has to be searched twice.
             // "Avoid hard lefts" answers the same way when it changed the route: the one without its hard lefts, then the fastest.
-            routes = (r.tradeoff != nil || r.lefts?.chosen == "changed" ? resp.routes : nil) ?? [r]; selected = 0
+            // So does a usual way that is not the fastest.
+            routes = (r.tradeoff != nil || r.lefts?.chosen == "changed" || r.usual != nil ? resp.routes : nil) ?? [r]; selected = 0
             StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)  // reached stops are not routed again
             setRoute(r)
             stretchDone()
@@ -567,8 +573,8 @@ final class RouteModel {
                     let r = await refineArriveBy(mine, gen, r, o, d)  // NAV-22: arrive-by finds its departure first
                     await applyLiveTraffic(mine, r, o, d, heading: heading)  // LB-199: then the same request again with live speeds, when there is a key
                     // LB-050: none with stops. A calm request has no other alternatives, and asking joins every road again for nothing.
-                    // A route changed to avoid hard lefts already has the fastest beside it.
-                    let pair = routes.count > 1 && routes.first?.lefts?.chosen == "changed"
+                    // A route changed to avoid hard lefts, or a usual way, already has the fastest beside it.
+                    let pair = routes.count > 1 && (routes.first?.lefts?.chosen == "changed" || routes.first?.usual != nil)
                     if stops.isEmpty && !pair && (planOptions?.calm != true || (traffic != nil && routes.count == 1)) { await addAlternatives(mine, o, d, heading: heading) }
                     else if routes.count > 1 && mine == seq { fitChoices() }
                 }
