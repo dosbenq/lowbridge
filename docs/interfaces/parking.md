@@ -53,6 +53,24 @@ Same file format. The key is the OpenStreetMap element that a search result name
 way, `2` for a relation. The byte: bit 0 multi-storey garage, bit 1 underground, bit 2 a fee, bit 3 customers only, bit 4 private,
 permit or otherwise restricted. A restricted lot is not offered; the rest are labelled. Built by `scripts/parking/lots.py`.
 
+## Saving the spot by itself (`CarParkWatch`, app/Guidance)
+
+The spot is saved when the car's audio goes away, with no new permission and no new button. All of these must hold:
+
+- The output was connected for 45 s or more at driving speed (6 m/s). CarPlay, Bluetooth and USB count; names of worn devices
+  (AirPods, buds, headphones, headsets, Beats) never do.
+- The car was slower than 3 m/s when the output went.
+- The arrival had latched, or the spot is within 600 m (straight line) of the destination.
+- The drive is on, or ended no more than 10 minutes ago (in practice only while the app still gets fixes or notices).
+- The driver has not saved or forgotten a spot by hand during this drive.
+
+The position saved is the newest fix with 50 m accuracy or better taken while the car was still connected, at most 5 min old.
+It is taken back after 10 s at driving speed if the car's audio is back, or if that driving started within 2 min of the save.
+Nothing about the outputs is written to disk. Without car audio, "Remember where I parked" works as before.
+
+Not tried in a car. iOS has been reported to give a background app no or stale outputs
+([forum report](https://developer.apple.com/forums/thread/715244)); the route-change notice is read as well, and the button stays.
+
 ## Network
 
 Nothing new is hosted. The list asks for the walking tiles round the destination (`walk.md`), as planning a walk there would.
