@@ -39,14 +39,21 @@ final class CellDirections: @unchecked Sendable {
         await withCheckedContinuation { c in queue.async { c.resume(returning: work()) } }
     }
 
+    /// Kept when the router is released: the file is part of the app, and unpacking it again made the next plan wait. Queue only.
+    private lazy var skeleton: CellSkeleton? = Self.readSkeleton()
+
+    private static func readSkeleton() -> CellSkeleton? {
+        guard let u = Bundle.main.url(forResource: "us-highways.lbsk", withExtension: "xz", subdirectory: "MapAssets") else { return nil }
+        return try? CellSkeleton(data: Data(contentsOf: u))
+    }
+
     private func open() throws -> CellRouter {
         if let r = router { return r }
         let store = try CellStore(fetcher: CellSource(cache: cache))
         store.maxCached = 48
         store.scratchDirectory = FileManager.default.temporaryDirectory
         let r = CellRouter(store: store, config: CorridorConfig(parsing: Self.config))
-        if let u = Bundle.main.url(forResource: "us-highways.lbsk", withExtension: "xz", subdirectory: "MapAssets"),
-           let k = try? CellSkeleton(data: Data(contentsOf: u)) { r.skeleton = k }
+        if let k = skeleton { r.skeleton = k }
         r.maxTripKm = Self.maxOrdinaryTripKm
         r.availableMemory = { let n = os_proc_available_memory(); return n > 0 ? n : nil }  // 0 in the simulator
         if let u = Bundle.main.url(forResource: "cell-components", withExtension: "json", subdirectory: "MapAssets"),
