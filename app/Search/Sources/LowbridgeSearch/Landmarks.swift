@@ -27,19 +27,25 @@ public final class Landmarks: @unchecked Sendable {
     private let byWord: [String: [Int32]]
     private let vocabulary: [String]
 
+    /// Read when first asked for, which takes over 100 ms: ask off the main thread (`PlaceFinder` does).
     public static let bundled: Landmarks? = Bundle.module.url(forResource: "landmarks", withExtension: "tsv")
         .flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map(Landmarks.init(tsv:))
 
     init(tsv: String) {
         var places: [Place] = [], byWord: [String: [Int32]] = [:]
-        for line in tsv.split(separator: "\n") {
-            let f = line.split(separator: "\t", omittingEmptySubsequences: false)
+        places.reserveCapacity(24_000); byWord.reserveCapacity(32_000)
+        // Split as bytes: splitting a String looks for grapheme boundaries and takes several times longer.
+        func text(_ s: Substring.UTF8View) -> String { String(Substring(s)) }
+        for line in tsv.utf8.split(separator: UInt8(ascii: "\n")) {
+            let f = line.split(separator: UInt8(ascii: "\t"), omittingEmptySubsequences: false).map(text)
             guard f.count == 8, let lat = Double(f[1]), let lon = Double(f[2]), let fame = Int(f[4]) else { continue }
-            let names = ([f[6]] + f[7].split(separator: "|")).map { Self.fold(SearchIndex.tokens(String($0))) }.filter { !$0.isEmpty }
+            var names = [Self.fold(SearchIndex.tokens(f[6]))]
+            if !f[7].isEmpty { names += f[7].utf8.split(separator: UInt8(ascii: "|")).map { Self.fold(SearchIndex.tokens(text($0))) } }
+            names.removeAll(where: \.isEmpty)
             guard !names.isEmpty else { continue }
-            for w in Set(names.flatMap { $0 }) { byWord[w, default: []].append(Int32(places.count)) }
-            places.append(Place(osm: String(f[0]), location: Coordinate(lat: lat, lon: lon), kind: String(f[3]), fame: fame,
-                                town: String(f[5]), name: String(f[6]), names: names))
+            let i = Int32(places.count)
+            for n in names { for w in n where byWord[w]?.last != i { byWord[w, default: []].append(i) } }
+            places.append(Place(osm: f[0], location: Coordinate(lat: lat, lon: lon), kind: f[3], fame: fame, town: f[5], name: f[6], names: names))
         }
         self.places = places; self.byWord = byWord
         vocabulary = byWord.keys.sorted()
@@ -193,5 +199,28 @@ public final class Landmarks: @unchecked Sendable {
             if !far { from = at + 1 }
         }
         return out
+    }
+}
+
+/// The table being read in the background, from the moment the finder is made: opening search never waits for it.
+final class LandmarksLoad: @unchecked Sendable {
+    private let lock = NSLock(), done = DispatchGroup()
+    private var table: Landmarks?, finished = false
+
+    init(_ read: @escaping @Sendable () -> Landmarks?) {
+        done.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let table = read()
+            self.lock.withLock { self.table = table; self.finished = true }
+            self.done.leave()
+        }
+    }
+
+    /// The table if it has been read; never waits.
+    var now: Landmarks? { lock.withLock { table } }
+    var isReading: Bool { lock.withLock { !finished } }
+
+    func wait() async {
+        await withCheckedContinuation { c in done.notify(queue: .global(qos: .userInitiated)) { c.resume() } }
     }
 }

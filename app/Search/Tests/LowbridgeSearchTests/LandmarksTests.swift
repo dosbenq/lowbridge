@@ -104,12 +104,26 @@ final class LandmarksTests: XCTestCase {
     }
 
     func testSearchFindsAPlaceWithNoSearchData() async throws {
-        let finder = PlaceFinder(archive: nil, gazetteer: nil, landmarks: landmarks)
+        let finder = PlaceFinder(archive: nil, gazetteer: nil, landmarks: { [landmarks] in landmarks })
         let art = try await finder.search(SearchQuery(text: "Art Institute of Chicago", focus: loop))
         XCTAssertEqual(art.results.map(\.name), ["The Art Institute of Chicago"])
         XCTAssertEqual(art.results[0].poi?.tourism, "museum")
         let kinds = try await finder.search(SearchQuery(text: "Art Institute of Chicago", focus: loop, kinds: [.address]))
         XCTAssertTrue(kinds.results.isEmpty)
+    }
+
+    func testASearchTypedBeforeTheTableIsReadStillGetsThePlace() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        let finder = PlaceFinder(archive: nil, gazetteer: nil, landmarks: { [landmarks] in
+            // only the test opens the gate, after the finder is made: a table read on the caller's thread would time out here
+            XCTAssertEqual(gate.wait(timeout: .now() + 5), .success, "the table was read before the finder was made")
+            return landmarks
+        })
+        async let answer = finder.search(SearchQuery(text: "Art Institute of Chicago", focus: loop))
+        try await Task.sleep(for: .milliseconds(200))
+        gate.signal()
+        let found = try await answer
+        XCTAssertEqual(found.results.map(\.name), ["The Art Institute of Chicago"])
     }
 
     func testTheBundledTableHasTheWellKnownPlaces() throws {

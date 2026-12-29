@@ -390,6 +390,9 @@ A table bundled with the app (`app/Search/Sources/LowbridgeSearch/landmarks.tsv`
 `scripts/landmarks/build_landmarks.py` from the US places that have their own Wikidata or Wikipedia entry. `PlaceFinder` searches it
 with every typed query (not category searches), with or without a connection (`Landmarks.swift`):
 
+The table is read on a background thread from the moment the finder is made, so opening search does not wait for it. A search typed
+before it is read first shows (through `update`) what the phone already has, then answers with the table once it is there.
+
 - A place is matched by its name or another name (short, alternative, official, old, English, IATA code), with the town optionally after it.
 - A place plainly meant (the whole name, "Art Institute" of Chicago, "Logan Airport") goes above everything except what has exactly the
   typed name and scores higher, so the parking lot and the luggage store named after it follow it. A name half typed or one word of it
