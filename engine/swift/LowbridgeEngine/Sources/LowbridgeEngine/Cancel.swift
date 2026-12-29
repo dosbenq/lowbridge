@@ -36,6 +36,7 @@ final class RequestContext {
     var intersections = false  // turn and intersection costs applied (meta.intersection_costs)
     var calmScale: Double?  // ND-6: set while a calm search runs (CalmRoutes.swift)
     var leftMs: Int64?  // set while a search that avoids hard lefts runs (HardLefts.swift)
+    var usual: (turns: UsualTurns, ms: Int64)?  // set while a search that prefers the usual roads runs (UsualWays.swift)
     var traffic: TrafficApplied?  // LB-199: what the request's traffic overlay did (Traffic.swift)
     let cancel: CancelToken?
     init(cancel: CancelToken?) { self.cancel = cancel }

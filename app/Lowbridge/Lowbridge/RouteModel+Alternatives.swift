@@ -99,7 +99,7 @@ extension RouteModel {
         traffic = (got.overlay, Date().timeIntervalSince1970 - got.overlay.age_s); trafficExpires = got.expires
         let resp = await routeOnCurrent(o, d, via: remainingStops(passed: 0), traffic: currentTraffic, cancel: RouteService.Cancel())
         guard mine == seq, !navigating, let r = resp?.route else { return }
-        routes = [r]; selected = 0
+        routes = (r.usual != nil ? resp?.routes : nil) ?? [r]; selected = 0  // a usual way keeps the fastest beside it
         setRoute(r)
         timing = (timing ?? "") + String(format: " · traffic +%.0f ms (%d tiles)", (CACurrentMediaTime() - t0) * 1000, got.tiles)
         overlayVersion += 1

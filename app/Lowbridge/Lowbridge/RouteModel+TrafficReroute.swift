@@ -89,7 +89,7 @@ extension RouteModel {
         guard let old = await Task.detached(priority: .utility, operation: { eng.remaining(of: r, from: along, request: asked) }).value else { return }
         let resp = await routeOnCurrent(from, d, heading: req.start_heading_deg, via: via, traffic: currentTraffic, cancel: RouteService.Cancel())
         guard navigating, mine == seq, !rerouting, let new = resp?.route else { return }
-        let decision = trafficRR.decide(now: now, old: old, new: new, newClosed: new.traffic?.closed_edges ?? 0)
+        let decision = trafficRR.decide(now: now, old: old, new: new, newClosed: new.traffic?.closed_edges ?? 0, accepted_s: r.usual?.extra_s ?? 0)
         NSLog("TRAFFIC_CHECK along %.0f m: old %.0f s (delay %.0f s, %d closed ahead), new %.0f s, %@ · %.0f tiles/h", along, old.duration_s, old.delay_s, old.closedAhead,
               new.duration_s, "\(decision)", trafficRR.tilesPerHour())
         guard case .reroute = decision else {  // the route stays for now: the arrival time follows the delay still ahead on it

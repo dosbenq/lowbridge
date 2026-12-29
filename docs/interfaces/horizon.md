@@ -280,6 +280,8 @@ lane-to-get-out-of warning, coached driving levels and every turn the driver doe
 recorded on region graphs and on graphs joined from cells alike (the keys are OSM ids; `JunctionRecorder` starts over when
 the graph changes).
 
+**Usual roads (route planning).** The same counts give `options.usual`; see usual-ways.md.
+
 **`route_probability` = 0.9.** In route mode the route branch gets `max(0.9, its free probability)`. The other
 allowed branches share the rest in proportion to their free probabilities, or equally when those are all 0.
 A route branch with no allowed alternative gets 1.0.

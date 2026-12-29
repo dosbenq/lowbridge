@@ -393,12 +393,13 @@ struct SettingsView: View {
                 WeatherAheadSection()
                 Section("Privacy and history") {
                     NavigationLink("What is stored and sent") { PrivacyView() }
-                    Text("Recent, home, work and favourite destinations, where you parked, and the turns you take (to predict your usual way and say less where you know it) are kept only on this device.")
+                    Text("Recent, home, work and favourite destinations, where you parked, and the turns you take (to prefer your usual roads and say less where you know them) are kept only on this device.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("Clear saved places", role: .destructive) { confirmClear = true }
                         .confirmationDialog("Clear recents, home, work, favourites and the saved parking spot?", isPresented: $confirmClear, titleVisibility: .visible) {
                             Button("Clear", role: .destructive) { PlacesStore.shared.clearAll(); RouteModel.shared.arrivalSession.forgetParked() }
                         }
+                    UsualRoadsToggle()
                     ClearDrivingHistoryButton()
                 }
                 Section {

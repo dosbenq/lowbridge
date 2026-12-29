@@ -46,10 +46,14 @@ final class RouteModel {
         didSet { avoid.save(); if avoid != oldValue, destination != nil { Task { await compute() } } }
     }
     /// ND-6: what a trip is planned with: the avoid options and, for the Beginner level, `calm` (the calmer route first, the fastest after it, with
-    /// `route.tradeoff` for the card). Not while driving: a reroute is the ordinary search, so it stays quick.
+    /// `route.tradeoff` for the card); for the other levels, the roads the driver usually takes (`route.usual` when that way is not the
+    /// fastest). Not while driving: a reroute is the ordinary search, so it stays quick.
     var planOptions: RouteOptions? {
-        guard voice.settings.level == .beginner, !navigating else { return avoid.request }
-        var o = avoid.request ?? RouteOptions(); o.calm = true
+        guard !navigating else { return avoid.request }
+        var o = avoid.request ?? RouteOptions()
+        if voice.settings.level == .beginner { o.calm = true; return o }
+        guard let ways = DrivingHistoryStore.shared.usualWays else { return avoid.request }
+        o.usual = ways
         return o
     }
     /// ND-6: how the shown route compares with the fastest, when the Beginner level asked for the calm one; nil otherwise. The route card (redesign) reads it.
@@ -522,7 +526,8 @@ final class RouteModel {
         if let r = resp.route {
             // Beginner: the calmer route and the fastest are both in this first answer, so nothing has to be searched twice.
             // "Avoid hard lefts" answers the same way when it changed the route: the one without its hard lefts, then the fastest.
-            routes = (r.tradeoff != nil || r.lefts?.chosen == "changed" ? resp.routes : nil) ?? [r]; selected = 0
+            // So does a usual way that is not the fastest.
+            routes = (r.tradeoff != nil || r.lefts?.chosen == "changed" || r.usual != nil ? resp.routes : nil) ?? [r]; selected = 0
             StopNumbering.commit(passed: passed, stops: &stops, reached: &stopsReached)  // reached stops are not routed again
             setRoute(r)
             stretchDone()
@@ -538,8 +543,8 @@ final class RouteModel {
                     let r = await refineArriveBy(mine, gen, r, o, d)  // NAV-22: arrive-by finds its departure first
                     await applyLiveTraffic(mine, r, o, d)  // LB-199: then the same request again with live speeds, when there is a key
                     // LB-050: none with stops. A calm request has no other alternatives, and asking joins every road again for nothing.
-                    // A route changed to avoid hard lefts already has the fastest beside it.
-                    let pair = routes.count > 1 && routes.first?.lefts?.chosen == "changed"
+                    // A route changed to avoid hard lefts, or a usual way, already has the fastest beside it.
+                    let pair = routes.count > 1 && (routes.first?.lefts?.chosen == "changed" || routes.first?.usual != nil)
                     if stops.isEmpty && !pair && (planOptions?.calm != true || (traffic != nil && routes.count == 1)) { await addAlternatives(mine, o, d) }
                     else if routes.count > 1 && mine == seq { fitChoices() }
                 }

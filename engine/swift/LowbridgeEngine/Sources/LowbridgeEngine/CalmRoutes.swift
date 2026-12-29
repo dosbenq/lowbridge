@@ -88,6 +88,8 @@ struct CalmTurnCosts {
     var leftMs: Int64 = 0, lefts: LeftTurnModel? = nil
     /// Also "Avoid hard lefts": extra for turning into a service road, so a route does not cut through parking lots to save a left.
     var serviceMs: Int64 = 0
+    /// "Prefer my usual roads" (UsualWays.swift): the cost of leaving a known junction another way, and the usual ways.
+    var usualMs: Int64 = 0, usual: UsualTurns? = nil
 }
 
 extension IntersectionModel {
