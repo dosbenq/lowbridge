@@ -29,8 +29,6 @@ public struct LaneCue: Equatable {
     static let trapShow_m = 300.0, trapShow_s = 18.0
     static let trapSay_m = 200.0, trapSay_s = 12.0
     static let adviceSay_m = 250.0, adviceSay_s = 15.0
-    /// A turn to the trap's own side this soon after it: the driver is told to move over after the lane has left.
-    static let turnAfterTrap_m = 250.0
 
     static func of(route: Route, step: Int, toStep_m d: Double, trap: (LaneTrap, ahead_m: Double)?, speed_mps: Double) -> LaneCue? {
         guard route.maneuvers.indices.contains(step) else { return nil }
@@ -81,13 +79,15 @@ public struct LaneCue: Equatable {
         let cells = x.lanes.indices.map { i in Cell(x.lanes[i], (left ? i < x.count : i >= x.lanes.count - x.count) ? .avoid : .also) }
         let which = x.count == 1 ? "the \(x.side) lane" : "the \(x.count) \(x.side) lanes"
         let ends = x.kind == "ends", one = x.count == 1
-        let happens = ends ? "\(one ? "It ends" : "They end") ahead" : "\(one ? "It turns" : "They turn") off ahead"
-        let side = sideOfTurn(m)
-        let turnSoon = side == x.side && d - ahead_m <= turnAfterTrap_m
-        return LaneCue(cells: cells, words: "Stay out of \(which)", detail: turnSoon ? "\(happens), before your \(x.side) turn" : happens,
+        // A turn or exit to that same side within half a mile after it: without "before your exit", "stay out of the right
+        // lane" reads as the opposite of a right exit.
+        let before = sideOfTurn(m) == x.side && d - ahead_m <= show_m
+            ? "before your " + (m.type == "off_ramp" ? "exit" : m.type == "on_ramp" ? "ramp" : "\(x.side) turn") : nil
+        let happens = ends ? "\(one ? "It ends" : "They end")" : "\(one ? "It turns" : "They turn") off"
+        return LaneCue(cells: cells, words: "Stay out of \(which)", detail: "\(happens) \(before ?? "ahead")",
                        warns: true,
-                       spoken: ends ? "\(which.prefix(1).uppercased() + which.dropFirst()) \(one ? "ends" : "end") ahead."
-                                    : "Stay out of \(which). \(one ? "It turns" : "They turn") off ahead.",
+                       spoken: ends ? "\(which.prefix(1).uppercased() + which.dropFirst()) \(one ? "ends" : "end") \(before ?? "ahead")."
+                                    : "Stay out of \(which). \(happens) \(before ?? "ahead").",
                        key: "trap \(Int(x.distance_m)) \(x.side)", away_m: ahead_m, say_m: max(trapSay_m, speed_mps * trapSay_s))
     }
 

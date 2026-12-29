@@ -73,9 +73,13 @@ final class LaneCueTests: XCTestCase {
 
     func testALaneThatLeavesBeforeATurnToThatSide() throws {
         let c = try XCTUnwrap(cue(try route(traps: trap(at: 850), trapAt: 850), travelled: 700))
-        XCTAssertEqual(c.detail, "It turns off ahead, before your right turn")
+        XCTAssertEqual(c.detail, "It turns off before your right turn")
         XCTAssertNil(cue(try route(traps: trap(at: 995), trapAt: 995), travelled: 900), "it leaves at the turn itself")
-        XCTAssertEqual(cue(try route(traps: trap(at: 850, kind: "ends"), trapAt: 850), travelled: 700)?.spoken, "The right lane ends ahead.")
+        XCTAssertEqual(cue(try route(traps: trap(at: 850, kind: "ends"), trapAt: 850), travelled: 700)?.spoken, "The right lane ends before your right turn.")
+        // the same side half a mile past the lane that ends, as at an exit just after a ramp joins
+        let exit = try XCTUnwrap(cue(try route(turn: "right", traps: trap(at: 500, kind: "ends"), trapAt: 500), travelled: 350))
+        XCTAssertEqual(exit.detail, "It ends before your right turn")
+        XCTAssertEqual(try XCTUnwrap(cue(try route(turn: "left", traps: trap(at: 500, kind: "ends"), trapAt: 500), travelled: 350)).detail, "It ends ahead")
     }
 
     func testNothingSendsTheDriverIntoALaneThatLeavesBeforeTheTurn() throws {
