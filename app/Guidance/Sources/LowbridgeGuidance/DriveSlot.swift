@@ -38,7 +38,8 @@ public enum DriveSlot {
         if lookUp || toTurn_m <= max(offerClear_m, speed_mps * offerClear_s) { may.remove(.fasterRoute) }
         if lookUp { may.remove(.signal) }
         guard let card = may.min() else { return Shown() }
-        let coachedOrLanes = card == .checks || card == .moveLanes || card == .coach
+        // the set-off card too: a drive can start right before a camera or a crossing
+        let coachedOrLanes = card == .setOff || card == .checks || card == .moveLanes || card == .coach
         let lines = may.intersection(warningStays ? lineCards : lineCards.subtracting([.warning]))
         return Shown(card: card, line: coachedOrLanes ? lines.min() : nil)
     }

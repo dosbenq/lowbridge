@@ -14,6 +14,11 @@ final class DriveSlotTests: XCTestCase {
         XCTAssertEqual(pick([.slowDown, .warning]), .init(card: .slowDown), "two warnings: the first only")
     }
 
+    func testTheSetOffCardDoesNotHideAWarning() {
+        XCTAssertEqual(pick([.setOff, .slowDown, .warning]), .init(card: .setOff, line: .slowDown))
+        XCTAssertEqual(pick([.setOff, .warning]), .init(card: .setOff, line: .warning))
+    }
+
     func testAMinorWarningDoesNotStandUnderACard() {
         XCTAssertEqual(pick([.coach, .warning], warningStays: false), .init(card: .coach))
         XCTAssertEqual(pick([.coach, .warning, .weather], warningStays: false), .init(card: .coach, line: .weather))
