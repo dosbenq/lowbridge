@@ -858,11 +858,13 @@ final class DrivingScreenshots: LowbridgeUITestCase {
             a.lifetime = .keepAlways
             add(a)
         }
+        // The card can go away between two queries, and reading `label` then fails the test; a snapshot just throws.
+        func cardLabel() -> String? { try? card.snapshot().label }
         for name in ["1-first-card", "2-next-card"] {
             guard card.waitForExistence(timeout: 180) else { break }
             picture(name)
-            let title = String(card.label.prefix { $0 != "." })
-            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !card.exists || !card.label.hasPrefix(title) }, object: nil)], timeout: 120)
+            let title = String((cardLabel() ?? "").prefix { $0 != "." })
+            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in cardLabel()?.hasPrefix(title) != true }, object: nil)], timeout: 120)
         }
         let button = app.buttons["police-report"]
         XCTAssertTrue(button.exists, "no police button")
