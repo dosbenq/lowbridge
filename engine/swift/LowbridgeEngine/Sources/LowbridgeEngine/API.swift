@@ -32,6 +32,8 @@ public struct RouteOptions: Codable {
     public var calm: Bool? = nil
     /// "Avoid hard lefts", any driver: fewer left turns onto or across big roads where the map shows no light (HardLefts.swift). Ignored for heavy trucks.
     public var no_hard_lefts: Bool? = nil
+    /// Beside a wide two-way road, arrive from the direction that has the destination on the driver's side, when that costs little (CurbSide.swift).
+    public var arrive_curb_side: Bool? = nil
     public init(avoid_tolls: Bool? = nil, avoid_highways: Bool? = nil, avoid_ferries: Bool? = nil, cost_model: String? = nil, units: String? = nil, language: String? = nil,
                 alternatives: Int? = nil, intersection_costs: Bool? = nil) {
         self.avoid_tolls = avoid_tolls; self.avoid_highways = avoid_highways; self.avoid_ferries = avoid_ferries
@@ -107,6 +109,7 @@ public struct Route: Codable {
     public var tradeoff: CalmTradeoff? = nil          // ND-6: with options.calm, on the first route: what the calmer choice costs and saves
     public var unlit_lefts: [UnlitLeft]? = nil  // with options.no_hard_lefts: hard lefts left on this route (HardLefts.swift)
     public var lefts: LeftsTradeoff? = nil      // with options.no_hard_lefts, on the first route: what the option did
+    public var curb: CurbArrival? = nil         // with options.arrive_curb_side: the end was changed to arrive on the destination's side
     public var traffic: RouteTraffic? = nil           // LB-199: the live-traffic delay in duration_s, only when request.traffic was applied
 }
 
