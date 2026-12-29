@@ -69,13 +69,14 @@ final class LandmarksTests: XCTestCase {
 
     func testAirportListsTheOnesWithFlightsBeforeNearerSmallFields() {
         let l = Landmarks(tsv: [
-            "w1\t36.08000\t-78.90000\taeroway=aerodrome\t2\tDurham\tSmalltown Municipal Airport\t",
-            "w2\t35.88000\t-78.78800\taeroway=aerodrome\t2\tMorrisville\tRaleigh-Durham International Airport\t",
+            "w1\t36.08500\t-78.90000\taeroway=aerodrome\t2\tDurham\tBig Field\t",                       // 10 km, no gates
+            "w2\t35.88000\t-78.78800\taeroway=aerodrome\t1\tMorrisville\tRaleigh-Durham Airport\t",       // 16 km, flights
             "w3\t35.99500\t-78.89000\taeroway=aerodrome\t2\tDurham\tSeymour Air Force Base\t",
             "w4\t40.64000\t-73.78000\taeroway=aerodrome\t5\tQueens\tJohn F. Kennedy International Airport\t",
-        ].joined(separator: "\n"))
-        XCTAssertEqual(l.airports(near: durham).map(\.name), ["Raleigh-Durham International Airport", "Smalltown Municipal Airport"],
-                       "the military field and the one 700 km away are left out")
+            "w5\t36.00000\t-79.70000\taeroway=aerodrome\t2\tGreensboro\tSmith Reynolds International Airport\t",
+        ].joined(separator: "\n"), gates: "w2\t45\nw4\t127")
+        XCTAssertEqual(l.airports(near: durham).map(\.name), ["Raleigh-Durham Airport", "Big Field", "Smith Reynolds International Airport"],
+                       "a grand name is not flights; the military field and the one 700 km away are left out")
     }
 
     func testAirportPutsThemFirstAndDropsWhatIsFiledAtThem() {
@@ -83,7 +84,21 @@ final class LandmarksTests: XCTestCase {
         let found = [row(1, "Gate B14", 35.881, -78.789, score: 0.9, osm: "o1", source: "overture"),
                      row(2, "Raleigh-Durham International Airport", 35.882, -78.79, score: 0.8, osm: "w2"),
                      row(3, "Airport Road", 35.93, -79.05, score: 0.7, osm: "w3")]
-        XCTAssertEqual(Landmarks.lead(l.airports(near: durham), into: found).map(\.name), ["Raleigh-Durham International Airport", "Airport Road"])
+        XCTAssertEqual(Landmarks.lead(l.airports(near: durham), into: found, filedWithin: 3000).map(\.id), [2, 3], "the data's own copy")
+    }
+
+    func testMallPutsTheKnownOnesFirstAndListsEachOnce() {
+        let l = Landmarks(tsv: [
+            "w1\t35.90400\t-78.94300\tshop=mall\t1\tDurham\tThe Streets at Southpoint\t",
+            "w2\t35.83900\t-78.68000\tshop=mall\t2\tRaleigh\tCrabtree Valley Mall\t",
+            "w3\t36.90000\t-78.90000\tshop=mall\t2\tFar\tFar Mall\t",
+        ].joined(separator: "\n"))
+        let found = [row(5, "Loehmann's Plaza", 36.020, -78.940, score: 0.9, osm: "w5"),
+                     row(6, "Loehmann's Plaza", 36.021, -78.941, score: 0.8, osm: "w6"),
+                     row(7, "The Streets at Southpoint", 35.905, -78.944, score: 0.7, osm: "w7")]
+        let out = Landmarks.lead(l.malls(near: durham), into: found)
+        XCTAssertEqual(out.map(\.name), ["The Streets at Southpoint", "Crabtree Valley Mall", "Loehmann's Plaza"])
+        XCTAssertEqual(out.first?.category, "mall")
     }
 
     func testThePlainWordsForAirportsAndMalls() {

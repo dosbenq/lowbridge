@@ -109,6 +109,14 @@ def test_fame_grows_with_the_languages_that_name_a_place():
     assert bl.landmark({"name": "x", "tourism": "museum"}) is None
 
 
+def test_a_very_tall_building_is_a_well_known_place():
+    tags = {"name": "Willis Tower", "building": "commercial", "height": "442", "wikidata": "Q29294",
+            "name:he": "a", "name:ja": "b", "name:ru": "c"}
+    assert bl.landmark(tags)[0] == "building=skyscraper"
+    assert bl.landmark({**tags, "height": "40"}) is None
+    assert bl.landmark({k: v for k, v in tags.items() if k != "name:ru"}) is None
+
+
 def test_airstrips_and_chain_branches_are_not_raised():
     from search_features import feature
     field = {"name": "x", "aeroway": "aerodrome", "wikidata": "Q"}
