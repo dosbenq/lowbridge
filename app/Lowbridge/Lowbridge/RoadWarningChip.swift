@@ -542,7 +542,7 @@ struct RouteWarningSummary: View {
 
 // MARK: settings
 
-/// About > Road warnings: spoken alerts, and speed camera alerts (only where the country allows them).
+/// Settings > Road warnings: spoken alerts, and speed camera alerts (only where the country allows them).
 struct RoadWarningSettingsSection: View {
     var country: String
     @AppStorage(RoadWarningSettings.spokenKey) private var spoken = true

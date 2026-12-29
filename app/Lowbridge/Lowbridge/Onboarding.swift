@@ -127,7 +127,7 @@ enum AppInfo {
     }
 }
 
-/// About > Licences: everything we ship or fetch under a licence that asks for a notice.
+/// Settings > About Lowbridge > Licences: everything we ship or fetch under a licence that asks for a notice.
 struct LegalView: View {
     private static let maplibre = """
         MapLibre Native, BSD 2-Clause License

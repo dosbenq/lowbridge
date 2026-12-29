@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// About > Privacy: a short summary of PRIVACY.md (LB-056), which is the full statement.
+/// Settings > Privacy and history: a short summary of PRIVACY.md (LB-056), which is the full statement.
 struct PrivacyView: View {
     static let policy = URL(string: "https://github.com/dosbenq/lowbridge/blob/main/PRIVACY.md")!
 
@@ -25,7 +25,7 @@ struct PrivacyView: View {
                 Text("So that Siri can start a drive, iOS gets the names of your Home, Work and favourite places, not their positions. What you say to Siri is handled by Apple under your Siri settings.")
             }
             Section("Diagnostics") {
-                Text("There is no crash reporter, analytics SDK or tracking in the app. Apple can show the developer crashes and hangs of people who allow it in Settings (Privacy & Security > Analytics & Improvements). The app also keeps Apple's daily performance and crash summaries and a few counters (routes, reroutes, arrivals) on this phone. About > Send diagnostics shows them as text with no location, places or searches; they go nowhere unless you share them from the share sheet.")
+                Text("There is no crash reporter, analytics SDK or tracking in the app. Apple can show the developer crashes and hangs of people who allow it in Settings (Privacy & Security > Analytics & Improvements). The app also keeps Apple's daily performance and crash summaries and a few counters (routes, reroutes, arrivals) on this phone. Settings > Advanced > Send diagnostics shows them as text with no location, places or searches; they go nowhere unless you share them from the share sheet.")
             }
             Section("Network use") {
                 Text("Search and routing run from files on the device, so they work with no connection. The map shows saved areas (regions you downloaded) first, then pieces it kept from earlier, and only then asks for new pieces (map tiles, road data for a route's area, search data for an area) from our own server (a Cloudflare R2 bucket): the request names the map area and nothing else, no account, no identifier. The server sees your IP address and the map area, as any web server would. Without a connection the map shows what is saved or kept, and a plain world map elsewhere.")

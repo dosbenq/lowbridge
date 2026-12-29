@@ -7,7 +7,7 @@ import UIKit
 ///
 /// No SDK and no network. Crashes and hangs of testers reach Xcode Organizer through Apple's own opt-in reporting (symbolicated there);
 /// this file adds what Apple also hands the app itself: MetricKit payloads (a day of metrics, and crash, hang, CPU and disk-write
-/// diagnostics) are kept on the device, and About > Send diagnostics builds one plain-text report the user reads and then shares
+/// diagnostics) are kept on the device, and Settings > Advanced > Send diagnostics builds one plain-text report the user reads and then shares
 /// (or not) through the system share sheet. Nothing leaves the phone unless the user picks a destination there.
 ///
 /// The report is an allowlist, not a scrubbed log: app and system versions, device model, installed data version, a few counters
@@ -185,7 +185,7 @@ private final class MetricKitSink: NSObject, MXMetricManagerSubscriber {
     }
 }
 
-/// About > Diagnostics.
+/// Settings > Advanced > Diagnostics.
 struct DiagnosticsSection: View {
     @State private var confirmDelete = false
 
