@@ -1,3 +1,4 @@
+import CoreLocation
 import LowbridgeEngine
 import LowbridgeGuidance
 import LowbridgeRegions
