@@ -213,16 +213,23 @@ extension LotInfo {
 /// The arrival panel under the guidance card: summary, "Remember where I parked", the walk, Done and parking nearby. Replaces the time-left row.
 struct ArrivalPanel: View {
     var model: RouteModel
+    @State private var drive: DriveRecord? = nil
     private var a: ArrivalSession { model.arrivalSession }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let s = a.summary {
-                HStack(spacing: 6) {
-                    Image(systemName: "flag.checkered").foregroundStyle(Theme.inkSoft.color)
-                    Text("\(RoutePanel.distance(s.distance_m)) · \(RoutePanel.duration(s.duration_s)) · arrived \(s.arrivedAt.formatted(date: .omitted, time: .shortened))")
-                        .font(Theme.Text.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                // Tapped, the line opens the saved drive (when drives are saved): no button of its own.
+                Button { drive = DriveLogStore.shared.arrival } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "flag.checkered").foregroundStyle(Theme.inkSoft.color)
+                        Text("\(RoutePanel.distance(s.distance_m)) · \(RoutePanel.duration(s.duration_s)) · arrived \(s.arrivedAt.formatted(date: .omitted, time: .shortened))")
+                            .font(Theme.Text.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                        if DriveLogStore.shared.arrival != nil { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary) }
+                    }
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.plain).allowsHitTesting(DriveLogStore.shared.arrival != nil)
                 .accessibilityElement(children: .combine).accessibilityIdentifier("arrival-summary")
             }
             if let n = a.destinationName, !n.isEmpty { Text(n).font(Theme.Text.heading).lineLimit(2) }
@@ -247,6 +254,12 @@ struct ArrivalPanel: View {
             }
             CoachBriefing(model: model, after: true)  // ND-4: the recap
             ScrollView { ParkingList(model: model) }.frame(height: 190)  // scrolls, so Done stays on screen
+        }
+        .sheet(item: $drive) { d in
+            NavigationStack {
+                DriveDetailView(id: d.id).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { drive = nil } } }
+            }
+            .task { DriveLogStore.shared.load() }
         }
     }
 }

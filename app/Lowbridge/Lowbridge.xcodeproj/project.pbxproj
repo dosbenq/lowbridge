@@ -27,6 +27,8 @@
 		AB000000000000000000010B /* RouteSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000020B /* RouteSource.swift */; };
 		AB0000000000000000000127 /* Guidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000227 /* Guidance.swift */; };
 		AB0000000000000000000128 /* ManeuverCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000228 /* ManeuverCard.swift */; };
+		DA7000000000000000000101 /* DriveLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA7000000000000000000201 /* DriveLog.swift */; };
+		DA7000000000000000000102 /* DriveHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA7000000000000000000202 /* DriveHistoryView.swift */; };
 		CB2400000000000000000101 /* ArrivalSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2400000000000000000201 /* ArrivalSession.swift */; };
 		PK2600000000000000000101 /* Parking.swift in Sources */ = {isa = PBXBuildFile; fileRef = PK2600000000000000000201 /* Parking.swift */; };
 		FA1100000000000000000101 /* WeatherAhead.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1100000000000000000201 /* WeatherAhead.swift */; };
@@ -162,6 +164,8 @@
 		AB000000000000000000020B /* RouteSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteSource.swift; sourceTree = "<group>"; };
 		AB0000000000000000000227 /* Guidance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guidance.swift; sourceTree = "<group>"; };
 		AB0000000000000000000228 /* ManeuverCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManeuverCard.swift; sourceTree = "<group>"; };
+		DA7000000000000000000201 /* DriveLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveLog.swift; sourceTree = "<group>"; };
+		DA7000000000000000000202 /* DriveHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveHistoryView.swift; sourceTree = "<group>"; };
 		CB2400000000000000000201 /* ArrivalSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArrivalSession.swift; sourceTree = "<group>"; };
 		PK2600000000000000000201 /* Parking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Parking.swift; sourceTree = "<group>"; };
 		FA1100000000000000000201 /* WeatherAhead.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherAhead.swift; sourceTree = "<group>"; };
@@ -318,6 +322,8 @@
 				AB000000000000000000020B /* RouteSource.swift */,
 				AB0000000000000000000227 /* Guidance.swift */,
 				AB0000000000000000000228 /* ManeuverCard.swift */,
+				DA7000000000000000000201 /* DriveLog.swift */,
+				DA7000000000000000000202 /* DriveHistoryView.swift */,
 				CB2400000000000000000201 /* ArrivalSession.swift */,
 				PK2600000000000000000201 /* Parking.swift */,
 				FA1100000000000000000201 /* WeatherAhead.swift */,
@@ -605,6 +611,8 @@
 				AB000000000000000000010B /* RouteSource.swift in Sources */,
 				AB0000000000000000000127 /* Guidance.swift in Sources */,
 				AB0000000000000000000128 /* ManeuverCard.swift in Sources */,
+				DA7000000000000000000101 /* DriveLog.swift in Sources */,
+				DA7000000000000000000102 /* DriveHistoryView.swift in Sources */,
 				CB2400000000000000000101 /* ArrivalSession.swift in Sources */,
 				PK2600000000000000000101 /* Parking.swift in Sources */,
 				FA1100000000000000000101 /* WeatherAhead.swift in Sources */,

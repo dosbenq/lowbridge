@@ -18,6 +18,9 @@ struct PrivacyView: View {
                 Text("Motion recordings, only if you start one under Lane testing: motion sensors and GPS during a drive, with positions unless you turn them off. Kept on this phone, left out of backups, and sent nowhere unless you share a recording yourself.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
+            Section("Your drives") {
+                Text("While you follow a route or use free drive, the app saves each drive: where and when it started and ended, the line you drove, speeds and stops. It stays on this iPhone, is left out of backups and leaves only if you share the spreadsheet. Turn it off or delete drives in Your drives.")
+            }
             Section("Microphone and speech") {
                 Text("Only when you tap the microphone button to plan a trip by voice. Your speech is turned into text on this iPhone and read into a trip by Apple's on-device model. No audio or text is sent anywhere or kept after the plan card closes. If either is unavailable, the app says so and you enter the trip by hand.")
             }

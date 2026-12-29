@@ -270,6 +270,7 @@ final class RouteModel {
         guard positioning.take(loc, active: navigating || freeDrive) else { return }  // NAV-17: a fix the keeper does not believe is as if none came
         if navigating || freeDrive { BreakReminder.shared.note(loc) }  // how long the car has been driving
         handle(loc)
+        DriveLogStore.shared.fix(loc, model: self)  // drive history: real fixes only, never the dead-reckoned ones
     }
 
     /// A believed fix, or the dead-reckoned estimate of a dropout (`deadReckon`).

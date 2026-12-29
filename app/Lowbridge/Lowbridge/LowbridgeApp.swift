@@ -37,6 +37,7 @@ struct LowbridgeApp: App {
             .onChange(of: phase) { _, p in
                 if p == .background {
                     DrivingHistoryStore.shared.flush()  // LB-048
+                    DriveLogStore.shared.checkpoint()   // drive history: the drive under way
                     MotionRecorder.shared.paused()      // LB-070: motion and GPS stop in the background
                     RouteModel.shared.laneMotion.stop() // LB-091: the next fix starts it again where it is wanted
                 }
@@ -69,6 +70,8 @@ struct MapScreen: View {
     @State private var homeTick = 0
     @State private var search: HomeSearch?  // the search opened from Home
     @State private var showHelp = false
+    @State private var showDrives = false
+    @State private var drivePreview = DrivePreview.shared  // one saved drive drawn on the map
     @State private var homeHeight: CGFloat = 0  // the map opens with your position above the sheet
     @State private var screenHeight: CGFloat = 844
     private var tiles: URL { MapStyle.tilesURL }
@@ -109,6 +112,7 @@ struct MapScreen: View {
                 .task { await voice.launchArguments() }  // LB-065: -voiceText / -voiceModelAnswer / -voiceRuns / -voiceDemo
                 .task { await SiriDrive.shared.launchArguments() }  // -siri / -siriStop
                 .sheet(isPresented: $voice.showManual) { ManualTripSheet(planner: voice) }
+                .modifier(DrivesPresentation(model: model, showDrives: $showDrives, showAbout: $showAbout))
                 .sheet(isPresented: $showHelp) { DrivingHelpChoice(button: "Done") { showHelp = false }.presentationDragIndicator(.visible) }
         } else {
             ContentUnavailableView {
@@ -125,12 +129,13 @@ struct MapScreen: View {
 extension MapScreen {
     /// Nothing is chosen yet and nothing else has the bottom of the screen: the Home sheet's time.
     private var homeIdle: Bool {
-        !model.navigating && model.route == nil && model.destination == nil && !model.busy && model.error == nil
+        if drivePreview.record != nil { return false }  // an old drive is on the map
+        return !model.navigating && model.route == nil && model.destination == nil && !model.busy && model.error == nil
             && picker.current == nil && !pen.active && !voice.isActive && !model.addingStop && !results.active && !walk.active
     }
 
     private var mapMenu: some View {
-        MapMenuButton(look: $look, pen: pen, traffic: TrafficMapDriver.shared, model: model, about: { showAbout = true }, help: { showHelp = true }, trip: { trip.open() })
+        MapMenuButton(look: $look, pen: pen, traffic: TrafficMapDriver.shared, model: model, about: { showAbout = true }, help: { showHelp = true }, trip: { trip.open() }, drives: { showDrives = true })
     }
 
     @ViewBuilder fileprivate var topControls: some View {
@@ -225,6 +230,8 @@ extension MapScreen {
             } else if results.active && !model.navigating && model.route == nil && !model.busy && model.error == nil && !model.addingStop {
                 ResultsSheet(results: results, model: model) { picker.show(hit: $0) }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { results.sheetHeight = $0 }
+            } else if let old = drivePreview.record, !model.navigating {
+                DrivePreviewCard(record: old)
             } else if homeIdle {
                 HomeSheet(model: model, voice: voice, search: { search = $0 },
                           browse: { c in results.start(.init(title: c.title, symbol: c.symbol, tint: c.tint, queries: c.queries)) }, planTrip: { trip.open() },
@@ -259,10 +266,16 @@ extension MapScreen {
     private var overlay: MapView.RouteOverlay {
         // A start dot only where there is something to start from: with nothing chosen it would ring the location dot.
         let from = model.navigating || walk.walking || (model.start == nil && model.destination == nil && walk.destination == nil) ? nil : model.origin
-        return .init(line: walk.active ? walk.line : model.line, start: from, end: walk.destination ?? model.destination, stops: model.stops.map(\.coord), alts: model.altLines, times: walk.active ? [] : model.timeLabels,
+        // An old drive is drawn only when the map has nothing of its own to show.
+        let showOld = !walk.active && !model.navigating && model.route == nil && model.destination == nil && drivePreview.record != nil
+        let old: [CLLocationCoordinate2D]? = showOld ? drivePreview.line : nil
+        let shownLine: [CLLocationCoordinate2D] = old ?? (walk.active ? walk.line : model.line)
+        let startDot: CLLocationCoordinate2D? = old?.first ?? from
+        let endPin: CLLocationCoordinate2D? = old?.last ?? walk.destination ?? model.destination
+        return .init(line: shownLine, start: startDot, end: endPin, stops: model.stops.map(\.coord), alts: model.altLines, times: walk.active ? [] : model.timeLabels,
               signs: model.mapSigns, country: model.country, lightFix: walk.walking ? nil : model.lightFix, next: model.nextManeuverIndex, moments: model.momentPins, version: (model.overlayVersion &* 31 &+ picker.version) &* 31 &+ walk.version, camera: model.camera, follow: model.arrivalSession.latched ? nil : model.progress,  // NAV-24: at the arrival the camera frames the car and the pin
               facingUnknown: model.facingUnknown,
-              followUser: (walk.walking || model.freeDrive) && !model.navigating && !GPXDrive.shared.active, onFoot: walk.walking,
+              followUser: (walk.walking || model.freeDrive) && !model.navigating && !GPXDrive.shared.active && old == nil, onFoot: walk.walking,
               idle: !model.navigating && !model.freeDrive && !walk.walking,
               lanes: model.laneStageOverlay, turnLanes: model.turnLaneOverlay, crossing: model.crossingCheck,
               onCrossing: { model.crosswalkID = $0 }, recenterTick: recenterTick, onFreeMode: { freeCamera = $0 },
@@ -392,6 +405,9 @@ struct SettingsView: View {
                 }
                 LiveTrafficSection()  // LB-199: TomTom key (Keychain) and the live traffic toggle
                 WeatherAheadSection()
+                Section {
+                    NavigationLink("Your drives") { DriveHistoryView() }
+                }
                 Section("Privacy and history") {
                     NavigationLink("What is stored and sent") { PrivacyView() }
                     Text("Recent, home, work and favourite destinations, where you parked, and the turns you take (to prefer your usual roads and say less where you know them) are kept only on this device.")
