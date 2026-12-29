@@ -42,9 +42,10 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
     /// Once per fix. A new route (a reroute) starts with nothing spoken. `coaching`: at a coached level, where the car is; the coach then
     /// decides when the turn prompt is said, so that the two never talk over each other.
     func guide(route: Int, maneuvers: [Maneuver], step: Int, toStep_m d: Double, speed_mps: Double?, at: GeoPoint, features: [RoadFeature]?, arrivalSide: StreetSide?,
-               coaching: CoachFix? = nil) {
+               endIsDestination: Bool = true, coaching: CoachFix? = nil) {
         prompter.metric = settings.metric(imperialCountry: RoadWarningSettings.imperial(RouteModel.shared.country))  // NAV-14: the units follow the setting
-        let plan = prompter.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: at, features: features, arrivalSide: arrivalSide)
+        let plan = prompter.guide(route: route, maneuvers: maneuvers, step: step, toStep_m: d, speed_mps: speed_mps, at: at, features: features, arrivalSide: arrivalSide,
+                                  endIsDestination: endIsDestination)
         guard let c = coaching else { if let p = plan { speak(p.text, audible: p.audible, d: d) }; return }
         let now = Date().timeIntervalSinceReferenceDate, said = VoicePrompt.spokenStep(maneuvers, from: step)
         coach.follow(route: route, now: now, moments: c.moments())
@@ -54,6 +55,13 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         player.show(coach)
         if let p = out.plan { speak(p.text, audible: p.audible, d: d) }
         if let q = out.cue { cue(q) }
+    }
+
+    /// Asked for with a tap on the header. Not while muted: the speaker button has the last word.
+    func sayAgain(maneuvers: [Maneuver], step: Int, toStep_m d: Double, endIsDestination: Bool) {
+        let metric = settings.metric(imperialCountry: RoadWarningSettings.imperial(RouteModel.shared.country))
+        guard let text = VoicePrompt.again(maneuvers, step: step, toStep_m: d, metric: metric, endIsDestination: endIsDestination) else { return }
+        speak(text, audible: !muted, d: d)
     }
 
     /// The sound first, then the words; the card and the screen edge follow the words. Drawn even when nothing may be heard.
