@@ -582,6 +582,25 @@ final class AlongRouteUITests: LowbridgeUITestCase {
         XCTAssertTrue(any("along-row-0").waitForExistence(timeout: 20) || any("along-nothing").exists, "rows or a plain nothing line")
     }
 
+    /// A route on the freeway has an Exits chip: each exit ahead with its gas and food, one tap adds one (exit_stops.md).
+    func testExitsAheadAndAddOne() {
+        launch(["-route", "35.999,-78.912,36.0211,-78.9061"])  // NC-147 to exit 7A, then US-15/501 and I-85
+        openSheet()
+        waitStatus(["along=fuel:rows="], timeout: 90)  // before the drive the sheet still opens on Gas
+        any("along-chip-exits").tap()
+        waitStatus(["along=exits:rows="], timeout: 60)
+        XCTAssertFalse((status.value as? String ?? "").contains("exits:rows=0"))
+        XCTAssertTrue(any("exit-0").waitForExistence(timeout: 10), "first exit")
+        shot("exits-1-sheet")
+        let add = app.buttons["exit-add-0-0"]  // the first exit's gas
+        XCTAssertTrue(add.exists)
+        XCTAssertGreaterThanOrEqual(add.frame.height, 44, "a stop is a driving button")
+        add.tap()
+        waitStatus(["route=1", "along=closed"], timeout: 60)
+        XCTAssertTrue(status.waitFor(timeout: 60) { v in !v.hasSuffix("stops=") }, "the stop is in the trip: \(status.value ?? "")")
+        shot("exits-2-after-add")
+    }
+
     /// While driving: guidance stays on, the route is made again with the stop in it.
     func testAddAStopWhileDriving() {
         launch(["-route", Self.drive, "-simDrive", "1", "-simSpeed", "1"])

@@ -125,9 +125,9 @@ final class PlaceSearch: @unchecked Sendable {
         return box.index.flatMap { $0.parts.isEmpty ? nil : $0 }
     }
 
-    /// A point every 8 km of `route`, from `from_m` to `alongWindowM` past it: where the search data for stops is loaded.
-    private static func points(along route: Route, from from_m: Double) -> [LowbridgeSearch.Coordinate] {
-        let end = min(route.distance_m, from_m + alongWindowM)
+    /// A point every 8 km of `route`, from `from_m` to `ahead` metres past it: where the search data for stops is loaded.
+    private static func points(along route: Route, from from_m: Double, ahead: Double = PlaceSearch.alongWindowM) -> [LowbridgeSearch.Coordinate] {
+        let end = min(route.distance_m, from_m + ahead)
         var points: [LowbridgeSearch.Coordinate] = [], m = 0.0, next = from_m, last: LowbridgeSearch.Coordinate?
         for p in route.geometry.coordinates {
             let c = LowbridgeSearch.Coordinate(lat: p[1], lon: p[0])
@@ -207,6 +207,33 @@ final class PlaceSearch: @unchecked Sendable {
                     c.resume(returning: .stops(r.stops, shardsMs: Double(t1 - t0) / 1e6, searchMs: r.timing.totalMs))
                 } catch let e as RouteError where e.code == "cancelled" { c.resume(returning: .stops([], shardsMs: 0, searchMs: 0))
                 } catch { c.resume(returning: cancel.isCancelled ? .stops([], shardsMs: 0, searchMs: 0) : .failed("\(error)")) }
+            }
+        }
+    }
+
+    /// What a look at the exits ahead answered; the cases mean what `AlongOutcome`'s do.
+    enum ExitOutcome: Sendable {
+        case exits([ExitStops])
+        case noData
+        case failed(String)
+    }
+
+    /// The gas, food and rest area at each freeway exit ahead (`AlongRoute.exitStops`). Cancelled answers an empty list.
+    func exitStops(_ a: Along, cancel: CancelToken) async -> ExitOutcome {
+        await opened()
+        let index: SearchIndex
+        do {
+            let i = try await finder.index(around: Self.points(along: a.route, from: a.from_m, ahead: AlongRoute.exitWindowM), km: 8)
+            guard !i.parts.isEmpty else { return .noData }
+            index = i
+        } catch is CancellationError { return .exits([]) } catch { return .failed("\(error)") }
+        return await withCheckedContinuation { c in
+            queue.async {
+                if cancel.isCancelled { return c.resume(returning: .exits([])) }
+                do {
+                    let found = try AlongRoute(engine: a.engine, index: index).exitStops(route: a.route, fromM: a.from_m, request: a.request, cancel: cancel)
+                    c.resume(returning: .exits(found))
+                } catch { c.resume(returning: cancel.isCancelled ? .exits([]) : .failed("\(error)")) }
             }
         }
     }
