@@ -16,9 +16,10 @@ final class DriveSlotTests: XCTestCase {
     func testOffersWaitForAQuietStretch() {
         XCTAssertEqual(pick([.fasterRoute, .signal]), .init(card: .fasterRoute))
         XCTAssertEqual(pick([.fasterRoute, .signal], toTurn_m: 400), .init(card: .signal))
-        XCTAssertEqual(pick([.exitStops], toTurn_m: 800, speed_mps: 31), .init(), "a highway turn 26 s away")
-        XCTAssertEqual(pick([.exitStops], toTurn_m: 1000, speed_mps: 31), .init(card: .exitStops))
+        XCTAssertEqual(pick([.fasterRoute], toTurn_m: 800, speed_mps: 31), .init(), "a highway turn 26 s away")
+        XCTAssertEqual(pick([.fasterRoute], toTurn_m: 1000, speed_mps: 31), .init(card: .fasterRoute))
         XCTAssertEqual(pick([.fasterRoute, .warning]), .init(card: .warning), "an offer never stands beside a warning")
+        XCTAssertEqual(pick([.fasterRoute, .weather]), .init(card: .fasterRoute), "spoken and short-lived: the weather waits")
     }
 
     func testTheLookLineCoversTheLight() {

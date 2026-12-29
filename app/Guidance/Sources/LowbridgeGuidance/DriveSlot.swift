@@ -11,9 +11,8 @@ public enum DriveSlot {
         case coach        // coached: what to do with the car
         case slowDown     // speed camera, saved police spot, lower limit
         case warning      // curve, rail crossing, school zone, stop sign, hazard
-        case weather      // weather or sun glare ahead
-        case fasterRoute  // an offer: something to read and answer
-        case exitStops    // an offer: what is at the coming highway exits
+        case fasterRoute  // an offer: something to read and answer, and gone in seconds
+        case weather      // weather or sun glare ahead: it can wait for the offer to go
         case signal       // the next traffic light
         public static func < (a: Card, b: Card) -> Bool { a.rawValue < b.rawValue }
     }
@@ -33,7 +32,7 @@ public enum DriveSlot {
     public static func pick(_ wanted: Set<Card>, toTurn_m: Double, speed_mps: Double, lookUp: Bool, offRoute: Bool) -> Shown {
         guard !offRoute else { return Shown() }
         var may = wanted
-        if lookUp || toTurn_m <= max(offerClear_m, speed_mps * offerClear_s) { may.subtract([.fasterRoute, .exitStops]) }
+        if lookUp || toTurn_m <= max(offerClear_m, speed_mps * offerClear_s) { may.remove(.fasterRoute) }
         if lookUp { may.remove(.signal) }
         guard let card = may.min() else { return Shown() }
         let coachedOrLanes = card == .checks || card == .moveLanes || card == .coach

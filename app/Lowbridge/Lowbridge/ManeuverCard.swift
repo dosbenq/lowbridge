@@ -92,6 +92,7 @@ struct ManeuverCard: View {
         if let chip = warning?.chip, !vehicle { w.insert(chip.kind.isSlowDown ? .slowDown : chip.kind == .signals ? .signal : .warning) }
         if warning == nil && model.signalAhead != nil { w.insert(.signal) }
         if model.fasterRoute != nil { w.insert(.fasterRoute) }
+        if WeatherAhead.shared.driving(model) != nil { w.insert(.weather) }
         return w
     }
 
@@ -108,7 +109,9 @@ struct ManeuverCard: View {
         let shown = slot(ahead, warning: warning, vehicle: vehicle, lost: lost)
         if vehicle { RoadWarningSlot(model: model) }
         if let c = shown.card { card(c, warning: warning) }
-        if shown.line != nil, let w = warning {
+        if shown.line == .weather {
+            WeatherDriveLine(model: model)
+        } else if shown.line != nil, let w = warning {
             WarningRow(warning: w.chip, distance_m: w.selection.distance_m, country: model.country)
         }
     }
@@ -144,8 +147,8 @@ struct ManeuverCard: View {
             }
         case .fasterRoute:
             FasterRouteCard(model: model)
-        case .weather, .exitStops:
-            EmptyView()  // each feature puts its view here
+        case .weather:
+            WeatherDriveCard(model: model)
         }
     }
 
