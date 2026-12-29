@@ -73,7 +73,7 @@ struct OnboardingView: View {
              text: "Lowbridge plans routes that respect your vehicle's height, weight and limits. Maps, search and routing run from data stored on your iPhone, so they keep working without a signal.",
              button: "Next"),
         Page(symbol: "location", title: "Your location stays on this iPhone",
-             text: "Lowbridge uses your location to show where you are, start routes from there and follow guidance. It is never sent anywhere and never stored as a history. If you say no, search and route preview still work; you can change this in Settings at any time.",
+             text: "Lowbridge uses your location to show where you are, start routes from there and follow guidance. Your drives, with the line you drove, are saved on this iPhone unless you turn that off in Your drives. Your exact position is not sent anywhere; the weather forecast asks about places along your route, rounded to about 7 miles. If you say no, search and route preview still work; you can change this in Settings at any time.",
              button: "Continue"),
         Page(symbol: "exclamationmark.triangle", title: "Routes are best effort",
              text: "Map data and restrictions can be wrong or out of date. Always obey road signs and your own judgement, especially for height, weight and closures, and set your destination before you drive. Lowbridge is not for emergency use.",

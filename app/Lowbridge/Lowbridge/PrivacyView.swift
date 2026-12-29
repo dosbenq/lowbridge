@@ -7,7 +7,7 @@ struct PrivacyView: View {
     var body: some View {
         List {
             Section {
-                Text("Your location stays on this device. Lowbridge has no account, no analytics and no advertising.")
+                Text("Your exact location stays on this device. Lowbridge has no account, no analytics and no advertising.")
             }
             Section("Stored on this device") {
                 Text("Saved places (recents, home, work, favourites), where you parked (saved by itself when the car's audio disconnects near your destination, or when you tap to save it), your learned turns (counts of the turns you took at junctions, no positions or times), your vehicle and route settings, voice mute, the map look, and the maps and road data you download.")

@@ -879,7 +879,7 @@
 				);
 				INFOPLIST_KEY_CFBundleDisplayName = Lowbridge;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lowbridge uses your location to show where you are, start routes from there and give turn-by-turn guidance. Your location stays on this iPhone.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lowbridge uses your location to show where you are, start routes from there and give turn-by-turn guidance. Your drives are saved on this iPhone (you can turn that off), and your exact location is not sent anywhere.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone listens when you tap the microphone button, so you can say where you want to go. Your voice is turned into text on this iPhone and is never sent anywhere.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Speech recognition turns what you say into a trip, such as a destination and stops. It runs on this iPhone, not on a server.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;  /* manifest with the CarPlay scene: CarPlay-Info.plist */
@@ -914,7 +914,7 @@
 				);
 				INFOPLIST_KEY_CFBundleDisplayName = Lowbridge;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lowbridge uses your location to show where you are, start routes from there and give turn-by-turn guidance. Your location stays on this iPhone.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lowbridge uses your location to show where you are, start routes from there and give turn-by-turn guidance. Your drives are saved on this iPhone (you can turn that off), and your exact location is not sent anywhere.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone listens when you tap the microphone button, so you can say where you want to go. Your voice is turned into text on this iPhone and is never sent anywhere.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Speech recognition turns what you say into a trip, such as a destination and stops. It runs on this iPhone, not on a server.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;  /* manifest with the CarPlay scene: CarPlay-Info.plist */
