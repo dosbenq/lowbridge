@@ -7,6 +7,7 @@ import osmium
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python -I leaves the script folder off the path
 from nearest_place import nearest_place, scell
 from osm_relations import relations
+from search_features import GREEN, POI, POI_RANK, SAME_PLACE_M, TAG_KEYS, feature, relation_wanted, site_box
 
 src, out = sys.argv[1], sys.argv[2]
 region = sys.argv[3] if len(sys.argv) > 3 else os.path.basename(src).split("-latest")[0].split(".")[0]
@@ -16,11 +17,6 @@ PLACE_RANK = {"city": 90, "town": 70, "suburb": 50, "village": 50, "neighbourhoo
               "hamlet": 30, "locality": 15, "island": 20, "square": 15}
 HIGHWAY_RANK = {"motorway": 55, "trunk": 55, "primary": 50, "secondary": 45, "tertiary": 40, "residential": 30,
                 "unclassified": 30, "living_street": 25}
-POI = ("amenity", "shop", "tourism", "leisure", "office", "healthcare", "craft")
-POI_RANK = {"amenity": 30, "tourism": 35, "healthcare": 30, "shop": 25, "leisure": 25, "office": 20, "craft": 15}
-# Features that are places to drive to without any key above: (key, values) -> rank.
-OTHER_POI = {("aeroway", "aerodrome"): 40, ("boundary", "national_park"): 40}
-NOTABLE_RANK = 55     # a place with its own Wikidata or Wikipedia entry: above the other places that share its words
 
 # LB-062: stop categories and brands. Unnamed POIs of these kinds are still useful stops, so they get a
 # fallback name (brand, then operator, then this label). Raw tags go to the poi_tag side table.
@@ -29,16 +25,6 @@ NOTABLE_RANK = 55     # a place with its own Wikidata or Wikipedia entry: above 
 FALLBACK_NAME = {"fuel": "Gas station", "charging_station": "EV charging station", "toilets": "Restroom", "atm": "ATM",
                  "parking": "Parking"}
 NOT_PUBLIC = ("private", "no", "customers", "permit", "delivery")
-TAG_KEYS = ("amenity", "shop", "cuisine", "brand", "brand:wikidata", "tourism")
-def feature(t):
-    """(detail, rank) for tags that make a place, or None."""
-    found = next(((f"{k}={t[k]}", POI_RANK[k]) for k in POI if k in t), None)
-    found = found or next(((f"{k}={v}", r) for (k, v), r in OTHER_POI.items() if t.get(k) == v), None)
-    if found and ("wikidata" in t or "wikipedia" in t):
-        return found[0], max(found[1], NOTABLE_RANK)
-    return found
-def relation_wanted(t):   # a named place; boundaries of towns and roads drawn as relations are not places here
-    return "name" in t and "place" not in t and "highway" not in t and feature(t) is not None
 def words(s): return re.findall(r"[^\W_]+", unicodedata.normalize("NFKD", s.casefold()).encode("ascii", "ignore").decode())
 
 addr_rows, place_rows, poi_rows, streets = [], [], [], []   # tuples; context filled after parse
@@ -76,13 +62,10 @@ class H(osmium.SimpleHandler):
         if n.tags and n.location.valid(): self.handle(n, "n", n.location.lat, n.location.lon)
     def way(self, w):
         if not w.tags: return
+        if box := site_box(w): return self.handle(w, "w", (box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
         try: loc = w.nodes[len(w.nodes) // 2].location
         except Exception: return
         if loc.valid(): self.handle(w, "w", loc.lat, loc.lon)
-
-# The same ground under different tags: a park's relation and its label node are often tagged differently.
-GREEN = ("leisure=park", "leisure=nature_reserve", "boundary=national_park")
-SAME_PLACE_M = 500
 
 def list_once(rows, extents):
     """A relation is often the grounds around a building, or the outline of a place that also has a label node. When a node or way

@@ -145,6 +145,12 @@ The same v1.4 file, cut into web map tiles, so a phone fetches only the area a q
 - `meta` adds `states` (region ids with rows in the shard, most rows first) and `shard_zoom`, `shard_x`, `shard_y`. `region` is the first state.
 - A version never changes once published. A reader checks both hashes, and rejects another `format_major`.
 
+**Adding what a newer builder lists** to a published set (`scripts/ww/patch_search.py`; the commands are at the top of the file): the
+places are read from a planet extract and Overture, compared with every row of the set, and only the shards that gain or lose a row are
+rewritten. An Overture row of the same name as an added place is dropped (within 150 m, or 400 m for a name that is not a chain's, or
+anywhere inside the ground the place covers, or 3 km for an airport). New ids follow the set's largest. A rewritten shard's `meta` and
+the manifest have `patched_from`; the manifest's `patch` holds the counts.
+
 **The bundled place list** (`us-places.sqlite` in the package, made by `scripts/ww/build_gazetteer.py` from the same data):
 
 ```sql
@@ -382,13 +388,16 @@ Numbers and ids in the example are illustrative.
 Large places are often one OpenStreetMap relation: a museum, a stadium, a campus, a big park. `scripts/build_search_index.py` reads
 them (`scripts/osm_relations.py`: the label node, else the middle of the largest outer way), as `osm_type` `r`. It also indexes
 airports (`aeroway=aerodrome`) and national parks (`boundary=national_park`), and gives a POI with its own `wikidata` or `wikipedia`
-tag `rank` 55 or more.
+tag `rank` 55 or more, unless it is one branch of a chain (it has a `brand`), which would put it before nearer branches. An airport
+or national park drawn as a way has its point in the middle of its ground. An airfield with no IATA, ICAO or three-character FAA
+code is not raised, and is left out when it is private.
 
 A place is listed once. When a node or way of the same name and kind of thing lies inside a relation or within 500 m of its point
 (a museum's grounds around its building, a preserve's outline and its label node), that row stays, with the higher `rank` of the two,
 and the relation is left out; so is a second relation of the same place. Park, nature reserve and national park count as one kind.
 
-The published set `us-20261217-v1` was built before this and has none of them.
+The set `us-20261217-v1` was built before this and has none of them; `us-20261229-v1` is that set with them added
+(`scripts/ww/patch_search.py`, below).
 
 ## Well-known places (`landmarks.tsv`)
 
