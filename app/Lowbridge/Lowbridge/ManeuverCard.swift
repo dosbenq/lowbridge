@@ -131,6 +131,7 @@ struct ManeuverCard: View {
         let unit = parts.count > 1 ? " " + parts[1] : ""
         return (Text(parts.first.map(String.init) ?? "").font(Theme.Text.turnDistance) + Text(unit).font(Theme.Text.turnUnit))
             .lineLimit(1).minimumScaleFactor(0.6)
+            .fixedSize(horizontal: false, vertical: true)  // a tall card under the header must not shrink the distance
     }
 
     /// "Turn right onto" small, the road's shields and "West Main Street" large. An instruction that does not name the road keeps its own words,
@@ -208,9 +209,9 @@ struct ManeuverCard: View {
         return HStack(spacing: 8) {
             Text("Then").fontWeight(.bold)
             Image(systemName: n.symbol).frame(width: 24)
-            Text(t.words).lineLimit(1).minimumScaleFactor(0.7)
-            Spacer(minLength: 6)
-            Text(gap).monospacedDigit().lineLimit(1).fixedSize().opacity(0.85)
+            Text(t.words).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
+            Spacer(minLength: 0)
+            Text(gap).font(Theme.Text.thenGap).monospacedDigit().lineLimit(1).fixedSize().opacity(0.85)
         }
         .font(Theme.Text.cue).foregroundStyle(.white)
         .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 38)
@@ -349,6 +350,8 @@ extension Theme.Text {
     static let turnDistance = Font.system(size: 46, weight: .bold).monospacedDigit()
     static let turnUnit = Font.system(size: 28, weight: .semibold)
     static let turnRoad = Font.system(size: 25, weight: .semibold)
+    /// How much later the "Then" turn comes: smaller, so that the turn's own words keep their size.
+    static let thenGap = Font.system(size: 14, weight: .medium)
     /// "Right turn lane", and the "Look for" line.
     static let laneWords = Font.system(size: 20, weight: .semibold)
     static let look = Font.system(size: 17, weight: .medium)
