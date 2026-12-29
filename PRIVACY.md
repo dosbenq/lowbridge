@@ -1,6 +1,6 @@
 # Lowbridge privacy
 
-Short version: your location stays on your device. Lowbridge has no accounts, no analytics, no advertising and no crash reporting. Maps, search and routing run from data stored on the device (downloaded regions, or pieces kept after they were first fetched), so the app works with no connection where it has the data.
+Short version: your exact location stays on your device; the weather forecast asks about rounded places along your route ("Outbound network calls", item 4). Lowbridge has no accounts, no analytics, no advertising and no crash reporting. Maps, search and routing run from data stored on the device (downloaded regions, or pieces kept after they were first fetched), so the app works with no connection where it has the data.
 
 This describes the app as built today. If a later version changes any of it, this file changes in the same pull request.
 
@@ -18,7 +18,7 @@ This describes the app as built today. If a later version changes any of it, thi
 | TomTom API key, only if you enter one (Settings > Live traffic) | the iOS Keychain, this device only | Never synced or included in another device's backup; "Remove key" deletes it. |
 | Map style and credits, fonts, symbols | inside the app, plus a generated style file in `Caches` | Local files only. |
 
-Your position comes from iOS Location Services while the app is in use. It is used on the device to show you on the map, start routes and follow guidance. The position itself is never written to disk by the app and never sent anywhere, except into a motion recording that you start yourself, the one parking spot you save (with "Remember where I parked" or "Walk to") and the police spots you save (all in the table above), which stays on the device unless you share it. While you follow a route, the app also notes which road you took at each junction and keeps only a count per junction (the driving history in the table above), so it can predict your usual turns; it holds no coordinates, times or trips. Routes and searches are computed on the device, so what you type and where you drive are not sent to anyone; only the map area a missing piece of data belongs to is ("Outbound network calls", item 1).
+Your position comes from iOS Location Services while the app is in use. It is used on the device to show you on the map, start routes and follow guidance. The position itself is never written to disk by the app and never sent anywhere, except rounded to about 7 miles for the weather forecast ("Outbound network calls", item 4), into a motion recording that you start yourself, the one parking spot you save (with "Remember where I parked" or "Walk to") and the police spots you save (all in the table above), which stays on the device unless you share it. While you follow a route, the app also notes which road you took at each junction and keeps only a count per junction (the driving history in the table above), so it can predict your usual turns; it holds no coordinates, times or trips. Routes and searches are computed on the device, so what you type is not sent to anyone. What leaves about where you drive is the map area a missing piece of data belongs to ("Outbound network calls", item 1) and, for the weather, rounded places along the route (item 4).
 
 ## Voice trip planner (microphone and speech recognition)
 
@@ -34,21 +34,22 @@ The app has no crash-reporting or analytics library. Apple shows the developer c
 
 ## What is never collected
 
-- No location history, search history, route history or driving history leaves the device.
+- No location history, search history or driving history leaves the device, and no route: only the rounded places along it that the weather forecast is asked about (item 4).
 - No account, email, phone number, device identifier or advertising identifier.
 - No analytics, telemetry or crash reporting libraries.
 - No third-party SDK that makes its own network calls. The map renderer reads local files only.
 
 ## Outbound network calls
 
-Nothing below carries an account, a device or advertising identifier, your position, your destination, or what you searched for. Search text is matched on the device.
+Nothing below carries an account, a device or advertising identifier, your exact position or destination, or what you searched for. Search text is matched on the device.
 
 1. **Map, road-graph and search data from our own host (a Cloudflare R2 bucket).** The app first uses what is already on the device (downloaded regions, then pieces it kept from earlier) and only then asks for the missing piece: map tiles for the part of the map on screen, road-graph cells for the area a route needs, and search index shards for the area searched. Walking data for an area is asked for the same way when you plan a walk there, and when the app lists street parking near a destination. The request is an ordinary web request for a file name that encodes a map area (a tile or cell number, or a shard name), so the host can see that area and, as any web server does, your IP address and the app's user agent. We do not build user profiles from it, and the files are public. The pieces kept from earlier live in a cache with a size limit you can change, with a Clear button (About, Map cache). With no connection the app uses what is stored.
 2. **Region downloads.** If you enter a region manifest URL under Settings > Regions, the app fetches that manifest when you open the Regions screen or pull to refresh, and downloads the region files it lists when you tap Download. There is no manifest URL by default. These requests contain no location, only what any web request carries (your IP address and the app's user agent), so the server you point it at can see that. Plain `http` is allowed only for local-network addresses (for development); everything else must be `https`.
 3. **Live traffic (off without a key).** Only if you save your own TomTom API key under Settings > Live traffic (none by default) and leave "Use live traffic" on. When you ask for a route, the app requests TomTom traffic flow tiles (zoom 12 map squares, about 8 km across) covering the first 40 minutes of that route, at most 40 per route; a reroute reuses them. Each request carries the tile's coordinates and your key (in a header), not your position, destination or any identifier; TomTom sees your IP address and which map squares you asked for. The tiles are kept in memory only, for no longer than TomTom's Cache-Control allows (about a minute), matched to the road graph on the device and dropped; nothing from TomTom is written to disk or kept as history. The key is stored in this device's Keychain (not synced, not in other devices' backups); "Remove key" deletes it. With no key, live traffic off or no connection, routes use typical speeds and nothing is sent. TomTom's own privacy terms apply to those requests. The app does not ship a TomTom key.
-4. **Links you tap.** The credit links in About and the map's credits open OpenStreetMap, Overture Maps, Protomaps, TomTom and this policy in Safari. Nothing is sent until you tap, and then Safari's own rules apply.
+4. **Weather along the route (on unless you turn it off, Settings > Weather ahead).** When a route is on screen, and every few minutes while you follow one, the app asks the US National Weather Service (`api.weather.gov`) for the forecast and any warnings at up to 16 places along the route within the next 12 hours of driving, including near its start and end. Each place is rounded to a tenth of a degree (about 7 miles) before it is sent; the request carries the app's name and nothing about you. The service sees those rounded places, which together trace the route roughly, and your IP address. Answers are kept in memory only. With the setting off nothing is sent. The low-sun warning is worked out on the device from the time and place, and sends nothing. The weather service's own privacy terms apply.
+5. **Links you tap.** The credit links in About and the map's credits open OpenStreetMap, Overture Maps, Protomaps, TomTom and this policy in Safari. Nothing is sent until you tap, and then Safari's own rules apply.
 
-The audit that checks this list against the code is in `results/m6/LB-056.md`; it predates items 1 and 3, and re-running it against the current code is a follow-up.
+The audit that checks this list against the code is in `results/m6/LB-056.md`; it predates items 1, 3 and 4, and re-running it against the current code is a follow-up.
 
 ## App Store privacy answers
 

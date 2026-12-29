@@ -390,6 +390,7 @@ struct SettingsView: View {
                     LabeledContent("Data version", value: DataVersion.line)  // NAV-8: what a tester has
                 }
                 LiveTrafficSection()  // LB-199: TomTom key (Keychain) and the live traffic toggle
+                WeatherAheadSection()
                 Section("Privacy and history") {
                     NavigationLink("What is stored and sent") { PrivacyView() }
                     Text("Recent, home, work and favourite destinations, where you parked, and the turns you take (to predict your usual way) are kept only on this device.")
