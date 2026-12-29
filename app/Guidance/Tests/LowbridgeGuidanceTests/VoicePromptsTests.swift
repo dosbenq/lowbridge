@@ -492,4 +492,23 @@ final class VoiceDriveAuditTests: XCTestCase {
         let next = man("turn", "At the end of the road, turn left onto Chapel Hill Road", dist: 400, secs: 36)
         XCTAssertEqual(VoicePrompt.chained(first, next: next, legSpeed: 11), "Turn right onto Vineyard Street, then turn left onto Chapel Hill Road")
     }
+
+    func testALetterBehindAPikeIsADirection() {
+        XCTAssertEqual(VoicePrompt.speakable("Take the Mass Pike W ramp"), "Take the Mass Pike W ramp")  // no end of a name: left alone
+        XCTAssertEqual(VoicePrompt.speakable("Merge onto Mass Pike W"), "Merge onto Mass Pike west")
+        XCTAssertEqual(VoicePrompt.speakable("Take the exit for US-90 Business E toward Lafayette"), "Take the exit for U S 90 Business east toward Lafayette")
+        XCTAssertEqual(VoicePrompt.speakable("Turn left onto County Highway E"), "Turn left onto County Highway E")  // Wisconsin names its roads by letter
+    }
+
+    /// Beginner only: one thing at a time, and a sign is read out once.
+    func testPlainPromptsForANewDriver() {
+        func plain(_ s: String, _ again: Bool = false) -> String { VoicePrompt.plain(s, again: again) }
+        let exit = "In 1 mile, take exit 67 for State Route 482 east toward Universal Boulevard"
+        XCTAssertEqual(plain(exit), exit)
+        XCTAssertEqual(plain(exit, true), "In 1 mile, take exit 67")
+        XCTAssertEqual(plain("In half a mile, take the exit for I 59 south toward New Orleans", true), "In half a mile, take the exit for I 59 south")  // no number: the road is all there is to go by
+        XCTAssertEqual(plain("In 800 feet, turn right onto Elm Street, then use the left 2 lanes to turn left onto Main Street"), "In 800 feet, turn right onto Elm Street, then turn left")
+        XCTAssertEqual(plain("Continue on Elm Street for 2.5 miles, then at the end of the road, turn right onto Main Street"), "Continue on Elm Street for 2 and a half miles, then at the end of the road, turn right")
+        XCTAssertEqual(plain("Turn left onto Main Street"), "Turn left onto Main Street")
+    }
 }

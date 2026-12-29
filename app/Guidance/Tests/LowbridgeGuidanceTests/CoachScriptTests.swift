@@ -23,29 +23,42 @@ final class CoachScriptTests: XCTestCase {
         return out
     }
 
+    /// Everything "get ready" can say at `m`, near and far, with and without a name and a turn that follows.
+    func readyLines(_ m: DriveMoment) -> [String] {
+        var named = m; named.onto = "Painters Mill Road"; named.sign = "for I 40 east"; named.lightBefore = true
+        return [m, named].flatMap { m in [nil, 30, 90, 800].flatMap { d in [nil, "turn left again"].flatMap { then in [false, true].flatMap { CoachScript.lines(for: m, d: d, name: true, then: then, brief: $0) } } } }
+    }
+
     /// The app never tells a driver that it is safe, clear or their turn to go: only what to do with the car and where to look.
     func testNoLineOrCardSaysItIsSafeToGo() {
-        var lines = Set([CoachScript.firstLight, CoachScript.missed] + [-3, -1, 1, 2].map(CoachScript.laneMove))
+        var lines = Set([CoachScript.firstLight, CoachScript.missed, CoachScript.rampSpeed, CoachScript.pullOver] + [-3, -1, 1, 2].map(CoachScript.laneMove))
         func add(_ c: CoachCard?) {
             switch c { case .act(_, let t, let n), .notice(_, let t, let n): lines.formUnion([t, n]); case .checks(let cs, _): lines.formUnion(cs.map(\.label)); case nil: break }
         }
         for m in all {
             let s = CoachScript(m)
-            lines.formUnion([s.ready?.line, s.standing?.line, s.order].compactMap { $0 } + s.look.map(\.words))
+            lines.formUnion([s.ready?.line, s.standing?.line, s.order].compactMap { $0 } + (s.look + (s.standing?.checks ?? [])).flatMap { [$0.words, $0.brief.words] } + readyLines(m))
             add(s.ready?.card); add(s.standing?.card); add(.checks(s.look, s.picture))
         }
         XCTAssertGreaterThan(lines.count, 60)
         for l in lines {
             for bad in ["safe", "clear", "you can go", "go now", "go ahead", "your turn", "all good"] { XCTAssertFalse(l.lowercased().contains(bad), l) }
-            XCTAssertLessThanOrEqual(l.split(separator: " ").count, 16, l)  // 6 seconds of speech; only the lines for a standing car come near it
+            XCTAssertLessThanOrEqual(l.split(separator: " ").count, 18, l)  // 7 seconds of speech; only a turn with its street comes near it, and only where there is time
         }
     }
 
     func testLinesSaidWhileMovingAreShortAndEveryCheckHasFewWords() {
         for m in all {
             let s = CoachScript(m)
-            XCTAssertLessThanOrEqual((s.look.map(\.words).joined(separator: " ")).split(separator: " ").count, 9)
-            XCTAssertLessThanOrEqual((s.ready?.line ?? "").split(separator: " ").count, 10, s.ready?.line ?? "")
+            XCTAssertLessThanOrEqual((s.look.map(\.words).joined(separator: " ")).split(separator: " ").count, 10)
+            for c in s.look { XCTAssertLessThanOrEqual(c.brief.words.count, c.words.count) }
+            let all = readyLines(m)
+            XCTAssertLessThanOrEqual((s.ready?.line ?? "").split(separator: " ").count, 12, s.ready?.line ?? "")
+            XCTAssertEqual(all.isEmpty, s.ready?.line == nil)
+            for d in [nil, 90.0] {  // best first, and each one after it shorter
+                let n = CoachScript.lines(for: m, d: d, name: true, then: "turn left").map { $0.split(separator: " ").count }
+                XCTAssertEqual(n, n.sorted(by: >)); XCTAssertEqual(Set(n).count, n.count)
+            }
             for c in s.look { XCTAssertLessThanOrEqual(c.label.split(separator: " ").count, 5, c.label) }
             XCTAssertLessThanOrEqual(s.look.count, 2)  // two checks: what fits in five seconds
             if !s.look.isEmpty, s.look.count > 1 { XCTAssertEqual(s.picture.steps, 2, "\(s.picture)") }
@@ -53,40 +66,95 @@ final class CoachScriptTests: XCTestCase {
         XCTAssertEqual(CoachPicture.stopLook.steps, CoachScript.stopLook.count)
     }
 
-    func testTheWordsOfTheApprovedScript() {
-        func ready(_ m: DriveMoment) -> String? { CoachScript(m).ready?.line }
-        func look(_ m: DriveMoment) -> String { CoachScript(m).look.map(\.words).joined(separator: " ") }
-        XCTAssertEqual(ready(moment(.turn, .right, .light)), "Turn right at the light. Signal, and slow down.")
-        XCTAssertEqual(look(moment(.turn, .right, .light)), "People first. Then cars from the left.")
+    private func ready(_ m: DriveMoment, d: Double? = nil, name: Bool = false, then: String? = nil) -> String? { CoachScript.lines(for: m, d: d, name: name, then: then).first }
+    private func look(_ m: DriveMoment) -> String { CoachScript(m).look.map(\.words).joined(separator: " ") }
+
+    func testTheWords() {
+        XCTAssertEqual(ready(moment(.turn, .right, .light)), "At the light, turn right. Signal, and slow down.")
+        XCTAssertEqual(look(moment(.turn, .right, .light)), "Watch for people crossing, then cars from the left.")
         XCTAssertEqual(CoachScript(moment(.turn, .right, .light)).standing?.line, "If it's red, look for a No Turn on Red sign. Not sure? Wait for green.")
-        XCTAssertEqual(look(moment(.turn, .left, .light)), "Oncoming cars first. Then people.")
-        XCTAssertEqual(CoachScript(moment(.turn, .left, .light)).standing?.line, "On a plain green light, oncoming cars still go first.")
+        XCTAssertEqual(look(moment(.turn, .left, .light)), "Watch for oncoming cars, then people crossing.")
+        XCTAssertEqual(CoachScript(moment(.turn, .left, .light)).standing?.line, "On a green light with no arrow, oncoming cars go first.")
         XCTAssertNil(CoachScript(moment(.turn, .right)).standing)
         XCTAssertEqual(ready(moment(.stop, .both, .allWay)), "All-way stop ahead. Slow down.")
-        XCTAssertEqual(look(moment(.stop, .both, .allWay)), "Stop fully. First to stop goes first.")
-        XCTAssertEqual(CoachScript(moment(.stop, .both, .allWay)).standing?.line, "Look left. Right. And left again.")
-        XCTAssertEqual(look(moment(.turn, .left, .stop)), "Stop fully. Look left, right, and left again.")  // the sign's order, whichever way the car goes on
+        XCTAssertEqual(look(moment(.stop, .both, .allWay)), "Stop fully. Whoever stopped first goes first.")
+        XCTAssertEqual(CoachScript(moment(.stop, .both, .allWay)).standing?.line, "Look left, then right, then left again.")
+        XCTAssertEqual(look(moment(.turn, .left, .stop)), "Stop fully, then look left, right, and left again.")  // the sign's order, whichever way the car goes on
         XCTAssertEqual(ready(moment(.exit, .right)), "Your exit is next. Signal right.")
         var exit = moment(.exit, .right); exit.exitNumber = "33A-B"  // the number is what the signs show
         XCTAssertEqual(ready(exit), "Exit 33 A through B is next. Signal right.")
         XCTAssertEqual(CoachScript(exit).ready?.card, .act(.signalRight, title: "Signal right", note: "Exit 33A-B is next"))
-        XCTAssertEqual(look(moment(.exit, .right)), "Mirror. Then over your shoulder.")
-        XCTAssertEqual(ready(moment(.merge)), "Merging soon. Signal, and match their speed.")
-        XCTAssertEqual(look(moment(.rail)), "Look both ways. Never stop on the tracks.")
-        XCTAssertEqual(CoachScript.laneMove(1), "Move one lane right."); XCTAssertEqual(CoachScript.laneMove(-2), "Move two lanes left.")
+        XCTAssertEqual(look(moment(.exit, .right)), "Check your mirror, then look over your right shoulder.")
+        XCTAssertEqual(ready(moment(.merge)), "You'll merge soon. Signal left, and match the speed of traffic.")
+        XCTAssertEqual(look(moment(.rail)), "Look both ways, and never stop on the tracks.")
+        XCTAssertEqual(CoachScript.laneMove(1), "Get ready to move one lane right. Signal first.")  // the mirror comes before the move
+        XCTAssertEqual(CoachScript.laneMove(-2), "Get ready to move two lanes left. Signal first.")
         XCTAssertNil(CoachScript(moment(.bump)).ready?.line)  // a sound and a picture only
     }
 
     func testVariants() {
         var m = moment(.turn, .left, .light); m.endOfRoad = true
-        XCTAssertEqual(CoachScript(m).look.map(\.words), ["Cars both ways.", "Then people."])  // at a T nobody is oncoming
+        XCTAssertEqual(look(m), "Look both ways for cars, then for people crossing.")  // at a T nobody is oncoming
         XCTAssertNil(CoachScript(m).standing)
         m = moment(.turn, .right, .light); m.inNYC = true
         XCTAssertEqual(CoachScript(m).standing?.line, "New York City has no right on red. Wait for green.")
         m = moment(.turn, .right); m.slight = true
-        XCTAssertEqual(CoachScript(m).ready?.line, "Bear right. Signal, and slow down.")
+        XCTAssertEqual(ready(m), "Bear right. Signal, and slow down.")
         m = moment(.roundabout); m.roundaboutExit = 2
-        XCTAssertEqual(CoachScript(m).ready?.line, "Roundabout. Slow down. Take the second exit.")
+        XCTAssertEqual(ready(m), "At the roundabout, take the second exit. Slow down.")
+        let straight = moment(.ramp)  // most ramps: nothing to signal
+        XCTAssertEqual(ready(straight), "Take the ramp ahead."); XCTAssertEqual(CoachScript(straight).ready?.card, .act(.ahead, title: "Take the ramp", note: "Straight ahead"))
+        XCTAssertEqual(ready(moment(.ramp, .right)), "Take the ramp on the right.")
+    }
+
+    /// The place comes first, so that nobody turns at the first opening after "turn right". What the driver can see is better than a distance.
+    func testThePlaceComesFirst() {
+        var m = moment(.turn, .right); m.onto = "Painters Mill Road"
+        XCTAssertEqual(CoachScript.lines(for: m, d: 92, name: true), ["In 300 feet, turn right onto Painters Mill Road. Signal, and slow down.", "In 300 feet, turn right. Signal, and slow down.", "Turn right. Signal, and slow down."])
+        XCTAssertEqual(ready(m, d: 30), "Just ahead, turn right. Signal, and slow down.")
+        XCTAssertEqual(CoachScript.lines(for: m, d: 92, metric: true).first, "In \(MetricSpeech.distance(92)), turn right. Signal, and slow down.")
+        m.endOfRoad = true
+        XCTAssertEqual(ready(m, d: 92), "At the end of the road, turn right. Signal, and slow down.")
+        for (c, place) in [(DriveMoment.Control.light, "At the light"), (.stop, "At the stop sign"), (.allWay, "At the stop sign"), (.yield, "At the yield sign")] {
+            m.control = c
+            XCTAssertEqual(ready(m, d: 92), "\(place), turn right. Signal, and slow down.")
+        }
+        // another light comes first: "at the light" would be taken for that one, so the distance and the street tell which it is
+        m.control = .light; m.endOfRoad = false; m.lightBefore = true
+        XCTAssertEqual(ready(m, d: 92), "In 300 feet, turn right onto Painters Mill Road. Signal, and slow down.")
+    }
+
+    func testTheNextTurnIsToldWithThisOneWhenItComesAtOnce() {
+        let again = CoachScript.then(moment(.turn, .left, at: 1080, step: 2), after: moment(.turn, .left))
+        XCTAssertEqual(again, "turn left again")
+        XCTAssertEqual(CoachScript.then(moment(.turn, .right, at: 1080, step: 2), after: moment(.turn, .left)), "turn right")
+        XCTAssertNil(CoachScript.then(moment(.rail, at: 1080, step: nil), after: moment(.turn, .left)))
+        XCTAssertEqual(ready(moment(.turn, .left), d: 92, name: true, then: again), "In 300 feet, turn left, then turn left again. Signal, and slow down.")
+        var exit = moment(.exit, .right); exit.exitNumber = "12"
+        XCTAssertEqual(ready(exit, then: "keep left"), "Exit 12 is next. Signal right. Then keep left.")
+    }
+
+    func testSignsAreNamedInWordsThatAreShortEnough() {
+        var m = moment(.exit, .right); m.sign = "for I 59 south"
+        XCTAssertEqual(CoachScript.lines(for: m, name: true), ["Your exit is next, for I 59 south. Signal right.", "Your exit is next. Signal right."])
+        m.exitNumber = "12"
+        XCTAssertEqual(CoachScript.lines(for: m, name: true), ["Exit 12 is next. Signal right."])  // the number is on the sign too
+        m = moment(.split, .left); m.sign = "for I 5 south"
+        XCTAssertEqual(ready(m, name: true), "The road splits ahead. Keep left for I 5 south.")
+        XCTAssertEqual(ready(m), "The road splits ahead. Keep left.")
+    }
+
+    /// Names as the recorded routes have them: spoken words, and never a whole sign.
+    func testNamesOnRecordedRoutes() throws {
+        var streets = 0
+        for name in ["chapelhill-greensboro", "durham-raleigh", "raleigh-cary"] {
+            let r = try recordedRoute(name)
+            for m in DriveMoment.all(maneuvers: r.maneuvers, warnings: RoadWarnings.all(route: r, vehicle: nil, cameras: true)) {
+                for n in [m.onto, m.sign] { XCTAssertFalse(n.contains(" / "), n); XCTAssertFalse(n.contains(" then "), n); XCTAssertLessThanOrEqual(n.split(separator: " ").count, 10, n) }
+                if m.kind == .turn, !m.onto.isEmpty { streets += 1; XCTAssertTrue(r.maneuvers[m.step!].instruction.contains(" onto ")) }
+            }
+        }
+        XCTAssertGreaterThan(streets, 5)
     }
 
     /// The sound comes from the side to check: a mirror check on the side the car moves to, a merge on the left.
@@ -98,7 +166,7 @@ final class CoachScriptTests: XCTestCase {
         XCTAssertEqual(CoachScript(moment(.merge, .left)), CoachScript(moment(.merge)))
         let fromLeft = CoachScript(moment(.merge, .right))  // a ramp that joins from the left: the road is on the right
         XCTAssertEqual(fromLeft.look.map(\.side), [.right, .right]); XCTAssertEqual(fromLeft.picture, .shoulderRight)
-        XCTAssertEqual(fromLeft.ready?.line, "Merging soon. Signal right, and match their speed.")
+        XCTAssertEqual(fromLeft.ready?.line, "You'll merge soon. Signal right, and match the speed of traffic.")
         XCTAssertEqual(fromLeft.ready?.card, .act(.signalRight, title: "Signal right", note: "Match their speed"))
         XCTAssertEqual(CoachScript(moment(.rail)).look.first?.side, .both)
     }

@@ -50,6 +50,7 @@ final class VoiceGuide: NSObject, AVSpeechSynthesizerDelegate {
         atKnownTurn = known.contains(VoicePrompt.spokenStep(maneuvers, from: step))
         guard let c = coaching else { if let p = plan { speak(p.text, audible: p.audible, d: d) }; return }
         let now = Date().timeIntervalSinceReferenceDate, said = VoicePrompt.spokenStep(maneuvers, from: step)
+        coach.metric = prompter.metric
         coach.follow(route: route, now: now, moments: c.moments())
         let out = coach.update(traveled_m: c.traveled_m, speed_mps: c.speed_mps, now: now, speaking: synth.isSpeaking || player.sounding, plan: plan, planStep: said,
                                arrival: maneuvers[said].type.hasPrefix("arrive"), step: step, offset_m: c.offset_m, lanesToMove: c.lanesToMove)

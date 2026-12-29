@@ -1,6 +1,6 @@
 # New-driver coaching: cue script
 
-Status: the sounds, lines and picture cards below were approved on 2026-12-25. They are in `CoachScript.swift` (what) and `MomentCoach.swift` (when), in `app/Guidance`.
+Status: the sounds and picture cards were approved on 2026-12-25. The spoken lines were rewritten on 2026-12-29, when better spoken directions were asked for. They are in `CoachScript.swift` (what) and `MomentCoach.swift` (when), in `app/Guidance`.
 
 **Not for public release as written.** The state rules below were read from page summaries, not the full laws. Before any public release every rule, card and voice line needs a full re-read of the law of each state it is used in, by a person. Until then the cues use only wording that tells the driver to wait or check when unsure.
 
@@ -12,7 +12,7 @@ Status: the sounds, lines and picture cards below were approved on 2026-12-25. T
 ## Rules for every cue
 1. The app never says it is safe, clear or okay to go. It says what to do with the car or where to look, and leaves the decision with the driver.
 2. Nothing is said in the turn itself. A line that finds no room is dropped, never said late. "Where to look" goes ahead of anything else.
-3. A line said while moving is 10 words or fewer. A card is one picture and a few words, not a paragraph.
+3. A "where to look" line is 10 words or fewer. "Get ready" has a long form with the street's name and shorter ones: the longest that ends before "look" is due is said. A card is one picture and a few words, not a paragraph.
 4. When the map doesn't know something (a no-turn-on-red sign, a green arrow, an all-way stop), the line says what to look for and what to check, then the general rule. It never guesses.
 5. Where we haven't checked a state, use the wording that is right everywhere. State wording only for the states in the table at the bottom.
 6. Detail goes on the rule card or in the "before" summary, not in the voice line.
@@ -27,33 +27,46 @@ Status: the sounds, lines and picture cards below were approved on 2026-12-25. T
 
 The speaker button goes from voice and sounds, to sounds only, to off. The cards show in all three. Proficient keeps its two states. `Artwork/coach/sounds.py` makes the sounds and `pictures.mjs` the pictures.
 
+## How a line is worded (Beginner)
+The words are those of a driving instructor sitting beside the driver: whole, calm sentences, and one thing at a time.
+1. **The place first, then what to do there.** "At the light, turn right", not "Turn right at the light": a new driver may turn at the first opening after "turn right" ([smartdriving.co.uk on directions for learners](https://smartdriving.co.uk/sd-i-course/ADI_Part-Three_2019/1.Core_Skills/unit_2_route_directions/step_2.html); British examiners word it the same way, "At the end of the road, turn left", [DT1](https://www.gov.uk/guidance/guidance-for-driving-examiners-carrying-out-driving-tests-dt1/14-test-wordings)).
+2. **What the driver can see is better than a distance:** the light, the stop sign, the end of the road, the roundabout. Without one, "In 300 feet", and under 45 m "Just ahead". "At the light" is not said when another light stands 40 to 260 m before this one, because the driver could take that one for it: then it is the distance and the street. The app never counts lights.
+3. **The street is named at the turn,** unless a prompt named it in the last 30 seconds.
+4. **Two turns within 100 m are told together,** before the first: "turn left, then turn left again" (250 m after an exit, merge or split). [FHWA](https://www.fhwa.dot.gov/publications/research/safety/98057/ch05.cfm) asks for this when they are under 10 seconds apart.
+5. **A sign is read out once.** "In 2 miles, take exit 67 for State Route 536 east toward EPCOT and Disney Springs", then "In 1 mile, take exit 67". Lanes and streets behind ", then" are left for that turn's own prompt.
+6. **A lesson gets shorter.** Each line is said whole three times on a drive, then in a short form: "Check your mirror, then look over your right shoulder." becomes "Mirror, then right shoulder." The short form is also used where the whole one would not end in time.
+7. A lane move is announced as "Get ready to move", because the mirror comes before the move.
+8. Slowing down for an exit is said on the ramp, to a car that is still above 35 mph, never on the highway. The map does not have the ramp's speed, so the line tells the driver to look for the sign.
+
 ## When (Beginner)
-1. **Get ready**, about 9 seconds before (exits, merges and splits 14): what to do with the car. It takes the place of the last turn prompt. The route line turns amber from here to the place to slow down for, except on a highway.
-2. **Look**, about 5 seconds before (7): where to look, in order. If there was no room for "get ready", this line starts with the turn: "Turn right. People first. ..."
+1. **Get ready**, about 9 seconds before (exits, merges and splits 14), and sooner for a longer line: where, and what to do with the car. It takes the place of the last turn prompt. The route line turns amber from here to the place to slow down for, except on a highway.
+2. **Look**, about 5 seconds before (7): where to look, in order. If there was no room for "get ready", this line starts with the turn: "Turn right. Watch for people ..."
 3. **Standing** at the light or the line: one more line, once. When the car moves off again, the knocks repeat without words.
 4. **On track**, once the car is past the turn and on the route.
 
-One place at a time: nothing is said or shown about a turn, exit or sign while another one is still ahead of it.
+One place at a time: nothing is shown about a turn, exit or sign while another one is still ahead of it. Only a turn that follows at once is named with the one before it.
 
-| Moment | Get ready | Look | Standing there |
+| Moment | Get ready | Look (after three times) | Standing there |
 |---|---|---|---|
-| Right turn at a light | "Turn right at the light. Signal, and slow down." | "People first. Then cars from the left." | "If it's red, look for a No Turn on Red sign. Not sure? Wait for green." In New York City: "New York City has no right on red. Wait for green." |
-| Left turn at a light | "Turn left at the light. Signal, and slow down." | "Oncoming cars first. Then people." | "On a plain green light, oncoming cars still go first." |
-| Turn with no light | "Turn right. Signal, and slow down." | as above; left at the end of a road: "Cars both ways. Then people." | |
-| All-way stop | "All-way stop ahead. Slow down." | "Stop fully. First to stop goes first." | "Look left. Right. And left again." |
-| Stop sign | "Stop sign ahead. Slow down." | "Stop fully. Look left, right, and left again." | |
-| Yield sign | "Yield ahead. Slow down." | "Be ready to stop. Look left." | |
-| Roundabout | "Roundabout. Slow down. Take the second exit." | "Look left. Yield to the circle." | |
-| Merge | "Merging soon. Signal, and match their speed." A ramp that joins from the left: "Signal right, ..." | "Mirror. Then over your shoulder." | |
-| Exit | "Exit 12 is next. Signal right." Without a number: "Your exit is next. ..." | "Mirror. Then over your shoulder." | |
-| Split | "Keep left at the split." | "Mirror. Then over your shoulder." | |
-| Lane change (lane known) | "Move one lane right." | "Mirror. Then over your shoulder." | |
-| U-turn | "Make a U-turn. Signal, and slow down." | "Look for a No U-Turn sign. Then oncoming cars." | |
-| Railroad crossing | "Railroad tracks ahead. Slow down." | "Look both ways. Never stop on the tracks." | |
+| Right turn at a light | "At the light, turn right onto Main Street. Signal, and slow down." After three turns: "... Signal." | "Watch for people crossing, then cars from the left." ("People, then cars from the left.") | "If it's red, look for a No Turn on Red sign. Not sure? Wait for green." In New York City: "New York City has no right on red. Wait for green." |
+| Left turn at a light | "At the light, turn left ..." | "Watch for oncoming cars, then people crossing." ("Oncoming cars, then people.") | "On a green light with no arrow, oncoming cars go first." |
+| Turn with no light | "In 300 feet, turn right ...", "At the end of the road, turn left ..." | as above; left at the end of a road: "Look both ways for cars, then for people crossing." ("Cars both ways, then people.") | |
+| All-way stop | "All-way stop ahead. Slow down." | "Stop fully. Whoever stopped first goes first." ("Stop fully. First to stop goes first.") | "Look left, then right, then left again." ("Left, right, left again.") |
+| Stop sign | "Stop sign ahead. Slow down." With a turn: "At the stop sign, turn right ..." | "Stop fully, then look left, right, and left again." ("Stop fully, then left, right, left.") | |
+| Yield sign | "Yield sign ahead. Slow down." | "Be ready to stop, and look left for cars." | |
+| Roundabout | "At the roundabout, take the second exit onto Main Street. Slow down." | "Look left. Cars in the circle go first." | |
+| Ramp | "Take the ramp ahead for US 60 west.", "Take the ramp on the right ..." | | |
+| Merge | "You'll merge soon. Signal left, and match the speed of traffic." A ramp that joins from the left: "Signal right, ..." | "Check your mirror, then look over your left shoulder." ("Mirror, then left shoulder.") | |
+| Exit | "Exit 12 is next. Signal right." Without a number: "Your exit is next, for I 59 south. Signal right." On the ramp: "Look for the ramp's speed sign, and slow down to it." | "Check your mirror, then look over your right shoulder." | |
+| Split | "The road splits ahead. Keep left for I 5 south." | as for a merge | |
+| Lane change (lane known) | "Get ready to move one lane right. Signal first." | as for a merge | |
+| U-turn | "In 300 feet, make a U-turn. Signal left, and slow down." | "Look for a No U-Turn sign, then for oncoming cars." | |
+| Railroad crossing | "Railroad tracks ahead. Slow down." | "Look both ways, and never stop on the tracks." | |
 | School zone | "School zone. Slow down." | "Watch for children near the road." | |
 | Speed bump | sound and picture only | | |
-| Light straight ahead | first of a trip: "Light ahead. Be ready to stop." Later ones: the look sound, at most every 20 seconds | | |
+| Light straight ahead | first of a trip: "Traffic light ahead. Be ready to stop." Later ones: the look sound, at most every 20 seconds | | |
 | Missed turn | "That's okay. Keep going. I'm finding a new way." | | |
+| Arrival | "You have arrived. Signal before you pull over." | | |
 
 ## Situations: what the map knows, and the rule cards
 "Map" says what the engine/app already has: **yes** = detected now, **partly** = only where OSM has the tag, **no** = not in our data.
