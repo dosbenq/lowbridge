@@ -97,11 +97,13 @@ extension Graph {
 /// exactly one edge joins the two; any other jump (a tunnel, a lost match) records nothing.
 public struct JunctionRecorder {
     public private(set) var last: Int?
+    private weak var graph: Graph?  // edge ids mean nothing on another graph (a new join of cells); weak, so it is not kept alive
     public init() {}
-    public mutating func reset() { last = nil }
+    public mutating func reset() { last = nil; graph = nil }
 
     /// Feed the matched edge of each fix (nil: no match). Returns the choices to record.
     public mutating func observe(edge: Int?, graph g: Graph) -> [JunctionChoice] {
+        if g !== graph { last = nil; graph = g }
         guard let e = edge, e >= 0, e < g.edgeCount else { last = nil; return [] }
         defer { last = e }
         guard let a = last, a != e else { return [] }

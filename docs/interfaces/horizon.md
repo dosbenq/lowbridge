@@ -270,7 +270,15 @@ blended with the counts `n_i` of the branches taken there before:
   of the key. A graph without `NODE_OSM_IDS` has no keys: rules only.
 - **What is stored:** counts, and a counter that orders the contexts. No positions, times or trips. At most 50,000
   contexts are kept, the least recently updated first out. `Application Support/driving-history.json`, left out of
-  backups, never uploaded; "Clear driving history" in About deletes it.
+  backups, never uploaded; "Clear learned turns" in Settings deletes it.
+
+**Known turns (voice).** `KnownRoads.turns` (app/Guidance) reads the same counts: a `turn`, `keep`, `fork`, `on_ramp` or
+`off_ramp` maneuver whose junction was taken that way at least 5 times, and in at least 80 % of the visits from that side, is
+"known". There the voice says the action alone ("Turn left"), once at the turn (on a road of 20 m/s or more, also half a mile
+before), and no "Continue for …" preview. A turn chained to one that is not known keeps the full sentences. Road warnings, the
+lane-to-get-out-of warning, coached driving levels and every turn the driver does not usually take are unchanged. History is
+recorded on region graphs and on graphs joined from cells alike (the keys are OSM ids; `JunctionRecorder` starts over when
+the graph changes).
 
 **`route_probability` = 0.9.** In route mode the route branch gets `max(0.9, its free probability)`. The other
 allowed branches share the rest in proportion to their free probabilities, or equally when those are all 0.
