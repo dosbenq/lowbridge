@@ -279,6 +279,8 @@ extension MapScreen {
                     .overlay(alignment: .bottom) { if let road = model.currentRoad { CurrentRoadPill(name: road) } }
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { carFloor = $0 }  // the car stays above
                     if model.navigating { Credits.link(terrain: look.usesTerrain) }
+                } else {
+                    Credits.link(terrain: look.usesTerrain)  // the search at half height leaves the map on screen
                 }
                 if let n = picker.note { Text(n).font(Theme.Text.secondary).padding(8).background(.ultraThinMaterial, in: .capsule).padding(.horizontal, 8) }
                 if homeIdle && search == nil && model.start != nil {  // "From here" with no destination yet: say so, and let it be undone

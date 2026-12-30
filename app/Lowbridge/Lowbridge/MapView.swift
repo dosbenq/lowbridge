@@ -67,6 +67,10 @@ struct MapView: UIViewRepresentable {
         let map = MLNMapView(frame: .zero, styleURL: look.url(dark: dark))
         map.delegate = context.coordinator
         map.preferredFramesPerSecond = MLNMapViewPreferredFramesPerSecond(rawValue: 60)
+        // As on CarPlay: they showed from behind the drive bar. `Credits.link` is the map's credit, on the map, and
+        // Settings > About has every source and MapLibre's licence.
+        map.attributionButton.isHidden = true
+        map.logoView.isHidden = true
         // Start over the Triangle; `-camera lat,lon,zoom[,pitch,bearing]` overrides it (fps runs, screenshots).
         let cam = UserDefaults.standard.string(forKey: "camera")?.split(separator: ",").compactMap { Double($0) } ?? []
         let (lat, lon, z) = cam.count >= 3 ? (cam[0], cam[1], cam[2]) : (35.85, -78.75, 9)
