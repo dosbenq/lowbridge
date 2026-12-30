@@ -30,6 +30,16 @@ final class PlaceResults {
 
     var active: Bool { kind != nil }
 
+    /// The list as it was, for Back from a route.
+    struct Snapshot { var kind: Kind, hits: [PlaceSearch.Hit], selected: Int?, around: CLLocationCoordinate2D? }
+    var snapshot: Snapshot? { kind.map { Snapshot(kind: $0, hits: hits, selected: selected, around: around) } }
+
+    func restore(_ s: Snapshot) {
+        task?.cancel()
+        kind = s.kind; hits = s.hits; selected = s.selected; around = s.around; note = nil; loading = false; version += 1
+        fit()
+    }
+
     /// A category tile: search around you (or around the map, when it shows somewhere else).
     func start(_ k: Kind, around: CLLocationCoordinate2D? = nil) {
         task?.cancel()
@@ -122,24 +132,14 @@ final class PlaceResults {
     }
 }
 
-/// The list half. Tap a row to find it on the map (or a pin to find its row); the selected row offers Directions and Details.
-struct ResultsSheet: View {
+/// The list half, as pieces of the sheet (`BrowseSheet`). Tap a row to find it on the map (or a pin to find its row);
+/// the selected row offers Directions and Details.
+struct ResultsStatus: View {
     var results: PlaceResults
-    var model: RouteModel
-    var details: (PlaceSearch.Hit) -> Void
 
     var body: some View {
         if let k = results.kind {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    Image(systemName: k.symbol).font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
-                        .frame(width: 36, height: 36).background(k.tint.color.gradient, in: .rect(cornerRadius: 12, style: .continuous))
-                        .accessibilityHidden(true)
-                    Text(k.title).font(Theme.Text.heading).lineLimit(1).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 4)
-                    Button { results.close() } label: { Image(systemName: "xmark.circle.fill").font(.title2).minTap() }
-                        .foregroundStyle(.secondary).accessibilityLabel("Close results").accessibilityIdentifier("results-close")
-                }
+            VStack(alignment: .leading, spacing: 8) {
                 if Self.energy.contains(k.queries) { energyPicker(k) }
                 if results.loading { HStack(spacing: 8) { ProgressView(); Text("Searching…").foregroundStyle(.secondary) }.frame(minHeight: Theme.Size.minTap) }
                 if let n = results.note {
@@ -147,21 +147,12 @@ struct ResultsSheet: View {
                     Button { results.start(k, around: results.around) } label: { Label("Try again", systemImage: "arrow.clockwise").font(Theme.Text.tile).frame(minHeight: Theme.Size.minTap) }
                         .accessibilityIdentifier("results-retry")
                 }
-                if !results.hits.isEmpty { list(k) }
-                if results.hits.contains(where: { $0.charger != nil }) { Text(ChargerInfo.caveat).font(.caption2).foregroundStyle(.secondary) }
-                if let c = movedMap {
-                    Button { results.start(k, around: c) } label: { Label("Search this area", systemImage: "map").font(Theme.Text.tile).frame(minHeight: Theme.Size.minTap) }
-                }
             }
-            .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .sheetSurface()
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("results-sheet")
         }
     }
 
-    /// Fuel is gas or charging: the Fuel tile's list switches between them.
+    /// Fuel is gas or charging: the Fuel chip's list switches between them.
     private static let energy: [[String]] = [["gas station"], ["ev charging"]]
 
     private func energyPicker(_ k: PlaceResults.Kind) -> some View {
@@ -178,17 +169,17 @@ struct ResultsSheet: View {
             }
         }
     }
+}
 
-    private func list(_ k: PlaceResults.Kind) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(spacing: 6) {
-                    ForEach(Array(results.hits.enumerated()), id: \.element.id) { i, h in row(i, h, k).id(i) }
-                }
-            }
-            .frame(height: min(CGFloat(results.hits.count) * 66 + 70, 260))
-            .onChange(of: results.selected, initial: true) { _, s in if let s { withAnimation { proxy.scrollTo(s, anchor: .center) } } }
-        }
+struct ResultRow: View {
+    var index: Int
+    var hit: PlaceSearch.Hit
+    var results: PlaceResults
+    var model: RouteModel
+    var details: (PlaceSearch.Hit) -> Void
+
+    var body: some View {
+        if let k = results.kind { row(index, hit, k) }
     }
 
     private func row(_ i: Int, _ h: PlaceSearch.Hit, _ k: PlaceResults.Kind) -> some View {
@@ -199,15 +190,15 @@ struct ResultsSheet: View {
                     Text("\(i + 1)").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(.white)
                         .frame(width: 30, height: 30).background(k.tint.color, in: .circle)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(h.name).font(Theme.Text.tile).foregroundStyle(.primary).lineLimit(1)
-                        if !h.lineWithoutDistance.isEmpty { Text(h.lineWithoutDistance).font(Theme.Text.minimum).foregroundStyle(.secondary).lineLimit(1) }
-                        if let c = h.charger { Text(c).font(Theme.Text.minimum).foregroundStyle(.secondary).lineLimit(on ? 3 : 1) }
+                        Text(h.name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
+                        if !h.lineWithoutDistance.isEmpty { Text(h.lineWithoutDistance).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+                        if let c = h.charger { Text(c).font(.footnote).foregroundStyle(.secondary).lineLimit(on ? 3 : 1) }
                         if let c = h.credit, on { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084
                     }
                     Spacer(minLength: 4)
-                    if let d = h.distance { Text(d).font(Theme.Text.minimum).monospacedDigit().foregroundStyle(.secondary) }
+                    if let d = h.distance { Text(d).font(.footnote).monospacedDigit().foregroundStyle(.secondary) }
                 }
-                .frame(minHeight: Theme.Size.minTap).contentShape(.rect)
+                .frame(minHeight: Theme.Size.driveButton).contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(on ? .isSelected : [])
@@ -218,7 +209,11 @@ struct ResultsSheet: View {
                         Button { WalkSession.shared.plan(to: h.coord, name: h.name) } label: { Label("Walk", systemImage: "figure.walk") }
                             .buttonStyle(DriveButtonStyle()).accessibilityIdentifier("results-walk")
                     } else {
-                        Button { model.setDestination(h.coord, name: h.name, credit: h.credit); results.close() } label: {
+                        Button {
+                            model.setDestination(h.coord, name: h.name, credit: h.credit)
+                            RouteOrigin.shared.remember(place: nil, results: results.snapshot)
+                            results.close()
+                        } label: {
                             Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
                         }
                         .buttonStyle(DriveButtonStyle()).accessibilityIdentifier("results-directions")
@@ -228,9 +223,25 @@ struct ResultsSheet: View {
                 }
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
+        .padding(.horizontal, 10).padding(.vertical, 4)
         .background(on ? Theme.panelInset.color : .clear, in: .rect(cornerRadius: 16, style: .continuous))
         .contextMenu { PlaceMenu(place: Place(name: h.name, coord: h.coord)) }
+    }
+}
+
+/// Under the rows: what the data cannot say, and searching again where the map has been moved to.
+struct ResultsFooter: View {
+    var results: PlaceResults
+    var model: RouteModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if results.hits.contains(where: { $0.charger != nil }) { Text(ChargerInfo.caveat).font(.caption2).foregroundStyle(.secondary) }
+            if let c = movedMap, let k = results.kind {
+                Button { results.start(k, around: c) } label: { Label("Search this area", systemImage: "map").font(Theme.Text.tile).frame(minHeight: Theme.Size.minTap) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The map's centre when it shows somewhere over 5 km from the results.

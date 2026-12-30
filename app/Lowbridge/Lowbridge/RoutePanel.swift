@@ -1,116 +1,30 @@
+import LowbridgeAlongRoute
 import LowbridgeEngine
 import LowbridgeGuidance
 import LowbridgeRegions
 import SwiftUI
 
-/// Bottom panel: engine state, errors, route summary and the turn list (tap a turn to zoom to it).
+/// Bottom panel while there is no route yet (engine state, errors), and the bar of a drive. A route before you set off is `RouteSheet`.
 struct RoutePanel: View {
     var model: RouteModel
-    var screenHeight: CGFloat = 844  // caps the middle of the route sheet, so its close button stays on screen
-    @State private var expanded = false  // the turn list; the lane moments (when there are any) come first
     @State private var alongOpen = false  // NAV-25: the "Along your route" sheet
-    @State private var details = false    // tolls, costs, what is on the route and the turns: one tap below the first view
+    @State private var offersOpen = false  // the drive bar pulled up
+    @State private var offers = DriveOffers()
+    @State private var stopped = false  // standing still, until under way again
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    var body: some View {
+    private var panel: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if model.navigating && !model.arrivalSession.latched { grabber }
             if !model.navigating && model.route == nil && (model.destination != nil || model.busy || model.error != nil) { pendingHeader }
-            if model.navigating { if model.arrivalSession.latched { ArrivalPanel(model: model) } else { guidance } }
+            if model.navigating { if model.arrivalSession.latched { ArrivalPanel(model: model) } }
             else if model.route == nil { VehicleChip(model: model) }
-            // A request that is slow or has failed always has a way out: try it again, or clear it and go back to Home.
-            if !model.navigating && model.route == nil && (model.destination != nil || model.busy || model.error != nil) {
-                HStack(spacing: 8) {
-                    Text(model.destinationName.map { "To \($0)" } ?? "Route").font(Theme.Text.heading).lineLimit(1)
-                    Spacer(minLength: 4)
-                    if model.error != nil && model.destination != nil {
-                        Button("Try again") { Task { await model.compute() } }.font(Theme.Text.secondary.weight(.semibold)).accessibilityIdentifier("route-retry")
-                    }
-                    Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").font(.title2).minTap() }.foregroundStyle(.secondary).accessibilityLabel("Clear route")
-                }
-            }
             if !model.navigating && model.route == nil { ParkedCarRow(model: model) }  // NAV-24: where the car is
             if model.navigating, model.route?.traffic != nil { TrafficCredit(delay_s: nil) }
             if model.navigating, !model.arrivalSession.latched, model.stretch == nil, let m = roadsProblem {  // NAV-5: roads for the rest of the trip
                 Label(m, systemImage: "arrow.down.circle").font(Theme.Text.minimum).foregroundStyle(Theme.inkSoft.color).accessibilityIdentifier("roads-state")
             }
             if model.navigating, let n = model.trafficNote { Label(n, systemImage: "arrow.triangle.turn.up.right.diamond.fill").font(Theme.Text.secondary) }
-            if let r = model.route, !model.navigating {
-                HStack(alignment: .top, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let n = model.destinationName { Text("To \(n)").font(Theme.Text.routeTitle).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true) }
-                        let more = model.stretch  // the rest of a long trip is an estimate until it is planned
-                        let s = r.duration_s + (more?.rest_s ?? 0)
-                        let time = Text((more == nil ? "" : "About ") + Self.duration(s)).font(Theme.Text.sheetTitle).foregroundStyle(Theme.go.color)
-                        let at = model.departureDate.addingTimeInterval(s)
-                        // a trip of most of a day or more also says which day it ends
-                        let when = s < 20 * 3600 ? at.formatted(date: .omitted, time: .shortened) : at.formatted(.dateTime.weekday(.abbreviated).hour().minute())
-                        let rest = Text("\(Self.distance(r.distance_m + (more?.rest_m ?? 0))) · arrive \(more == nil ? "" : "about ")\(when)")
-                            .font(Theme.Text.secondary).foregroundStyle(.secondary)
-                        if model.routes.count > 1, !model.searching, more == nil {  // the chosen route's card below has its time
-                            rest.lineLimit(1).minimumScaleFactor(0.8)
-                        } else {
-                            ViewThatFits(in: .horizontal) {  // a long trip ("40 h 14 min") puts the distance under the time
-                                HStack(alignment: .firstTextBaseline, spacing: 10) { time.lineLimit(1).fixedSize(); rest.lineLimit(1).fixedSize() }
-                                VStack(alignment: .leading, spacing: 0) { time.lineLimit(1).minimumScaleFactor(0.7); rest.lineLimit(1).minimumScaleFactor(0.8) }
-                            }
-                        }
-                    }
-                    Spacer(minLength: 4)
-                    if !model.underWay {  // choosing who gets it is not for a moving car
-                        ShareArrivalButton(model: model) {
-                            Image(systemName: "square.and.arrow.up").font(.headline).frame(width: 37, height: 37).background(Theme.panelInset.color, in: .circle).minTap()
-                        }
-                        .foregroundStyle(.secondary)
-                    }
-                    Button { model.reset() } label: {
-                        Image(systemName: "xmark").font(.headline).frame(width: 37, height: 37).background(Theme.panelInset.color, in: .circle).minTap()
-                    }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Clear route")
-                }
-                CappedScroll(maxHeight: max(100, screenHeight - 440 - (details ? 200 : 0))) { VStack(alignment: .leading, spacing: 8) {
-                if let c = model.destinationCredit { Text(c).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }  // LB-084
-                if let t = r.traffic { TrafficCredit(delay_s: t.delay_s) }  // LB-199: TomTom attribution whenever live traffic was used
-                if !model.searching && model.stretch == nil { RouteChoiceBlock(model: model) }  // NAV-22: depart/arrive, cards, tags, why
-                TripWarnings(model: model, route: r)  // what changes the trip is read before Start, not behind Trip details
-                if !model.searching { WeatherAheadLines(model: model) }  // weather and low sun, timed to the drive
-                if !model.searching { ParkingRow(model: model) }  // where to leave the car, before setting off
-                if !model.searching, let h = HardMoment.first(route: r) { HardMomentRow(moment: h) }
-                if model.voice.settings.level.coaches {
-                    Label("Guided drive: I'll say what to look for at each turn.", systemImage: "graduationcap.fill")
-                        .font(Theme.Text.secondary.weight(.semibold)).foregroundStyle(Theme.act.color).fixedSize(horizontal: false, vertical: true)
-                }
-                if model.stretch != nil { Text("You can set off now: the first \(Self.distance(r.distance_m)) are ready.").font(Theme.Text.secondary).accessibilityIdentifier("first-stretch") }
-                } }
-                HStack(spacing: 10) {
-                    Button { model.startNavigation() } label: { Label("Start driving", systemImage: "location.north.fill").frame(maxWidth: .infinity) }
-                        .buttonStyle(DriveButtonStyle(wide: true, radius: 18)).accessibilityIdentifier("start-driving")
-                    Button { if model.addingStop { model.addingStop = false } else { alongOpen = true } } label: {
-                        StopButtonLabel(symbol: model.addingStop ? "xmark" : "plus", words: model.addingStop ? "Cancel" : "Stop")
-                            .foregroundStyle(Theme.go.color)
-                            .frame(width: Theme.Size.driveButton, height: Theme.Size.driveButton)
-                            .background(Theme.go.color.opacity(0.1), in: .rect(cornerRadius: 18, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(model.addingStop ? "Cancel adding a stop" : "Add stop").accessibilityIdentifier("add-stop")
-                }
-                if model.addingStop { Text("Search or long-press the map for a stop.").font(Theme.Text.secondary) }
-                Button { withAnimation(.snappy) { details.toggle() } } label: {
-                    Label(details ? "Hide trip details" : "Trip details: tolls, fuel, turns", systemImage: details ? "chevron.down" : "chevron.up")
-                        .font(Theme.Text.tile).foregroundStyle(Theme.go.color).frame(maxWidth: .infinity, minHeight: Theme.Size.minTap)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain).accessibilityIdentifier("route-details-toggle")
-                if details && !model.searching {  // NAV-22: the details scroll in a short window, so the map keeps the route in view while choosing
-                    ScrollView { VStack(alignment: .leading, spacing: 8) {
-                        if model.stretch == nil { TollCostCard(model: model, route: r) }  // NAV-12
-                        CoachBriefing(model: model)  // ND-4: Beginner: what is on the route, with the rule cards
-                        stopList(r)
-                        if model.stretch == nil { SaveTripRow(model: model) }  // NAV-5
-                        RouteWarningSummary(model: model)  // LB-041: signs, crossings and vehicle limits on this route
-                        sheetList(r)
-                        VehicleChip(model: model)
-                    } }.frame(height: 200).accessibilityIdentifier("route-details")
-                }
-            }
             if model.navigating, let n = model.stretchNote {  // NAV-1b: this is not the whole trip yet
                 Label { Text(n).fixedSize(horizontal: false, vertical: true) } icon: {
                     if model.stretch?.state == .planning { ProgressView() } else { Image(systemName: model.stretch?.state == .waiting ? "checkmark.circle" : "exclamationmark.triangle.fill") }
@@ -125,50 +39,61 @@ struct RoutePanel: View {
             if model.isPreparing { PreparingMap(model: model) }
             else if model.route == nil && !model.busy && model.error == nil { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
             if let t = model.timing, ProcessInfo.processInfo.arguments.contains("-fps") { Text(t).font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
+            // The bar is last, at the bottom edge: whatever is said above it, Stop and End stay where the thumb left them.
+            if model.navigating && !model.arrivalSession.latched {
+                if offersOpen { driveMore }
+                if !model.stopActions.isEmpty { stopActionRow }
+                guidance
+            }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(PanelSurface(sheet: model.route != nil || model.navigating))
-        .modifier(WeatherAheadRefresh(model: model))
+        .modifier(PanelSurface(sheet: model.navigating))
+    }
+
+    var body: some View {
+        events(panel)
+        .modifier(WeatherAheadRefresh(model: model))  // the route before setting off has its own (`RouteSheet`)
         .sheet(isPresented: $alongOpen) { AlongRouteSheet(model: model, first: UserDefaults.standard.string(forKey: "alongSheet")) }
-        .onChange(of: model.route != nil) { _, has in if has, UserDefaults.standard.string(forKey: "alongSheet") != nil { alongOpen = true } }  // -alongSheet gas|coffee|...: screenshots and tests
         .background(GeometryReader { g in Color.clear.onAppear { model.panelHeightChanged(g.size.height) }.onChange(of: g.size.height) { _, h in model.panelHeightChanged(h) } })  // NAV-22: the map fits the route above the panel
+    }
+
+    /// What opens, closes and runs out on the drive bar. Apart from `body` so that the compiler can type it.
+    private func events(_ view: some View) -> some View {
+        view
+        // Pulled up, the panel grows from its top: the bar, at the bottom, does not move.
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { g in
+            guard model.navigating, !model.arrivalSession.latched, abs(g.translation.height) > abs(g.translation.width) else { return }
+            setOffers(g.translation.height < 0)
+        })
+        .onChange(of: model.navigating) { _, on in if !on { setOffers(false) } }
+        .onChange(of: model.arrivalSession.latched) { _, latched in if latched { setOffers(false) } }
+        .onChange(of: model.standingStill, initial: true) { _, still in if still { stopped = true } }
+        .onChange(of: model.underWay) { _, moving in if moving { stopped = false } }
+        // priced again every half minute, and after a new route; not while a reroute is being worked out, which it would delay
+        .task(id: offersOpen && !model.rerouting && !model.lostRoute ? model.routeID : -1) {
+            guard offersOpen else { return }
+            guard !model.rerouting, !model.lostRoute else { offers.pause(); return }
+            while !Task.isCancelled {
+                offers.load(model: model)
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+        .onChange(of: model.reachedUncommitted) { _, _ in model.expireStopActions() }
+        .task(id: model.stopActions) {  // the next button to run out
+            guard let t = model.stopActions.nextExpiry else { return }
+            try? await Task.sleep(for: .seconds(max(t.timeIntervalSinceNow, 0) + 0.05))
+            if !Task.isCancelled { model.expireStopActions() }
+        }
     }
 
     /// No route yet (working, waiting for the map, or failed): what was asked for, and the way back.
     private var pendingHeader: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(model.destinationName.map { "To \($0)" } ?? "Directions").font(Theme.Text.heading).lineLimit(1)
+            Text(model.destinationName.map { "To \($0)" } ?? "Directions").font(Theme.Text.heading).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").font(.title2).minTap() }
                 .foregroundStyle(.secondary).accessibilityLabel("Cancel directions").accessibilityIdentifier("route-cancel")
-        }
-    }
-
-    /// The lane moments and, folded away by default, the turn list.
-    private func sheetList(_ r: Route) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            LaneMomentList(model: model)
-            DisclosureGroup("Turn by turn", isExpanded: $expanded) {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(r.maneuvers.enumerated()), id: \.offset) { _, m in
-                        Button { model.focus(m) } label: { TurnRow(m: m) }.buttonStyle(.plain)
-                        Divider()
-                    }
-                }
-            }
-            .font(.subheadline.weight(.semibold)).tint(.secondary)
-        }
-    }
-
-    /// Stops in driving order (LB-051) and the deadline, summed up in one row that opens the trip sheet (NAV-25); add a stop.
-    @ViewBuilder private func stopList(_ r: Route) -> some View {
-        if !model.stops.isEmpty || { if case .arriveBy = model.tripTime { return true }; return false }() {
-            TripStopsSummary(model: model)  // NAV-25 (US-33): the stops, times and deadline open as a sheet with drag to reorder
-        }
-        if !model.addingStop {
-            Button { alongOpen = true } label: { Label("Stops along the route", systemImage: "fuelpump").font(.subheadline).frame(minHeight: Theme.Size.minTap) }
-                .accessibilityIdentifier("along-route-button")
         }
     }
 
@@ -192,26 +117,125 @@ struct RoutePanel: View {
         .buttonStyle(.plain).accessibilityLabel("Stops along the route").accessibilityIdentifier("along-route-button")
     }
 
-    /// While navigating: the arrival time large, time and distance left under it, the fuel button and End.
-    @ViewBuilder private var guidance: some View {
+    /// While navigating: Stop, the time left large with the distance and arrival time under it, and End.
+    private var guidance: some View {
         HStack(alignment: .center, spacing: Theme.Size.controlGap) {
-            if let p = model.progress, let arrival = model.arrival {
-                VStack(alignment: .leading, spacing: 0) {
-                    let time = arrival.formatted(date: .omitted, time: .shortened)
-                    let cut = time.lastIndex { $0.isWhitespace } ?? time.endIndex  // "9:44 AM": the suffix smaller; a 24-hour clock has none
-                    (Text((model.stretch == nil ? "" : "About ") + time[..<cut]).font(Theme.Text.timeLeft)
-                        + Text(String(time[cut...])).font(Theme.Text.instruction.weight(.bold)))
-                        .lineLimit(1).minimumScaleFactor(0.6)
+            alongButton
+            VStack(spacing: 0) {
+                if model.rerouting || model.lostRoute {
+                    VStack(spacing: 0) {
+                        Text("Updating").font(Theme.Text.timeLeft).lineLimit(1).minimumScaleFactor(0.6)
+                        Text("arrival time").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.inkSoft.color).lineLimit(1)
+                    }
+                } else if let p = model.progress, let arrival = model.arrival {
                     TimelineView(.periodic(from: .now, by: 10)) { c in  // ticks between fixes too (LB-053: at least every 30 s)
-                        Text("\(Self.duration(max(arrival.timeIntervalSince(c.date), 0))) · \(Self.distance(p.remaining_m + (model.stretch?.rest_m ?? 0)))")
-                            .font(.system(size: 17, weight: .medium).monospacedDigit()).foregroundStyle(Theme.inkSoft.color).lineLimit(1).minimumScaleFactor(0.7)
+                        let estimated = model.approximatePosition != nil  // no GPS: worked out from the last known speed
+                        let about = estimated ? "~" : model.stretch == nil ? "" : "About "
+                        VStack(spacing: 0) {
+                            Text(about + Self.duration(max(arrival.timeIntervalSince(c.date), 0)))
+                                .font(Theme.Text.timeLeft).lineLimit(1).minimumScaleFactor(0.6)
+                            Text(estimated ? "last estimate" : "\(Self.distance(p.remaining_m + (model.stretch?.rest_m ?? 0))) · \(arrival.formatted(date: .omitted, time: .shortened))")
+                                .font(.system(size: 17, weight: .medium).monospacedDigit()).foregroundStyle(Theme.inkSoft.color)
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                        }
                     }
                 }
             }
-            Spacer(minLength: 0)
-            alongButton
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .combine).accessibilityIdentifier("drive-time")
             Button { model.stopNavigation() } label: { Label("End", systemImage: "stop.fill").labelStyle(.titleAndIcon) }
                 .buttonStyle(EndButtonStyle())
+        }
+        .padding(.horizontal, 6)
+    }
+
+    private var grabber: some View {
+        Button { setOffers(!offersOpen) } label: {
+            Capsule().fill(Theme.inkSoft.color.opacity(0.4)).frame(width: 40, height: 5)
+                .frame(maxWidth: .infinity, minHeight: 16).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(offersOpen ? "Close stops ahead" : "Stops ahead").accessibilityIdentifier("drive-grabber")
+    }
+
+    private func setOffers(_ open: Bool) {
+        offersOpen = open
+        if !open { offers.close() }
+    }
+
+    /// The bar pulled up: the stops ahead with what each adds. Standing still also the whole search and sharing the arrival
+    /// time. Moving, with warnings stacked over the road or at the accessibility text sizes, one stop only.
+    private var driveMore: some View {
+        let big = typeSize.isAccessibilitySize  // no icon then, and the minutes go under the name
+        let crowded = !stopped && (big || (model.roadWarnings?.others.count ?? 0) >= 2)  // two large rows hid the car
+        let done = model.traveled_m
+        return VStack(alignment: .leading, spacing: 6) {
+            if offers.looking {
+                HStack(spacing: 10) { ProgressView(); Text("Looking along your route…").foregroundStyle(Theme.inkSoft.color) }
+                    .frame(minHeight: Theme.Size.driveButton)
+            } else if offers.rows.isEmpty {
+                Text("No gas or coffee close to the route here.").font(Theme.Text.secondary).foregroundStyle(Theme.inkSoft.color)
+                    .frame(minHeight: Theme.Size.driveButton)
+            }
+            ForEach(Array(offers.rows.prefix(crowded ? 1 : 2).enumerated()), id: \.offset) { i, r in
+                Button { model.addAlongStop(r); setOffers(false) } label: {
+                    HStack(spacing: 10) {
+                        if !big { Image(systemName: AlongSheetModel.icon(forCategory: r.stop.category)).font(.headline).frame(width: 26) }
+                        let ahead = "\(Self.distance(max(r.absoluteAlongM - done, 0))) ahead"
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(r.title).font(.headline).lineLimit(big ? 2 : 1).multilineTextAlignment(.leading)
+                            Text(big ? "\(r.minutesText) · \(ahead)" : "\(ahead) · \(r.sideText)")
+                                .font(.footnote).foregroundStyle(Theme.inkSoft.color).lineLimit(big ? 2 : 1).multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 4)
+                        if !big { Text(r.minutesText).font(Theme.Text.cue).monospacedDigit() }
+                        Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(Theme.go.color)
+                    }
+                    .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: Theme.Size.driveButton)
+                    .background(Theme.panelInset.color, in: .rect(cornerRadius: 14))
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("drive-offer-\(i)")
+                .accessibilityHint("Adds this stop")
+            }
+            if stopped {
+                Button { setOffers(false); alongOpen = true } label: {
+                    Label("Search along the route", systemImage: "magnifyingglass").font(Theme.Text.secondary.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: Theme.Size.minTap, alignment: .leading).contentShape(.rect)
+                }
+                .buttonStyle(.plain).foregroundStyle(Theme.go.color).accessibilityIdentifier("drive-search")
+                ShareArrivalButton(model: model) {
+                    Label("Share arrival time", systemImage: "square.and.arrow.up").font(Theme.Text.secondary.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: Theme.Size.minTap, alignment: .leading).contentShape(.rect)
+                }
+                .foregroundStyle(Theme.go.color)
+            }
+        }
+        .padding(.horizontal, 6)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)  // larger than this and two stops would take the road
+    }
+
+    /// Remove and Retry for a stop, each in its own half. An empty half stays empty, so neither button moves while it can
+    /// be pressed (`StopActions`).
+    private var stopActionRow: some View {
+        HStack(spacing: Theme.Size.controlGap) {
+            ForEach(0..<2, id: \.self) { i in
+                if let a = model.stopActions.places[i] {
+                    let remove = a.kind == .remove
+                    Button { model.press(a) } label: {
+                        Label("\(remove ? "Remove" : "Retry") \(a.name)", systemImage: remove ? "arrow.uturn.backward" : "arrow.clockwise")
+                            .font(Theme.Text.secondary.weight(.semibold)).lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .frame(maxWidth: .infinity, minHeight: Theme.Size.minTap)
+                            .background(Theme.panelInset.color, in: .capsule)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(remove ? "stop-remove" : "stop-retry")
+                } else {
+                    Color.clear.frame(maxWidth: .infinity).frame(height: Theme.Size.minTap)
+                }
+            }
         }
         .padding(.horizontal, 6)
     }
@@ -242,7 +266,7 @@ struct RoutePanel: View {
 }
 
 /// "+ Stop": the same words and sign before the drive and during it.
-private struct StopButtonLabel: View {
+struct StopButtonLabel: View {
     var symbol: String
     var words: String
     var body: some View {
@@ -250,6 +274,8 @@ private struct StopButtonLabel: View {
             Image(systemName: symbol).font(.title3.bold())
             Text(words).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
         }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)  // inside a round button: it must not spill out
+        .accessibilityShowsLargeContentViewer { Label(words, systemImage: symbol) }
     }
 }
 
@@ -294,7 +320,7 @@ struct TripWarnings: View {
 }
 
 /// As tall as its content up to `maxHeight`, scrolling beyond that.
-private struct CappedScroll<Content: View>: View {
+struct CappedScroll<Content: View>: View {
     var maxHeight: CGFloat
     @ViewBuilder var content: Content
     @State private var height: CGFloat = 0
@@ -309,7 +335,7 @@ private struct CappedScroll<Content: View>: View {
     }
 }
 
-private struct TurnRow: View {
+struct TurnRow: View {
     var m: Maneuver
     var body: some View {
         HStack(spacing: 12) {

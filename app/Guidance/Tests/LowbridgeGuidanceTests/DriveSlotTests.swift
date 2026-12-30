@@ -35,25 +35,32 @@ final class ArrivalStopTests: XCTestCase {
 
 final class DriveSlotTests: XCTestCase {
     private func pick(_ w: Set<DriveSlot.Card>, toTurn_m: Double = 2000, speed_mps: Double = 13, lookUp: Bool = false, offRoute: Bool = false,
-                      warningStays: Bool = true) -> DriveSlot.Shown {
-        DriveSlot.pick(w, toTurn_m: toTurn_m, speed_mps: speed_mps, lookUp: lookUp, offRoute: offRoute, warningStays: warningStays)
+                      warningStays: Bool = true, others: Int = 0) -> DriveSlot.Shown {
+        DriveSlot.pick(w, toTurn_m: toTurn_m, speed_mps: speed_mps, lookUp: lookUp, offRoute: offRoute, warningStays: warningStays, others: others)
     }
 
     func testOneCardAndAWarningItWouldHide() {
-        XCTAssertEqual(pick([.moveLanes, .slowDown, .warning, .signal]), .init(card: .moveLanes, line: .slowDown))
-        XCTAssertEqual(pick([.checks, .warning]), .init(card: .checks, line: .warning))
-        XCTAssertEqual(pick([.coach, .weather, .fasterRoute]), .init(card: .coach, line: .weather))
-        XCTAssertEqual(pick([.slowDown, .warning]), .init(card: .slowDown), "two warnings: the first only")
+        XCTAssertEqual(pick([.moveLanes, .slowDown, .warning, .signal]), .init(card: .moveLanes, lines: [.slowDown, .warning]))
+        XCTAssertEqual(pick([.checks, .warning]), .init(card: .checks, lines: [.warning]))
+        XCTAssertEqual(pick([.coach, .weather, .fasterRoute]), .init(card: .coach, lines: [.weather]))
+        XCTAssertEqual(pick([.slowDown, .warning]), .init(card: .slowDown, lines: [.warning]), "two warnings: both")
+    }
+
+    func testCoachingGivesWayToTwoWarnings() {
+        XCTAssertEqual(pick([.coach, .warning, .weather]), .init(card: .warning, lines: [.weather]))
+        XCTAssertEqual(pick([.coach, .warning], others: 1), .init(card: .warning))
+        XCTAssertEqual(pick([.coach, .warning]), .init(card: .coach, lines: [.warning]), "one warning fits under the words")
+        XCTAssertEqual(pick([.checks, .warning, .weather]), .init(card: .checks, lines: [.warning, .weather]), "the checks are actions")
     }
 
     func testTheSetOffCardDoesNotHideAWarning() {
-        XCTAssertEqual(pick([.setOff, .slowDown, .warning]), .init(card: .setOff, line: .slowDown))
-        XCTAssertEqual(pick([.setOff, .warning]), .init(card: .setOff, line: .warning))
+        XCTAssertEqual(pick([.setOff, .slowDown, .warning]), .init(card: .setOff, lines: [.slowDown, .warning]))
+        XCTAssertEqual(pick([.setOff, .warning]), .init(card: .setOff, lines: [.warning]))
     }
 
     func testAMinorWarningDoesNotStandUnderACard() {
         XCTAssertEqual(pick([.coach, .warning], warningStays: false), .init(card: .coach))
-        XCTAssertEqual(pick([.coach, .warning, .weather], warningStays: false), .init(card: .coach, line: .weather))
+        XCTAssertEqual(pick([.coach, .warning, .weather], warningStays: false), .init(card: .coach, lines: [.weather]))
         XCTAssertEqual(pick([.warning], warningStays: false), .init(card: .warning), "with nothing above it, it has the card")
     }
 

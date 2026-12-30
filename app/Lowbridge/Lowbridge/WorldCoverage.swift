@@ -18,6 +18,7 @@ final class WorldCoverage {
     @ObservationIgnored private var viewCenter: CLLocationCoordinate2D?
     /// Centre of the map as last drawn: what search calls "near" before there is a location fix.
     var mapCenter: CLLocationCoordinate2D? { viewCenter }
+    var mapZoom: Double? { viewCenter == nil ? nil : viewZoom }
     @ObservationIgnored private var viewZoom = 0.0
     /// Zoomed in past the world skeleton (z6) on somewhere outside the coverage: the map has no more detail than the skeleton,
     /// and routing and search have no data. Drives the banner, the search note and the route panel hint. Set only when it flips.

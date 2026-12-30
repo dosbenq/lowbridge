@@ -75,8 +75,14 @@ struct MapScreen: View {
     @State private var showDrives = false
     @State private var drivePreview = DrivePreview.shared  // one saved drive drawn on the map
     @State private var homeHeight: CGFloat = 0  // the map opens with your position above the sheet
-    @State private var screenHeight: CGFloat = 844
+    @State private var carFloor: CGFloat = 0  // driving: the bottom of the row over the drive bar, on the screen
+    @State private var sheetDetent = MapScreen.restingDetent
+    @State private var routeDetent = SheetDetent.mid
+    @State private var beforePlace: (detent: SheetDetent, center: CLLocationCoordinate2D?, zoom: Double?)?  // what Back from a place returns to
+    @State private var sheetRoom: CGFloat = 760  // from the bottom safe area to the top one; less while the keyboard is up
     private var tiles: URL { MapStyle.tilesURL }
+    /// `-homeSheet small`: tests that tap the map start with the sheet low.
+    private static var restingDetent: SheetDetent { UserDefaults.standard.string(forKey: "homeSheet") == "small" ? .low : .mid }
 
     var body: some View {
         Group { content }
@@ -91,17 +97,17 @@ struct MapScreen: View {
             MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text, model.laneStage.map { $0.showLanes ? "lanestage" : "lanestage-nolanes" } ?? "", String(format: "t=%.1f", CACurrentMediaTime())) } : nil, route: overlay,
                     landmarkStage: landmarkStage)
                 .ignoresSafeArea()
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
                 .overlay(alignment: .top) { if model.navigating && scheme != .dark { StatusScrim() } }  // map labels do not collide with the clock
                 .overlay { if model.navigating { CoachGlow(player: model.voice.player) } }  // under the cards, over the map
+                .overlay { sheetWatch }
                 .overlay(alignment: .top) { topControls }
                 .overlay(alignment: .bottom) { bottomControls }
                                 .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
-                .onChange(of: model.route != nil) { _, has in if has { results.close() } else { homeTick += 1 } }  // a route: the results are done
+                .onChange(of: model.route != nil) { _, has in if has { results.close() } else if !results.active && picker.current == nil { homeTick += 1 } }  // a route: the results are done
                 .onChange(of: results.active) { _, on in if !on && model.route == nil { homeTick += 1 } }
                 .onChange(of: model.navigating) { if model.navigating { pen.active = false; walk.end(); search = nil } }  // PL-1: the map is the driver's again (Siri can start a drive while a search is open)
-                .onChange(of: model.destination != nil) { _, has in if has { walk.end() } }  // a drive was chosen instead of the walk
+                .onChange(of: model.destination != nil) { _, has in if has { walk.end(); sheetDetent = Self.restingDetent } }  // a drive was chosen instead of the walk
                 .modifier(ParkingPresentation(model: model))  // where to leave the car
                 .onChange(of: walk.active) { _, on in if !on && model.route == nil { homeTick += 1 } }
                 .task { pen.launchDemo() }  // PL-1
@@ -136,8 +142,61 @@ extension MapScreen {
             && picker.current == nil && !pen.active && !voice.isActive && !model.addingStop && !results.active && !walk.active
     }
 
+    /// The found places are what the bottom of the screen shows.
+    private var listing: Bool {
+        results.active && !model.navigating && model.route == nil && !model.busy && model.error == nil && !model.addingStop && picker.current == nil
+    }
+
+    /// Home, the search, the found places and a place are one sheet, which stays up from one to the next.
+    private var browsing: Bool {
+        if model.navigating || voice.isActive || pen.active { return false }
+        return search != nil || picker.current != nil || listing || homeIdle  // not `model.searching`: it lags the sheet closing its own search by a frame
+    }
+
+    /// Nothing to see: it measures the room the sheet has and remembers what was there when a place opens. (A view of its
+    /// own, so the map screen's long chain stays quick to type-check.)
+    private var sheetWatch: some View {
+        Color.clear
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sheetRoom = $0 }
+            .onChange(of: picker.current != nil) { _, open in
+                guard open else { return }
+                beforePlace = (sheetDetent, world.mapCenter, world.mapZoom)
+                sheetDetent = .mid
+                search = nil
+            }
+            .onChange(of: model.destination?.latitude) { _, _ in routeDetent = .mid }  // a new route opens half way
+            .allowsHitTesting(false)
+    }
+
+    /// Back from a place: the sheet and the map as they were when it opened.
+    private func leavePlace() {
+        picker.clear()
+        guard let was = beforePlace else { return }
+        beforePlace = nil
+        sheetDetent = was.detent
+        if let c = was.center, let z = was.zoom, model.route == nil, !model.freeDrive, !walk.walking {
+            model.camera = CameraCommand(id: (model.camera?.id ?? 0) + 1, coords: [c], zoom: z)
+        }
+    }
+
+    /// A route you have not set off on has the bottom of the screen (`RouteSheet`).
+    private var routeShown: Bool { model.route != nil && !model.navigating && !browsing }
+
+    /// Back from a route: the results and the place it was opened from.
+    private func leaveRoute() {
+        let place = RouteOrigin.shared.place, found = RouteOrigin.shared.results
+        model.reset()
+        if let found { results.restore(found) }
+        if let place { picker.reopen(place) }
+    }
+
     private var mapMenu: some View {
         MapMenuButton(look: $look, pen: pen, traffic: TrafficMapDriver.shared, model: model, about: { showAbout = true }, help: { showHelp = true }, trip: { trip.open() }, drives: { showDrives = true })
+    }
+
+    /// A route, the request for one and a walk each have their own way back: no search bar above them, except to add a stop.
+    private var ownsScreen: Bool {
+        (model.destination != nil || walk.active) && !model.addingStop && !voice.isActive && !pen.active
     }
 
     @ViewBuilder fileprivate var topControls: some View {
@@ -148,100 +207,107 @@ extension MapScreen {
             }
         } else if walk.walking {
             WalkStepCard(walk: walk).padding(.horizontal, 12)
-        } else {
+        } else if search == nil {  // the search is in the sheet, which has the screen
             VStack(alignment: .leading, spacing: 8) {
-                if let s = search {
-                    SearchBar(model: model, autoFocus: true, onDone: { search = nil }, choose: s.choose, prompt: s.prompt,
-                              results: { results.show($0, $1, selected: $2) })
-                        .id(s.id)
-                } else if homeIdle || (results.active && picker.current == nil && model.route == nil && !model.addingStop) {
-                    HStack(alignment: .top) {
-                        BrandPill()
-                        if showFPS { fpsButton }
-                        Spacer(minLength: 8)
-                        mapMenu
+                if browsing && model.route == nil && model.destination == nil {
+                    if sheetDetent != .full {  // behind a full sheet they peeked out at its corners
+                        HStack(alignment: .top) {
+                            BrandPill()
+                            if showFPS { fpsButton }
+                            Spacer(minLength: 8)
+                            mapMenu
+                        }
                     }
-                } else {
+                } else if !(routeShown && routeDetent == .full) {
                     HStack(alignment: .top, spacing: 8) {
                         if showFPS { fpsButton }
-                        SearchBar(model: model)
-                        VoiceMicButton(planner: voice)  // LB-065
+                        if ownsScreen {
+                            Spacer(minLength: 8)
+                        } else {
+                            SearchBar(model: model)
+                            VoiceMicButton(planner: voice)  // LB-065
+                        }
                         mapMenu
                     }
                 }
-                if !model.searching && search == nil {  // LB-046: free drive's warning or curve; LB-099: next traffic light
+                if !model.searching {  // LB-046: free drive's warning or curve; LB-099: next traffic light
                     FreeDriveChip(model: model); ApproxPositionChip(model: model); SignalAheadPill(model: model)
                 }
                 TrafficMapControls(driver: TrafficMapDriver.shared).frame(maxWidth: .infinity, alignment: .trailing)  // NAV-23: the legend
-                    .padding(.top, homeIdle && search == nil ? 40 : 0)
+                    .padding(.top, homeIdle ? 40 : 0)
             }
             .padding(.horizontal, 12)
         }
     }
 
     fileprivate var bottomControls: some View {
-        VStack(alignment: .trailing, spacing: 6) {
-            OfflineBanner()  // NAV-5
-            if world.viewOutside { OutsideCoverageBanner().frame(maxWidth: .infinity) }  // WW-19: view-only outside the coverage
-            // NAV-14: Resume navigation after a kill. The offer shows on Home only, so it never covers a search, voice card or route.
-            if !model.navigating && (!TripResume.shared.isOffering || (homeIdle && search == nil)) { ResumeOffer(state: TripResume.shared, model: model) }
-            if !model.navigating { SketchPenPanel(pen: pen) }  // PL-1
-            if voice.isActive && !model.navigating { VoicePlanCard(planner: voice).padding(.horizontal, 8) }  // LB-065
-            if search == nil && !model.searching {
-                // While driving the credits go under the speed row: at a city turn the car is drawn low, where they stood.
-                if !model.navigating { Credits.link(terrain: look.usesTerrain) }
-                HStack(alignment: .bottom) {
-                    if !(model.navigating && model.arrivalSession.latched) {  // LB-040: bottom-left, just above the ETA/End bar; gone once parked at the end
-                        SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12)
-                    }
-                    Spacer(minLength: 8)
-                    if model.navigating {  // the speaker, and LB-097's Recenter above it: bottom-right, clear of the card and the warning chip
-                        VStack(alignment: .trailing, spacing: 8) {
-                            if model.nearParkingEnd && !model.arrivalSession.latched && model.standingStill { ParkingButton(model: model) }
-                            if freeCamera { RecenterButton { recenterTick += 1; freeCamera = false } }
-                            if !model.arrivalSession.latched { ReportButton(model: model) }
-                            GuidanceSoundButton(model: model)
+        // With the sheet pulled all the way up there is no room for anything above it.
+        let covered = (browsing && sheetDetent == .full) || (routeShown && routeDetent == .full)
+        return VStack(alignment: .trailing, spacing: 6) {
+            if !covered {
+                OfflineBanner()  // NAV-5
+                if world.viewOutside { OutsideCoverageBanner().frame(maxWidth: .infinity) }  // WW-19: view-only outside the coverage
+                // NAV-14: Resume navigation after a kill. The offer shows on Home only, so it never covers a search, voice card or route.
+                if !model.navigating && (!TripResume.shared.isOffering || (homeIdle && search == nil)) { ResumeOffer(state: TripResume.shared, model: model) }
+                if !model.navigating { SketchPenPanel(pen: pen) }  // PL-1
+                if voice.isActive && !model.navigating { VoicePlanCard(planner: voice).padding(.horizontal, 8) }  // LB-065
+                if search == nil && !model.searching {
+                    // While driving the credits go under the speed row: at a city turn the car is drawn low, where they stood.
+                    if !model.navigating { Credits.link(terrain: look.usesTerrain) }
+                    HStack(alignment: .bottom) {
+                        if !(model.navigating && model.arrivalSession.latched) {  // LB-040: bottom-left, just above the ETA/End bar; gone once parked at the end
+                            SpeedLimitBadge(badge: model.speedBadge).padding(.leading, 12)
                         }
-                        .padding(.trailing, 12)
-                    }
-                    if model.freeDrive {
-                        VStack(alignment: .trailing, spacing: 8) {
-                            ReportButton(model: model)
-                            FreeDriveButton(model: model)  // LB-046: while on, to end or mute it (it starts from the menu)
+                        Spacer(minLength: 8)
+                        if model.navigating {  // the speaker, and LB-097's Recenter above it: bottom-right, clear of the card and the warning chip
+                            VStack(alignment: .trailing, spacing: 8) {
+                                if model.nearParkingEnd && !model.arrivalSession.latched && model.standingStill { ParkingButton(model: model) }
+                                if freeCamera { RecenterButton { recenterTick += 1; freeCamera = false } }
+                                if !model.arrivalSession.latched { ReportButton(model: model) }
+                                GuidanceSoundButton(model: model)
+                            }
+                            .padding(.trailing, 12)
                         }
-                        .padding(.trailing, 12)
+                        if model.freeDrive {
+                            VStack(alignment: .trailing, spacing: 8) {
+                                ReportButton(model: model)
+                                FreeDriveButton(model: model)  // LB-046: while on, to end or mute it (it starts from the menu)
+                            }
+                            .padding(.trailing, 12)
+                        }
                     }
+                    .overlay(alignment: .bottom) { if let road = model.currentRoad { CurrentRoadPill(name: road) } }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { carFloor = $0 }  // the car stays above
+                    if model.navigating { Credits.link(terrain: look.usesTerrain) }
+                } else {
+                    Credits.link(terrain: look.usesTerrain)  // the search at half height leaves the map on screen
                 }
-                .overlay(alignment: .bottom) { if let road = model.currentRoad { CurrentRoadPill(name: road) } }
-                if model.navigating { Credits.link(terrain: look.usesTerrain) }
-            }
-            if let n = picker.note { Text(n).font(Theme.Text.secondary).padding(8).background(.ultraThinMaterial, in: .capsule).padding(.horizontal, 8) }
-            if homeIdle && search == nil && model.start != nil {  // "From here" with no destination yet: say so, and let it be undone
-                Button { model.start = nil; model.overlayVersion += 1 } label: {
-                    Label("Start is a chosen point. Use my location", systemImage: "xmark.circle.fill").font(Theme.Text.tile)
-                        .padding(.horizontal, 12).frame(minHeight: Theme.Size.minTap).background(Theme.panel.color, in: .capsule)
+                if let n = picker.note { Text(n).font(Theme.Text.secondary).padding(8).background(.ultraThinMaterial, in: .capsule).padding(.horizontal, 8) }
+                if homeIdle && search == nil && model.start != nil {  // "From here" with no destination yet: say so, and let it be undone
+                    Button { model.start = nil; model.overlayVersion += 1 } label: {
+                        Label("Start is a chosen point. Use my location", systemImage: "xmark.circle.fill").font(Theme.Text.tile)
+                            .padding(.horizontal, 12).frame(minHeight: Theme.Size.minTap).background(Theme.panel.color, in: .capsule)
+                    }
+                    .buttonStyle(.plain).padding(.horizontal, 8).accessibilityIdentifier("start-reset")
                 }
-                .buttonStyle(.plain).padding(.horizontal, 8).accessibilityIdentifier("start-reset")
             }
-            if search != nil || (!model.navigating && (model.searching || voice.isActive || pen.active)) {
+            if browsing {
+                BrowseSheet(model: model, voice: voice, results: results, pick: picker, search: $search, detent: $sheetDetent, room: sheetRoom, listing: listing,
+                            details: { picker.show(hit: $0) },
+                            browse: { c in results.start(.init(title: c.title, symbol: c.symbol, tint: c.tint, queries: c.queries)) },
+                            walk: { results.start(.init(title: "Walk to", symbol: "figure.walk", tint: Theme.catWalk, queries: [], walk: true)) },
+                            planTrip: { trip.open() }, help: { showHelp = true },
+                            onRest: { homeHeight = $0; results.sheetHeight = $0 }, leavePlace: leavePlace)
+            } else if !model.navigating && (model.searching || voice.isActive || pen.active) {
                 EmptyView()  // searching, speaking or drawing has the screen; nothing under it but the map
             } else if walk.active && !model.navigating && picker.current == nil && !results.active && model.destination == nil {
                 WalkPanel(walk: walk)
-            } else if picker.current != nil && !model.navigating {
-                PlaceCard(pick: picker, model: model)  // NAV-21: replaces the route panel while a place is open
-            } else if results.active && !model.navigating && model.route == nil && !model.busy && model.error == nil && !model.addingStop {
-                ResultsSheet(results: results, model: model) { picker.show(hit: $0) }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { results.sheetHeight = $0 }
             } else if let old = drivePreview.record, !model.navigating {
                 DrivePreviewCard(record: old)
-            } else if homeIdle {
-                HomeSheet(model: model, voice: voice, search: { search = $0 },
-                          browse: { c in results.start(.init(title: c.title, symbol: c.symbol, tint: c.tint, queries: c.queries)) }, planTrip: { trip.open() },
-                          walk: { results.start(.init(title: "Walk to", symbol: "figure.walk", tint: Theme.catWalk, queries: [], walk: true)) },
-                          help: { showHelp = true })
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { homeHeight = $0 }
-            } else if model.navigating || model.route != nil || model.destination != nil || model.busy || model.error != nil || model.addingStop || model.isPreparing {
-                RoutePanel(model: model, screenHeight: screenHeight).padding(.horizontal, model.route != nil || model.navigating ? 0 : 8)
+            } else if let r = model.route, !model.navigating {
+                RouteSheet(model: model, route: r, detent: $routeDetent, room: sheetRoom, back: RouteOrigin.shared.exists ? leaveRoute : nil)
+            } else if model.navigating || model.destination != nil || model.busy || model.error != nil || model.addingStop || model.isPreparing {
+                RoutePanel(model: model).padding(.horizontal, model.navigating ? 0 : 8)
             }
         }
     }
@@ -263,7 +329,15 @@ extension MapScreen {
     }
 
     /// The streets and lots are on the map while the list is open and at the end of a drive.
-    private var parkingOverlay: ParkingOverlay { parking.overlay(shown: !walk.active && (parking.showing || model.nearParkingEnd)) }
+    private var parkingOverlay: ParkingOverlay {
+        var o = parking.overlay(shown: !walk.active && (parking.showing || model.nearParkingEnd))
+        // the saved car stands on the map, except while driving away from it
+        if let p = model.arrivalSession.parked, !model.navigating || model.arrivalSession.latched {
+            o.car = .init(latitude: p.latitude, longitude: p.longitude)
+            o.version = (o.version &* 1_000_003 &+ Int(p.latitude * 1e5) &* 31 &+ Int(p.longitude * 1e5)) | 1
+        }
+        return o
+    }
 
     private var overlay: MapView.RouteOverlay {
         // A start dot only where there is something to start from: with nothing chosen it would ring the location dot.
@@ -290,7 +364,7 @@ extension MapScreen {
               pen: pen.overlay, bottomCover: homeHeight,
               results: .init(coords: results.hits.map(\.coord), selected: results.selected, tint: results.kind?.tint ?? Theme.catTrip, version: results.version),
               onResult: { picker.clear(); results.select($0) },
-              parking: parkingOverlay, homeTick: homeTick)
+              parking: parkingOverlay, homeTick: homeTick, carFloor: model.navigating ? carFloor : 0)
     }
 }
 
@@ -345,6 +419,8 @@ enum Credits {
             .padding(.horizontal, 6).padding(.vertical, 3)
             .background(.ultraThinMaterial, in: .rect(cornerRadius: 4))
             .padding(.trailing, 12)
+            .dynamicTypeSize(...DynamicTypeSize.large)  // a credit, not something to read on the road: it does not grow with the text
+            .accessibilityIdentifier("map-credit")
     }
 }
 

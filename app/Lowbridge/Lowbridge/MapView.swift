@@ -54,6 +54,7 @@ struct MapView: UIViewRepresentable {
         var onResult: (Int) -> Void = { _ in }
         var parking = ParkingOverlay()  // where to leave the car near the destination (Parking.swift)
         var homeTick = 0  // bumped when Home comes back from a route or a result list: centre on you again
+        var carFloor: CGFloat = 0  // guidance: the window y of the bottom of the row over the drive bar; the car stays above it
         /// Nothing on the map to look at but the drive itself: no route or destination, no results, no place.
         var plain: Bool { line.isEmpty && end == nil && results.coords.isEmpty && pin == nil }
         /// A route being looked at before it is driven: it has both ends. (The start is left out while navigating or walking.)
@@ -66,6 +67,10 @@ struct MapView: UIViewRepresentable {
         let map = MLNMapView(frame: .zero, styleURL: look.url(dark: dark))
         map.delegate = context.coordinator
         map.preferredFramesPerSecond = MLNMapViewPreferredFramesPerSecond(rawValue: 60)
+        // As on CarPlay: they showed from behind the drive bar. `Credits.link` is the map's credit, on the map, and
+        // Settings > About has every source and MapLibre's licence.
+        map.attributionButton.isHidden = true
+        map.logoView.isHidden = true
         // Start over the Triangle; `-camera lat,lon,zoom[,pitch,bearing]` overrides it (fps runs, screenshots).
         let cam = UserDefaults.standard.string(forKey: "camera")?.split(separator: ",").compactMap { Double($0) } ?? []
         let (lat, lon, z) = cam.count >= 3 ? (cam[0], cam[1], cam[2]) : (35.85, -78.75, 9)
@@ -128,7 +133,10 @@ struct MapView: UIViewRepresentable {
         c.lanes.update(map, route.lanes)
         if route.lanes != old.lanes { c.turnLanes.keepArrowHidden(map) }
         if route.recenterTick != old.recenterTick { c.recenter(map) }
-        if let p = route.follow { if p != old.follow { c.follow(map, p); c.lookForCrossing(map) } } else if old.follow != nil { c.unfollow(map) }
+        if let p = route.follow {
+            if p != old.follow { c.follow(map, p); c.lookForCrossing(map) }
+            else if abs(route.carFloor - old.carFloor) > 1 { c.follow(map, p, ease: 0.25) }  // the drive bar grew or shrank
+        } else if old.follow != nil { c.unfollow(map) }
         c.penLayer.setEnabled(route.pen.enabled, map, onStroke: route.pen.onStroke)
         if old.pen.version != route.pen.version, let style = map.style { c.penLayer.draw(style, route.pen) }
         let signsChanged = route.signs.map(\.id) != old.signs.map(\.id)
@@ -342,7 +350,7 @@ struct MapView: UIViewRepresentable {
         func follow(_ map: MLNMapView, _ p: GuidanceProgress, ease: Double? = nil) {
             let now = CACurrentMediaTime()
             let dt = puck == nil ? 0.8 : min(max(now - lastFix, 0.3), 2)
-            lastFix = now
+            if ease == nil { lastFix = now }
             lastProgress = p
             var speed = 0.0  // from the snapped movement since the last fix
             if let a = lastSnapped, ease == nil {
@@ -365,6 +373,7 @@ struct MapView: UIViewRepresentable {
                 // clear of the speaker, Recenter and the map credits
                 map.compassViewPosition = .bottomRight
                 map.compassViewMargins = CGPoint(x: 14, y: 230)
+                if !route.onFoot { map.compassView.compassVisibility = .hidden }  // the car points up: it lay half behind Report
                 map.maximumZoomLevel = Self.guidanceMaxZoom
                 if let style = map.style { setRouteWidth(style, Self.guidingWidth); setDrivingMap(style, !route.onFoot) }
                 map.setContentInset(UIEdgeInsets(top: map.bounds.height * 0.35, left: 0, bottom: 0, right: 0), animated: false, completionHandler: nil)
@@ -376,9 +385,17 @@ struct MapView: UIViewRepresentable {
             let view = turnLanes.camera(across: stageAcross, pitch: stagePitch, toStep_m: p.toStep_m, dt: dt * 1.05)
             // At a city turn with lanes the car is drawn lower, so more road shows below the cards: the camera looks that far ahead of it.
             let drop = TurnLanes.drop * view.mix, h = map.bounds.height
-            let y = h * (0.35 + 0.65 / 2 + drop), ahead = TurnLanes.centreAhead_m(share: drop, distance: view.across, pitch: view.pitch)
+            let natural: CGFloat = h * (0.35 + 0.65 / 2 + drop), ahead = TurnLanes.centreAhead_m(share: drop, distance: view.across, pitch: view.pitch)
+            // The drive bar pulled up, or a row added to it, takes the bottom of the screen. The car, and the map under it, move
+            // up to stay over what stands there (the road's name is under the car, so `carRoom` is measured from its row).
+            let floor = route.carFloor > 0 ? map.convert(CGPoint(x: 0, y: route.carFloor), from: nil).y : .infinity
+            let y = min(natural, max(floor - Self.carRoom, h * 0.5)), lift = max(natural - y, 0)
+            if abs(map.contentInset.bottom - 2 * lift) > 0.5 {  // the camera's centre goes up by what the car does
+                map.setContentInset(UIEdgeInsets(top: h * 0.35, left: 0, bottom: 2 * lift, right: 0), animated: false, completionHandler: nil)
+            }
+            if UITestHooks.enabled { CarSpot.note(map.convert(CGPoint(x: map.bounds.midX, y: y), to: nil).y) }
             if let puck, puck.center != .zero, puck.center.y != y {
-                UIView.animate(withDuration: dt * 1.05, delay: 0, options: [.curveLinear]) { puck.center = CGPoint(x: map.bounds.midX, y: y) }
+                UIView.animate(withDuration: ease ?? dt * 1.05, delay: 0, options: [.curveLinear]) { puck.center = CGPoint(x: map.bounds.midX, y: y) }
             } else {
                 puck?.center = CGPoint(x: map.bounds.midX, y: y)
             }
@@ -392,6 +409,9 @@ struct MapView: UIViewRepresentable {
                 map.setCamera(cam, withDuration: dt * 1.05, animationTimingFunction: CAMediaTimingFunction(name: .linear))
             }
         }
+
+        /// From the car's middle down to the bottom of the row under it: half the car and the road's name.
+        private static let carRoom: CGFloat = 68
 
         /// A mapped crossing on the way through the coming turn, found in the tiles on screen, lets the "Look for" line name it.
         func lookForCrossing(_ map: MLNMapView) {
@@ -491,6 +511,7 @@ struct MapView: UIViewRepresentable {
             puck?.removeFromSuperview(); puck = nil
             map.compassViewPosition = .topRight
             map.compassViewMargins = CGPoint(x: 14, y: 68)
+            map.compassView.compassVisibility = .adaptive
             map.maximumZoomLevel = Self.freeMaxZoom
             if let style = map.style { setRouteWidth(style, 1); setDrivingMap(style, false) }
             map.setContentInset(.zero, animated: false, completionHandler: nil)
@@ -506,6 +527,7 @@ struct MapView: UIViewRepresentable {
                 map.setCamera(to, withDuration: cam.flySeconds, animationTimingFunction: CAMediaTimingFunction(name: .linear))
                 return
             }
+            if let z = cam.zoom { map.setCenter(first, zoomLevel: z, animated: true); return }
             var (s, w, n, e) = (first.latitude, first.longitude, first.latitude, first.longitude)
             for c in cam.coords { s = min(s, c.latitude); n = max(n, c.latitude); w = min(w, c.longitude); e = max(e, c.longitude) }
             let pad = 0.0025  // a single point ends up around zoom 16
@@ -651,4 +673,16 @@ struct RecenterButton: View {
 
 private extension Double {
     func clamped(to r: ClosedRange<Double>) -> Double { Swift.min(Swift.max(self == 0 ? 8 : self, r.lowerBound), r.upperBound) }
+}
+
+/// Where guidance has put the car on the screen, for the UI tests (`uiStatus`): its middle, in the window's points.
+@MainActor @Observable final class CarSpot {
+    static let shared = CarSpot()
+    private(set) var y = 0
+
+    /// Told from a view update, so the change waits for the next turn.
+    nonisolated static func note(_ y: CGFloat) {
+        let y = Int(y)
+        DispatchQueue.main.async { MainActor.assumeIsolated { if shared.y != y { shared.y = y } } }
+    }
 }

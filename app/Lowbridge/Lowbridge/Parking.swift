@@ -133,6 +133,7 @@ extension RouteModel {
     /// The destination becomes the space to park in. Stops stay; while driving, the new route takes over.
     func driveToParking(_ c: CLLocationCoordinate2D, name: String) {
         addingStop = false; destination = c; destinationName = name; destinationCredit = nil; nextPressIsStart = true; overlayVersion += 1
+        RouteOrigin.shared.clear()
         Task { await compute() }
     }
 
@@ -149,6 +150,7 @@ struct ParkingOverlay: Equatable {
     var lines: [Line] = []
     var barred: [[CLLocationCoordinate2D]] = []
     var lots: [CLLocationCoordinate2D] = []
+    var car: CLLocationCoordinate2D?  // the saved spot
     var version = 0
     static func == (a: Self, b: Self) -> Bool { a.version == b.version }
 }
@@ -173,6 +175,12 @@ enum ParkingLayer {
             let f = MLNPointFeature()
             f.coordinate = c
             f.attributes = ["role": "lot"]
+            features.append(f)
+        }
+        if let c = overlay.car {
+            let f = MLNPointFeature()
+            f.coordinate = c
+            f.attributes = ["role": "car"]
             features.append(f)
         }
         src.shape = MLNShapeCollectionFeature(shapes: features)
@@ -205,6 +213,28 @@ enum ParkingLayer {
         lot.iconImageName = NSExpression(forConstantValue: "parking-lot")
         lot.iconAllowsOverlap = NSExpression(forConstantValue: true)
         style.addLayer(lot)
+        style.setImage(carBadge(dark: dark), forName: "parked-car")
+        let car = MLNSymbolStyleLayer(identifier: "parking_car", source: src)
+        car.predicate = NSPredicate(format: "role == %@", "car")
+        car.iconImageName = NSExpression(forConstantValue: "parked-car")
+        car.iconAllowsOverlap = NSExpression(forConstantValue: true)
+        style.addLayer(car)
+    }
+
+    /// A round dark badge with a car: where the car was left, not where the driver is.
+    private static func carBadge(dark: Bool) -> UIImage {
+        let size = CGSize(width: 34, height: 34)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            let circle = UIBezierPath(ovalIn: CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2))
+            (dark ? UIColor.white : UIColor(white: 0.12, alpha: 1)).setFill()
+            circle.fill()
+            (dark ? UIColor.black : UIColor.white).setStroke()
+            circle.lineWidth = 2
+            circle.stroke()
+            let symbol = UIImage(systemName: "car.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))?
+                .withTintColor(dark ? .black : .white, renderingMode: .alwaysOriginal)
+            if let symbol { symbol.draw(at: CGPoint(x: (size.width - symbol.size.width) / 2, y: (size.height - symbol.size.height) / 2)) }
+        }
     }
 
     /// A blue square with a white "P", as on a US parking sign.
@@ -336,7 +366,7 @@ struct ParkingList: View {
         HStack(spacing: 10) {
             Image(systemName: symbol).font(.title2).foregroundStyle(Theme.curb.color)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(Theme.Text.secondary.weight(.semibold)).lineLimit(1)
+                Text(title).font(Theme.Text.secondary.weight(.semibold)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Text(detail).font(Theme.Text.minimum).foregroundStyle(Theme.inkSoft.color).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)

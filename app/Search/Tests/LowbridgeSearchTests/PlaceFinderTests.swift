@@ -31,6 +31,19 @@ final class PlaceFinderTests: XCTestCase {
         try await f.search(SearchQuery(text: text, focus: at ?? seattle, limit: 6)).results.map(\.name)
     }
 
+    func testPlacesAroundAPointAreClosestFirstAndStartWithTheNearest() async throws {
+        let f = finder()
+        let found = try await f.search(SearchQuery(text: "Space Needle", focus: seattle, limit: 1))
+        let c = try XCTUnwrap(found.results.first).location
+        let around = try await f.places(around: c, withinM: 2000)
+        let nearest = try await f.place(at: c, withinM: 2000)
+        XCTAssertEqual(around.first?.result.id, nearest?.result.id)
+        XCTAssertGreaterThan(around.count, 1)
+        let metres = around.compactMap { $0.result.distanceM.map { round($0) } }
+        XCTAssertEqual(metres, metres.sorted())
+        XCTAssertTrue(metres.allSatisfy { $0 <= 2000 })
+    }
+
     // MARK: the queries of the story
 
     func testPlaceNearTheUser() async throws {

@@ -312,6 +312,12 @@ extension RouteModel {
         return prev.duration_s > 0 ? prev.distance_m / prev.duration_s : 0
     }
 
+    /// Route distance already driven; 0 when not navigating.
+    var traveled_m: Double {
+        guard let r = route, let p = progress else { return 0 }
+        return max(r.distance_m - p.remaining_m, 0)
+    }
+
     /// What the slot under the maneuver card shows on this fix; nil when not navigating.
     var roadWarnings: RoadWarnings.Selection? {
         guard navigating, let r = route, let p = progress, !p.arrived else { return nil }
@@ -551,12 +557,14 @@ struct ReportButton: View {
                 }
                 .foregroundStyle(voice.busy ? Color.white : Color.primary)
                 .frame(width: 56, height: 56)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .background(voice.busy ? Theme.goFill.color : Theme.panel.color, in: .circle)
                 .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
                 .contentShape(.circle)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Report on the road")
+            .accessibilityShowsLargeContentViewer { Label("Report", systemImage: "exclamationmark.bubble.fill") }
             .accessibilityIdentifier("road-report")
         }
         .task(id: voice.state) {

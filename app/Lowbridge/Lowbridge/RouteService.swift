@@ -90,6 +90,17 @@ final class RouteService: @unchecked Sendable {
             return (resp, (CACurrentMediaTime() - t0) * 1000)
         }
     }
+
+    /// A drive time for a card or a place: given up as soon as the task that asked is cancelled, so what the driver taps
+    /// next never waits behind it.
+    func quote(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle?, options: RouteOptions?) async -> RouteResponse? {
+        let cancel = Cancel()
+        return await withTaskCancellationHandler {
+            await route(a, b, vehicle: vehicle, options: options, cancel: cancel).0
+        } onCancel: {
+            cancel.cancel()
+        }
+    }
 }
 
 /// A stop between the start and the destination (LB-051); `name` is spoken on arrival.
@@ -108,5 +119,6 @@ struct CameraCommand: Equatable {
     var coords: [CLLocationCoordinate2D]
     var flySeconds = 0.0  // > 0: slow animated fly-over of coords[0] (fps test)
     var bottom: CGFloat? = nil  // NAV-22: points the route panel covers at the bottom (nil: 45% of the map)
+    var zoom: Double? = nil  // set: centre `coords[0]` at this zoom (Back puts the map where it was)
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
 }

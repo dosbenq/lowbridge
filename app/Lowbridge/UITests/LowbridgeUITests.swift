@@ -52,7 +52,10 @@ class LowbridgeUITestCase: XCTestCase {
     func openRouteDetails() {
         let t = app.buttons["route-details-toggle"]
         XCTAssertTrue(t.waitForExistence(timeout: 240), "the trip details button")
-        if t.label.hasPrefix("Trip details") { t.tap() }
+        if t.label.hasPrefix("Trip details") {
+            t.tap()
+            Thread.sleep(forTimeInterval: 1)  // the sheet is on its way up: a tap now can miss what is moving
+        }
     }
 
     var whereTo: XCUIElement { app.buttons["where-to"] }
@@ -127,7 +130,7 @@ final class CoreFlowTests: LowbridgeUITestCase {
         XCTAssertTrue(app.buttons["results-directions"].waitForExistence(timeout: 10), "Directions on the selected row")
         app.buttons["results-details"].tap()
         XCTAssertTrue(app.buttons["placeCardDirections"].waitForExistence(timeout: 10), "the place card")
-        app.buttons["Close"].tap()
+        app.buttons["placeCardBack"].tap()
         XCTAssertTrue(first.waitForExistence(timeout: 10), "back to the results")
         app.buttons["results-close"].tap()
         XCTAssertTrue(whereTo.waitForExistence(timeout: 10), "back to Home")
@@ -156,7 +159,8 @@ final class CoreFlowTests: LowbridgeUITestCase {
         XCTAssertTrue(app.buttons["End"].exists)
         app.buttons["End"].tap()
         waitStatus(["navigating=0"], timeout: 15)
-        XCTAssertTrue(app.textFields["Search destination"].waitForExistence(timeout: 10) || whereTo.exists, "back to the map")
+        // the route stays, with its own sheet (Start again, or Back or Close to leave)
+        XCTAssertTrue(app.buttons["start-driving"].waitForExistence(timeout: 10) || whereTo.exists, "back to the map")
     }
 
     /// Drive history: the saved drives, one of them, and its line on the map. The drives are made up (`-uiDrives`).
@@ -235,6 +239,7 @@ final class DriveTests: LowbridgeUITestCase {
         XCTAssertTrue(summary.label.contains("mi") || summary.label.contains("ft"), "summary has a distance: \(summary.label)")
         // parking: the two lots of the fixture, nearest first; the walking handoff is offered (not tapped: it leaves the app)
         waitStatus(["parking=options2"], timeout: 60)
+        app.buttons["arrival-more-parking"].tap()  // the card opens on its message; the lots are one tap further
         let lots = app.buttons.matching(identifier: "arrival-parking-option")
         XCTAssertEqual(lots.count, 2)
         XCTAssertTrue(lots.element(boundBy: 0).label.contains("UI test parking A"), "nearest lot first: \(lots.element(boundBy: 0).label)")
@@ -443,7 +448,7 @@ final class PlaceCardTests: LowbridgeUITestCase {
         waitStatus(["card=road"], timeout: 30)
         XCTAssertTrue(app.buttons["placeCardDirections"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["placeCardTitle"].label.isEmpty)
-        app.buttons["Close"].tap()
+        app.buttons["placeCardBack"].tap()
         waitStatus(["card=none"], timeout: 10)
     }
 
@@ -829,6 +834,67 @@ final class WalkUITests: LowbridgeUITestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 60), "the route now ends at the street")
     }
 
+    /// The drive bar pulled up, at the usual and the largest text: the car stays in the map that is left, under the turn
+    /// card and over the road's name and the bar.
+    func testCarStaysInViewWithTheDriveBarPulledUp() {
+        for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryAccessibilityXXXL"] {
+            launch(["-route", Self.drive, "-simDrive", "1", "-simSpeed", "1", "-UIPreferredContentSizeCategoryName", size])
+            waitStatus(["navigating=1", "sim=1"], timeout: 180)
+            let grabber = app.buttons["drive-grabber"]
+            XCTAssertTrue(grabber.waitForExistence(timeout: 30), "guidance running")
+            assertCarInClear("bar down, \(size)")
+            grabber.tap()
+            XCTAssertTrue(app.buttons["Close stops ahead"].waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 4)  // the stops are priced and the bar is at its full height
+            shot("car-bar-pulled-up-\(size)")
+            assertCarInClear("bar pulled up, \(size)")
+            app.buttons["End"].tap()  // ending on purpose clears the saved trip
+            waitStatus(["navigating=0"], timeout: 15)
+            app.terminate()
+        }
+    }
+
+    /// The car (its middle is in `uiStatus`, it is about 70 points long) is clear of the bar, of the road's name and of the
+    /// "Look for" line.
+    private func assertCarInClear(_ when: String) {
+        let bar = app.buttons["drive-grabber"], name = app.descendants(matching: .any)["current-road"].firstMatch
+        let look = app.descendants(matching: .any)["look-for"].firstMatch
+        var seen = ""
+        let ok = status.waitFor(timeout: 15) { v in
+            guard let word = v.split(separator: " ").first(where: { $0.hasPrefix("car=") }), let y = Double(word.dropFirst(4)), y > 0 else { return false }
+            let top = look.exists ? look.frame.maxY : 0, road = name.exists ? name.frame.minY : bar.frame.minY
+            seen = "car \(y), look-for ends \(top), road name from \(road), bar from \(bar.frame.minY)"
+            return y - 30 >= top && y + 26 <= road && y + 34 <= bar.frame.minY
+        }
+        XCTAssertTrue(ok, "\(when): \(seen)")
+    }
+
+    /// Interface-next: at the largest text size the map credit stays small, the round buttons of a drive keep their size and
+    /// none lies over another, and End can still be pressed.
+    func testLargestTextOnTheDriveScreen() {
+        launch(["-route", Self.drive, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        waitStatus(["engine=ready", "route=1"], timeout: 180)
+        let start = app.buttons["start-driving"]
+        XCTAssertTrue(start.waitForExistence(timeout: 20), "Start at the largest text")
+        start.tap()
+        waitStatus(["navigating=1"], timeout: 30)
+        let report = app.buttons["road-report"], sound = app.buttons["sound-mode"]
+        XCTAssertTrue(report.waitForExistence(timeout: 20))
+        XCTAssertLessThanOrEqual(report.frame.width, 60)
+        XCTAssertFalse(report.frame.intersects(sound.frame), "speaker over Report")
+        let stop = app.buttons["along-route-button"].firstMatch, end = app.buttons["End"]
+        XCTAssertFalse(stop.frame.intersects(end.frame), "Stop over End")
+        XCTAssertTrue(end.isHittable)
+        let credit = app.descendants(matching: .any)["map-credit"].firstMatch
+        if credit.exists { XCTAssertLessThan(credit.frame.height, 60, "the credit stays small") }
+        shot("largest-text-drive")
+        let before = end.frame
+        app.buttons["drive-grabber"].tap()  // the bar pulled up: End stays where it was
+        XCTAssertTrue(app.buttons["Close stops ahead"].waitForExistence(timeout: 10))
+        XCTAssertEqual(end.frame.midY, before.midY, accuracy: 1)
+        shot("largest-text-drive-pulled-up")
+    }
+
     /// The Walk tile shows where there is walking data, lists somewhere to walk to, and a row plans the walk.
     func testWalkTileListsPlacesAndPlans() {
         place(35.9936, -78.9040)
@@ -1063,6 +1129,9 @@ final class ParkingScreenshots: LowbridgeUITestCase {
         // the simulated car keeps moving, and parking is not offered to a car that is under way
         XCTAssertFalse(app.buttons["drive-parking"].exists, "no Parking button while moving")
         waitStatus(["arrived=1"], timeout: 400)
+        let more = app.buttons["arrival-more-parking"]
+        XCTAssertTrue(more.waitForExistence(timeout: 30), "the arrival card offers parking")
+        more.tap()  // the card opens on its message; the lots and streets are one tap further
         XCTAssertTrue(app.buttons.matching(identifier: "parking-street").firstMatch.waitForExistence(timeout: 60), "parking on the arrival card")
         Thread.sleep(forTimeInterval: 3)
         shot("\(name)-5-arrived")

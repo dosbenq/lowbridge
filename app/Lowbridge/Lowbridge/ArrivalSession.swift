@@ -230,6 +230,7 @@ extension LotInfo {
 struct ArrivalPanel: View {
     var model: RouteModel
     @State private var drive: DriveRecord? = nil
+    @State private var moreParking = false
     private var a: ArrivalSession { model.arrivalSession }
 
     var body: some View {
@@ -249,6 +250,7 @@ struct ArrivalPanel: View {
                 .accessibilityElement(children: .combine).accessibilityIdentifier("arrival-summary")
             }
             if let n = a.destinationName, !n.isEmpty { Text(n).font(Theme.Text.heading).lineLimit(2) }
+            carMessage
             let behind = ParkingSession.shared.walkTarget(for: a.destination)  // parked away from the place: it is still where you are going
             let walkWords: String = behind.map { "Walk to \($0.name)" } ?? "Walk there"
             Button { model.arrivalSession.parkHere(at: model.here ?? a.destination ?? .init(), note: a.destinationName) } label: {
@@ -269,13 +271,45 @@ struct ArrivalPanel: View {
                     .buttonStyle(ArrivalButtonStyle(fill: Theme.doneFill, wide: behind == nil)).accessibilityIdentifier("arrival-done")
             }
             CoachBriefing(model: model, after: true)  // ND-4: the recap
-            ScrollView { ParkingList(model: model) }.frame(height: 190)  // scrolls, so Done stays on screen
+            // The card opens on its message with the map in view; the lots are one tap further, and gone once the car is saved.
+            if moreParking {
+                ScrollView { ParkingList(model: model) }.frame(height: 190)  // scrolls, so Done stays on screen
+            } else if !a.savedThisDrive {
+                Button { moreParking = true } label: {
+                    Label("Still looking for parking?", systemImage: "parkingsign").font(Theme.Text.secondary.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: Theme.Size.minTap).contentShape(.rect)
+                }
+                .buttonStyle(.plain).foregroundStyle(Theme.go.color).accessibilityIdentifier("arrival-more-parking")
+            }
         }
         .sheet(item: $drive) { d in
             NavigationStack {
                 DriveDetailView(id: d.id).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { drive = nil } } }
             }
             .task { DriveLogStore.shared.load() }
+        }
+    }
+
+    /// Where things stand with the car: saved (and how to put a wrong pin right), or not, and then what to look for at a
+    /// place whose entrance the map does not have.
+    @ViewBuilder private var carMessage: some View {
+        if model.movingCar {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Press and hold the map where the car is.").font(Theme.Text.secondary.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("Cancel") { model.movingCar = false }.font(Theme.Text.secondary).frame(minHeight: Theme.Size.minTap).accessibilityIdentifier("car-move-cancel")
+            }
+        } else if a.savedThisDrive && a.parked != nil {
+            HStack(spacing: 8) {
+                Text("Car saved.").font(Theme.Text.secondary).foregroundStyle(Theme.inkSoft.color)
+                Spacer(minLength: 0)
+                Button("Move pin") { model.movingCar = true }.font(Theme.Text.secondary.weight(.semibold)).frame(minHeight: Theme.Size.minTap)
+                    .accessibilityIdentifier("car-move")
+            }
+        } else {
+            let sign = a.destinationName.flatMap { n -> String? in n.isEmpty || n == "Dropped pin" ? nil : "Look for the \(n) sign." } ?? "Check the number or the sign."
+            Text("Parking not saved. The entrance is not mapped. \(sign)").font(Theme.Text.secondary).foregroundStyle(Theme.inkSoft.color)
+                .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("arrival-message")
         }
     }
 }
@@ -291,7 +325,8 @@ extension RouteModel {
         }
         let to = ArrivalShare.Destination(name: destinationName, isHome: isAt(places.home), isWork: isAt(places.work))
         if navigating {
-            guard let arrival, progress?.arrived == false, !arrivalSession.latched else { return nil }
+            // an estimate for a road the car has left is not sent to anyone
+            guard let arrival, progress?.arrived == false, !arrivalSession.latched, !lostRoute, !rerouting else { return nil }
             return ArrivalShare.message(to: to, arrival: arrival, now: now)
         }
         guard let r = route else { return nil }
