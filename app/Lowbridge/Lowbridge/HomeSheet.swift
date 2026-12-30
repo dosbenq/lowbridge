@@ -1,3 +1,5 @@
+import CoreLocation
+import LowbridgeEngine
 import LowbridgeGuidance
 import LowbridgePlaces
 import SwiftUI
@@ -13,73 +15,94 @@ struct HomeSearch {
 struct HomeCategory: Identifiable {
     let id: String, title: String, symbol: String, queries: [String], tint: Theme.Token
     static let all: [HomeCategory] = [
+        .init(id: "coffee", title: "Coffee", symbol: "cup.and.saucer.fill", queries: ["coffee"], tint: Theme.catFood),
         .init(id: "food", title: "Food and drink", symbol: "fork.knife", queries: ["restaurant"], tint: Theme.catFood),
-        .init(id: "grocery", title: "Groceries", symbol: "cart.fill", queries: ["grocery"], tint: Theme.catGrocery),
         .init(id: "fuel", title: "Fuel", symbol: "fuelpump.fill", queries: ["gas station"], tint: Theme.catFuel),
+        .init(id: "parking", title: "Parking", symbol: "parkingsign", queries: ["parking"], tint: Theme.catTrip),
+        .init(id: "grocery", title: "Groceries", symbol: "cart.fill", queries: ["grocery"], tint: Theme.catGrocery),
+        .init(id: "pharmacy", title: "Pharmacy", symbol: "cross.case.fill", queries: ["pharmacy"], tint: Theme.catFuel),
         .init(id: "things", title: "Things to do", symbol: "ticket.fill", queries: ["museum", "theater", "zoo"], tint: Theme.catThings),
     ]
 }
 
-/// The first screen over the map: Where to?, the places you go back to, and what you need. Drag down (or tap the handle)
-/// to keep only the search and the chips, so more of the map shows.
-struct HomeSheet: View {
+/// A destination that gets a card of its own at the top of Home: where you usually go now, Work and Home.
+struct HomeCard: Identifiable {
+    let id: String, title: String, symbol: String
+    var place: Place?  // nil: Home or Work not set yet
+    var why: String?
+    var wide = false
+}
+
+/// The drive times on those cards, from where you are now. Asked again when you have moved about half a kilometre.
+@MainActor @Observable
+final class HomeQuotes {
+    static let shared = HomeQuotes()
+    private(set) var seconds: [String: Double] = [:]  // by `key`
+    private(set) var usual: UsualDestination?
+    @ObservationIgnored private var asked = ""
+    @ObservationIgnored private var loaded = false
+
+    static func key(_ c: CLLocationCoordinate2D) -> String { String(format: "%.4f,%.4f", c.latitude, c.longitude) }
+
+    static func cell(_ c: CLLocationCoordinate2D?) -> String {
+        guard let c else { return "" }
+        return String(format: "%.3f,%.3f", (c.latitude * 200).rounded() / 200, (c.longitude * 200).rounded() / 200)
+    }
+
+    /// The place the driver usually goes at this hour, from the drives saved on this phone. Nothing when saving is off.
+    func suggest(model: RouteModel) {
+        guard DriveLogStore.enabled, let here = model.origin else { usual = nil; return }
+        if !loaded { DriveLogStore.shared.load(); loaded = true }  // read once: the store keeps its list current after that
+        let places = PlacesStore.shared.places
+        usual = UsualDestinations.suggest(DriveLogStore.shared.drives, now: Date().timeIntervalSince1970, here: (lat: here.latitude, lon: here.longitude),
+                                          skip: [places.home, places.work].compactMap { $0.map { (lat: $0.coord.latitude, lon: $0.coord.longitude) } })
+    }
+
+    /// Only on the region's own roads: a card never downloads anything to fill in a number.
+    func refresh(model: RouteModel, to targets: [CLLocationCoordinate2D]) async {
+        guard let from = model.origin, case .ready = model.engineState else { return }
+        let now = Self.cell(from) + targets.map(Self.key).joined()
+        guard now != asked else { return }
+        var found: [String: Double] = [:]
+        for to in targets {
+            guard await model.service.covers([from, to]) else { continue }
+            let r = await model.service.route(from, to, vehicle: model.vehicle.request, options: model.avoid.request)
+            if let s = r.0?.route?.duration_s { found[Self.key(to)] = s }
+            guard !Task.isCancelled else { return }
+        }
+        seconds = found
+        asked = now
+    }
+}
+
+/// Home at half height: the destinations you go back to with their drive times, the kinds of place, and your car.
+struct HomePeek: View {
     var model: RouteModel
-    var voice: VoicePlanner
     var search: (HomeSearch) -> Void
     var browse: (HomeCategory) -> Void
-    var planTrip: () -> Void
     var walk: () -> Void
-    var help: () -> Void
-    /// Walking data exists where you are (the tile is offered only then).
+    /// Walking data exists where you are (the chip is offered only then).
     @State private var walkable = false
-    @State private var small = UserDefaults.standard.string(forKey: "homeSheet") == "small"  // `-homeSheet small`: tests that tap the map
     private let store = PlacesStore.shared
+    private let quotes = HomeQuotes.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            handle
-            HStack(spacing: 6) {
-                Button { search(HomeSearch()) } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Theme.go.color)
-                        Text("Where to?").foregroundStyle(.primary)
-                        Spacer()
-                    }
-                    .font(Theme.Text.field)
-                    .padding(.leading, 16).frame(minHeight: Theme.Size.driveButton)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("where-to")
-                VoiceMicButton(planner: voice).padding(.trailing, 6)  // LB-065
-            }
-            .background(Theme.panelInset.color, in: .rect(cornerRadius: 17, style: .continuous))
+        VStack(alignment: .leading, spacing: 10) {
+            cards
+            chips
             ParkedCarRow(model: model)  // NAV-24: where the car is
             if model.isPreparing { PreparingMap(model: model) }
-            // Home and Work first, then every kind of place, as round shortcuts.
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 12) {
-                savedShortcut("Home", symbol: "house.fill", tint: Theme.catFuel, place: store.places.home) { store.setHome($0) }
-                savedShortcut("Work", symbol: "briefcase.fill", tint: Theme.catTrip, place: store.places.work) { store.setWork($0) }
-                if !small {
-                    ForEach(HomeCategory.all) { c in
-                        tile(c.title, symbol: c.symbol, tint: c.tint, id: c.id) { browse(c) }
-                    }
-                    if walkable { tile("Walk", symbol: "figure.walk", tint: Theme.catWalk, id: "walk", action: walk) }
-                    tile("Plan a trip", symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", tint: Theme.catTrip, id: "trip", action: planTrip)
-                }
-            }
-            if !small { recents }
-            Divider()
-            DrivingHelpRow(action: help)
         }
-        .padding(.horizontal, 16).padding(.bottom, 10)
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .sheetSurface()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("home-sheet")
         .task(id: walkKey) {
             guard let c = model.origin else { walkable = false; return }
             walkable = await AppWalkTiles.shared.covers(c)
+        }
+        .task(id: quoteKey) {
+            quotes.suggest(model: model)
+            await quotes.refresh(model: model, to: list.compactMap { $0.place?.coord })
         }
     }
 
@@ -89,51 +112,108 @@ struct HomeSheet: View {
         return String(format: "%.1f,%.1f", c.latitude, c.longitude)
     }
 
-    private var handle: some View {
-        Button { withAnimation(.snappy) { small.toggle() } } label: {
-            Capsule().fill(Color.secondary.opacity(0.5)).frame(width: 44, height: 5)
-                .frame(maxWidth: .infinity, minHeight: 22)
+    private var quoteKey: String {
+        let p = store.places
+        let ready = if case .ready = model.engineState { true } else { false }
+        return "\(HomeQuotes.cell(model.origin))|\(ready)|\(p.home?.id ?? "")|\(p.work?.id ?? "")"
+    }
+
+    private var list: [HomeCard] {
+        var out: [HomeCard] = []
+        if let u = quotes.usual, let name = u.end.name {
+            let place = Place(name: name, coord: .init(latitude: u.end.lat, longitude: u.end.lon))
+            let took = u.minutes.lowerBound == u.minutes.upperBound ? "\(u.minutes.lowerBound)" : "\(u.minutes.lowerBound)\u{2013}\(u.minutes.upperBound)"
+            out.append(.init(id: "home-usual", title: name, symbol: "clock.arrow.circlepath", place: place, why: "Usually \(took) min", wide: true))
+        }
+        out.append(.init(id: "saved-work", title: store.places.work == nil ? "Set Work" : "Work", symbol: "briefcase.fill", place: store.places.work))
+        out.append(.init(id: "saved-home", title: store.places.home == nil ? "Set Home" : "Home", symbol: "house.fill", place: store.places.home))
+        return out
+    }
+
+    /// Side by side, one under another at the accessibility text sizes.
+    private var cards: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            ForEach(list) { c in card(c) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func card(_ c: HomeCard) -> some View {
+        let time = c.place.flatMap { quotes.seconds[HomeQuotes.key($0.coord)] }
+        return Button {
+            if let p = c.place { model.setDestination(p.coord, name: p.name) }
+            else { set(c) }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                if let t = time {
+                    Text(RoutePanel.duration(t)).font(.title2.weight(.heavy)).foregroundStyle(Theme.eta.color).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                } else if c.place == nil {
+                    Image(systemName: "plus").font(.title3.weight(.bold)).foregroundStyle(Theme.go.color)
+                }
+                HStack(spacing: 5) {
+                    Image(systemName: c.symbol).font(.footnote.weight(.bold)).accessibilityHidden(true)
+                    Text(c.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                }
+                .foregroundStyle(.primary)
+                if let why = c.why { Text(why).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: Theme.Size.driveButton, maxHeight: .infinity, alignment: .leading)
+            .background(Theme.panelInset.color, in: .rect(cornerRadius: 18, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .layoutPriority(c.wide ? 1 : 0)
+        .contextMenu { if let p = c.place { PlaceMenu(place: p) } }
+        .accessibilityIdentifier(c.id)
+    }
+
+    /// Home or Work with nothing saved yet: search for it and save the pick.
+    private func set(_ c: HomeCard) {
+        let work = c.id == "saved-work"
+        search(HomeSearch(prompt: "Search for \(work ? "Work" : "Home")", choose: { [store] p in work ? store.setWork(p) : store.setHome(p) }))
+    }
+
+    private var chips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(HomeCategory.all) { c in chip(c.title, symbol: c.symbol, id: c.id) { browse(c) } }
+                if walkable { chip("Walk", symbol: "figure.walk", id: "walk", action: walk) }
+            }
+        }
+    }
+
+    private func chip(_ title: String, symbol: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                .padding(.horizontal, 14).frame(minHeight: Theme.Size.minTap)
+                .overlay(Capsule().stroke(Theme.panelStroke.color, lineWidth: 1))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .highPriorityGesture(DragGesture(minimumDistance: 12).onEnded { v in
-            if abs(v.translation.height) > 20 { withAnimation(.snappy) { small = v.translation.height > 0 } }
-        })
-        .accessibilityLabel(small ? "Show more" : "Show less")
-        .accessibilityIdentifier("home-handle")
+        .accessibilityIdentifier("tile-\(id)")
     }
+}
 
-    /// Home or Work: one tap routes there; with none saved yet, the tap searches for it and saves the pick.
-    private func savedShortcut(_ title: String, symbol: String, tint: Theme.Token, place: Place?, set: @escaping (Place?) -> Void) -> some View {
-        Button {
-            if let p = place { model.setDestination(p.coord, name: p.name) }
-            else { search(HomeSearch(prompt: "Search for \(title)", choose: { set($0) })) }
-        } label: {
-            shortcut(place == nil ? "Set \(title)" : title, symbol: symbol, tint: tint)
+/// Home at full height: saved and recent places, planning a trip, and the driving help level.
+struct HomeRest: View {
+    var model: RouteModel
+    var search: (HomeSearch) -> Void
+    var planTrip: () -> Void
+    var help: () -> Void
+    private let store = PlacesStore.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            recents
+            row("Plan a trip", symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", action: planTrip)
+                .accessibilityIdentifier("tile-trip")
+            Divider()
+            DrivingHelpRow(action: help)
         }
-        .buttonStyle(.plain)
-        .contextMenu { if let p = place { PlaceMenu(place: p) } }
-        .accessibilityIdentifier("saved-\(title.lowercased())")
-    }
-
-    private func tile(_ title: String, symbol: String, tint: Theme.Token, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { shortcut(title, symbol: symbol, tint: tint) }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("tile-\(id)")
-    }
-
-    /// A round, lightly tinted badge with its name under it.
-    private func shortcut(_ title: String, symbol: String, tint: Theme.Token) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: symbol)
-                .font(.system(size: 20, weight: .bold)).foregroundStyle(tint.color)
-                .frame(width: 50, height: 50)
-                .background(tint.color.opacity(0.14), in: .circle)
-                .accessibilityHidden(true)
-            Text(title).font(Theme.Text.minimum.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.primary)
-        }
-        .frame(maxWidth: .infinity)
-        .contentShape(.rect)
+        .padding(.horizontal, 16).padding(.bottom, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var recents: some View {
@@ -151,23 +231,27 @@ struct HomeSheet: View {
                 }
             }
         }
-        ForEach(rows) { row in
-            Button { model.setDestination(row.place.coord, name: row.place.name) } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: row.icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.go.color)
-                        .frame(width: 44, height: 44).background(Theme.panelInset.color, in: .rect(cornerRadius: 14, style: .continuous))
-                    Text(row.place.name).font(Theme.Text.tile).lineLimit(1).foregroundStyle(.primary)
-                    Spacer()
-                }
-                .frame(minHeight: Theme.Size.minTap).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .contextMenu { PlaceMenu(place: row.place) }
+        ForEach(rows) { r in
+            row(r.place.name, symbol: r.icon) { model.setDestination(r.place.coord, name: r.place.name) }
+                .contextMenu { PlaceMenu(place: r.place) }
         }
+    }
+
+    private func row(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.go.color)
+                    .frame(width: 40, height: 40).background(Theme.panelInset.color, in: .circle).accessibilityHidden(true)
+                Text(title).font(.body.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading).foregroundStyle(.primary)
+                Spacer()
+            }
+            .frame(minHeight: Theme.Size.driveButton).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }
 
-/// At the foot of Home: the driving help level, what it adds on screen, one tap from changing it.
+/// The driving help level, what it adds on screen, one tap from changing it.
 private struct DrivingHelpRow: View {
     var action: () -> Void
     @State private var voice = RouteModel.shared.voice

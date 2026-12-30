@@ -4,8 +4,8 @@ import SwiftUI
 /// Each color has a Light and a Dark value and follows the iPhone's appearance live (SwiftUI and UIKit resolve
 /// it from the trait collection; the map style gets the matching hex from `Token.hex(dark:)`).
 ///
-/// Color means one thing: violet is where to go, amber is act now or look for, red is stop or danger. On the
-/// driving screens green appears only on road signs and a Beginner's turn signal arrow; the Home tiles and result pins give each kind of place its own
+/// Color means one thing: violet is where to go, amber is act now or look for, red is stop or danger. Green is a
+/// drive time, and on the road itself road signs and a Beginner's turn signal arrow; the Home tiles and result pins give each kind of place its own
 /// badge color, always with its name and a symbol. Every cue also carries text or an arrow, never color alone.
 /// Views never write a color literal: add a token here instead.
 enum Theme {
@@ -41,6 +41,8 @@ enum Theme {
     /// The only green: the body of a road sign (freeway exit badge).
     static let signGreen = Token(light: "#1D5D3A", dark: "#1D5D3A")
     static let signText = Token(light: "#FFFFFF", dark: "#F2F5FA")
+    /// A drive time you can compare (interface-next): on the Home cards, the route and the bar.
+    static let eta = Token(light: "#0A7D46", dark: "#4FD69A")
 
     /// Speed limit sign (LB-040): a road sign keeps its own colors in both appearances (white face, black numerals, red ring),
     /// like the green exit badge; a Dark panel around it is not needed because the sign carries its own edge.

@@ -257,74 +257,104 @@ extension PlaceSearch.Hit {
     }
 }
 
-/// Search field at the top of the map; picking a result sets the destination.
-struct SearchBar: View {
-    var model: RouteModel
-    /// Opened from Home: the keyboard comes up, `initialText` is searched, and `onDone` closes the search.
-    var autoFocus = false
-    var initialText = ""
-    var onDone: (() -> Void)?
-    /// Set Home or Work: the pick goes here and no route is made.
-    var choose: ((Place) -> Void)?
-    var prompt = "Search destination"
-    /// Show what was found as pins and a list (the typed text, the hits, the one tapped).
-    var results: ((String, [PlaceSearch.Hit], Int?) -> Void)?
-    @State private var text = ""
-    @State private var hits: [PlaceSearch.Hit] = []
-    @State private var note: String?
-    @State private var area: CLLocationCoordinate2D?  // "Search this area": around the map's centre instead of the user
-    @State private var canRetry = false
-    @State private var retry = 0
-    @FocusState private var focused: Bool
-    /// The list under the field. A search opened from Home keeps it when the keyboard goes: there is nothing else on screen.
-    private var open: Bool { focused || onDone != nil }
-    private static let places = PlaceSearch.shared
+/// What is typed and what was found for it. The search field over a route and the one in the sheet both use it.
+@MainActor @Observable
+final class SearchQueryModel {
+    var text = ""
+    var hits: [PlaceSearch.Hit] = []
+    var note: String?
+    var area: CLLocationCoordinate2D?  // "Search this area": around the map's centre instead of the user
+    var canRetry = false
+    var retry = 0
 
-    private func pick(_ name: String, _ c: CLLocationCoordinate2D, onRoute: Bool = false, credit: String? = nil) {
-        if let choose { hits = []; focused = false; choose(Place(name: name, coord: c)); onDone?(); return }
-        defer { onDone?() }
-        PlacePick.shared.clear()  // a card left open would cover the new route
-        if onRoute { text = ""; hits = []; focused = false; model.addStop(c, name: name); return }  // a stop along the route is added to the trip
-        text = model.addingStop ? "" : name; hits = []; focused = false  // a stop adds to the route, the field starts over
-        model.setDestination(c, name: name, credit: credit)  // routes to addStop() while adding a stop
-    }
+    /// Changes whenever the search has to run again: also when the map moves out of or into the coverage (WW-19).
+    func key(open: Bool) -> String { "\(retry)|\(text)|\(open)|\(WorldCoverage.shared.viewOutside)|\(area?.latitude ?? 0),\(area?.longitude ?? 0)" }
 
     /// The map's centre when it is somewhere else than where results are looked for (over 5 km).
-    private var movedMap: CLLocationCoordinate2D? {
-        guard let c = WorldCoverage.shared.mapCenter, let from = area ?? model.origin else { return nil }
+    func movedMap(from origin: CLLocationCoordinate2D?) -> CLLocationCoordinate2D? {
+        guard let c = WorldCoverage.shared.mapCenter, let from = area ?? origin else { return nil }
         return CLLocation(latitude: c.latitude, longitude: c.longitude).distance(from: CLLocation(latitude: from.latitude, longitude: from.longitude)) > 5000 ? c : nil
+    }
+
+    func clear() { text = ""; hits = []; note = nil; area = nil; canRetry = false }
+
+    /// Run from `.task(id: key(open:))`, so a newer keystroke cancels it.
+    func run(model: RouteModel, open: Bool) async {
+        canRetry = false
+        if open, WorldCoverage.shared.viewOutside { hits = []; note = OutsideCoverage.search; return }  // no search data outside the coverage
+        guard text.count >= 2, open else { hits = []; note = nil; return }
+        try? await Task.sleep(for: .milliseconds(150))  // debounce typing
+        guard !Task.isCancelled else { return }
+        let a = model.alongRoute, e = model.engine
+        let typed = text, near = area ?? model.origin ?? WorldCoverage.shared.mapCenter
+        let r = await PlaceSearch.shared.search(typed, near: near, along: a.flatMap { x in e.map { .init(route: x.route, request: x.request, from_m: x.from_m, engine: $0) } }) { part in
+            Task { @MainActor in if typed == self.text, !part.hits.isEmpty { self.hits = part.hits; self.note = nil } }  // on the phone already; the rest is on its way
+        }
+        guard !Task.isCancelled else { return }
+        if let f = r.hits.first(where: \.failed) { hits = []; note = f.name; canRetry = true; return }  // the error itself is in the log
+        canRetry = !r.isComplete && !r.isLayerMissing && AlongRouteQuery.parse(typed) == nil
+        hits = r.hits
+        if r.isLayerMissing { note = "Only cities, states and ZIP codes can be searched right now" }  // the search layer is optional, the place list is in the app
+        else if !r.hits.isEmpty { note = r.isComplete ? nil : "No connection: showing what is on this phone" }
+        else if AlongRouteQuery.parse(typed) != nil { note = model.route == nil ? "No route yet" : "Nothing on your route" }
+        else { note = r.isComplete ? "No matches" : "No connection, and nothing on this phone matches" }
+    }
+}
+
+/// One found place in a list under a search field.
+struct SearchHitRow: View {
+    var hit: PlaceSearch.Hit
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text(hit.name).foregroundStyle(.primary)
+            HStack {
+                Text(hit.lineWithoutDistance)
+                if let d = hit.distance { Spacer(); Text(d).monospacedDigit() }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            if let c = hit.charger { Text(c).font(.caption).foregroundStyle(.secondary) }
+            if let c = hit.credit { Text(c).font(.caption2).foregroundStyle(.tertiary) }  // LB-084
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+    }
+}
+
+/// Search field at the top of the map over a route or a drive; picking a result sets the destination or adds the stop.
+/// Before a route the search is part of the sheet (`BrowseSheet`).
+struct SearchBar: View {
+    var model: RouteModel
+    /// Show what was found as pins and a list (the typed text, the hits, the one tapped).
+    var results: ((String, [PlaceSearch.Hit], Int?) -> Void)?
+    @State private var q = SearchQueryModel()
+    @FocusState private var focused: Bool
+
+    private func pick(_ name: String, _ c: CLLocationCoordinate2D, onRoute: Bool = false, credit: String? = nil) {
+        PlacePick.shared.clear()  // a card left open would cover the new route
+        if onRoute { q.text = ""; q.hits = []; focused = false; model.addStop(c, name: name); return }  // a stop along the route is added to the trip
+        q.text = model.addingStop ? "" : name; q.hits = []; focused = false  // a stop adds to the route, the field starts over
+        model.setDestination(c, name: name, credit: credit)  // routes to addStop() while adding a stop
     }
 
     private var dropdown: some View {
         VStack(spacing: 0) {
-            if open, text.isEmpty { CategoryChips { text = $0 } }
-            if open, text.isEmpty { PlacesList { p in pick(p.name, p.coord) } }
-            if open, let note {
-                Text(note).font(.footnote).foregroundStyle(.secondary).padding(.bottom, canRetry ? 0 : 8)
-                if canRetry { Button { retry += 1 } label: { Label("Try again", systemImage: "arrow.clockwise").font(.footnote.weight(.semibold)).frame(minHeight: Theme.Size.minTap) }.accessibilityIdentifier("search-retry") }
+            if focused, q.text.isEmpty { CategoryChips { q.text = $0 } }
+            if focused, q.text.isEmpty { PlacesList { p in pick(p.name, p.coord) } }
+            if focused, let note = q.note {
+                Text(note).font(.footnote).foregroundStyle(.secondary).padding(.bottom, q.canRetry ? 0 : 8)
+                if q.canRetry { Button { q.retry += 1 } label: { Label("Try again", systemImage: "arrow.clockwise").font(.footnote.weight(.semibold)).frame(minHeight: Theme.Size.minTap) }.accessibilityIdentifier("search-retry") }
             }
-            if open, !hits.isEmpty {
+            if focused, !q.hits.isEmpty {
                 Divider()
-                ForEach(hits) { h in
+                ForEach(q.hits) { h in
                     Button {
-                        if let results, choose == nil, !h.onRoute, !model.addingStop, let i = hits.firstIndex(where: { $0.id == h.id }) {
-                            let typed = text, found = hits
-                            focused = false; results(typed, found, i); onDone?()
+                        if let results, !h.onRoute, !model.addingStop, let i = q.hits.firstIndex(where: { $0.id == h.id }) {
+                            let typed = q.text, found = q.hits
+                            focused = false; results(typed, found, i)
                         } else { pick(h.name, h.coord, onRoute: h.onRoute, credit: h.credit) }
                     } label: {
-                        VStack(alignment: .leading) {
-                            Text(h.name).foregroundStyle(.primary)
-                            HStack {
-                                Text(h.lineWithoutDistance)
-                                if let d = h.distance { Spacer(); Text(d).monospacedDigit() }
-                            }
-                            .font(.caption).foregroundStyle(.secondary)
-                            if let c = h.charger { Text(c).font(.caption).foregroundStyle(.secondary) }
-                            if let c = h.credit { Text(c).font(.caption2).foregroundStyle(.tertiary) }  // LB-084
-                        }
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
-                        .contentShape(.rect)
+                        SearchHitRow(hit: h).padding(.horizontal, 12).padding(.vertical, 6)
                     }
                     .buttonStyle(.plain)
                     .contextMenu { PlaceMenu(place: Place(name: h.name, coord: h.coord)) }
@@ -337,62 +367,37 @@ struct SearchBar: View {
         VStack(spacing: 0) {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(model.addingStop ? "Search for a stop" : prompt, text: $text)
+                TextField(model.addingStop ? "Search for a stop" : "Search destination", text: $q.text)
                     .onSubmit {  // the keyboard's Search key: every hit on the map and in the list
-                        guard let results, choose == nil, !model.addingStop, !hits.isEmpty, !hits.contains(where: \.onRoute) else {
-                            if onDone == nil, !text.isEmpty { Task { focused = true } }  // Search must not make the list vanish
+                        guard let results, !model.addingStop, !q.hits.isEmpty, !q.hits.contains(where: \.onRoute) else {
+                            if !q.text.isEmpty { Task { focused = true } }  // Search must not make the list vanish
                             return
                         }
-                        results(text, hits, nil); onDone?()
+                        results(q.text, q.hits, nil)
                     }
                     .focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
-                if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary) }
-                if open {  // the panel below is hidden while searching: this is the way back
-                    Button("Cancel") { text = ""; hits = []; note = nil; model.addingStop = false; focused = false; onDone?() }
+                if !q.text.isEmpty { Button { q.text = "" } label: { Image(systemName: "xmark.circle.fill") }.foregroundStyle(.secondary) }
+                if focused {  // the panel below is hidden while searching: this is the way back
+                    Button("Cancel") { q.clear(); model.addingStop = false; focused = false }
                 }
             }
             .padding(10)
             ViewThatFits(in: .vertical) { dropdown; ScrollView { dropdown } }  // scrolls when the keyboard leaves too little room
-            if open, text.count >= 2, let c = movedMap {
-                Button { area = c } label: { Label("Search this area", systemImage: "map").font(.footnote).padding(.vertical, 8) }
+            if focused, q.text.count >= 2, let c = q.movedMap(from: model.origin) {
+                Button { q.area = c } label: { Label("Search this area", systemImage: "map").font(.footnote).padding(.vertical, 8) }
             }
         }
         .background(.regularMaterial, in: .rect(cornerRadius: 16))
-        .task {
-            guard autoFocus else { return }
-            text = initialText
-            try? await Task.sleep(for: .milliseconds(100))  // the field must be on screen before it can take focus
-            focused = true
-        }
         .onDisappear { model.searching = false }
-        .onChange(of: focused) { _, f in model.searching = f; if f { Self.places.prepare() } }
-        .onChange(of: model.destinationName) { _, name in if name == nil { text = "" } }  // cleared or long-pressed
-        .onChange(of: text) { _, t in if t.isEmpty { area = nil } }
-        .task(id: "\(retry)|\(text)|\(focused)|\(WorldCoverage.shared.viewOutside)|\(area?.latitude ?? 0),\(area?.longitude ?? 0)") {  // WW-19: also when the map moves out of or into the coverage
-            canRetry = false
-            if open, WorldCoverage.shared.viewOutside { hits = []; note = OutsideCoverage.search; return }  // no search data outside the coverage
-            guard text.count >= 2, open else { hits = []; note = nil; return }
-            try? await Task.sleep(for: .milliseconds(150))  // debounce typing
-            guard !Task.isCancelled else { return }
-            let a = model.alongRoute, e = model.engine
-            let typed = text, near = area ?? model.origin ?? WorldCoverage.shared.mapCenter
-            let r = await Self.places.search(typed, near: near, along: a.flatMap { x in e.map { .init(route: x.route, request: x.request, from_m: x.from_m, engine: $0) } }) { part in
-                Task { @MainActor in if typed == text, open, !part.hits.isEmpty { hits = part.hits; note = nil } }  // on the phone already; the rest is on its way
-            }
-            guard !Task.isCancelled else { return }
-            if let f = r.hits.first(where: \.failed) { hits = []; note = f.name; canRetry = true; return }  // the error itself is in the log
-            canRetry = !r.isComplete && !r.isLayerMissing && AlongRouteQuery.parse(typed) == nil
-            hits = r.hits
-            if r.isLayerMissing { note = "Only cities, states and ZIP codes can be searched right now" }  // the search layer is optional, the place list is in the app
-            else if !r.hits.isEmpty { note = r.isComplete ? nil : "No connection: showing what is on this phone" }
-            else if AlongRouteQuery.parse(typed) != nil { note = model.route == nil ? "No route yet" : "Nothing on your route" }
-            else { note = r.isComplete ? "No matches" : "No connection, and nothing on this phone matches" }
-        }
+        .onChange(of: focused) { _, f in model.searching = f; if f { PlaceSearch.shared.prepare() } }
+        .onChange(of: model.destinationName) { _, name in if name == nil { q.text = "" } }  // cleared or long-pressed
+        .onChange(of: q.text) { _, t in if t.isEmpty { q.area = nil } }
+        .task(id: q.key(open: focused)) { await q.run(model: model, open: focused) }
     }
 }
 
 /// Kinds of stops to tap instead of typing; each is a phrase `StopCategories` knows, so it is the same search as typing it.
-private struct CategoryChips: View {
+struct CategoryChips: View {
     var pick: (String) -> Void
     private static let chips = [("Gas", "fuelpump.fill", "gas station"), ("Food", "fork.knife", "restaurant"), ("Coffee", "cup.and.saucer.fill", "coffee"),
                                 ("Parking", "parkingsign", "parking"), ("Hotels", "bed.double.fill", "hotel"), ("EV charging", "bolt.car.fill", "ev charging"),
