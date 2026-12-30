@@ -75,6 +75,7 @@ struct MapScreen: View {
     @State private var showDrives = false
     @State private var drivePreview = DrivePreview.shared  // one saved drive drawn on the map
     @State private var homeHeight: CGFloat = 0  // the map opens with your position above the sheet
+    @State private var carFloor: CGFloat = 0  // driving: the bottom of the row over the drive bar, on the screen
     @State private var sheetDetent = MapScreen.restingDetent
     @State private var routeDetent = SheetDetent.mid
     @State private var beforePlace: (detent: SheetDetent, center: CLLocationCoordinate2D?, zoom: Double?)?  // what Back from a place returns to
@@ -276,6 +277,7 @@ extension MapScreen {
                         }
                     }
                     .overlay(alignment: .bottom) { if let road = model.currentRoad { CurrentRoadPill(name: road) } }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { carFloor = $0 }  // the car stays above
                     if model.navigating { Credits.link(terrain: look.usesTerrain) }
                 }
                 if let n = picker.note { Text(n).font(Theme.Text.secondary).padding(8).background(.ultraThinMaterial, in: .capsule).padding(.horizontal, 8) }
@@ -360,7 +362,7 @@ extension MapScreen {
               pen: pen.overlay, bottomCover: homeHeight,
               results: .init(coords: results.hits.map(\.coord), selected: results.selected, tint: results.kind?.tint ?? Theme.catTrip, version: results.version),
               onResult: { picker.clear(); results.select($0) },
-              parking: parkingOverlay, homeTick: homeTick)
+              parking: parkingOverlay, homeTick: homeTick, carFloor: model.navigating ? carFloor : 0)
     }
 }
 

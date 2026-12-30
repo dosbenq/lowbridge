@@ -834,6 +834,41 @@ final class WalkUITests: LowbridgeUITestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 60), "the route now ends at the street")
     }
 
+    /// The drive bar pulled up, at the usual and the largest text: the car stays in the map that is left, under the turn
+    /// card and over the road's name and the bar.
+    func testCarStaysInViewWithTheDriveBarPulledUp() {
+        for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryAccessibilityXXXL"] {
+            launch(["-route", Self.drive, "-simDrive", "1", "-simSpeed", "1", "-UIPreferredContentSizeCategoryName", size])
+            waitStatus(["navigating=1", "sim=1"], timeout: 180)
+            let grabber = app.buttons["drive-grabber"]
+            XCTAssertTrue(grabber.waitForExistence(timeout: 30), "guidance running")
+            assertCarInClear("bar down, \(size)")
+            grabber.tap()
+            XCTAssertTrue(app.buttons["Close stops ahead"].waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 4)  // the stops are priced and the bar is at its full height
+            shot("car-bar-pulled-up-\(size)")
+            assertCarInClear("bar pulled up, \(size)")
+            app.buttons["End"].tap()  // ending on purpose clears the saved trip
+            waitStatus(["navigating=0"], timeout: 15)
+            app.terminate()
+        }
+    }
+
+    /// The car (its middle is in `uiStatus`, it is about 70 points long) is clear of the bar, of the road's name and of the
+    /// "Look for" line.
+    private func assertCarInClear(_ when: String) {
+        let bar = app.buttons["drive-grabber"], name = app.descendants(matching: .any)["current-road"].firstMatch
+        let look = app.descendants(matching: .any)["look-for"].firstMatch
+        var seen = ""
+        let ok = status.waitFor(timeout: 15) { v in
+            guard let word = v.split(separator: " ").first(where: { $0.hasPrefix("car=") }), let y = Double(word.dropFirst(4)), y > 0 else { return false }
+            let top = look.exists ? look.frame.maxY : 0, road = name.exists ? name.frame.minY : bar.frame.minY
+            seen = "car \(y), look-for ends \(top), road name from \(road), bar from \(bar.frame.minY)"
+            return y - 30 >= top && y + 26 <= road && y + 34 <= bar.frame.minY
+        }
+        XCTAssertTrue(ok, "\(when): \(seen)")
+    }
+
     /// Interface-next: at the largest text size the map credit stays small, the round buttons of a drive keep their size and
     /// none lies over another, and End can still be pressed.
     func testLargestTextOnTheDriveScreen() {
