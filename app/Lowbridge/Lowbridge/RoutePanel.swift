@@ -119,13 +119,19 @@ struct RoutePanel: View {
         HStack(alignment: .center, spacing: Theme.Size.controlGap) {
             alongButton
             VStack(spacing: 0) {
-                if let p = model.progress, let arrival = model.arrival {
+                if model.rerouting || model.lostRoute {
+                    VStack(spacing: 0) {
+                        Text("Updating").font(Theme.Text.timeLeft).lineLimit(1).minimumScaleFactor(0.6)
+                        Text("arrival time").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.inkSoft.color).lineLimit(1)
+                    }
+                } else if let p = model.progress, let arrival = model.arrival {
                     TimelineView(.periodic(from: .now, by: 10)) { c in  // ticks between fixes too (LB-053: at least every 30 s)
-                        let about = model.stretch == nil ? "" : "About "
+                        let estimated = model.approximatePosition != nil  // no GPS: worked out from the last known speed
+                        let about = estimated ? "~" : model.stretch == nil ? "" : "About "
                         VStack(spacing: 0) {
                             Text(about + Self.duration(max(arrival.timeIntervalSince(c.date), 0)))
                                 .font(Theme.Text.timeLeft).lineLimit(1).minimumScaleFactor(0.6)
-                            Text("\(Self.distance(p.remaining_m + (model.stretch?.rest_m ?? 0))) · \(arrival.formatted(date: .omitted, time: .shortened))")
+                            Text(estimated ? "last estimate" : "\(Self.distance(p.remaining_m + (model.stretch?.rest_m ?? 0))) · \(arrival.formatted(date: .omitted, time: .shortened))")
                                 .font(.system(size: 17, weight: .medium).monospacedDigit()).foregroundStyle(Theme.inkSoft.color)
                                 .lineLimit(1).minimumScaleFactor(0.7)
                         }

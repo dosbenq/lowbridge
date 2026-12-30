@@ -33,6 +33,7 @@ struct WalkPanel: View {
                 Button { walk.start() } label: { Label("Start walking", systemImage: "figure.walk").frame(maxWidth: .infinity) }
                     .buttonStyle(DriveButtonStyle(wide: true)).accessibilityIdentifier("walk-start")
             case .walking(let r, let p):
+                notes(ahead(r.notes, at: p?.along_m ?? 0))
                 HStack {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("\(Self.minutes(p?.remaining_s ?? r.duration_s)) · \(WalkRoute.distanceText(p?.remaining_m ?? r.distance_m))").font(Theme.Text.heading)
@@ -41,7 +42,6 @@ struct WalkPanel: View {
                     Spacer()
                     Button("End") { walk.end() }.buttonStyle(DriveButtonStyle(fill: Theme.stopFill)).accessibilityIdentifier("walk-end")
                 }
-                notes(ahead(r.notes, at: p?.along_m ?? 0))
             case .arrived:
                 HStack {
                     Text("You have arrived").font(Theme.Text.heading).accessibilityIdentifier("walk-arrived")

@@ -314,7 +314,15 @@ extension MapScreen {
     }
 
     /// The streets and lots are on the map while the list is open and at the end of a drive.
-    private var parkingOverlay: ParkingOverlay { parking.overlay(shown: !walk.active && (parking.showing || model.nearParkingEnd)) }
+    private var parkingOverlay: ParkingOverlay {
+        var o = parking.overlay(shown: !walk.active && (parking.showing || model.nearParkingEnd))
+        // the saved car stands on the map, except while driving away from it
+        if let p = model.arrivalSession.parked, !model.navigating || model.arrivalSession.latched {
+            o.car = .init(latitude: p.latitude, longitude: p.longitude)
+            o.version = (o.version &* 1_000_003 &+ Int(p.latitude * 1e5) &* 31 &+ Int(p.longitude * 1e5)) | 1
+        }
+        return o
+    }
 
     private var overlay: MapView.RouteOverlay {
         // A start dot only where there is something to start from: with nothing chosen it would ring the location dot.

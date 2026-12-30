@@ -235,6 +235,7 @@ final class DriveTests: LowbridgeUITestCase {
         XCTAssertTrue(summary.label.contains("mi") || summary.label.contains("ft"), "summary has a distance: \(summary.label)")
         // parking: the two lots of the fixture, nearest first; the walking handoff is offered (not tapped: it leaves the app)
         waitStatus(["parking=options2"], timeout: 60)
+        app.buttons["arrival-more-parking"].tap()  // the card opens on its message; the lots are one tap further
         let lots = app.buttons.matching(identifier: "arrival-parking-option")
         XCTAssertEqual(lots.count, 2)
         XCTAssertTrue(lots.element(boundBy: 0).label.contains("UI test parking A"), "nearest lot first: \(lots.element(boundBy: 0).label)")

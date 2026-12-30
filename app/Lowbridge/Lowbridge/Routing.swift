@@ -31,6 +31,7 @@ final class RouteModel {
     var stops: [Stop] = []                        // in driving order
     var searching = false                         // the search field has focus: the route panel folds away so results show
     var addingStop = false                        // the next search result or long-press adds a stop
+    var movingCar = false                         // the next long-press says where the car is
     var stopActions = StopActions()               // Remove and Retry on the drive bar (RouteModel+Trip.swift)
     @ObservationIgnored var stopsAdding: [Stop] = []      // added mid-drive, the route has not answered yet
     @ObservationIgnored var stopsFailed: [UUID: Stop] = [:]
@@ -267,6 +268,7 @@ final class RouteModel {
     /// A long-press drops a pin with the address under it and the place card (NAV-21, US-18): Directions, From here, Add stop, Save, Share.
     /// While adding a stop with a destination chosen, it adds the stop directly, as before.
     func longPress(_ c: CLLocationCoordinate2D) {
+        if movingCar { movingCar = false; return arrivalSession.parkHere(at: c, note: arrivalSession.parked?.note) }  // the car moves, the person does not
         if addingStop && destination != nil { return addStop(c, name: nil) }
         PlacePick.shared.drop(c)
     }
@@ -421,7 +423,7 @@ final class RouteModel {
     }
 
     func stopNavigation() {
-        stopActions = StopActions(); stopsAdding = []; stopsFailed = [:]
+        stopActions = StopActions(); stopsAdding = []; stopsFailed = [:]; movingCar = false
         TripResume.shared.clear()  // NAV-14: ended on purpose, nothing to resume
         BreakReminder.shared.routeEnded()
         trafficLoop?.cancel(); trafficLoop = nil; trafficNote = nil; dropFasterRoute()
