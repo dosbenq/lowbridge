@@ -268,6 +268,8 @@ struct StopButtonLabel: View {
             Image(systemName: symbol).font(.title3.bold())
             Text(words).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
         }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)  // inside a round button: it must not spill out
+        .accessibilityShowsLargeContentViewer { Label(words, systemImage: symbol) }
     }
 }
 

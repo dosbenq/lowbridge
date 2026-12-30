@@ -557,12 +557,14 @@ struct ReportButton: View {
                 }
                 .foregroundStyle(voice.busy ? Color.white : Color.primary)
                 .frame(width: 56, height: 56)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .background(voice.busy ? Theme.goFill.color : Theme.panel.color, in: .circle)
                 .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
                 .contentShape(.circle)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Report on the road")
+            .accessibilityShowsLargeContentViewer { Label("Report", systemImage: "exclamationmark.bubble.fill") }
             .accessibilityIdentifier("road-report")
         }
         .task(id: voice.state) {

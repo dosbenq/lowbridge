@@ -366,7 +366,7 @@ struct ParkingList: View {
         HStack(spacing: 10) {
             Image(systemName: symbol).font(.title2).foregroundStyle(Theme.curb.color)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(Theme.Text.secondary.weight(.semibold)).lineLimit(1)
+                Text(title).font(Theme.Text.secondary.weight(.semibold)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Text(detail).font(Theme.Text.minimum).foregroundStyle(Theme.inkSoft.color).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)

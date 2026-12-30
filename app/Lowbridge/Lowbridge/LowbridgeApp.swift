@@ -404,6 +404,8 @@ enum Credits {
             .padding(.horizontal, 6).padding(.vertical, 3)
             .background(.ultraThinMaterial, in: .rect(cornerRadius: 4))
             .padding(.trailing, 12)
+            .dynamicTypeSize(...DynamicTypeSize.large)  // a credit, not something to read on the road: it does not grow with the text
+            .accessibilityIdentifier("map-credit")
     }
 }
 

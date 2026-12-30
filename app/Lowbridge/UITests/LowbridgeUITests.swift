@@ -830,6 +830,32 @@ final class WalkUITests: LowbridgeUITestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 60), "the route now ends at the street")
     }
 
+    /// Interface-next: at the largest text size the map credit stays small, the round buttons of a drive keep their size and
+    /// none lies over another, and End can still be pressed.
+    func testLargestTextOnTheDriveScreen() {
+        launch(["-route", Self.drive, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        waitStatus(["engine=ready", "route=1"], timeout: 180)
+        let start = app.buttons["start-driving"]
+        XCTAssertTrue(start.waitForExistence(timeout: 20), "Start at the largest text")
+        start.tap()
+        waitStatus(["navigating=1"], timeout: 30)
+        let report = app.buttons["road-report"], sound = app.buttons["sound-mode"]
+        XCTAssertTrue(report.waitForExistence(timeout: 20))
+        XCTAssertLessThanOrEqual(report.frame.width, 60)
+        XCTAssertFalse(report.frame.intersects(sound.frame), "speaker over Report")
+        let stop = app.buttons["along-route-button"].firstMatch, end = app.buttons["End"]
+        XCTAssertFalse(stop.frame.intersects(end.frame), "Stop over End")
+        XCTAssertTrue(end.isHittable)
+        let credit = app.descendants(matching: .any)["map-credit"].firstMatch
+        if credit.exists { XCTAssertLessThan(credit.frame.height, 60, "the credit stays small") }
+        shot("largest-text-drive")
+        let before = end.frame
+        app.buttons["drive-grabber"].tap()  // the bar pulled up: End stays where it was
+        XCTAssertTrue(app.buttons["Close stops ahead"].waitForExistence(timeout: 10))
+        XCTAssertEqual(end.frame.midY, before.midY, accuracy: 1)
+        shot("largest-text-drive-pulled-up")
+    }
+
     /// The Walk tile shows where there is walking data, lists somewhere to walk to, and a row plans the walk.
     func testWalkTileListsPlacesAndPlans() {
         place(35.9936, -78.9040)

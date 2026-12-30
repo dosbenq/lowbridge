@@ -10,6 +10,7 @@ import SwiftUI
 struct ManeuverCard: View {
     var model: RouteModel
     @Environment(\.colorScheme) private var scheme
+    @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 100  // 100 at the phone's usual text size
 
     var body: some View {
         let lost = model.lostRoute && !model.arrivalSession.latched, ahead = self.ahead
@@ -203,6 +204,11 @@ struct ManeuverCard: View {
                              crosswalk: model.crosswalkID == "\(model.routeID)-\(next.index)")
     }
 
+    /// A size of the turn card, grown with the phone's text.
+    private func grown(_ points: CGFloat, _ weight: Font.Weight) -> Font {
+        .system(size: points * DriveFont.growth(textSize), weight: weight)
+    }
+
     /// The arrow, then the distance (and the exit's sign) over the instruction, with the road name large and only once.
     private func turn(_ m: Maneuver, p: GuidanceProgress, next: NextTurns, arrived: Bool) -> some View {
         HStack(alignment: .center, spacing: 16) {
@@ -213,7 +219,7 @@ struct ManeuverCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .center, spacing: 12) {
                     if arrived { Text("You have arrived").font(Theme.Text.distance).lineLimit(1).minimumScaleFactor(0.6) }
-                    else if let s = p.stopArrival { Text("Stop \(s)").font(Theme.Text.turnDistance).lineLimit(1).minimumScaleFactor(0.6) }
+                    else if let s = p.stopArrival { Text("Stop \(s)").font(grown(46, .bold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6) }
                     else { distance(next.toTurn_m) }
                     if !arrived, p.stopArrival == nil, let exit = exitRef(m, step: next.index) { ExitBadge(ref: exit) }
                 }
@@ -236,7 +242,7 @@ struct ManeuverCard: View {
     private func distance(_ meters: Double) -> some View {
         let parts = RoutePanel.distance(meters).split(separator: " ", maxSplits: 1)
         let unit = parts.count > 1 ? " " + parts[1] : ""
-        return (Text(parts.first.map(String.init) ?? "").font(Theme.Text.turnDistance) + Text(unit).font(Theme.Text.turnUnit))
+        return (Text(parts.first.map(String.init) ?? "").font(grown(46, .bold).monospacedDigit()) + Text(unit).font(grown(28, .semibold)))
             .lineLimit(1).minimumScaleFactor(0.6)
             .fixedSize(horizontal: false, vertical: true)  // a tall card under the header must not shrink the distance
     }
@@ -249,9 +255,9 @@ struct ManeuverCard: View {
             let lead = m.instruction[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
             let rest = m.instruction[range.upperBound...].trimmingCharacters(in: .whitespaces)
             VStack(alignment: .leading, spacing: 0) {
-                if !lead.isEmpty { Text(lead).font(Theme.Text.cue) }
+                if !lead.isEmpty { Text(lead).font(grown(17, .bold)) }
                 HStack(spacing: 8) { Shields(shields: shields); roadName(String(m.instruction[range])) }
-                if !rest.isEmpty { Text(rest).font(Theme.Text.cue) }
+                if !rest.isEmpty { Text(rest).font(grown(17, .bold)) }
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .ignore).accessibilityLabel(m.instruction)
@@ -259,7 +265,7 @@ struct ManeuverCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     if m.road.isEmpty { Shields(shields: shields) }  // an exit: the sign's route stands before the words
-                    Text(m.instruction).font(Theme.Text.instruction)
+                    Text(m.instruction).font(grown(20, .semibold))
                 }
                 if !m.road.isEmpty { HStack(spacing: 8) { Shields(shields: shields); roadName(m.road).accessibilityLabel(m.road) } }
             }
@@ -271,7 +277,7 @@ struct ManeuverCard: View {
     /// too long for that takes a third line rather than losing its end.
     private func roadName(_ name: String) -> some View {
         let short = RoadName.onCard(name)
-        return Text(short).font(Theme.Text.turnRoad).lineLimit(short.count > 48 ? 3 : 2).minimumScaleFactor(0.7)
+        return Text(short).font(grown(25, .semibold)).lineLimit(short.count > 48 ? 3 : 2).minimumScaleFactor(0.7)
     }
 
     /// Where the road's name stands in the instruction, as whole words ("NC 1" is not found in "NC 147").
@@ -397,7 +403,7 @@ private struct LookForLine: View {
             Image(systemName: "eye").accessibilityHidden(true)
             (Text("Look for ").bold() + Text(text)).fixedSize(horizontal: false, vertical: true)
         }
-        .font(Theme.Text.look)
+        .modifier(DriveFont(points: 17, weight: .medium))
         .foregroundStyle(Theme.lookLineInk.color)
         .padding(.horizontal, 16).padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: 50)
@@ -465,6 +471,7 @@ struct GuidanceSoundButton: View {
             } label: {
                 Image(systemName: model.voice.mode.symbol).font(.title3).foregroundStyle(.primary)
                     .frame(width: 48, height: 48)
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .background(Theme.panel.color, in: .circle)
                     .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
                     .contentShape(.circle)
@@ -489,7 +496,7 @@ private struct WarningRow: View {
         HStack(spacing: 10) {
             WarningSign(warning: warning, us: RoadWarningSettings.usStyle(country), imperial: imperial).frame(width: 30, height: 30)
             Text(warning.kind == .curve ? [title, note].compactMap { $0 }.joined(separator: " · ") : title)
-                .font(Theme.Text.cue).lineLimit(1).minimumScaleFactor(0.7)
+                .modifier(DriveFont(points: 17, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
             Spacer(minLength: 0)
             Text(distance_m < 15 ? "Now" : RoutePanel.distance(distance_m)).font(Theme.Text.cue.monospacedDigit())
         }
@@ -547,6 +554,17 @@ private struct WarningCells: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title) in \(distance). \(note ?? "")")
     }
+}
+
+/// The driving screen's own sizes grow with the phone's text, up to where they would take the road.
+struct DriveFont: ViewModifier {
+    var points: CGFloat
+    var weight: Font.Weight
+    @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 100
+
+    static func growth(_ textSize: CGFloat) -> CGFloat { min(max(textSize / 100, 1), 1.4) }
+
+    func body(content: Content) -> some View { content.font(.system(size: points * Self.growth(textSize), weight: weight)) }
 }
 
 extension Theme.Text {
