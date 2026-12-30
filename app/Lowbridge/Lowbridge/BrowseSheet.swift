@@ -3,12 +3,13 @@ import LowbridgeGuidance
 import LowbridgePlaces
 import SwiftUI
 
-/// The sheet before there is a route: Home, the search, or what was found. One sheet that stays up while its contents
+/// The sheet when it is about places: Home, the search, what was found, or one place. One sheet that stays up while its contents
 /// change, so the map never jumps between panels.
 struct BrowseSheet: View {
     var model: RouteModel
     var voice: VoicePlanner
     var results: PlaceResults
+    var pick: PlacePick
     @Binding var search: HomeSearch?
     @Binding var detent: SheetDetent
     var room: CGFloat
@@ -20,15 +21,20 @@ struct BrowseSheet: View {
     var planTrip: () -> Void
     var help: () -> Void
     var onRest: (CGFloat) -> Void
+    /// Back from a place, to what was there before it.
+    var leavePlace: () -> Void
     @State private var q = SearchQueryModel()
     @FocusState private var focused: Bool
 
-    private enum Mode: Equatable { case home, search, results }
-    private var mode: Mode { search != nil ? .search : listing ? .results : .home }
+    private enum Mode: String { case home, search, results, place }
+    private var mode: Mode { search != nil ? .search : pick.current != nil ? .place : listing ? .results : .home }
+    /// Each page starts at its own top.
+    private var page: String { mode == .place ? "place \(pick.current?.lat ?? 0),\(pick.current?.lon ?? 0)" : mode.rawValue }
 
     var body: some View {
-        BottomSheet(detent: $detent, room: room, scrollTo: mode == .results ? results.selected : nil, onRest: onRest) {
-            head.padding(.horizontal, 16).padding(.bottom, 8)
+        BottomSheet(detent: $detent, room: room, page: page, scrollTo: mode == .results ? results.selected : nil, onRest: onRest) {
+            if mode == .place { PlaceHead(pick: pick, model: model, back: leavePlace) }
+            else { head.padding(.horizontal, 16).padding(.bottom, 8) }
         } peek: {
             switch mode {
             case .home: HomePeek(model: model, search: { search = $0 }, browse: browse, walk: walk)
@@ -39,6 +45,7 @@ struct BrowseSheet: View {
                 }
                 .padding(.horizontal, 16).padding(.bottom, 6)
             case .search: EmptyView()
+            case .place: PlacePeek(pick: pick, model: model)
             }
         } rest: {
             switch mode {
@@ -50,15 +57,16 @@ struct BrowseSheet: View {
                 }
                 .padding(.horizontal, 16).padding(.bottom, 16)
             case .search: found
+            case .place: PlaceRest(pick: pick, model: model, open: detent == .full)
             }
         } foot: {
             EmptyView()
         }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(mode == .results ? "results-sheet" : "home-sheet")
+        .accessibilityIdentifier(mode == .results ? "results-sheet" : mode == .place ? "placeCard" : "home-sheet")
         .onChange(of: mode) { old, new in
             if new == .search { detent = .full }
-            else if old != .home || new == .results { detent = .mid }
+            else if new != .place && old != .place && (old != .home || new == .results) { detent = .mid }  // a place sets and restores its own
         }
         .onChange(of: results.selected) { _, s in if s != nil && detent == .low { detent = .mid } }  // a pin was tapped
         .task(id: search?.id) {
@@ -106,7 +114,7 @@ struct BrowseSheet: View {
             }
         case .results:
             field {
-                back("Close results", id: "results-close") { results.close() }
+                back("Back", id: "results-close", action: leaveResults)
                 Button {
                     q.text = results.kind.map { $0.symbol == "magnifyingglass" ? $0.title : "" } ?? ""
                     search = HomeSearch()
@@ -118,7 +126,17 @@ struct BrowseSheet: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Searches for something else")
             }
+        case .place: EmptyView()  // `PlaceHead`
         }
+    }
+
+    /// Typed results go back to what was typed; a category's go back Home.
+    private func leaveResults() {
+        if let k = results.kind, k.symbol == "magnifyingglass" {
+            q.text = k.title
+            results.close()
+            search = HomeSearch()
+        } else { results.close() }
     }
 
     /// The search field's shape, the same in all three.
@@ -146,7 +164,7 @@ struct BrowseSheet: View {
         VStack(spacing: 0) {
             if q.text.isEmpty {
                 CategoryChips { q.text = $0 }.padding(.top, 4)
-                PlacesList { p in pick(p.name, p.coord) }
+                PlacesList { p in take(p.name, p.coord) }
             }
             if let note = q.note {
                 Text(note).font(.footnote).foregroundStyle(.secondary).padding(.vertical, 8)
@@ -172,7 +190,7 @@ struct BrowseSheet: View {
         if search?.choose == nil, !h.onRoute, !model.addingStop, let i = q.hits.firstIndex(where: { $0.id == h.id }) {
             results.show(q.text, q.hits, selected: i)
             close()
-        } else { pick(h.name, h.coord, onRoute: h.onRoute, credit: h.credit) }
+        } else { take(h.name, h.coord, onRoute: h.onRoute, credit: h.credit) }
     }
 
     /// The keyboard's Search key: every hit on the map and in the list.
@@ -185,7 +203,7 @@ struct BrowseSheet: View {
         close()
     }
 
-    private func pick(_ name: String, _ c: CLLocationCoordinate2D, onRoute: Bool = false, credit: String? = nil) {
+    private func take(_ name: String, _ c: CLLocationCoordinate2D, onRoute: Bool = false, credit: String? = nil) {
         if let choose = search?.choose { choose(Place(name: name, coord: c)); close(); return }  // Set Home or Work: no route
         PlacePick.shared.clear()  // a card left open would cover the new route
         close()

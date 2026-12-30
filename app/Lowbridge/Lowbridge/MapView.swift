@@ -506,6 +506,7 @@ struct MapView: UIViewRepresentable {
                 map.setCamera(to, withDuration: cam.flySeconds, animationTimingFunction: CAMediaTimingFunction(name: .linear))
                 return
             }
+            if let z = cam.zoom { map.setCenter(first, zoomLevel: z, animated: true); return }
             var (s, w, n, e) = (first.latitude, first.longitude, first.latitude, first.longitude)
             for c in cam.coords { s = min(s, c.latitude); n = max(n, c.latitude); w = min(w, c.longitude); e = max(e, c.longitude) }
             let pad = 0.0025  // a single point ends up around zoom 16

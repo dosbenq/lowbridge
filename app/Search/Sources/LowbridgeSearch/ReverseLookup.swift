@@ -36,6 +36,11 @@ public struct PlaceDescription: Sendable, Equatable {
 extension SearchIndex {
     /// The named place (a POI, not an address or a bare street) nearest to a point within `withinM` metres, or nil.
     public func nearestPlace(to c: Coordinate, withinM: Double = 40) throws -> NearbyPlace? {
+        try places(near: c, withinM: withinM).first
+    }
+
+    /// Every named place within `withinM` metres, the closest first ("Also at this spot").
+    public func places(near c: Coordinate, withinM: Double) throws -> [NearbyPlace] {
         let dLat = withinM / 111_195, dLon = dLat / max(cos(c.lat * .pi / 180), 0.05)
         let found: [NearbyPlace] = try each { p in
             let tags = p.hasPoiTags
@@ -60,7 +65,7 @@ extension SearchIndex {
         }
         // the closest one wins; between equals the better-known (a ballpark before the car park beside it), then the id
         return found.filter { $0.result.distanceM! <= withinM && !$0.result.name.isEmpty }
-            .min { (round($0.result.distanceM!), -$0.result.rank, $0.result.id) < (round($1.result.distanceM!), -$1.result.rank, $1.result.id) }
+            .sorted { (round($0.result.distanceM!), -$0.result.rank, $0.result.id) < (round($1.result.distanceM!), -$1.result.rank, $1.result.id) }
     }
 
     /// "Coffee", "Gas station": the stop category the tags fall in, else the OSM value spelled out ("stadium" -> "Stadium").
@@ -74,6 +79,12 @@ extension SearchIndex {
 extension PlaceFinder {
     /// The index over the shards around a point (the installed region's when the point is in it); fetched when missing, as search does.
     func localIndex(_ c: Coordinate, km: Double) async throws -> SearchIndex { try await index(around: [c], km: km, maxShards: 8) }
+
+    /// The named places around a point, the closest first.
+    public func places(around c: Coordinate, withinM: Double) async throws -> [NearbyPlace] {
+        let i = try await localIndex(c, km: withinM / 1000 + 0.05)
+        return try i.places(near: c, withinM: withinM)
+    }
 
     /// The named place under a point (a tap on a building or a label), within `withinM` metres, or nil.
     public func place(at c: Coordinate, withinM: Double = 40) async throws -> NearbyPlace? {

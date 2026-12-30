@@ -76,6 +76,7 @@ struct MapScreen: View {
     @State private var drivePreview = DrivePreview.shared  // one saved drive drawn on the map
     @State private var homeHeight: CGFloat = 0  // the map opens with your position above the sheet
     @State private var sheetDetent = MapScreen.restingDetent
+    @State private var beforePlace: (detent: SheetDetent, center: CLLocationCoordinate2D?, zoom: Double?)?  // what Back from a place returns to
     @State private var sheetRoom: CGFloat = 760  // from the bottom safe area to the top one; less while the keyboard is up
     @State private var screenHeight: CGFloat = 844
     private var tiles: URL { MapStyle.tilesURL }
@@ -98,7 +99,7 @@ struct MapScreen: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
                 .overlay(alignment: .top) { if model.navigating && scheme != .dark { StatusScrim() } }  // map labels do not collide with the clock
                 .overlay { if model.navigating { CoachGlow(player: model.voice.player) } }  // under the cards, over the map
-                .overlay { Color.clear.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sheetRoom = $0 }.allowsHitTesting(false) }
+                .overlay { sheetWatch }
                 .overlay(alignment: .top) { topControls }
                 .overlay(alignment: .bottom) { bottomControls }
                                 .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
@@ -146,10 +147,35 @@ extension MapScreen {
         results.active && !model.navigating && model.route == nil && !model.busy && model.error == nil && !model.addingStop && picker.current == nil
     }
 
-    /// Home, the search and the found places are one sheet, which stays up from one to the next.
+    /// Home, the search, the found places and a place are one sheet, which stays up from one to the next.
     private var browsing: Bool {
         if model.navigating || voice.isActive || pen.active { return false }
-        return search != nil || listing || homeIdle  // not `model.searching`: it lags the sheet closing its own search by a frame
+        return search != nil || picker.current != nil || listing || homeIdle  // not `model.searching`: it lags the sheet closing its own search by a frame
+    }
+
+    /// Nothing to see: it measures the room the sheet has and remembers what was there when a place opens. (A view of its
+    /// own, so the map screen's long chain stays quick to type-check.)
+    private var sheetWatch: some View {
+        Color.clear
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sheetRoom = $0 }
+            .onChange(of: picker.current != nil) { _, open in
+                guard open else { return }
+                beforePlace = (sheetDetent, world.mapCenter, world.mapZoom)
+                sheetDetent = .mid
+                search = nil
+            }
+            .allowsHitTesting(false)
+    }
+
+    /// Back from a place: the sheet and the map as they were when it opened.
+    private func leavePlace() {
+        picker.clear()
+        guard let was = beforePlace else { return }
+        beforePlace = nil
+        sheetDetent = was.detent
+        if let c = was.center, let z = was.zoom, model.route == nil, !model.freeDrive, !walk.walking {
+            model.camera = CameraCommand(id: (model.camera?.id ?? 0) + 1, coords: [c], zoom: z)
+        }
     }
 
     private var mapMenu: some View {
@@ -166,7 +192,7 @@ extension MapScreen {
             WalkStepCard(walk: walk).padding(.horizontal, 12)
         } else if search == nil {  // the search is in the sheet, which has the screen
             VStack(alignment: .leading, spacing: 8) {
-                if homeIdle || (results.active && picker.current == nil && model.route == nil && !model.addingStop) {
+                if browsing && model.route == nil && model.destination == nil {
                     HStack(alignment: .top) {
                         BrandPill()
                         if showFPS { fpsButton }
@@ -240,18 +266,16 @@ extension MapScreen {
                 }
             }
             if browsing {
-                BrowseSheet(model: model, voice: voice, results: results, search: $search, detent: $sheetDetent, room: sheetRoom, listing: listing,
+                BrowseSheet(model: model, voice: voice, results: results, pick: picker, search: $search, detent: $sheetDetent, room: sheetRoom, listing: listing,
                             details: { picker.show(hit: $0) },
                             browse: { c in results.start(.init(title: c.title, symbol: c.symbol, tint: c.tint, queries: c.queries)) },
                             walk: { results.start(.init(title: "Walk to", symbol: "figure.walk", tint: Theme.catWalk, queries: [], walk: true)) },
                             planTrip: { trip.open() }, help: { showHelp = true },
-                            onRest: { homeHeight = $0; results.sheetHeight = $0 })
+                            onRest: { homeHeight = $0; results.sheetHeight = $0 }, leavePlace: leavePlace)
             } else if !model.navigating && (model.searching || voice.isActive || pen.active) {
                 EmptyView()  // searching, speaking or drawing has the screen; nothing under it but the map
             } else if walk.active && !model.navigating && picker.current == nil && !results.active && model.destination == nil {
                 WalkPanel(walk: walk)
-            } else if picker.current != nil && !model.navigating {
-                PlaceCard(pick: picker, model: model)  // NAV-21: replaces the route panel while a place is open
             } else if let old = drivePreview.record, !model.navigating {
                 DrivePreviewCard(record: old)
             } else if model.navigating || model.route != nil || model.destination != nil || model.busy || model.error != nil || model.addingStop || model.isPreparing {

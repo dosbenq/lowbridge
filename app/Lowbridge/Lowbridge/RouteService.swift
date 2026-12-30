@@ -108,5 +108,6 @@ struct CameraCommand: Equatable {
     var coords: [CLLocationCoordinate2D]
     var flySeconds = 0.0  // > 0: slow animated fly-over of coords[0] (fps test)
     var bottom: CGFloat? = nil  // NAV-22: points the route panel covers at the bottom (nil: 45% of the map)
+    var zoom: Double? = nil  // set: centre `coords[0]` at this zoom (Back puts the map where it was)
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
 }

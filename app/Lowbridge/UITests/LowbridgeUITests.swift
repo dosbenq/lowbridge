@@ -127,7 +127,7 @@ final class CoreFlowTests: LowbridgeUITestCase {
         XCTAssertTrue(app.buttons["results-directions"].waitForExistence(timeout: 10), "Directions on the selected row")
         app.buttons["results-details"].tap()
         XCTAssertTrue(app.buttons["placeCardDirections"].waitForExistence(timeout: 10), "the place card")
-        app.buttons["Close"].tap()
+        app.buttons["placeCardBack"].tap()
         XCTAssertTrue(first.waitForExistence(timeout: 10), "back to the results")
         app.buttons["results-close"].tap()
         XCTAssertTrue(whereTo.waitForExistence(timeout: 10), "back to Home")
@@ -443,7 +443,7 @@ final class PlaceCardTests: LowbridgeUITestCase {
         waitStatus(["card=road"], timeout: 30)
         XCTAssertTrue(app.buttons["placeCardDirections"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["placeCardTitle"].label.isEmpty)
-        app.buttons["Close"].tap()
+        app.buttons["placeCardBack"].tap()
         waitStatus(["card=none"], timeout: 10)
     }
 

@@ -9,6 +9,8 @@ struct BottomSheet<Head: View, Peek: View, Rest: View, Foot: View>: View {
     @Binding var detent: SheetDetent
     /// From the bottom of the safe area to the top of it: less than the screen while the keyboard is up.
     var room: CGFloat
+    /// What is showing: a new page starts at its top.
+    var page = ""
     /// A row the list should bring into view (the result picked on the map).
     var scrollTo: Int? = nil
     /// The height the sheet has come to rest at below full, so the map can keep what matters above it.
@@ -55,6 +57,7 @@ struct BottomSheet<Head: View, Peek: View, Rest: View, Foot: View>: View {
                 .scrollDismissesKeyboard(.immediately)
                 .onChange(of: scrollTo, initial: true) { _, id in if let id { withAnimation(spring) { proxy.scrollTo(id, anchor: .center) } } }
             }
+            .id(page)
             VStack(spacing: 0) { foot }
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }
