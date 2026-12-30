@@ -31,6 +31,9 @@ final class RouteModel {
     var stops: [Stop] = []                        // in driving order
     var searching = false                         // the search field has focus: the route panel folds away so results show
     var addingStop = false                        // the next search result or long-press adds a stop
+    var stopActions = StopActions()               // Remove and Retry on the drive bar (RouteModel+Trip.swift)
+    @ObservationIgnored var stopsAdding: [Stop] = []      // added mid-drive, the route has not answered yet
+    @ObservationIgnored var stopsFailed: [UUID: Stop] = [:]
     var route: Route?
     var line: [CLLocationCoordinate2D] = []
     var routes: [Route] = []         // best route first, then alternatives (LB-050); empty while navigating
@@ -418,6 +421,7 @@ final class RouteModel {
     }
 
     func stopNavigation() {
+        stopActions = StopActions(); stopsAdding = []; stopsFailed = [:]
         TripResume.shared.clear()  // NAV-14: ended on purpose, nothing to resume
         BreakReminder.shared.routeEnded()
         trafficLoop?.cancel(); trafficLoop = nil; trafficNote = nil; dropFasterRoute()
@@ -445,6 +449,7 @@ final class RouteModel {
         estimator.traffic = TrafficDelay(route: r, requestedAt: Date().timeIntervalSince1970, expiresAt: trafficExpires)?.hook()  // LB-053 hook: the live delay still ahead, until its max-age ends (NAV-23b)
         line = r.geometry.coordinates.map { .init(latitude: $0[1], longitude: $0[0]) }
         planned = (stops, destination, destinationName); replacedStretch = nil
+        settleStopsAdded()
         lostRoute = false; rerouteError = nil
         setOff.newRoute(); setOffWords = nil
         routeID += 1; overlayVersion += 1; slowZone = nil
@@ -619,6 +624,7 @@ final class RouteModel {
         guard navigating, route != nil else { return false }
         busy = false; busyNote = nil; error = why; overlayVersion += 1
         if let p = planned { stops = p.stops; destination = p.destination; destinationName = p.name }
+        settleStopsAdded()
         // Only a first stretch of the trip is on screen: say so again (its end is not the destination) and go on planning the rest.
         if let s = replacedStretch { stretch = s; replacedStretch = nil }
         if stretch != nil { Task { await planRest() } }  // also when refused before it was set aside: its planning was made stale

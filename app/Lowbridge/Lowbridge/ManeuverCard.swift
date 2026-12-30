@@ -4,8 +4,8 @@ import SwiftUI
 
 /// The header of the driving screen (LB-072, redrawn for the Inlay design): a dark navy panel at the top with the upcoming
 /// maneuver, the distance to it and the road; under a divider the lane line, the lane heads-up and "Then", the turn after it, which is
-/// there all the way (NextTurns); at its foot the amber "Look for" line. A tap says both turns again. Under the header stands one card, and at
-/// most one slim warning line under it (`DriveSlot`). Once the car has left the route the old turn goes: the header says so until there is a new one.
+/// there all the way (NextTurns); at its foot the amber "Look for" line. A tap says both turns again. Under the header stands one card, with
+/// every other warning that is due in slim lines and cells under it (`DriveSlot`). Once the car has left the route the old turn goes: the header says so until there is a new one.
 /// Updates on every fix from `RouteModel.progress`.
 struct ManeuverCard: View {
     var model: RouteModel
@@ -59,21 +59,28 @@ struct ManeuverCard: View {
 
     private func slot(_ ahead: Ahead?, warning: UpWarning?, vehicle: Bool, lost: Bool) -> DriveSlot.Shown {
         DriveSlot.pick(wanted(warning, vehicle: vehicle), toTurn_m: ahead?.next.toTurn_m ?? .infinity, speed_mps: model.speechSpeed ?? 0,
-                       lookUp: ahead?.look != nil, offRoute: lost, warningStays: warning?.chip.kind.staysWithCards == true)
+                       lookUp: ahead?.look != nil, offRoute: lost, warningStays: warning?.chip.kind.staysWithCards == true,
+                       others: warning?.selection.others.count ?? 0)
     }
 
-    /// Under the header: a truck that will not fit comes on top of anything; then one card, and under it at most the warning
-    /// that card would hide (`DriveSlot`).
+    /// Under the header: a truck that will not fit comes on top of anything; then one card, and under it every warning the
+    /// card would hide (`DriveSlot`).
     @ViewBuilder private func secondary(lost: Bool, ahead: Ahead?) -> some View {
         let warning = self.warning
         let vehicle = warning.map { $0.chip.emphasis == .tight || $0.chip.emphasis == .exceeded } == true
         let shown = slot(ahead, warning: warning, vehicle: vehicle, lost: lost)
         if vehicle { RoadWarningSlot(model: model) }
         if let c = shown.card { card(c, warning: warning) }
-        if shown.line == .weather {
-            WeatherDriveLine(model: model)
-        } else if shown.line != nil, let w = warning {
-            WarningRow(warning: w.chip, distance_m: w.selection.distance_m, country: model.country)
+        ForEach(shown.lines, id: \.self) { line in
+            if line == .weather {
+                WeatherDriveLine(model: model)
+            } else if let w = warning {
+                WarningRow(warning: w.chip, distance_m: w.selection.distance_m, country: model.country)
+            }
+        }
+        // the other warnings due, none dropped for room
+        if !lost, let others = warning?.selection.others, !others.isEmpty {
+            WarningCells(warnings: others, traveled_m: model.traveled_m, country: model.country)
         }
     }
 
@@ -490,6 +497,55 @@ private struct WarningRow: View {
         .drivePanel(radius: Theme.Size.cardRadius)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title) in \(RoutePanel.distance(distance_m)). \(note ?? "")")
+    }
+}
+
+/// The warnings due besides the one with the card: one panel of cells, two across, so that all of them fit over the road.
+/// A cell that has something to add (a report's age, a vehicle's limit, a curve's speed) takes the whole width.
+private struct WarningCells: View {
+    var warnings: [RoadWarning]
+    var traveled_m: Double
+    var country: String
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let imperial = RoadWarningSettings.imperial(country)
+        VStack(spacing: 4) {
+            ForEach(rows(imperial), id: \.first?.id) { row in
+                HStack(spacing: 8) { ForEach(row) { cell($0, imperial: imperial) } }
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .drivePanel(radius: Theme.Size.cardRadius)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("warning-cells")
+    }
+
+    private func wide(_ w: RoadWarning, imperial: Bool) -> Bool {
+        type.isAccessibilitySize || w.report != nil || w.emphasis != .normal || RoadWarningText.note(w, imperial: imperial) != nil
+    }
+
+    private func rows(_ imperial: Bool) -> [[RoadWarning]] {
+        var rows: [[RoadWarning]] = []
+        for w in warnings {
+            if !wide(w, imperial: imperial), let last = rows.last, last.count == 1, !wide(last[0], imperial: imperial) { rows[rows.count - 1].append(w) }
+            else { rows.append([w]) }
+        }
+        return rows
+    }
+
+    private func cell(_ w: RoadWarning, imperial: Bool) -> some View {
+        let title = RoadWarningText.title(w, imperial: imperial), note = RoadWarningText.note(w, imperial: imperial)
+        let d = max(w.at_m - traveled_m, 0), distance = d < 15 ? "Now" : RoutePanel.distance(d)
+        return HStack(spacing: 8) {
+            WarningSign(warning: w, us: RoadWarningSettings.usStyle(country), imperial: imperial).frame(width: 26, height: 26)
+            Text([title, note].compactMap { $0 }.joined(separator: " · "))
+                .font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 2)
+            Text(distance).font(.subheadline.weight(.bold).monospacedDigit()).lineLimit(1).fixedSize()
+        }
+        .frame(maxWidth: .infinity, minHeight: 36)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title) in \(distance). \(note ?? "")")
     }
 }
 

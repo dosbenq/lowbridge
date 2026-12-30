@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import LowbridgeAlongRoute
 import LowbridgeEngine
 import LowbridgeGuidance
 import LowbridgePlaces
@@ -16,7 +17,8 @@ extension RouteModel {
     }
 
     func addStop(_ c: CLLocationCoordinate2D, name: String?) {
-        stops.append(Stop(coord: c, name: name ?? "Dropped pin")); stopsChanged()
+        let s = Stop(coord: c, name: name ?? "Dropped pin")
+        stops.append(s); stopWasAdded(s); stopsChanged()
         if let name { PlacesStore.shared.addRecent(Place(name: name, coord: c)) }  // #123: a named stop is a recent too
     }
 
@@ -57,6 +59,48 @@ extension RouteModel {
 
     func moveStops(from: IndexSet, to: Int) { if StopNumbering.move(&stops, from: from, to: to, passed: reachedUncommitted) { stopsChanged() } }
     func removeStops(at: IndexSet) { if StopNumbering.remove(&stops, at: at, passed: reachedUncommitted) { stopsChanged() } }
+
+    /// Mid-drive, a stop just added gets its button once the route has answered.
+    func stopWasAdded(_ s: Stop) { if navigating { stopsAdding.append(s) } }
+
+    /// A route has answered, with the new stops or without them: Remove for one that is on it, Retry for one that is not.
+    func settleStopsAdded() {
+        for s in stopsAdding {
+            let on = stops.contains(s)
+            if !on { stopsFailed[s.id] = s }
+            stopActions.add(on ? .remove : .retry, stop: s.id, name: s.name, now: Date())
+        }
+        stopsAdding = []
+    }
+
+    /// Time is up, or the stop has been reached or is gone.
+    func expireStopActions() {
+        let passed = reachedUncommitted
+        stopActions.expire(now: Date()) { a in
+            let i = stops.firstIndex { $0.id == a.stop }
+            return a.kind == .remove ? i.map { $0 < passed } ?? true : i != nil
+        }
+    }
+
+    func press(_ a: StopActions.Action) {
+        guard navigating, stopActions.take(a.stop) != nil else { return }
+        switch a.kind {
+        case .remove:
+            if let i = stops.firstIndex(where: { $0.id == a.stop }) { removeStops(at: IndexSet(integer: i)) }
+        case .retry:
+            guard let s = stopsFailed.removeValue(forKey: a.stop) else { return }
+            stops.insert(s, at: drivingPlace(of: s.coord)); stopWasAdded(s); error = nil; stopsChanged()
+        }
+    }
+
+    /// Where a stop belongs in driving order: by how far along the route it is, never before one already reached.
+    func drivingPlace(of c: CLLocationCoordinate2D) -> Int {
+        guard let r = route else { return stops.count }
+        let line = r.geometry.coordinates
+        func along(_ c: CLLocationCoordinate2D) -> Double { StopInsertion.alongM(lat: c.latitude, lon: c.longitude, route: line, routeLengthM: r.distance_m) }
+        let natural = StopInsertion.index(newAlongM: along(c), existingAlongM: stops.map { along($0.coord) })
+        return StopNumbering.insertionIndex(natural: natural, passed: reachedUncommitted, count: stops.count)
+    }
 
     func stopsChanged() {
         addingStop = false; overlayVersion += 1

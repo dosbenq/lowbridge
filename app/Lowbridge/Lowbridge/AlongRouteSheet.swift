@@ -86,6 +86,40 @@ import SwiftUI
     func close() { task?.cancel(); token?.cancel(); generation += 1; AlongSheetStatus.shared.text = "closed" }
 }
 
+/// The drive bar pulled up (interface-next): the gas and the coffee stop ahead that add the least time, one tap each. Looked
+/// up again from where the car is whenever it is shown; nothing is kept from an earlier point of the trip.
+@MainActor @Observable final class DriveOffers {
+    var rows: [AlongRow] = []
+    var looking = false
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var token: CancelToken?
+
+    func load(model: RouteModel) {
+        task?.cancel(); token?.cancel()
+        guard let a = model.alongRoute, let e = model.engine else { rows = []; looking = false; return }
+        let tok = CancelToken()
+        token = tok; looking = rows.isEmpty
+        let along = PlaceSearch.Along(route: a.route, request: a.request, from_m: a.from_m, engine: e)
+        let line = a.route.geometry.coordinates
+        task = Task { [weak self] in
+            var found: [AlongRow] = []
+            for chip in AlongSheetModel.categoryChips.prefix(2) {
+                let out = await PlaceSearch.shared.alongStops(along, chip.query, n: 4, cancel: tok)
+                if Task.isCancelled { return }
+                guard case .stops(let stops, _, _) = out else { continue }
+                let best = AlongSheetModel.rows(stops, route: line, rangeStartM: a.from_m).first { r in
+                    r.absoluteAlongM - a.from_m > 150  // not one that is being passed
+                        && !model.stops.contains { abs($0.coord.latitude - r.stop.lat) < 1e-4 && abs($0.coord.longitude - r.stop.lon) < 1e-4 }
+                }
+                if let best { found.append(best) }
+            }
+            self?.rows = found; self?.looking = false
+        }
+    }
+
+    func close() { task?.cancel(); token?.cancel(); rows = []; looking = false }
+}
+
 /// What the UI tests read (`uiStatus`): "closed", or the chip and what the sheet shows.
 @MainActor @Observable final class AlongSheetStatus {
     static let shared = AlongSheetStatus()
@@ -293,14 +327,11 @@ struct AlongRouteSheet: View {
 extension RouteModel {
     /// Adds a stop from the sheet where it belongs in driving order (not last) and routes again, from the car's position while navigating.
     func addAlongStop(_ row: AlongRow) {
-        guard let r = route else { return }
-        let line = r.geometry.coordinates
-        func along(_ c: CLLocationCoordinate2D) -> Double { StopInsertion.alongM(lat: c.latitude, lon: c.longitude, route: line, routeLengthM: r.distance_m) }
+        guard route != nil else { return }
         let c = CLLocationCoordinate2D(latitude: row.stop.lat, longitude: row.stop.lon)
-        let passed = reachedUncommitted
-        let natural = StopInsertion.index(newAlongM: along(c), existingAlongM: stops.map { along($0.coord) })
-        let i = StopNumbering.insertionIndex(natural: natural, passed: passed, count: stops.count)  // never before a stop already reached
-        stops.insert(Stop(coord: c, name: row.stop.name, addedMin: row.stop.on_route ? 0 : row.stop.detour_real_min, symbol: AlongSheetModel.icon(forCategory: row.stop.category)), at: i)
+        let i = drivingPlace(of: c)
+        let stop = Stop(coord: c, name: row.stop.name, addedMin: row.stop.on_route ? 0 : row.stop.detour_real_min, symbol: AlongSheetModel.icon(forCategory: row.stop.category))
+        stops.insert(stop, at: i); stopWasAdded(stop)
         PlacesStore.shared.addRecent(Place(name: row.stop.name, coord: c))
         NSLog("ALONG_ADD name=%@ index=%d stops=%d navigating=%d", row.stop.name, i, stops.count, navigating ? 1 : 0)
         stopsChanged()

@@ -210,6 +210,9 @@ public enum RoadWarnings {
         /// Everything in view that may be spoken, nearest first: what the chip could show (a rail crossing just past a
         /// signal is in here while the chip shows the signal). In the lane stage, only the tight limit that interrupts it.
         public var inView: [RoadWarning] = []
+        /// The warnings due besides the one in `chip` that the driver must still see (interface-next: none is dropped for
+        /// room). Signals and stop signs stay with the chip; in the lane stage the others are held until the turn is done.
+        public var others: [RoadWarning] { inView.filter { $0 != chip && ($0.kind.staysWithCards || $0.emphasis != .normal) } }
         public init() {}
     }
 
