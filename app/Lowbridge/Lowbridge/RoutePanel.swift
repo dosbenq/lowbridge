@@ -11,6 +11,7 @@ struct RoutePanel: View {
     @State private var offersOpen = false  // the drive bar pulled up
     @State private var offers = DriveOffers()
     @State private var stopped = false  // standing still, until under way again
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var panel: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -87,7 +88,7 @@ struct RoutePanel: View {
     /// No route yet (working, waiting for the map, or failed): what was asked for, and the way back.
     private var pendingHeader: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(model.destinationName.map { "To \($0)" } ?? "Directions").font(Theme.Text.heading).lineLimit(1)
+            Text(model.destinationName.map { "To \($0)" } ?? "Directions").font(Theme.Text.heading).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Button { model.reset() } label: { Image(systemName: "xmark.circle.fill").font(.title2).minTap() }
                 .foregroundStyle(.secondary).accessibilityLabel("Cancel directions").accessibilityIdentifier("route-cancel")
@@ -165,6 +166,7 @@ struct RoutePanel: View {
     private var driveMore: some View {
         let crowded = !stopped && (model.roadWarnings?.others.count ?? 0) >= 2
         let done = model.traveled_m
+        let big = typeSize.isAccessibilitySize  // no icon then, and the minutes go under the name
         return VStack(alignment: .leading, spacing: 6) {
             if offers.looking {
                 HStack(spacing: 10) { ProgressView(); Text("Looking along your route…").foregroundStyle(Theme.inkSoft.color) }
@@ -176,14 +178,15 @@ struct RoutePanel: View {
             ForEach(Array(offers.rows.prefix(crowded ? 1 : 2).enumerated()), id: \.offset) { i, r in
                 Button { model.addAlongStop(r); setOffers(false) } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: AlongSheetModel.icon(forCategory: r.stop.category)).font(.headline).frame(width: 26)
+                        if !big { Image(systemName: AlongSheetModel.icon(forCategory: r.stop.category)).font(.headline).frame(width: 26) }
+                        let ahead = "\(Self.distance(max(r.absoluteAlongM - done, 0))) ahead"
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(r.title).font(.headline).lineLimit(1)
-                            Text("\(Self.distance(max(r.absoluteAlongM - done, 0))) ahead · \(r.sideText)")
-                                .font(Theme.Text.minimum).foregroundStyle(Theme.inkSoft.color).lineLimit(1)
+                            Text(r.title).font(.headline).lineLimit(big ? 2 : 1).multilineTextAlignment(.leading)
+                            Text(big ? "\(r.minutesText) · \(ahead)" : "\(ahead) · \(r.sideText)")
+                                .font(.footnote).foregroundStyle(Theme.inkSoft.color).lineLimit(big ? 2 : 1).multilineTextAlignment(.leading)
                         }
                         Spacer(minLength: 4)
-                        Text(r.minutesText).font(Theme.Text.cue).monospacedDigit()
+                        if !big { Text(r.minutesText).font(Theme.Text.cue).monospacedDigit() }
                         Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(Theme.go.color)
                     }
                     .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: Theme.Size.driveButton)
@@ -207,6 +210,7 @@ struct RoutePanel: View {
             }
         }
         .padding(.horizontal, 6)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)  // larger than this and two stops would take the road
     }
 
     /// Remove and Retry for a stop, each in its own half. An empty half stays empty, so neither button moves while it can

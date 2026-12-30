@@ -125,8 +125,8 @@ struct HomePeek: View {
             let took = u.minutes.lowerBound == u.minutes.upperBound ? "\(u.minutes.lowerBound)" : "\(u.minutes.lowerBound)\u{2013}\(u.minutes.upperBound)"
             out.append(.init(id: "home-usual", title: name, symbol: "clock.arrow.circlepath", place: place, why: "Usually \(took) min", wide: true))
         }
-        out.append(.init(id: "saved-work", title: store.places.work == nil ? "Set Work" : "Work", symbol: "briefcase.fill", place: store.places.work))
         out.append(.init(id: "saved-home", title: store.places.home == nil ? "Set Home" : "Home", symbol: "house.fill", place: store.places.home))
+        out.append(.init(id: "saved-work", title: store.places.work == nil ? "Set Work" : "Work", symbol: "briefcase.fill", place: store.places.work))
         return out
     }
 

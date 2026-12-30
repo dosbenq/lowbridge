@@ -44,7 +44,7 @@ struct BrowseSheet: View {
                     rows(0, 3)
                 }
                 .padding(.horizontal, 16).padding(.bottom, 6)
-            case .search: EmptyView()
+            case .search: found(peek: true)
             case .place: PlacePeek(pick: pick, model: model)
             }
         } rest: {
@@ -56,7 +56,7 @@ struct BrowseSheet: View {
                     ResultsFooter(results: results, model: model)
                 }
                 .padding(.horizontal, 16).padding(.bottom, 16)
-            case .search: found
+            case .search: found(peek: false)
             case .place: PlaceRest(pick: pick, model: model, open: detent == .full)
             }
         } foot: {
@@ -74,7 +74,11 @@ struct BrowseSheet: View {
             try? await Task.sleep(for: .milliseconds(100))  // the field must be on screen before it can take focus
             focused = true
         }
-        .onChange(of: focused) { _, f in model.searching = f; if f { PlaceSearch.shared.prepare() } }
+        .onChange(of: focused) { _, f in
+            model.searching = f
+            if f { PlaceSearch.shared.prepare(); if mode == .search { detent = .full } }  // the keyboard needs the whole sheet
+        }
+        .onChange(of: detent) { _, d in if d != .full && mode == .search { focused = false } }  // pulled down: the keyboard goes
         .onChange(of: q.text) { _, t in if t.isEmpty { q.area = nil } }
         .task(id: q.key(open: mode == .search)) { await q.run(model: model, open: mode == .search) }
         .onDisappear { model.searching = false }
@@ -160,30 +164,32 @@ struct BrowseSheet: View {
         }
     }
 
-    private var found: some View {
+    /// What the search shows, in two parts: `peek` is what stays with the map when the sheet is half way down (the kinds of
+    /// place, or the first three hits), and the rest follows it.
+    private func found(peek: Bool) -> some View {
         VStack(spacing: 0) {
             if q.text.isEmpty {
-                CategoryChips { q.text = $0 }.padding(.top, 4)
-                PlacesList { p in take(p.name, p.coord) }
+                if peek { CategoryChips { q.text = $0 }.padding(.top, 4) }
+                else { PlacesList { p in take(p.name, p.coord) } }
             }
-            if let note = q.note {
+            if peek, let note = q.note {
                 Text(note).font(.footnote).foregroundStyle(.secondary).padding(.vertical, 8)
                 if q.canRetry {
                     Button { q.retry += 1 } label: { Label("Try again", systemImage: "arrow.clockwise").font(.footnote.weight(.semibold)).frame(minHeight: Theme.Size.minTap) }
                         .accessibilityIdentifier("search-retry")
                 }
             }
-            ForEach(q.hits) { h in
+            ForEach(Array(q.hits.enumerated()).filter { ($0.offset < 3) == peek }, id: \.element.id) { _, h in
                 Button { tap(h) } label: { SearchHitRow(hit: h).padding(.vertical, 8).frame(minHeight: Theme.Size.driveButton) }
                     .buttonStyle(.plain)
                     .contextMenu { PlaceMenu(place: Place(name: h.name, coord: h.coord)) }
                 Divider()
             }
-            if q.text.count >= 2, let c = q.movedMap(from: model.origin) {
+            if !peek, q.text.count >= 2, let c = q.movedMap(from: model.origin) {
                 Button { q.area = c } label: { Label("Search this area", systemImage: "map").font(.footnote).frame(minHeight: Theme.Size.minTap) }
             }
         }
-        .padding(.horizontal, 16).padding(.bottom, 16)
+        .padding(.horizontal, 16).padding(.bottom, peek ? 0 : 16)
     }
 
     private func tap(_ h: PlaceSearch.Hit) {

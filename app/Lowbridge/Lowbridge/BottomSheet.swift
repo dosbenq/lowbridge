@@ -55,6 +55,8 @@ struct BottomSheet<Head: View, Peek: View, Rest: View, Foot: View>: View {
                 }
                 .scrollBounceBehavior(.always)
                 .scrollDismissesKeyboard(.immediately)
+                // below full height the list stops at the sheet's own edge, not half a line further under the home indicator
+                .mask { Rectangle().padding(.bottom, detent == .full ? -80 : 0) }
                 .onChange(of: scrollTo, initial: true) { _, id in if let id { withAnimation(spring) { proxy.scrollTo(id, anchor: .center) } } }
             }
             .id(page)

@@ -365,6 +365,7 @@ struct MapView: UIViewRepresentable {
                 // clear of the speaker, Recenter and the map credits
                 map.compassViewPosition = .bottomRight
                 map.compassViewMargins = CGPoint(x: 14, y: 230)
+                if !route.onFoot { map.compassView.compassVisibility = .hidden }  // the car points up: it lay half behind Report
                 map.maximumZoomLevel = Self.guidanceMaxZoom
                 if let style = map.style { setRouteWidth(style, Self.guidingWidth); setDrivingMap(style, !route.onFoot) }
                 map.setContentInset(UIEdgeInsets(top: map.bounds.height * 0.35, left: 0, bottom: 0, right: 0), animated: false, completionHandler: nil)
@@ -491,6 +492,7 @@ struct MapView: UIViewRepresentable {
             puck?.removeFromSuperview(); puck = nil
             map.compassViewPosition = .topRight
             map.compassViewMargins = CGPoint(x: 14, y: 68)
+            map.compassView.compassVisibility = .adaptive
             map.maximumZoomLevel = Self.freeMaxZoom
             if let style = map.style { setRouteWidth(style, 1); setDrivingMap(style, false) }
             map.setContentInset(.zero, animated: false, completionHandler: nil)

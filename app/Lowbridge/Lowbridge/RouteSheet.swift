@@ -53,7 +53,13 @@ struct RouteSheet: View {
                         .buttonStyle(.plain).accessibilityLabel("Back").accessibilityIdentifier("route-back")
                 }
                 if let n = model.destinationName {
-                    Text("To \(n)").font(Theme.Text.routeTitle).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+                    ViewThatFits(in: .horizontal) {
+                        Text("To \(n)").font(Theme.Text.routeTitle).lineLimit(1).fixedSize()
+                        Text("To \(n)").font(.system(size: 20, weight: .bold)).lineLimit(1).fixedSize()
+                        Text("To \(n)").font(Theme.Text.routeTitle).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .layoutPriority(1)  // before the spacer: the name gets the room there is
+                    .padding(.top, 10)
                 }
                 Spacer(minLength: 4)
                 if !model.underWay {  // choosing who gets it is not for a moving car

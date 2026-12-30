@@ -357,6 +357,7 @@ struct ManeuverCard: View {
         }
         .font(Theme.Text.cue).foregroundStyle(.white)
         .padding(.horizontal, 12).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 38)
+        .fixedSize(horizontal: false, vertical: true)  // squeezed by a tall card below, "Then" sat against its top edge
         .background(fill, in: .rect(cornerRadius: 12))
         .accessibilityElement(children: .ignore).accessibilityLabel("Then \(n.instruction), \(gap)").accessibilityIdentifier("then-turn")
     }
@@ -546,9 +547,9 @@ private struct WarningCells: View {
         return HStack(spacing: 8) {
             WarningSign(warning: w, us: RoadWarningSettings.usStyle(country), imperial: imperial).frame(width: 26, height: 26)
             Text([title, note].compactMap { $0 }.joined(separator: " · "))
-                .font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+                .modifier(DriveFont(points: 15, weight: .semibold)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 2)
-            Text(distance).font(.subheadline.weight(.bold).monospacedDigit()).lineLimit(1).fixedSize()
+            Text(distance).modifier(DriveFont(points: 15, weight: .bold)).monospacedDigit().lineLimit(1).fixedSize()
         }
         .frame(maxWidth: .infinity, minHeight: 36)
         .accessibilityElement(children: .combine)

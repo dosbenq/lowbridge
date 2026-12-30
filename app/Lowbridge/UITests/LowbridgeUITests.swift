@@ -159,7 +159,8 @@ final class CoreFlowTests: LowbridgeUITestCase {
         XCTAssertTrue(app.buttons["End"].exists)
         app.buttons["End"].tap()
         waitStatus(["navigating=0"], timeout: 15)
-        XCTAssertTrue(app.textFields["Search destination"].waitForExistence(timeout: 10) || whereTo.exists, "back to the map")
+        // the route stays, with its own sheet (Start again, or Back or Close to leave)
+        XCTAssertTrue(app.buttons["start-driving"].waitForExistence(timeout: 10) || whereTo.exists, "back to the map")
     }
 
     /// Drive history: the saved drives, one of them, and its line on the map. The drives are made up (`-uiDrives`).

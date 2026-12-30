@@ -193,6 +193,11 @@ extension MapScreen {
         MapMenuButton(look: $look, pen: pen, traffic: TrafficMapDriver.shared, model: model, about: { showAbout = true }, help: { showHelp = true }, trip: { trip.open() }, drives: { showDrives = true })
     }
 
+    /// A route, the request for one and a walk each have their own way back: no search bar above them, except to add a stop.
+    private var ownsScreen: Bool {
+        (model.destination != nil || walk.active) && !model.addingStop && !voice.isActive && !pen.active
+    }
+
     @ViewBuilder fileprivate var topControls: some View {
         if model.navigating {
             VStack(alignment: .leading, spacing: 8) {
@@ -204,17 +209,23 @@ extension MapScreen {
         } else if search == nil {  // the search is in the sheet, which has the screen
             VStack(alignment: .leading, spacing: 8) {
                 if browsing && model.route == nil && model.destination == nil {
-                    HStack(alignment: .top) {
-                        BrandPill()
-                        if showFPS { fpsButton }
-                        Spacer(minLength: 8)
-                        mapMenu
+                    if sheetDetent != .full {  // behind a full sheet they peeked out at its corners
+                        HStack(alignment: .top) {
+                            BrandPill()
+                            if showFPS { fpsButton }
+                            Spacer(minLength: 8)
+                            mapMenu
+                        }
                     }
-                } else {
+                } else if !(routeShown && routeDetent == .full) {
                     HStack(alignment: .top, spacing: 8) {
                         if showFPS { fpsButton }
-                        SearchBar(model: model)
-                        VoiceMicButton(planner: voice)  // LB-065
+                        if ownsScreen {
+                            Spacer(minLength: 8)
+                        } else {
+                            SearchBar(model: model)
+                            VoiceMicButton(planner: voice)  // LB-065
+                        }
                         mapMenu
                     }
                 }
