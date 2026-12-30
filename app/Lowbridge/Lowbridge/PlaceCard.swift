@@ -223,8 +223,8 @@ final class PlaceQuote {
         guard key != asked else { return }
         seconds = nil; metres = nil; approach = nil; asked = ""
         guard let from = model.origin, case .ready = model.engineState, await model.service.covers([from, p.coord]) else { return }
-        let r = await model.service.route(from, p.coord, vehicle: model.vehicle.request, options: model.avoid.request)
-        guard !Task.isCancelled, let route = r.0?.route else { return }
+        let r = await model.service.quote(from, p.coord, vehicle: model.vehicle.request, options: model.avoid.request)
+        guard !Task.isCancelled, let route = r?.route else { return }
         seconds = route.duration_s; metres = route.distance_m
         let line = route.geometry.coordinates.suffix(200).map { LowbridgeGuidance.GeoPoint(latitude: $0[1], longitude: $0[0]) }
         approach = Approach.of(route: line, destination: LowbridgeGuidance.GeoPoint(latitude: p.lat, longitude: p.lon))

@@ -66,8 +66,8 @@ final class HomeQuotes {
         var found: [String: Double] = [:]
         for to in targets {
             guard await model.service.covers([from, to]) else { continue }
-            let r = await model.service.route(from, to, vehicle: model.vehicle.request, options: model.avoid.request)
-            if let s = r.0?.route?.duration_s { found[Self.key(to)] = s }
+            let r = await model.service.quote(from, to, vehicle: model.vehicle.request, options: model.avoid.request)
+            if let s = r?.route?.duration_s { found[Self.key(to)] = s }
             guard !Task.isCancelled else { return }
         }
         seconds = found

@@ -90,6 +90,17 @@ final class RouteService: @unchecked Sendable {
             return (resp, (CACurrentMediaTime() - t0) * 1000)
         }
     }
+
+    /// A drive time for a card or a place: given up as soon as the task that asked is cancelled, so what the driver taps
+    /// next never waits behind it.
+    func quote(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, vehicle: Vehicle?, options: RouteOptions?) async -> RouteResponse? {
+        let cancel = Cancel()
+        return await withTaskCancellationHandler {
+            await route(a, b, vehicle: vehicle, options: options, cancel: cancel).0
+        } onCancel: {
+            cancel.cancel()
+        }
+    }
 }
 
 /// A stop between the start and the destination (LB-051); `name` is spoken on arrival.

@@ -70,8 +70,10 @@ struct RoutePanel: View {
         .onChange(of: model.arrivalSession.latched) { _, latched in if latched { setOffers(false) } }
         .onChange(of: model.standingStill, initial: true) { _, still in if still { stopped = true } }
         .onChange(of: model.underWay) { _, moving in if moving { stopped = false } }
-        .task(id: offersOpen ? model.routeID : -1) {  // priced again every half minute, and after a new route
+        // priced again every half minute, and after a new route; not while a reroute is being worked out, which it would delay
+        .task(id: offersOpen && !model.rerouting && !model.lostRoute ? model.routeID : -1) {
             guard offersOpen else { return }
+            guard !model.rerouting, !model.lostRoute else { offers.pause(); return }
             while !Task.isCancelled {
                 offers.load(model: model)
                 try? await Task.sleep(for: .seconds(30))

@@ -117,6 +117,9 @@ import SwiftUI
         }
     }
 
+    /// Gives up the pricing under way and keeps what is already listed.
+    func pause() { task?.cancel(); token?.cancel(); looking = rows.isEmpty }
+
     func close() { task?.cancel(); token?.cancel(); rows = []; looking = false }
 }
 
