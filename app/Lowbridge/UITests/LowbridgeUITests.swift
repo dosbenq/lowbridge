@@ -1090,6 +1090,9 @@ final class ParkingScreenshots: LowbridgeUITestCase {
         // the simulated car keeps moving, and parking is not offered to a car that is under way
         XCTAssertFalse(app.buttons["drive-parking"].exists, "no Parking button while moving")
         waitStatus(["arrived=1"], timeout: 400)
+        let more = app.buttons["arrival-more-parking"]
+        XCTAssertTrue(more.waitForExistence(timeout: 30), "the arrival card offers parking")
+        more.tap()  // the card opens on its message; the lots and streets are one tap further
         XCTAssertTrue(app.buttons.matching(identifier: "parking-street").firstMatch.waitForExistence(timeout: 60), "parking on the arrival card")
         Thread.sleep(forTimeInterval: 3)
         shot("\(name)-5-arrived")
