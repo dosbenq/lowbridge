@@ -76,9 +76,9 @@ struct MapScreen: View {
     @State private var drivePreview = DrivePreview.shared  // one saved drive drawn on the map
     @State private var homeHeight: CGFloat = 0  // the map opens with your position above the sheet
     @State private var sheetDetent = MapScreen.restingDetent
+    @State private var routeDetent = SheetDetent.mid
     @State private var beforePlace: (detent: SheetDetent, center: CLLocationCoordinate2D?, zoom: Double?)?  // what Back from a place returns to
     @State private var sheetRoom: CGFloat = 760  // from the bottom safe area to the top one; less while the keyboard is up
-    @State private var screenHeight: CGFloat = 844
     private var tiles: URL { MapStyle.tilesURL }
     /// `-homeSheet small`: tests that tap the map start with the sheet low.
     private static var restingDetent: SheetDetent { UserDefaults.standard.string(forKey: "homeSheet") == "small" ? .low : .mid }
@@ -96,7 +96,6 @@ struct MapScreen: View {
             MapView(look: look, dark: scheme == .dark, onFrame: showFPS ? { r in fps = r; print("fps", r.text, model.laneStage.map { $0.showLanes ? "lanestage" : "lanestage-nolanes" } ?? "", String(format: "t=%.1f", CACurrentMediaTime())) } : nil, route: overlay,
                     landmarkStage: landmarkStage)
                 .ignoresSafeArea()
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
                 .overlay(alignment: .top) { if model.navigating && scheme != .dark { StatusScrim() } }  // map labels do not collide with the clock
                 .overlay { if model.navigating { CoachGlow(player: model.voice.player) } }  // under the cards, over the map
                 .overlay { sheetWatch }
@@ -104,7 +103,7 @@ struct MapScreen: View {
                 .overlay(alignment: .bottom) { bottomControls }
                                 .overlay(alignment: .trailing) { SimDriveOverlay() }  // LB-092
                 .onChange(of: look) { UserDefaults.standard.set(look.rawValue, forKey: "look") }
-                .onChange(of: model.route != nil) { _, has in if has { results.close() } else { homeTick += 1 } }  // a route: the results are done
+                .onChange(of: model.route != nil) { _, has in if has { results.close() } else if !results.active && picker.current == nil { homeTick += 1 } }  // a route: the results are done
                 .onChange(of: results.active) { _, on in if !on && model.route == nil { homeTick += 1 } }
                 .onChange(of: model.navigating) { if model.navigating { pen.active = false; walk.end(); search = nil } }  // PL-1: the map is the driver's again (Siri can start a drive while a search is open)
                 .onChange(of: model.destination != nil) { _, has in if has { walk.end(); sheetDetent = Self.restingDetent } }  // a drive was chosen instead of the walk
@@ -164,6 +163,7 @@ extension MapScreen {
                 sheetDetent = .mid
                 search = nil
             }
+            .onChange(of: model.destination?.latitude) { _, _ in routeDetent = .mid }  // a new route opens half way
             .allowsHitTesting(false)
     }
 
@@ -176,6 +176,17 @@ extension MapScreen {
         if let c = was.center, let z = was.zoom, model.route == nil, !model.freeDrive, !walk.walking {
             model.camera = CameraCommand(id: (model.camera?.id ?? 0) + 1, coords: [c], zoom: z)
         }
+    }
+
+    /// A route you have not set off on has the bottom of the screen (`RouteSheet`).
+    private var routeShown: Bool { model.route != nil && !model.navigating && !browsing }
+
+    /// Back from a route: the results and the place it was opened from.
+    private func leaveRoute() {
+        let place = RouteOrigin.shared.place, found = RouteOrigin.shared.results
+        model.reset()
+        if let found { results.restore(found) }
+        if let place { picker.reopen(place) }
     }
 
     private var mapMenu: some View {
@@ -219,7 +230,7 @@ extension MapScreen {
 
     fileprivate var bottomControls: some View {
         // With the sheet pulled all the way up there is no room for anything above it.
-        let covered = browsing && sheetDetent == .full
+        let covered = (browsing && sheetDetent == .full) || (routeShown && routeDetent == .full)
         return VStack(alignment: .trailing, spacing: 6) {
             if !covered {
                 OfflineBanner()  // NAV-5
@@ -278,8 +289,10 @@ extension MapScreen {
                 WalkPanel(walk: walk)
             } else if let old = drivePreview.record, !model.navigating {
                 DrivePreviewCard(record: old)
-            } else if model.navigating || model.route != nil || model.destination != nil || model.busy || model.error != nil || model.addingStop || model.isPreparing {
-                RoutePanel(model: model, screenHeight: screenHeight).padding(.horizontal, model.route != nil || model.navigating ? 0 : 8)
+            } else if let r = model.route, !model.navigating {
+                RouteSheet(model: model, route: r, detent: $routeDetent, room: sheetRoom, back: RouteOrigin.shared.exists ? leaveRoute : nil)
+            } else if model.navigating || model.destination != nil || model.busy || model.error != nil || model.addingStop || model.isPreparing {
+                RoutePanel(model: model).padding(.horizontal, model.navigating ? 0 : 8)
             }
         }
     }

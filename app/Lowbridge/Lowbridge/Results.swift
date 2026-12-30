@@ -30,6 +30,16 @@ final class PlaceResults {
 
     var active: Bool { kind != nil }
 
+    /// The list as it was, for Back from a route.
+    struct Snapshot { var kind: Kind, hits: [PlaceSearch.Hit], selected: Int?, around: CLLocationCoordinate2D? }
+    var snapshot: Snapshot? { kind.map { Snapshot(kind: $0, hits: hits, selected: selected, around: around) } }
+
+    func restore(_ s: Snapshot) {
+        task?.cancel()
+        kind = s.kind; hits = s.hits; selected = s.selected; around = s.around; note = nil; loading = false; version += 1
+        fit()
+    }
+
     /// A category tile: search around you (or around the map, when it shows somewhere else).
     func start(_ k: Kind, around: CLLocationCoordinate2D? = nil) {
         task?.cancel()
@@ -199,7 +209,11 @@ struct ResultRow: View {
                         Button { WalkSession.shared.plan(to: h.coord, name: h.name) } label: { Label("Walk", systemImage: "figure.walk") }
                             .buttonStyle(DriveButtonStyle()).accessibilityIdentifier("results-walk")
                     } else {
-                        Button { model.setDestination(h.coord, name: h.name, credit: h.credit); results.close() } label: {
+                        Button {
+                            model.setDestination(h.coord, name: h.name, credit: h.credit)
+                            RouteOrigin.shared.remember(place: nil, results: results.snapshot)
+                            results.close()
+                        } label: {
                             Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
                         }
                         .buttonStyle(DriveButtonStyle()).accessibilityIdentifier("results-directions")

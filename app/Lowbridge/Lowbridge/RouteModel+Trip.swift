@@ -66,10 +66,12 @@ extension RouteModel {
     func setDestination(_ c: CLLocationCoordinate2D, name: String?, credit: String? = nil) {
         if addingStop && destination != nil { return addStop(c, name: name) }
         destination = c; destinationName = name; destinationCredit = credit; nextPressIsStart = true; overlayVersion += 1
+        RouteOrigin.shared.clear()  // whoever opened it says so after this
         Task { await compute() }
     }
 
     func reset() {
+        RouteOrigin.shared.clear()
         start = nil; destination = nil; destinationName = nil; stops = []; stopsReached = 0; addingStop = false; nextPressIsStart = true; overlayVersion += 1; clearRoute()
     }
 

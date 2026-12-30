@@ -125,6 +125,7 @@
 		AB2500000000000000000A1 /* HomeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2500000000000000000A2 /* HomeSheet.swift */; };
 		AB2600000000000000000A1 /* BottomSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2600000000000000000A2 /* BottomSheet.swift */; };
 		AB2700000000000000000A1 /* BrowseSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2700000000000000000A2 /* BrowseSheet.swift */; };
+		AB2800000000000000000A1 /* RouteSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2800000000000000000A2 /* RouteSheet.swift */; };
 		AB2500000000000000000B1 /* Results.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2500000000000000000B2 /* Results.swift */; };
 		AB2100000000000000000B1 /* MapTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2100000000000000000B2 /* MapTap.swift */; };
 		AB1600000000000000005A1 /* RouteModel+Trip.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1600000000000000005A2 /* RouteModel+Trip.swift */; };
@@ -277,6 +278,7 @@
 		AB2500000000000000000A2 /* HomeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeSheet.swift"; sourceTree = "<group>"; };
 		AB2600000000000000000A2 /* BottomSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BottomSheet.swift"; sourceTree = "<group>"; };
 		AB2700000000000000000A2 /* BrowseSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BrowseSheet.swift"; sourceTree = "<group>"; };
+		AB2800000000000000000A2 /* RouteSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteSheet.swift"; sourceTree = "<group>"; };
 		AB2500000000000000000B2 /* Results.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Results.swift"; sourceTree = "<group>"; };
 		AB2100000000000000000B2 /* MapTap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MapTap.swift"; sourceTree = "<group>"; };
 		AB1600000000000000005A2 /* RouteModel+Trip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RouteModel+Trip.swift"; sourceTree = "<group>"; };
@@ -382,6 +384,7 @@
 				AB2500000000000000000A2 /* HomeSheet.swift */,
 				AB2600000000000000000A2 /* BottomSheet.swift */,
 				AB2700000000000000000A2 /* BrowseSheet.swift */,
+				AB2800000000000000000A2 /* RouteSheet.swift */,
 				AB2500000000000000000B2 /* Results.swift */,
 				AB2100000000000000000B2 /* MapTap.swift */,
 				AB1600000000000000005A2 /* RouteModel+Trip.swift */,
@@ -711,6 +714,7 @@
 				AB2500000000000000000A1 /* HomeSheet.swift in Sources */,
 				AB2600000000000000000A1 /* BottomSheet.swift in Sources */,
 				AB2700000000000000000A1 /* BrowseSheet.swift in Sources */,
+				AB2800000000000000000A1 /* RouteSheet.swift in Sources */,
 				AB2500000000000000000B1 /* Results.swift in Sources */,
 				AB2100000000000000000B1 /* MapTap.swift in Sources */,
 				AB1600000000000000005A1 /* RouteModel+Trip.swift in Sources */,

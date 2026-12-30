@@ -168,8 +168,12 @@ final class PlacePick {
     func directions() {
         guard let p = current else { return }
         model.setDestination(p.coord, name: p.routeName)
+        RouteOrigin.shared.remember(place: p, results: PlaceResults.shared.snapshot)
         clear()
     }
+
+    /// Back from a route that was opened from this place.
+    func reopen(_ p: PickedPlace) { show(p) }
 
     func walk() {
         guard let p = current else { return }

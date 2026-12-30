@@ -133,6 +133,7 @@ extension RouteModel {
     /// The destination becomes the space to park in. Stops stay; while driving, the new route takes over.
     func driveToParking(_ c: CLLocationCoordinate2D, name: String) {
         addingStop = false; destination = c; destinationName = name; destinationCredit = nil; nextPressIsStart = true; overlayVersion += 1
+        RouteOrigin.shared.clear()
         Task { await compute() }
     }
 
