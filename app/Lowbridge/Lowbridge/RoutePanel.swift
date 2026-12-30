@@ -164,11 +164,11 @@ struct RoutePanel: View {
     }
 
     /// The bar pulled up: the stops ahead with what each adds. Standing still also the whole search and sharing the arrival
-    /// time. Moving, with warnings stacked over the road, one stop only.
+    /// time. Moving, with warnings stacked over the road or at the accessibility text sizes, one stop only.
     private var driveMore: some View {
-        let crowded = !stopped && (model.roadWarnings?.others.count ?? 0) >= 2
-        let done = model.traveled_m
         let big = typeSize.isAccessibilitySize  // no icon then, and the minutes go under the name
+        let crowded = !stopped && (big || (model.roadWarnings?.others.count ?? 0) >= 2)  // two large rows hid the car
+        let done = model.traveled_m
         return VStack(alignment: .leading, spacing: 6) {
             if offers.looking {
                 HStack(spacing: 10) { ProgressView(); Text("Looking along your route…").foregroundStyle(Theme.inkSoft.color) }
