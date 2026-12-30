@@ -52,7 +52,10 @@ class LowbridgeUITestCase: XCTestCase {
     func openRouteDetails() {
         let t = app.buttons["route-details-toggle"]
         XCTAssertTrue(t.waitForExistence(timeout: 240), "the trip details button")
-        if t.label.hasPrefix("Trip details") { t.tap() }
+        if t.label.hasPrefix("Trip details") {
+            t.tap()
+            Thread.sleep(forTimeInterval: 1)  // the sheet is on its way up: a tap now can miss what is moving
+        }
     }
 
     var whereTo: XCUIElement { app.buttons["where-to"] }
