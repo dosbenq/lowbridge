@@ -1,13 +1,31 @@
-# lowbridge
+# Lowbridge
 
 [![CI](https://github.com/dosbenq/lowbridge/actions/workflows/ci.yml/badge.svg)](https://github.com/dosbenq/lowbridge/actions/workflows/ci.yml)
 
-An open turn-by-turn navigation system for general drivers: a route engine plus an
-iPhone/CarPlay app. The hero feature is lane-aware maneuver guidance, built from
-OpenStreetMap lane tags, with early warnings before lane traps. Vehicle limits (height,
-weight, width, length, time-based bans) are a routing filter. Road costs will use learned
-travel times and live traffic, while the search itself stays deterministic and repeatable.
-Language models are kept out of the core engine. Routes are best effort.
+An iPhone navigation app that knows how tall your vehicle is.
+
+Consumer map apps route a rental truck like a car. Lowbridge takes the vehicle's height,
+weight, width and length and keeps it off roads that can't fit it. Here is the same Durham
+trip in two vehicles, at a railway bridge with 12 ft 4 in of clearance:
+
+| Car: 0.1 mi, under the bridge | 13 ft truck: 1.3 mi, around it |
+| :---: | :---: |
+| <img src="results/m3/LB-030/gregson-car.png" width="260" alt="Lowbridge routing a car 0.1 miles straight down South Gregson Street"> | <img src="results/m3/LB-030/gregson-truck-13ft.png" width="260" alt="Lowbridge routing a 13 ft truck 1.3 miles around the South Gregson Street bridge, with a clearance warning"> |
+
+**Status:** in development. The app runs on iPhone with an offline map of North Carolina. It
+is not on the App Store.
+
+## What it does
+
+- **Vehicle limits:** height, weight, width, length and time-based bans filter every route.
+  Presets cover a car, a van and three rental trucks, or you can enter your own numbers.
+- **Lane guidance:** lane-aware instructions built from OpenStreetMap lane tags, with early
+  warnings before lane traps.
+- **Offline:** the map, place search and route engine all run on the phone.
+
+The route engine is written in Swift. Road costs will use learned travel times and live
+traffic, while the search itself stays deterministic and repeatable. Language models are kept
+out of the core engine. Routes are best effort: always follow the signs on the road.
 
 ## Zero-cost, no-accounts rule
 
@@ -34,7 +52,7 @@ and the $99/year Apple developer fee in the final stage.
 
 ## Stage 0 results
 
-See [results/stage0.md](results/stage0.md) (written when Stage 0 finishes).
+See [results/stage0.md](results/stage0.md).
 
 ## Data attribution
 
